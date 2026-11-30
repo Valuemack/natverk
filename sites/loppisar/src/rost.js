@@ -22,7 +22,15 @@ export const ROST = {
   },
   ordning: { enhet: ["tider", "helg", "slot", "kontakt", "nara", "fler"] },
   lage: ({ e, iKommunen, kommun, nara }) => `${iKommunen === 1 ? `${e.namn} är den enda second hand-butiken vi har listad i ${kommun.namn}.` : `Vi har ${iKommunen} second hand-butiker listade i ${kommun.namn}.`}${nara.filter((x) => x.km <= 3).length > 1 ? ` ${nara.filter((x) => x.km <= 3).length} av dem ligger inom tre kilometer, så det går att besöka flera på samma runda.` : ""}`,
-  tathet: ({ t, k }) => `${k.namn} har ${t.n === 1 ? "en butik" : `${t.n} butiker`} för second hand på ${talText(t.folk)} invånare.`,
+  tathet: ({ t, k }) => {
+    const jmf = (per, ref) => (!ref ? null : per < ref * 0.85 ? "tätare än" : per > ref * 1.15 ? "glesare än" : "ungefär lika tätt som");
+    const riket = jmf(t.per, t.perRiket), lan = t.lan && jmf(t.per, t.perLan);
+    const topp = t.plats && t.antal ? (t.plats <= Math.ceil(t.antal / 10) ? `bland de tio procent av landets kommuner som har flest` : t.plats > t.antal - Math.ceil(t.antal / 4) ? `bland den fjärdedel av kommunerna som har minst` : null) : null;
+    return `${k.namn} har ${t.n === 1 ? "en butik" : `${t.n} butiker`} för second hand på ${talText(t.folk)} invånare${t.per ? `, alltså en per ${talText(t.per)}` : ""}.`
+      + (riket ? ` Det är ${riket} i landet som helhet, där det går en butik på ${talText(t.perRiket)} invånare` : "")
+      + (lan && t.perLan ? `, och ${lan === "ungefär lika tätt som" ? "i nivå med" : lan} ${t.lan.namn} (en per ${talText(t.perLan)}).` : riket ? "." : "")
+      + (t.plats && t.antal ? ` Räknat per invånare hamnar ${k.namn} på plats ${t.plats} av de ${t.antal} kommuner där vi har butiker${topp ? `, ${topp} butiker` : ""}.` : "");
+  },
   utanforIntro: () => "Fler butiker finns på bekvämt avstånd i grannkommunerna.",
   fel: { text: "Har butiken stängt eller ändrat tider?", lank: "Hör av dig" },
   faq: {

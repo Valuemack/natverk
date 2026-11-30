@@ -1,0 +1,122 @@
+---
+// Guide: simskola – nivåer, skolans simkrav (Lgr22) och kursavgifter. Egen data: kursavgifter per kommun
+// (data/simskola.json, scripts/20-simskola.mjs) och vilka bad som har simskola/babysim (faciliteter).
+// Fakta granskade 2026-11-30 mot Svensk Simidrott, Simförbundets förtydligande av Lgr22 och Skolverkets rapport 2022:16.
+import Guide from "@natverk/core/Guide.astro";
+import { SITE, KAT } from "../site.js";
+import { PUBLICERAD, SIMSKOLA_RIKS, SIMSKOLA_KOMMUNER, simskolaRader, simskolaBarn, harFac, median, tal } from "../lib/bad.js";
+
+const kommuner = SIMSKOLA_KOMMUNER.map((k) => ({ k, barn: simskolaBarn(k), rader: simskolaRader(k) }))
+  .sort((a, b) => (a.barn?.pris ?? 9e9) - (b.barn?.pris ?? 9e9) || a.k.namn.localeCompare(b.k.namn, "sv"));
+const medBarn = kommuner.filter((x) => x.barn);
+const lagst = medBarn[0], hogst = medBarn.at(-1);
+const minGrupp = (x, g) => { const r = x.rader.filter((r) => r.grupp === g && !r.ickeKommuninvanare); return r.length ? Math.min(...r.map((r) => r.pris)) : null; };
+const ickeBoende = kommuner.filter((x) => x.rader.some((r) => r.ickeKommuninvanare));
+const badSimskola = KAT.enheter.filter((e) => harFac(e, "simskola"));
+const badBabysim = KAT.enheter.filter((e) => harFac(e, "babysim"));
+const perLan = KAT.lan.map((l) => ({ l, n: badSimskola.filter((e) => e.lan === l.namn).length, b: badBabysim.filter((e) => e.lan === l.namn).length }))
+  .filter((x) => x.n || x.b).sort((a, b) => b.n - a.n);
+const kr = (n) => (n == null ? "–" : `${tal(n)} kr`);
+
+const avsnitt = [
+  { id: "simkunnig", rubrik: "Vad betyder det att vara simkunnig?" },
+  { id: "skolan", rubrik: "Simkravet i skolan enligt Lgr22" },
+  { id: "nivaer", rubrik: "Från babysim till crawl – nivåerna" },
+  { id: "kostnad", rubrik: "Vad kostar simskola?" },
+  { id: "sommar", rubrik: "Sommarsimskola och intensivkurs" },
+  { id: "vuxen", rubrik: "Simskola för tonåringar och vuxna" },
+  { id: "plats", rubrik: "Så får ditt barn en plats" },
+  { id: "bad", rubrik: "Bad med simskola och babysim per län" },
+];
+const fragor = [
+  { fraga: "När ska man vara simkunnig enligt skolan?", svar: "För betyget E i idrott och hälsa i slutet av årskurs 6 ska eleven simma 200 meter i en följd, varav 50 meter i ryggläge, och kunna hantera nödsituationer på land och vid vatten. Samma krav gäller i årskurs 9." },
+  { fraga: "Vad kostar simskola?", svar: `Bland de ${SIMSKOLA_RIKS.antal} kommuner där vi har hittat kursavgiften kostar en simskolekurs för barn ${SIMSKOLA_RIKS.barn} kr i mittvärde. Babysim och minisim är dyrare, med ett mittvärde på ${SIMSKOLA_RIKS.baby} kr per kurs.` },
+  { fraga: "Från vilken ålder kan barn gå i simskola?", svar: "Babysim börjar ofta när barnet är några månader. I Gislaved erbjuds till exempel babysim från 3 månader till 2 år. Vanlig simskola utan förälder i vattnet börjar oftast vid 4–6 år." },
+  { fraga: "Vad är definitionen av simkunnig?", svar: "Svensk Simidrott räknar den som simkunnig som kan falla i vattnet, få huvudet under ytan och efter att ha tagit sig upp till ytan simma 200 meter på djupt vatten, varav 50 meter på rygg." },
+  { fraga: "Hur många barn klarar simkravet i årskurs 6?", svar: "Lärarna bedömde att 93 procent av eleverna i årskurs 6 nådde kravet att simma 200 meter varav 50 på rygg läsåret 2021/22, enligt Skolverket. År 2014 var andelen 95 procent." },
+  { fraga: "Finns det simskola för vuxna?", svar: `Ja. Många kommuner har vuxensimskola eller crawlkurser. Mittvärdet för en vuxenkurs är ${SIMSKOLA_RIKS.vuxen} kr bland kommunerna i vår sammanställning.` },
+];
+const titel = "Simskola – nivåer, simkravet i skolan och vad en kurs kostar";
+const beskrivning = `Allt om simskola: babysim, nivåer, skolans krav på 200 meter varav 50 på rygg och vad en kurs kostar – mittvärdet är ${SIMSKOLA_RIKS.barn} kr i ${SIMSKOLA_RIKS.antal} kommuner.`;
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Simskola – från babysim till 200 meter"
+  svar={`Simskola för barn börjar oftast vid <strong>4–6 års ålder</strong>, och babysim redan när barnet är några månader. Målet är att bli simkunnig: att kunna <strong>simma 200 meter, varav 50 på rygg</strong>, efter att ha fallit i djupt vatten. Det är också kravet i skolan i årskurs 6. En kurs för barn kostar i mitten <strong>${SIMSKOLA_RIKS.barn} kr</strong> i de ${SIMSKOLA_RIKS.antal} kommuner där vi har hittat priset.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Simskola", href: "/simskola/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={PUBLICERAD} avsnitt={avsnitt} fragor={fragor}
+  relaterat={[
+    { namn: "Vad kostar simhallen?", href: "/simhall-priser/", text: "Entrépriser i hela landet" },
+    { namn: "Äventyrsbad", href: "/aventyrsbad/", text: "Lek, rutschkanor och varma bassänger" },
+    { namn: "50-metersbassänger", href: "/50-meter/", text: "Långbanor för träning" },
+    { namn: "Hitta simhall nära dig", href: "/", text: "Sök på din ort" },
+  ]}
+  kallor={[
+    { namn: "Svensk Simidrott – simkunnighet", url: "https://svensksimidrott.se/simkunnighet", text: "definitionen av simkunnig och simmärket Vattenprovet", datum: PUBLICERAD },
+    { namn: "Svenska Simförbundets förtydligande till Lgr22 (3 januari 2024)", url: "https://svensksimidrott.se/download/18.8bdc0bc18cb8e33eb581d63/1704359231842/Svenska%20Simf%C3%B6rbundets%20f%C3%B6rtydligande%20till%20Lgr%2022%20240103.pdf", text: "centralt innehåll, betygskriterier och vattenvana", datum: PUBLICERAD },
+    { namn: "Skolverket – Simkunnighet i årskurs 6, läsåret 2021/22 (rapport 2022:16)", url: "https://www.skolverket.se/download/18.64ce3790183ff475a6413df/1669965670875/pdf10534.pdf", text: "andelen elever som når kravet", datum: PUBLICERAD },
+    { namn: "Kommunernas och badens sidor om simskola", text: `kursavgifter i ${SIMSKOLA_RIKS.antal} kommuner, avlästa av simhallar.se`, datum: SIMSKOLA_RIKS.datum },
+  ]}>
+
+  <h2 id="simkunnig">Vad betyder det att vara simkunnig?</h2>
+  <p>I Sverige finns en gemensam definition som simklubbar, skolor och kommuner utgår från. Svensk Simidrott formulerar den så här: simkunnig är den som kan falla i vattnet, få huvudet under ytan och efter att ha tagit sig upp till ytan simma 200 meter på djupt vatten, varav 50 meter på rygg.</p>
+  <p>Ryggsimmet finns med av en anledning. Den som orkar ligga på rygg kan vila, andas fritt och hålla sig flytande tills hjälp kommer. Att falla i och komma upp är också en del av provet, eftersom det är så de flesta olyckor börjar – ingen planerar att hamna i vattnet.</p>
+  <p>Svensk Simidrott beskriver simkunnighet som en färskvara och rekommenderar att man testar sig varje år, till exempel genom att ta simmärket Vattenprovet, som motsvarar definitionen. För barn som inte är redo finns flera märken på vägen dit.</p>
+
+  <h2 id="skolan">Simkravet i skolan enligt Lgr22</h2>
+  <p>Simning är en del av ämnet idrott och hälsa i grundskolan. I läroplanen Lgr22 lyder betygskriteriet för betyget E i slutet av årskurs 6: eleven hanterar nödsituationer på land och vid vatten samt simmar 200 meter i en följd varav 50 meter i ryggläge. Samma formulering gäller i årskurs 9.</p>
+  <p>Det centrala innehållet bygger upp mot kravet steg för steg:</p>
+  <div class="tabell sim-guide-tabell"><table>
+    <thead><tr><th>Årskurs</th><th>Det här ska undervisningen ta upp</th></tr></thead>
+    <tbody>
+      <tr><td>1–3</td><td>Rörelser i vatten och vattenvana. Att balansera, flyta och simma i mag- och ryggläge.</td></tr>
+      <tr><td>4–6</td><td>Simning i mag- och ryggläge. Badvett och säkerhet vid vatten under olika årstider, nödsituationer med hjälpredskap.</td></tr>
+      <tr><td>7–9</td><td>Olika simsätt i mag- och ryggläge. Nödsituationer i och vid vatten med hjälpredskap.</td></tr>
+    </tbody>
+  </table></div>
+  <p>Läroplanen säger inte vilket simsätt eleven ska använda för de första 150 metrarna, bara att 50 meter ska vara i ryggläge. Det betonar Svenska Simförbundet i sitt förtydligande av Lgr22.</p>
+  <p>De flesta klarar kravet, men inte alla. Skolverket frågade lärare i idrott och hälsa läsåret 2021/22, och de bedömde att 93 procent av eleverna i årskurs 6 når kravet att simma 200 meter varav 50 på rygg. År 2014 var andelen 95 procent. De sju procent som inte når kravet motsvarar ungefär 8 300 elever. Skillnaderna mellan skolor är tydliga: på skolor där färre föräldrar har eftergymnasial utbildning bedömdes 89 procent nå kravet, mot 95 procent på de andra.</p>
+  <p>Skolans simundervisning räcker inte alltid. Därför är simskola på fritiden fortfarande vanligt, och flera kommuner har särskilda kurser för elever i mellan- och högstadiet som inte kan simma – i Gislaved kostar en sådan intensivkurs 550 kr.</p>
+
+  <h2 id="nivaer">Från babysim till crawl – nivåerna</h2>
+  <p>Simskolor delar in barnen i nivåer, ofta med djurnamn som Sjöstjärnan, Sjöhästen, Korallen eller Baddaren. Namnen skiljer sig mellan simskolor, men stegen liknar varandra.</p>
+  <p><strong>Babysim och minisim.</strong> Föräldern är med i vattnet. Barnet vänjer sig vid att vara blött, att flyta och att bli doppat. I Gislaved riktar sig babysim till barn från 3 månader till 2 år, och minisimmet tar vid därefter.</p>
+  <p><strong>Vattenvana.</strong> Det första steget mot att simma själv. Svenska Simförbundet räknar upp vad det innebär: att kunna blåsa ut luft under vattnet, doppa hela huvudet, hoppa i från kanten, förflytta sig, hålla balansen, flyta i mag- och ryggläge, glida med ansiktet i vattnet och vända sig från rygg till mage.</p>
+  <p><strong>Simskola.</strong> Här lär sig barnet bröstsim och ryggsim. Starten skiljer sig: Mjölby tar emot barn från 4 år, Ösmo simhall i Nynäshamn från 5–6 år och Olofströms sommarsimskola från 6 år. En kurs är ofta 6–15 tillfällen på 30–45 minuter.</p>
+  <p><strong>Fortsättning och teknik.</strong> När barnet är simkunnigt går många vidare till crawl- och medleykurser eller till en simklubb. Piteå säljer till exempel medleysimskola, och Sigtuna har crawlkurs.</p>
+
+  <h2 id="kostnad">Vad kostar simskola?</h2>
+  <p>Vi har läst av kursavgifter från kommunernas och badens egna sidor. I {SIMSKOLA_RIKS.antal} kommuner har vi hittat priset på minst en kurs. Mittvärdet för en kurs för barn är {kr(SIMSKOLA_RIKS.barn)}, för babysim och minisim {kr(SIMSKOLA_RIKS.baby)} och för vuxna {kr(SIMSKOLA_RIKS.vuxen)}.</p>
+  {lagst && hogst && <p>Billigast är {lagst.k.namn} med {kr(lagst.barn.pris)} för en barnkurs, och dyrast {hogst.k.namn} med {kr(hogst.barn.pris)}. Jämför antalet tillfällen innan du drar slutsatser: i Tranemo omfattar kursen 6 tillfällen, i Katrineholm 14 tillfällen för 785 kr. Räknat per gång kan en dyr kurs vara billig.</p>}
+  <div class="tabell sim-guide-tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Barn</th><th class="num">Babysim/minisim</th><th class="num">Vuxen</th></tr></thead>
+    <tbody>{kommuner.map((x) => <tr><td><a href={`${x.k.href}#simskola`}>{x.k.namn}</a></td><td class="num">{kr(x.barn?.pris)}</td><td class="num">{kr(minGrupp(x, "baby"))}</td><td class="num">{kr(minGrupp(x, "vuxen"))}</td></tr>)}</tbody>
+  </table></div>
+  <p>Lägsta pris per kurs för kommunens invånare. {ickeBoende.length > 0 && <>I {ickeBoende.map((x) => x.k.namn).join(", ")} betalar den som inte bor i kommunen mer. </>}{(() => { const bada = kommuner.filter((x) => x.barn && minGrupp(x, "baby") != null); const dyrare = bada.filter((x) => minGrupp(x, "baby") > x.barn.pris); return bada.length ? `I ${dyrare.length} av de ${bada.length} kommuner som har pris för både simskola och babysim är babysimmet dyrast.` : ""; })()}</p>
+
+  <h2 id="sommar">Sommarsimskola och intensivkurs</h2>
+  <p>Många kommuner ordnar sommarsimskola under skollovet, ofta utomhus eller i en kort och intensiv form. Det är ett sätt att hinna lära sig mycket på kort tid, och priset är ofta lägre än för terminskurser. I Olofström kostar sommarsimskolan för barn som ska börja årskurs 1 500 kr för 14 tillfällen. I Sotenäs finns sommarsimskola både utomhus och inomhus.</p>
+  <p>Gustavsbergsbadet i Värmdö har intensivsimskola under stora delar av sommarlovet, 5 gånger 40 minuter för 1 100 kr. Enköping och Heby har också sommarkurser. Anmälan till sommarkurserna brukar öppna under våren – håll koll på kommunens sida.</p>
+
+  <h2 id="vuxen">Simskola för tonåringar och vuxna</h2>
+  <p>Det är aldrig för sent att lära sig simma. Många kommuner har kurser för tonåringar som inte hann bli simkunniga i skolan, och för vuxna. Botkyrka har simskola för 11–17 år och för vuxna från 16 år. Värnamo skiljer på simskola upp till 17 år (711 kr) och för vuxna från 18 år (929 kr).</p>
+  <p>Vuxenkurser handlar ofta om att bli trygg i vattnet och om teknik, till exempel crawl. Norrtälje säljer vuxensimskola som klippkort med fem lektioner. Mittvärdet för en vuxenkurs bland kommunerna i vår sammanställning är {kr(SIMSKOLA_RIKS.vuxen)}.</p>
+
+  <h2 id="plats">Så får ditt barn en plats</h2>
+  <ol>
+    <li><strong>Kolla din kommun först.</strong> De flesta simhallar ägs av kommunen, och simskolan bokas via kommunens eller badets webbplats. På kommunsidorna här ser du vilka bad som har simskola.</li>
+    <li><strong>Titta på simklubbarna.</strong> Svensk Simidrott hänvisar till de lokala föreningarna, som har lång erfarenhet av att lära barn och vuxna att simma.</li>
+    <li><strong>Var ute i tid.</strong> Platserna släpps ofta inför varje termin och sommarlov. Många bad öppnar anmälan några veckor innan kursen börjar.</li>
+    <li><strong>Välj rätt nivå.</strong> Malmö stad och andra kommuner har beskrivningar av vad barnet ska kunna för varje nivå. Om barnet hamnar för högt blir det otryggt, och för lågt blir det tråkigt.</li>
+    <li><strong>Räkna med entrén.</strong> En del vuxenkurser gäller exklusive entré – i Tierp står det uttryckligen.</li>
+  </ol>
+
+  <h2 id="bad">Bad med simskola och babysim per län</h2>
+  <p>{tal(badSimskola.length)} av de {tal(KAT.enheter.length)} baden på sajten nämner simskola på sin webbplats och {tal(badBabysim.length)} har babysim. Det är en undre gräns: bad som inte beskriver sin verksamhet på nätet syns inte här.</p>
+  <div class="tabell sim-guide-tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Bad med simskola</th><th class="num">Bad med babysim</th></tr></thead>
+    <tbody>{perLan.map((x) => <tr><td><a href={x.l.href}>{x.l.namn}</a></td><td class="num">{x.n}</td><td class="num">{x.b}</td></tr>)}</tbody>
+  </table></div>
+</Guide>
+
+<style>
+  .sim-guide-tabell { margin-block: 1rem; }
+</style>

@@ -1,0 +1,111 @@
+---
+// Guide + lista: 50-metersbassänger (långbana). Ersätter urvalssidan /50-meter/ på samma URL – listan per län finns kvar.
+// Egen data: bassänger med längd och temperatur, typ, entré och öppettider från badens egna sidor.
+import Guide from "@natverk/core/Guide.astro";
+import EnhetLista from "@natverk/core/katalog/EnhetLista.astro";
+import OppetNuSkript from "@natverk/core/katalog/OppetNuSkript.astro";
+import { rakna, tolkaIntervall, oppetHelg, DAGAR } from "@natverk/core/katalog.js";
+import { SITE, KAT } from "../site.js";
+import { PUBLICERAD, BAD_50, bassanger, ar50, pris, median, harFac } from "../lib/bad.js";
+
+const st = [...BAD_50].sort((a, b) => a.lan.localeCompare(b.lan, "sv") || a.kommun.localeCompare(b.kommun, "sv"));
+const perLan = KAT.lan.map((l) => ({ lan: l, enheter: st.filter((e) => e.lan === l.namn) })).filter((x) => x.enheter.length);
+const utanLan = KAT.lan.filter((l) => !st.some((e) => e.lan === l.namn));
+const storst = rakna(st, (e) => e.lan).slice(0, 3);
+const kommunerMed = rakna(st, (e) => e.kommun).filter(([, n]) => n > 1);
+const ute = st.filter((e) => e.typ === "utomhusbad");
+const inne = st.filter((e) => e.typ !== "utomhusbad");
+const temp50 = st.map((e) => ({ e, t: bassanger(e).find((b) => ar50(b) && b.temp_c)?.temp_c })).filter((x) => x.t).sort((a, b) => b.t - a.t);
+const medT = median(temp50.map((x) => x.t));
+const prisLista = st.filter((e) => pris(e) != null);
+const tidigt = (e) => DAGAR.slice(0, 5).some((d) => (tolkaIntervall(e.oppettider?.[d]) ?? []).some(([a]) => a <= 7 * 60));
+const medTider = st.filter((e) => e.oppettider);
+const morgon = medTider.filter(tidigt);
+const sondag = medTider.filter((e) => oppetHelg(e, "sun") === true);
+const motion = st.filter((e) => harFac(e, "motionssim"));
+const href = (e) => (e.egenSida ? e.href : KAT.kommuner.find((k) => k.namn === e.kommun)?.href ?? "/");
+const typNamn = { simhall: "Simhall", badhus: "Badhus", "äventyrsbad": "Äventyrsbad", utomhusbad: "Utomhus" };
+const g = (x) => String(x).replace(".", ",");
+
+const avsnitt = [
+  { id: "bana", rubrik: "Kortbana och långbana" },
+  { id: "antal", rubrik: "Hur många 50-metersbassänger finns det?" },
+  { id: "tabell", rubrik: "Alla långbanor i en tabell" },
+  { id: "ute", rubrik: "Inomhus eller utomhus" },
+  { id: "temp", rubrik: "Vattentemperatur i 50-metersbassängen" },
+  { id: "varfor", rubrik: "Varför simma på långbana?" },
+  { id: "tider", rubrik: "Morgonsim och söndagar" },
+  { id: "lista", rubrik: "50-metersbassänger län för län" },
+];
+const fragor = [
+  { fraga: "Vad är skillnaden mellan kortbana och långbana?", svar: "Kortbana är en 25-metersbassäng och långbana en 50-metersbassäng. Tävlingar på långbana räknas separat, och många motionssimmare föredrar långbanan för att slippa vändningar." },
+  { fraga: "Hur många 50-metersbassänger finns det i Sverige?", svar: `Vi har hittat ${st.length} bad med 50-metersbassäng på badens egna webbplatser, ${inne.length} inomhus eller under tak och ${ute.length} utomhus. Listan är en undre gräns.` },
+  { fraga: "Var finns flest 50-metersbassänger?", svar: `Flest finns i ${storst.map(([l, n]) => `${l} (${n})`).join(", ")}.` },
+  { fraga: "Hur varm är en 50-metersbassäng?", svar: temp50.length ? `Bland de ${temp50.length} långbanor som anger temperatur är mittvärdet ${g(medT)} grader, mellan ${g(temp50.at(-1).t)} och ${g(temp50[0].t)} grader.` : "De flesta motionsbassänger håller runt 27 grader." },
+  { fraga: "Hur många längder är en kilometer i en 50-metersbassäng?", svar: "20 längder. I en 25-metersbassäng är det 40 längder, med dubbelt så många vändningar." },
+  { fraga: "Vilka län saknar 50-metersbassäng?", svar: utanLan.length ? `Vi har inte hittat någon långbana i ${utanLan.map((l) => l.namn).join(", ")}. Det kan finnas bad som inte anger bassänglängden på sin webbplats.` : "Vi har hittat minst en långbana i varje län." },
+];
+const titel = `50-metersbassäng – ${st.length} simhallar med långbana`;
+---
+<Guide site={SITE} titel={titel}
+  beskrivning={`Alla ${st.length} simhallar och utebad med 50-metersbassäng i Sverige per län – inomhus och utomhus, vattentemperatur, entré och vilka som öppnar tidigt.`}
+  h1="Simhallar med 50-metersbassäng"
+  svar={`Vi har hittat <strong>${st.length} bad med 50-metersbassäng</strong> (långbana) i ${perLan.length} av 21 län. ${inne.length} är inomhus eller i anslutning till en simhall och ${ute.length} är utomhusbad. Flest finns i ${storst[0][0]}. En kilometer är 20 längder på långbana mot 40 på kortbana.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "50 meter", href: "/50-meter/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={PUBLICERAD} avsnitt={avsnitt} fragor={fragor}
+  relaterat={[
+    { namn: "Äventyrsbad", href: "/aventyrsbad/", text: "Rutschkanor och varma bassänger" },
+    { namn: "Vad kostar simhallen?", href: "/simhall-priser/", text: "Entré i hela landet" },
+    { namn: "Simskola och crawlkurs", href: "/simskola/", text: "Lär dig simma längre" },
+    { namn: "Alla guider", href: "/guider/" },
+  ]}
+  kallor={[
+    { namn: "Badens och kommunernas egna webbplatser", text: "bassänglängder, temperaturer, öppettider och entré, avlästa av simhallar.se", datum: PUBLICERAD },
+    { namn: "OpenStreetMap", url: "https://www.openstreetmap.org/copyright", text: "läge för baden, © OpenStreetMap-bidragsgivare (ODbL)" },
+  ]}>
+
+  <h2 id="bana">Kortbana och långbana</h2>
+  <p>En vanlig svensk simhall har en 25-metersbassäng. Den kallas kortbana. En 50-metersbassäng kallas långbana, och det är i den som de stora internationella mästerskapen simmas, till exempel olympiska spelen. Tider från kortbana och långbana jämförs inte med varandra – rekord och resultatlistor förs separat för de två banlängderna.</p>
+  <p>För en motionssimmare är skillnaden framför allt rytmen. På långbana simmar du dubbelt så långt mellan varje vändning, och det blir lättare att hitta ett jämnt tempo. Samtidigt försvinner de korta vilopauserna vid kanten, så samma distans känns ofta tyngre i början.</p>
+
+  <h2 id="antal">Hur många 50-metersbassänger finns det?</h2>
+  <p>Det finns inget officiellt register över bassänglängder i Sverige. Vi har gått igenom badens och kommunernas egna webbplatser och hittat {st.length} bad som anger att de har en 50-metersbassäng. Listan är en undre gräns: ett bad som inte skriver ut längden på sin webbplats kommer inte med. Vet du ett bad som saknas? Skriv till oss via <a href="/om/">Om-sidan</a>.</p>
+  <p>Långbanorna finns framför allt i de större städerna. {kommunerMed.length > 0 && <>{kommunerMed.map(([k, n], i) => <>{i > 0 && (i === kommunerMed.length - 1 ? " och " : ", ")}{k} ({n})</>)} har mer än en. </>}Men flera mindre kommuner har också en, ibland som utomhusbad och ibland i en simhall.</p>
+  {utanLan.length > 0 && <p>I {utanLan.map((l) => l.namn).join(", ")} har vi inte hittat någon 50-metersbassäng alls.</p>}
+
+  <h2 id="tabell">Alla långbanor i en tabell</h2>
+  <div class="tabell sim-guide-tabell"><table>
+    <thead><tr><th>Bad</th><th>Kommun</th><th>Typ</th><th class="num">Temp.</th><th class="num">Vuxen</th></tr></thead>
+    <tbody>{st.map((e) => { const t = bassanger(e).find((b) => ar50(b) && b.temp_c)?.temp_c; return <tr><td><a href={href(e)}>{e.namn}</a></td><td>{e.kommun}</td><td>{typNamn[e.typ] ?? e.typ}</td><td class="num">{t ? `${g(t)} °C` : "–"}</td><td class="num">{pris(e) != null ? `${pris(e)} kr` : "–"}</td></tr>; })}</tbody>
+  </table></div>
+  <p>Temperaturen gäller 50-metersbassängen när badet anger den. Priset är en vuxenbiljett. {prisLista.length} av de {st.length} baden visar sitt pris, med ett mittvärde på {median(prisLista.map((e) => pris(e)))} kr.</p>
+
+  <h2 id="ute">Inomhus eller utomhus</h2>
+  <p>{ute.length} av långbanorna i listan är utomhusbad: {ute.map((e, i) => <>{i > 0 && (i === ute.length - 1 ? " och " : ", ")}<a href={href(e)}>{e.namn}</a> i {e.kommun}</>)}. De har normalt öppet bara på sommaren. Några simhallar i listan har också sin 50-metersbassäng utomhus, så kolla badets sida om du vill simma långbana i november.</p>
+  <p>{inne.length} bad har långbanan inomhus eller som del av en simhall. Där kan du simma året runt, men banor kan vara bokade för simklubbar och skolor.</p>
+
+  <h2 id="temp">Vattentemperatur i 50-metersbassängen</h2>
+  {temp50.length > 0 ? <p>{temp50.length} av baden anger temperaturen i 50-metersbassängen. Mittvärdet är {g(medT)} grader. Varmast är {temp50[0].e.namn} med {g(temp50[0].t)} grader, och svalast {temp50.at(-1).e.namn} med {g(temp50.at(-1).t)} grader. En långbana för träning hålls oftast svalare än en lekbassäng, eftersom den som simmar fort blir varm.</p> : <p>Få bad anger temperaturen i sin långbana.</p>}
+
+  <h2 id="varfor">Varför simma på långbana?</h2>
+  <p>Räkna på det: 1 000 meter är 20 längder i en 50-metersbassäng men 40 längder i en 25-metersbassäng. På långbana gör du alltså hälften så många vändningar. Det ger mer simning per meter och liknar mer simning i öppet vatten, där det inte finns någon kant att vila mot.</p>
+  <ul>
+    <li><strong>Du som tränar inför ett öppet vattensim</strong> har nytta av att vänja dig vid längre sträckor utan paus.</li>
+    <li><strong>Du som tävlar</strong> behöver träna på den banlängd som tävlingen simmas på.</li>
+    <li><strong>Du som motionssimmar</strong> får lättare att hålla räkningen på längderna – och slipper trängas vid kanten.</li>
+  </ul>
+  <p>Nackdelen är att det är längre till kanten om du behöver vila. Är du ovan, börja i en bana nära bassängkanten.</p>
+
+  <h2 id="tider">Morgonsim och söndagar</h2>
+  <p>Av de {medTider.length} baden med långbana där vi har öppettider öppnar {morgon.length} klockan 07 eller tidigare minst en vardag, och {sondag.length} har öppet på söndagar. {motion.length} av baden nämner motionssim särskilt. Tiderna gäller hela anläggningen – banor kan vara bokade för skolsim eller klubbträning, så titta på badets schema innan du åker.</p>
+  {morgon.length > 0 && <p>Långbanor som öppnar tidigt: {morgon.map((e, i) => <>{i > 0 && ", "}<a href={href(e)}>{e.namn}</a></>)}.</p>}
+
+  <h2 id="lista">50-metersbassänger län för län</h2>
+  <div class="lank-rad">{perLan.map((x) => <a href={`#${x.lan.slug}`}>{x.lan.kortnamn} ({x.enheter.length})</a>)}</div>
+  {perLan.map((x) => <><h3 id={x.lan.slug}>50-metersbassänger i {x.lan.namn}</h3><EnhetLista enheter={x.enheter} visaKommun /></>)}
+  <OppetNuSkript slot="skript" />
+</Guide>
+
+<style>
+  .sim-guide-tabell { margin-block: 1rem; }
+</style>

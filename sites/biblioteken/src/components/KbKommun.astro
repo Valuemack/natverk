@@ -1,0 +1,65 @@
+---
+// Kommunens folkbibliotek i KB:s officiella statistik: besök, lån, nät, öppettider, e-lån, fjärrlån och kostnad,
+// jämfört med länet, riket och grannkommunerna. All text kommer från SITE.rost.kb (src/rost.js).
+import { oppetHelg, harOppettider, grannkommuner } from "@natverk/core/katalog.js";
+import { KB, AR, RIKET, kbRad, nyckeltal, plats, lanTal, komma, heltal } from "../lib/kb.js";
+import { SITE, KAT } from "../site.js";
+
+const { kommun: k } = Astro.props;
+const T = SITE.rost.kb;
+const r = kbRad(k.namn);
+const t = nyckeltal(r);
+const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
+const L = lan ? lanTal(lan.namn) : null;
+const grannar = grannkommuner(k, KAT.kommuner, 4).map((g) => ({ namn: g.namn, href: g.href, t: nyckeltal(kbRad(g.namn)) }));
+const huvud = k.enheter.find((e) => e.typ === "huvudbibliotek");
+const filialer = k.enheter.filter((e) => e !== huvud && e.typ !== "bokbuss");
+const sondag = k.enheter.filter((e) => oppetHelg(e, "sun") === true);
+const medTider = k.enheter.filter(harOppettider).length;
+const p = t ? { besok: plats(k.namn, "besok"), kostnad: plats(k.namn, "kostnad") } : {};
+const c = { k, r, t, R: RIKET, AR, p, grannar, huvud, filialer: huvud ? filialer : [], ovriga: k.enheter, sondag, medTider };
+const block = t ? [
+  ["anvandning", T.anvandning(c)],
+  ["nat", T.nat(c)],
+  ["tider", T.tider(c)],
+  ["digitalt", T.digitalt(c)],
+  ["pengar", T.pengar(c)],
+].filter(([, s]) => s.length) : [];
+const rader = t ? [
+  { namn: k.namn, t, egen: true },
+  ...(L ? [{ namn: lan.namn, t: L }] : []),
+  { namn: "Riket", t: RIKET },
+  ...grannar.filter((g) => g.t).map((g) => ({ namn: g.namn, href: g.href, t: g.t })),
+] : [];
+---
+{t && (
+  <section class="bib-kb" aria-labelledby="bib-kb-rubrik">
+    {block.map(([id, meningar], i) => (
+      <>
+        <h2 id={i === 0 ? "bib-kb-rubrik" : `bib-kb-${id}`}>{T.rubrik[id](k)}</h2>
+        <p set:html={meningar.join(" ")} />
+      </>
+    ))}
+    <h2 id="bib-kb-tabell">{T.rubrik.tabell(k)}</h2>
+    <div class="bib-kb-tabell"><table>
+      <thead><tr><th></th><th>Besök/inv.</th><th>Lån/inv.</th><th>Aktiva låntagare</th><th>Kr/inv.</th><th>E-lån/1 000 inv.</th></tr></thead>
+      <tbody>{rader.map((x) => (
+        <tr class={x.egen ? "bib-kb-egen" : undefined}>
+          <th scope="row">{x.href ? <a href={x.href}>{x.namn}</a> : x.namn}</th>
+          <td>{komma(x.t.besok)}</td><td>{komma(x.t.lan)}</td><td>{x.t.aktiva != null && x.t.aktiva < 90 ? `${komma(x.t.aktiva, 0)} %` : "–"}</td>
+          <td>{heltal(x.t.kostnad)}</td><td>{heltal(x.t.eLan)}</td>
+        </tr>
+      ))}</tbody>
+    </table></div>
+    <p class="bib-kb-not">{T.tabellNot(c)} <a href={KB.url} rel="noopener">Källa: KB, Bibliotek {AR}</a>.</p>
+  </section>
+)}
+
+<style>
+  .bib-kb-tabell { overflow-x: auto; margin: 0.5rem 0 0.25rem; }
+  .bib-kb-tabell table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  .bib-kb-tabell th, .bib-kb-tabell td { padding: 0.35rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); text-align: right; white-space: nowrap; }
+  .bib-kb-tabell th[scope="row"], .bib-kb-tabell thead th:first-child { text-align: left; }
+  .bib-kb-egen { background: color-mix(in srgb, #7a3e9d 10%, transparent); font-weight: 600; }
+  .bib-kb-not { font-size: 0.85rem; opacity: 0.8; }
+</style>

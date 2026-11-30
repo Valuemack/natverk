@@ -1,0 +1,29 @@
+---
+// Enhetssidans ruta: badets entré mot kommun, län och land, och bassängerna i korthet. Text från SITE.rost.sim.
+import { SITE } from "../site.js";
+import { avstandKm } from "@natverk/core/katalog.js";
+import { RIKS, pris, lanMedian, narmastPris, bassanger, ar50, ar25, BAD_50 } from "../lib/bad.js";
+const { enhet: e, kommun } = Astro.props;
+const S = SITE.rost.sim;
+const p = pris(e);
+const andra = kommun.enheter.filter((x) => x !== e && pris(x) != null);
+const kommunMin = andra.length ? Math.min(...andra.map((x) => pris(x))) : null;
+const prisText = p != null
+  ? S.enhetPris({ e, p, riks: RIKS, lan: { namn: e.lan, ...lanMedian(e.lan) }, kommunMin, nKommun: kommun.enheter.length })
+  : S.enhetUtanPris({ e, nara: e.lat != null ? narmastPris(e, 1)[0] : null });
+const b = bassanger(e);
+const lang = e.lat == null ? null : BAD_50.filter((x) => x !== e && x.lat != null).map((x) => ({ e: x, km: avstandKm(e, x) })).sort((a, c) => a.km - c.km)[0] ?? null;
+const bassText = S.enhetBass({ e, n50: b.filter(ar50).length, n25: b.filter(ar25).length, antal: b.length, lang: lang && lang.km <= 150 ? lang : null });
+---
+{(prisText || bassText) && (
+  <aside class="sim-jamfor-ruta">
+    <h2 class="sim-jamfor-ruta-h">{S.enhetRubrik(e)}</h2>
+    {prisText && <p>{prisText} <a href="/simhall-priser/">Alla priser</a></p>}
+    {bassText && <p>{bassText}{b.some(ar50) && <> Se <a href="/50-meter/">alla 50-metersbassänger</a>.</>}</p>}
+  </aside>
+)}
+<style>
+  .sim-jamfor-ruta { border-left: 4px solid var(--farg, #007c91); padding: .4rem 1rem; margin-block: 1.2rem; background: color-mix(in srgb, var(--farg, #007c91) 6%, transparent); }
+  .sim-jamfor-ruta-h { font-size: 1.05rem; margin: .2rem 0 .4rem; }
+  .sim-jamfor-ruta p { margin: .3rem 0; }
+</style>

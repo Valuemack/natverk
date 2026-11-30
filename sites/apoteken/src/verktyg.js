@@ -1,23 +1,26 @@
 // Startsidans sökverktyg: sajtens egna filter, extra rad i träfflistan och nyckeltal.
 // Testerna körs vid bygget och skrivs som id:n i /narmaste.json (se @natverk/core/katalog/Sokverktyg.astro).
-import { oppetHelg, sentOppet, invanarePer, talText, FOLK_SVERIGE } from "@natverk/core/katalog.js";
+// apoteken.nu är registret: filtren och siffrorna handlar om kedja och tillståndshavare. Tider (söndag,
+// kväll, helgdag) hör till jourapotek.se.
+import { invanarePer, talText, FOLK_SVERIGE } from "@natverk/core/katalog.js";
 import { KAT } from "./site.js";
 const E = KAT.enheter;
-const antal = (f) => E.filter(f).length;
 const t = (n) => talText(n);
+const kedja = (namn) => (e) => e.kedja === namn;
 export const VERKTYG = {
-  rubrik: "Hitta ett apotek som har öppet",
+  rubrik: "Hitta apotek nära dig",
   oppetNu: true,
   filter: [
-    { id: "sondag", namn: "Söndagsöppet", test: (e) => oppetHelg(e, "sun") === true },
-    { id: "lordag", namn: "Lördagsöppet", test: (e) => oppetHelg(e, "sat") === true },
-    { id: "kvall", namn: "Öppet efter 20", test: sentOppet },
+    { id: "kronans", namn: "Kronans Apotek", test: kedja("Kronans Apotek") },
+    { id: "apoteket", namn: "Apoteket", test: kedja("Apoteket") },
+    { id: "hjartat", namn: "Apotek Hjärtat", test: kedja("Apotek Hjärtat") },
+    { id: "doz", namn: "DOZ Apotek", test: kedja("DOZ Apotek") },
   ],
-  rad: (e) => e.kedja ?? null,
+  rad: (e) => [e.kedja, e.tillstandshavare && !(e.kedja && e.tillstandshavare.startsWith(e.kedja)) ? e.tillstandshavare : null].filter(Boolean).join(" · ") || null,
   siffror: [
     { varde: t(E.length), text: "apotek i registret" },
-    { varde: t(antal((e) => oppetHelg(e, "sun") === true)), text: "har söndagsöppet" },
-    { varde: t(antal(sentOppet)), text: "har öppet efter 20", href: "/jourapotek/" },
+    { varde: t(new Set(E.map((e) => e.tillstandshavare)).size), text: "tillståndshavare", href: "/guider/apotekskedjor/" },
+    { varde: t(new Set(E.map((e) => e.kommun)).size), text: "kommuner med apotek" },
     { varde: t(invanarePer(FOLK_SVERIGE, E.length)), text: "invånare per apotek" },
   ],
 };

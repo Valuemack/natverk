@@ -10,6 +10,7 @@ Node 24, inga beroenden. Kör från `natverk/sites/simhallar/`.
 | `02-crawl.mjs` | Fokuserad crawl per kommun: sitemap, navigation, sök-URL:er, länkade anläggnings-/operatörssajter + Medley och Actic. Sparar fakta-text, JSON-LD och länkar per sida i `data/raw/pages/<kommunkod>.json` | ja |
 | `03-extract.mjs` | Offline: sidor -> anläggningar med öppettider (per del), priser, bassänger, faciliteter, adress, telefon, avvikelser -> `data/raw/facilities.json` | nej |
 | `10-build.mjs` | Matchar mot OSM (`../osm-data/data/simhallar.json`, endast läsning), skapar nya poster från webben, stabila id/slugs -> `data/simhallar.json`, `data/kommuner.json`, `data/rapport.json` | nej |
+| `20-simskola.mjs` | Offline: kursavgifter för simskola, babysim och vuxenkurser ur sidorna -> `data/simskola.json` (kommunsidorna och /simskola/). Prisrättelser för entré läggs för hand i `data/pris-rattelser.json` | nej |
 | `run-all.mjs` | Hela kedjan med retry och skydd mot försämrat resultat | ja |
 
 ```

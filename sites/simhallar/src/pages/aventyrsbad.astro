@@ -1,0 +1,116 @@
+---
+// Guide + lista: äventyrsbad i Sverige. Ersätter urvalssidan /aventyrsbad/ på samma URL (allt tidigare innehåll –
+// listan per län och frågorna – finns kvar). Egen data: typ, faciliteter, entré och bassängtemperaturer.
+// Regeluppgifterna (12 år, antal barn per vuxen) är räknade ur badens egna sidor i den cachade crawlen 2026-11-19.
+import Guide from "@natverk/core/Guide.astro";
+import EnhetLista from "@natverk/core/katalog/EnhetLista.astro";
+import OppetNuSkript from "@natverk/core/katalog/OppetNuSkript.astro";
+import { rakna } from "@natverk/core/katalog.js";
+import { SITE, KAT } from "../site.js";
+import { PUBLICERAD, RIKS, arAventyr, harFac, pris, median, bassanger, tal } from "../lib/bad.js";
+
+const st = KAT.enheter.filter(arAventyr);
+const typAv = st.filter((e) => e.typ === "äventyrsbad");
+const perLan = KAT.lan.map((l) => ({ lan: l, enheter: st.filter((e) => e.lan === l.namn) })).filter((x) => x.enheter.length);
+const storst = rakna(st, (e) => e.lan).slice(0, 3);
+const flestKommun = rakna(st, (e) => e.kommun).slice(0, 5);
+const medFac = st.filter((e) => e.extra?.faciliteter);
+const andel = (k) => Math.round((100 * medFac.filter((e) => harFac(e, k)).length) / (medFac.length || 1));
+const FAC = [["rutschkana", "Rutschkana"], ["bastu", "Bastu"], ["relax", "Relaxavdelning eller spa"], ["hopptorn", "Hopptorn"], ["barnbassang", "Barn- eller plaskbassäng"], ["cafe", "Café"], ["babysim", "Babysim"], ["utomhusbassang", "Utomhusbassäng"], ["varmbassang", "Varmvattenbassäng"]]
+  .map(([k, namn]) => ({ namn, n: medFac.filter((e) => harFac(e, k)).length, p: andel(k) })).sort((a, b) => b.n - a.n);
+const medPris = st.filter((e) => pris(e) != null).sort((a, b) => pris(b) - pris(a));
+const avMedian = median(medPris.map((e) => pris(e)));
+const temp = (re) => { const x = st.flatMap((e) => bassanger(e)).filter((b) => b.temp_c && re.test(b.namn)).map((b) => b.temp_c); return x.length ? { n: x.length, min: Math.min(...x), max: Math.max(...x), med: median(x) } : null; };
+const tVarm = temp(/varm|lek|äventyr|upplevelse/i), tBubbel = temp(/bubbel/i), tMotion = temp(/25|motion|stora|simbass/i);
+const href = (e) => (e.egenSida ? e.href : KAT.kommuner.find((k) => k.namn === e.kommun)?.href ?? "/");
+const g = (x) => String(x).replace(".", ",");
+
+const avsnitt = [
+  { id: "vad", rubrik: "Vad är ett äventyrsbad?" },
+  { id: "innehall", rubrik: "Det här brukar finnas" },
+  { id: "temperatur", rubrik: "Hur varmt är vattnet?" },
+  { id: "pris", rubrik: "Vad kostar ett äventyrsbad?" },
+  { id: "regler", rubrik: "Barn under 12 år och andra regler" },
+  { id: "tips", rubrik: "Tips inför besöket" },
+  { id: "var", rubrik: "Var finns flest äventyrsbad?" },
+  { id: "lista", rubrik: "Alla äventyrsbad län för län" },
+];
+const fragor = [
+  { fraga: "Vad är ett äventyrsbad?", svar: "Ett äventyrsbad är en badanläggning med fokus på lek, till exempel rutschkanor, vågmaskin, strömkanal och varma bassänger. Många har också relaxavdelning med bastu." },
+  { fraga: `Var finns flest äventyrsbad?`, svar: `Flest finns i ${storst.map(([l, n]) => `${l} (${n})`).join(", ")}.` },
+  { fraga: "Hur mycket kostar ett äventyrsbad?", svar: `Mittvärdet för en vuxen är ${avMedian} kr bland de ${medPris.length} äventyrsbad och bad med rutschkana som visar sitt pris. Det kan jämföras med ${RIKS.vuxen} kr för alla bad.` },
+  { fraga: "Får barn gå själva på äventyrsbad?", svar: "Oftast inte före 12 års ålder. Den vanligaste regeln är att barn under 12 år ska ha en simkunnig vuxen med sig, ofta minst 18 år och ombytt. Från 12 år kräver många bad att barnet kan simma 200 meter." },
+  { fraga: "Hur många barn får en vuxen ha med sig?", svar: "Det bestämmer varje bad. Den vanligaste gränsen är tre barn under 12 år per vuxen, men en del bad tillåter bara två." },
+  { fraga: "Hur varmt är vattnet på ett äventyrsbad?", svar: tVarm ? `Lek- och varmvattenbassängerna på äventyrsbaden i vår data håller ${g(tVarm.min)}–${g(tVarm.max)} grader. Bubbelpoolerna är varmast, upp till ${g(tBubbel?.max ?? tVarm.max)} grader.` : "Varma bassänger håller ofta över 30 grader." },
+];
+const titel = `Äventyrsbad i Sverige – ${st.length} bad med rutschkana`;
+---
+<Guide site={SITE} titel={titel}
+  beskrivning={`Alla ${st.length} äventyrsbad och bad med rutschkana i Sverige per län – vad som finns, vad det kostar (mittvärde ${avMedian} kr) och reglerna för barn under 12 år.`}
+  h1="Äventyrsbad och bad med rutschkana"
+  svar={`Vi har hittat <strong>${st.length} bad</strong> i ${perLan.length} län som är äventyrsbad eller har rutschkana. Flest finns i ${storst[0][0]}. En vuxenbiljett kostar i mitten <strong>${avMedian} kr</strong>, mer än en vanlig simhall. Barn under 12 år behöver nästan alltid en vuxen med sig.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Äventyrsbad", href: "/aventyrsbad/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={PUBLICERAD} avsnitt={avsnitt} fragor={fragor}
+  relaterat={[
+    { namn: "Vad kostar simhallen?", href: "/simhall-priser/", text: "Alla entrépriser jämförda" },
+    { namn: "Simskola", href: "/simskola/", text: "Bli simkunnig – 200 meter varav 50 på rygg" },
+    { namn: "50-metersbassänger", href: "/50-meter/", text: "För dig som vill simma längder" },
+    { namn: "Alla guider", href: "/guider/" },
+  ]}
+  kallor={[
+    { namn: "Badens och kommunernas egna webbplatser", text: "faciliteter, bassänger, temperaturer och entré, avlästa av simhallar.se", datum: PUBLICERAD },
+    { namn: "Sundbybergs stad – simhall och gym", url: "https://www.sundbyberg.se/uppleva-och-gora/idrott-motion-och-friluftsliv/simhall-och-gym", text: "högst tre barn under 12 år per vuxen", datum: PUBLICERAD },
+    { namn: "Huddingehallen – inför ditt besök", url: "https://www.huddinge.se/huddingehallen/infor-ditt-besok", text: "högst två barn under 12 år per vuxen", datum: PUBLICERAD },
+    { namn: "Gustavsbergsbadet – bra att veta", url: "https://www.varmdo.se/gustavsbergsbadet/braattveta.4.4e920ca319618e167edfb66.html", text: "12-årsgräns och simkunnig vuxen inom en armslängd", datum: PUBLICERAD },
+    { namn: "OpenStreetMap", url: "https://www.openstreetmap.org/copyright", text: "läge för baden, © OpenStreetMap-bidragsgivare (ODbL)" },
+  ]}>
+
+  <h2 id="vad">Vad är ett äventyrsbad?</h2>
+  <p>Ett äventyrsbad är ett bad där leken står i centrum. I stället för – eller utöver – en motionsbassäng med banor finns rutschkanor, vågbassäng, strömkanal, varma lekbassänger och ofta en relaxavdelning med bastu. Det finns ingen officiell definition, och baden kallar sig olika saker: upplevelsebad, badparadis, familjebad eller badland.</p>
+  <p>Vi räknar ett bad hit om det beskriver sig som äventyrsbad eller har rutschkana enligt sin egen webbplats. Det ger {st.length} bad, varav {typAv.length} är renodlade äventyrsbad och resten vanliga simhallar och badhus som har en rutschkana för barnen. Många kommuner har byggt om sina gamla simhallar på det sättet, med en motionsdel för längdsim och en lekdel för familjer under samma tak.</p>
+
+  <h2 id="innehall">Det här brukar finnas</h2>
+  <p>Av de {medFac.length} äventyrsbad där vi kan se vad som finns har {FAC[0].p} procent {FAC[0].namn.toLowerCase()}. Tabellen visar hur vanligt det är med olika delar:</p>
+  <div class="tabell sim-guide-tabell"><table>
+    <thead><tr><th>Finns på badet</th><th class="num">Antal bad</th><th class="num">Andel</th></tr></thead>
+    <tbody>{FAC.map((f) => <tr><td>{f.namn}</td><td class="num">{f.n}</td><td class="num">{f.p} %</td></tr>)}</tbody>
+  </table></div>
+  <p>Siffrorna är en undre gräns. Ett bad som inte skriver ut att det har café eller hopptorn räknas inte. Vill du veta exakt vad ett bad har, öppna dess sida här – där listar vi bassängerna med längd och temperatur när badet anger det.</p>
+
+  <h2 id="temperatur">Hur varmt är vattnet?</h2>
+  <p>Äventyrsbaden har varmare vatten än motionshallar, eftersom besökarna leker och sitter still mer än de simmar. {tVarm && <>Lek-, upplevelse- och varmvattenbassängerna i vår data håller mellan {g(tVarm.min)} och {g(tVarm.max)} grader, med {g(tVarm.med)} grader i mitten. </>}{tMotion && <>Motionsbassängerna på samma bad ligger lägre, {g(tMotion.min)}–{g(tMotion.max)} grader. </>}{tBubbel && <>Bubbelpoolerna är varmast, {g(tBubbel.min)}–{g(tBubbel.max)} grader.</>}</p>
+  <p>Små barn fryser fort, även i varmt vatten. Därför är en varm plask- eller lekbassäng bra för de minsta, medan större barn klarar en svalare bassäng längre.</p>
+
+  <h2 id="pris">Vad kostar ett äventyrsbad?</h2>
+  <p>{medPris.length} av baden visar sitt pris. Mittvärdet för en vuxen är {avMedian} kr, mot {RIKS.vuxen} kr för alla bad på sajten. Skillnaden beror på att de stora äventyrsbaden har högre driftskostnader och ofta tar med relaxavdelningen i entrén. Ett par mindre bad med rutschkana drar ned mittvärdet.</p>
+  <p>De dyraste äventyrsbaden i vår lista:</p>
+  <ol class="sim-topp-lista">{medPris.slice(0, 8).map((e) => <li><a href={href(e)}>{e.namn}</a>, {e.kommun} – {pris(e)} kr</li>)}</ol>
+  <p>Många äventyrsbad har dyrare biljetter på helger och lov, och familjebiljett kan löna sig. Se <a href="/simhall-priser/">alla entrépriser</a> för en jämförelse.</p>
+
+  <h2 id="regler">Barn under 12 år och andra regler</h2>
+  <p>Den vanligaste regeln i svenska bad är att barn under 12 år måste ha en vuxen med sig. När vi gick igenom badens egna sidor hittade vi en sådan 12-årsgräns i 61 kommuner. I 18 kommuner gäller gränsen redan under 10 år. Den vuxna ska ofta vara minst 18 år, simkunnig och ombytt eller badande, så att den kan hoppa i vid behov. Gustavsbergsbadet skriver att en armslängds avstånd är en bra tumregel.</p>
+  <p>Många bad begränsar också hur många barn en vuxen får ansvara för. Tre barn under 12 år är vanligast – så är det till exempel i Sundbyberg och Botkyrka – men Huddingehallen tillåter bara två. Från 12 år kräver flera bad att barnet kan simma 200 meter för att få bada själv, vilket är samma gräns som i <a href="/simskola/">definitionen av simkunnighet</a>.</p>
+  <p>Små barn ska ofta ha badblöja eller badbyxa av flergångsmodell. Ekerö badhus kräver det för alla barn under 4 år. Bubbelpooler och relaxavdelningar har ofta egna åldersgränser.</p>
+
+  <h2 id="tips">Tips inför besöket</h2>
+  <ul>
+    <li><strong>Kolla tiderna för lekdelen.</strong> Rutschkanor och äventyrsdel kan ha egna öppettider, skilda från motionssimmet. På badets sida här ser du tiderna per del när badet anger dem.</li>
+    <li><strong>Undvik skolloven om du vill ha lugnt.</strong> Lov och helger är högsäsong, och en del bad har då både högre pris och kö.</li>
+    <li><strong>Ta med hänglås och handduk.</strong> Det kostar extra att hyra eller köpa på plats.</li>
+    <li><strong>Fråga om gränser för rutschkanan.</strong> Ring badet innan om du är osäker på om ditt barn får åka, så slipper ni en besvikelse.</li>
+  </ul>
+
+  <h2 id="var">Var finns flest äventyrsbad?</h2>
+  <p>Flest äventyrsbad och bad med rutschkana finns i {storst.map(([l, n], i) => <>{i > 0 && (i === storst.length - 1 ? " och " : ", ")}{l} ({n})</>)}. Kommunerna med flest är {flestKommun.map(([k, n], i) => { const kk = KAT.kommuner.find((x) => x.namn === k); return <>{i > 0 && (i === flestKommun.length - 1 ? " och " : ", ")}<a href={kk?.href}>{k}</a> ({n})</>; })}.</p>
+  <div class="lank-rad">{perLan.map((x) => <a href={`#${x.lan.slug}`}>{x.lan.kortnamn} ({x.enheter.length})</a>)}</div>
+
+  <h2 id="lista">Alla äventyrsbad län för län</h2>
+  {perLan.map((x) => <><h3 id={x.lan.slug}>Äventyrsbad i {x.lan.namn}</h3><EnhetLista enheter={x.enheter} visaKommun /></>)}
+  <OppetNuSkript slot="skript" />
+</Guide>
+
+<style>
+  .sim-guide-tabell { margin-block: 1rem; }
+  .sim-topp-lista { columns: 2 16rem; column-gap: 2rem; }
+  .sim-topp-lista li { break-inside: avoid; margin-bottom: .2rem; }
+</style>

@@ -1,0 +1,123 @@
+---
+// Guide: vad kostar simhallen? Bygger helt på entrépriserna i data/simhallar.json (med data/pris-rattelser.json).
+// Svarar på sökningar som "simhall priser", "<bad> pris" och "vad kostar badhuset".
+import Guide from "@natverk/core/Guide.astro";
+import { SITE, KAT } from "../site.js";
+import { PUBLICERAD, RIKS, MED_PRIS, pris, median, typMedian, tal } from "../lib/bad.js";
+
+const href = (e) => (e.egenSida ? e.href : KAT.kommuner.find((k) => k.namn === e.kommun)?.href ?? "/");
+const sorterade = [...MED_PRIS].sort((a, b) => pris(a) - pris(b) || a.namn.localeCompare(b.namn, "sv"));
+const p = sorterade.map((e) => pris(e));
+const kv = (q) => p[Math.floor(q * (p.length - 1))];
+const spann = [[0, 50, "50 kr eller mindre"], [51, 75, "51–75 kr"], [76, 100, "76–100 kr"], [101, 125, "101–125 kr"], [126, 9999, "Mer än 125 kr"]]
+  .map(([a, b, namn]) => ({ namn, n: p.filter((x) => x >= a && x <= b).length }));
+const billigast = sorterade.slice(0, 10);
+const dyrast = sorterade.slice(-10).reverse();
+const typer = [["simhall", "Simhall"], ["badhus", "Badhus"], ["äventyrsbad", "Äventyrsbad"], ["utomhusbad", "Utomhusbad"]]
+  .map(([t, namn]) => ({ namn, n: MED_PRIS.filter((e) => e.typ === t).length, med: typMedian(t) })).filter((x) => x.n >= 3);
+const lan = KAT.lan.map((l) => { const x = MED_PRIS.filter((e) => e.lan === l.namn); return { l, n: x.length, med: median(x.map((e) => pris(e))), min: Math.min(...x.map((e) => pris(e))), max: Math.max(...x.map((e) => pris(e))) }; })
+  .filter((x) => x.n).sort((a, b) => b.med - a.med || b.n - a.n);
+const gratisBarn = KAT.enheter.filter((e) => pris(e, "barn") === 0);
+const medBarn = MED_PRIS.filter((e) => pris(e, "barn") != null && pris(e, "barn") > 0);
+const barnAndel = median(medBarn.map((e) => Math.round((100 * pris(e, "barn")) / pris(e))));
+const medPens = MED_PRIS.filter((e) => pris(e, "pensionar") != null);
+const pensRabatt = median(medPens.map((e) => pris(e) - pris(e, "pensionar")));
+const medFam = MED_PRIS.filter((e) => pris(e, "familj") != null);
+const stockholmsLan = lan.find((x) => x.l.namn === "Stockholms län");
+const dyrastLan = lan.filter((x) => x.n >= 4)[0], billigastLan = lan.filter((x) => x.n >= 4).at(-1);
+
+const avsnitt = [
+  { id: "vuxen", rubrik: "Vad kostar en vuxenbiljett?" },
+  { id: "rabatter", rubrik: "Barn, pensionärer och familjer" },
+  { id: "typ", rubrik: "Äventyrsbad kostar mer än simhallen" },
+  { id: "lan", rubrik: "Entrépriser län för län" },
+  { id: "billigast", rubrik: "Billigast och dyrast i landet" },
+  { id: "spara", rubrik: "Så badar du billigare" },
+  { id: "skillnad", rubrik: "Varför skiljer sig priserna så mycket?" },
+  { id: "metod", rubrik: "Så har vi läst av priserna" },
+];
+const fragor = [
+  { fraga: "Vad kostar det att gå till simhallen?", svar: `Mittvärdet för en vuxenbiljett är ${RIKS.vuxen} kr bland de ${RIKS.antal} bad som visar sitt pris. Hälften av baden tar mellan ${kv(0.25)} och ${kv(0.75)} kr.` },
+  { fraga: "Vad kostar simhallen för barn?", svar: `Mittvärdet för en barnbiljett är ${RIKS.barn} kr. ${gratisBarn.length ? `På ${gratisBarn.length} bad, bland annat ${gratisBarn.slice(0, 3).map((e) => e.namn).join(", ")}, badar barn gratis.` : ""}` },
+  { fraga: "Är äventyrsbad dyrare än vanliga simhallar?", svar: `Ja, i regel. Mittvärdet för äventyrsbaden är ${typMedian("äventyrsbad")} kr för en vuxen, mot ${typMedian("simhall")} kr för simhallarna.` },
+  { fraga: "Kan jag använda friskvårdsbidraget i simhallen?", svar: "Simning är motion, så entré och periodkort kan betalas med friskvårdsbidrag om din arbetsgivare erbjuder det. Skatteverkets gräns för skattefritt friskvårdsbidrag är 5 000 kr per år." },
+  { fraga: "Vilket län har dyrast simhallar?", svar: dyrastLan ? `Bland länen med minst fyra bad med pris har ${dyrastLan.l.namn} högst mittvärde, ${dyrastLan.med} kr. Lägst har ${billigastLan.l.namn} med ${billigastLan.med} kr.` : "Det varierar." },
+  { fraga: "Måste jag betala om jag bara följer med och tittar?", svar: "Det bestämmer varje bad. Fyrishov i Uppsala skriver till exempel att även den som inte badar betalar entré. Fråga i kassan." },
+];
+const titel = `Simhall priser – vad kostar badhuset? Entré i ${RIKS.antal} bad`;
+const beskrivning = `Vad kostar simhallen? Mittvärdet är ${RIKS.vuxen} kr för vuxna och ${RIKS.barn} kr för barn. Jämför entrépriser i ${RIKS.antal} bad, per län, och se var barn badar gratis.`;
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Vad kostar simhallen? Entrépriser i hela Sverige"
+  svar={`En vanlig vuxenbiljett till simhallen kostar <strong>${RIKS.vuxen} kr</strong> i mittvärde, räknat på <strong>${RIKS.antal} bad</strong> i ${RIKS.kommuner} kommuner som visar sitt pris. Barn betalar oftast runt <strong>${RIKS.barn} kr</strong>. Hälften av baden tar mellan ${kv(0.25)} och ${kv(0.75)} kr för en vuxen, och äventyrsbaden ligger högre än vanliga simhallar.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Priser", href: "/simhall-priser/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={PUBLICERAD} avsnitt={avsnitt} fragor={fragor}
+  relaterat={[
+    { namn: "Simskola – nivåer och kursavgifter", href: "/simskola/", text: "Vad en kurs kostar i olika kommuner" },
+    { namn: "Äventyrsbad i Sverige", href: "/aventyrsbad/", text: "Rutschkanor, vågbad och relax" },
+    { namn: "50-metersbassänger", href: "/50-meter/", text: "Alla långbanor vi känner till" },
+    { namn: "Alla guider", href: "/guider/", text: "Simning, bad och simskola" },
+  ]}
+  kallor={[
+    { namn: "Badens och kommunernas egna prislistor", text: `ordinarie engångsbiljett för ${RIKS.antal} bad, avlästa av simhallar.se`, datum: PUBLICERAD },
+    { namn: "Fyrishov – priser bad", url: "https://fyrishov.se/bad/priser/priser-bad/", text: "enkelbiljett, periodkort och regeln om entré för icke badande", datum: PUBLICERAD },
+    { namn: "Vårgårda kommun – simhall, öppettider och priser", url: "https://www.vargarda.se/fritid-natur-och-kultur/simhall---badet/oppettider-och-priser.html", text: "exempel på 10-kort och årskort", datum: PUBLICERAD },
+    { namn: "Skatteverket – friskvård, motion och personalvårdsförmån", url: "https://www.skatteverket.se/privat/skatter/arbeteochinkomst/formaner/personalvardmotionochfriskvard.4.7459477810df5bccdd4800014540.html", text: "gränsen 5 000 kr per år", datum: PUBLICERAD },
+  ]}>
+
+  <h2 id="vuxen">Vad kostar en vuxenbiljett?</h2>
+  <p>Vi har läst av entrépriset på {tal(RIKS.antal)} av de {tal(KAT.enheter.length)} simhallar, badhus och äventyrsbad som finns på sajten. Mittvärdet för en vuxen är {RIKS.vuxen} kr: hälften av baden tar mer, hälften mindre. En fjärdedel av baden kostar {kv(0.25)} kr eller mindre, och den dyraste fjärdedelen börjar på {kv(0.75)} kr.</p>
+  <p>Spridningen är stor. Det billigaste badet i vår lista tar {p[0]} kr och det dyraste {p.at(-1)} kr. De flesta bad samlas ändå i ett ganska smalt band, som tabellen visar.</p>
+  <div class="tabell sim-guide-tabell"><table>
+    <thead><tr><th>Vuxenpris</th><th class="num">Antal bad</th><th class="num">Andel</th></tr></thead>
+    <tbody>{spann.map((s) => <tr><td>{s.namn}</td><td class="num">{s.n}</td><td class="num">{Math.round((100 * s.n) / p.length)} %</td></tr>)}</tbody>
+  </table></div>
+  <p>Priset gäller en vanlig engångsbiljett till badet, utan relaxavdelning, gym eller kurs. Många bad har dyrare biljetter på helger och lov, och en del tar extra betalt för bastu och spa. Det står i så fall på badets egen sida, som du når från varje bads sida här.</p>
+
+  <h2 id="rabatter">Barn, pensionärer och familjer</h2>
+  <p>Nästan alla bad har ett lägre pris för barn. Mittvärdet för en barnbiljett är {RIKS.barn} kr, och för de {medBarn.length} bad som visar både vuxen- och barnpris kostar barnet i mitten {barnAndel} procent av vuxenpriset. Åldersgränserna skiljer sig: på Fyrishov i Uppsala är det barnpris för 4–15 år och fri entré under 4 år, medan andra bad drar gränsen vid 17 eller 18 år.</p>
+  {gratisBarn.length > 0 && <p>På {gratisBarn.length} bad badar barn helt gratis: {gratisBarn.map((e, i) => <>{i > 0 && (i === gratisBarn.length - 1 ? " och " : ", ")}<a href={href(e)}>{e.namn}</a> ({e.kommun})</>)}. Det handlar om kommuner som valt att låta barn och unga bada utan avgift.</p>}
+  <p>{medPens.length} bad har ett särskilt pensionärspris. Rabatten mot vuxenpriset är i mitten {pensRabatt} kr. {medFam.length} bad säljer familjebiljett, med ett mittvärde på {RIKS.familj} kr. Vad som räknas som familj varierar – ofta två vuxna och två eller tre barn – så räkna efter innan du köper. Fyrishov säljer till exempel en mindre gruppbiljett för en vuxen och två barn.</p>
+
+  <h2 id="typ">Äventyrsbad kostar mer än simhallen</h2>
+  <p>Anläggningens typ förklarar en stor del av prisskillnaderna. Ett äventyrsbad med rutschkanor, strömkanal och varma lekbassänger är dyrare att driva än en motionshall med en 25-metersbassäng, och det märks i kassan.</p>
+  <div class="tabell sim-guide-tabell"><table>
+    <thead><tr><th>Typ av bad</th><th class="num">Bad med pris</th><th class="num">Mittvärde vuxen</th></tr></thead>
+    <tbody>{typer.map((t) => <tr><td>{t.namn}</td><td class="num">{t.n}</td><td class="num">{t.med} kr</td></tr>)}</tbody>
+  </table></div>
+  <p>Utomhusbaden har få priser i vår data, och de tar ofta säsongsbiljett. Siffran för dem ska därför läsas med försiktighet. Vill du bara simma längder kan det löna sig att välja en kommunal simhall framför äventyrsbadet i samma stad, om det finns båda. Se <a href="/aventyrsbad/">äventyrsbaden</a> för priserna där.</p>
+
+  <h2 id="lan">Entrépriser län för län</h2>
+  <p>{stockholmsLan && <>Stockholms län har flest bad med publicerat pris, {stockholmsLan.n} stycken, och ett mittvärde på {stockholmsLan.med} kr. </>}Tabellen är sorterad efter mittvärdet för vuxna. I län med få bad räcker ett enda dyrt äventyrsbad för att dra upp siffran, så titta på antalet innan du drar slutsatser.</p>
+  <div class="tabell sim-guide-tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Bad med pris</th><th class="num">Mittvärde</th><th class="num">Lägst–högst</th></tr></thead>
+    <tbody>{lan.map((x) => <tr><td><a href={x.l.href}>{x.l.namn}</a></td><td class="num">{x.n}</td><td class="num">{x.med} kr</td><td class="num">{x.min === x.max ? `${x.min} kr` : `${x.min}–${x.max} kr`}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="billigast">Billigast och dyrast i landet</h2>
+  <p>De tio baden med lägst vuxenpris är ofta små badhus i mindre orter, där kommunen håller nere avgiften. Flera av dem har kortare öppettider eller bara en bassäng.</p>
+  <ol class="sim-topp-lista">{billigast.map((e) => <li><a href={href(e)}>{e.namn}</a>, {e.kommun} – {pris(e)} kr</li>)}</ol>
+  <p>I andra änden finns stora äventyrsbad och anläggningar med relaxavdelning i entrén.</p>
+  <ol class="sim-topp-lista">{dyrast.map((e) => <li><a href={href(e)}>{e.namn}</a>, {e.kommun} – {pris(e)} kr</li>)}</ol>
+
+  <h2 id="spara">Så badar du billigare</h2>
+  <p><strong>Köp klippkort eller periodkort om du simmar ofta.</strong> I Vårgårda kostar en vuxenentré 60 kr medan ett 10-kort kostar 550 kr, alltså 55 kr per gång. Årskortet kostar 1 500 kr och lönar sig redan efter 25 besök. På Fyrishov gäller ett 30-dagarskort med en entré per dag, för 380 kr som vuxen.</p>
+  <p><strong>Använd friskvårdsbidraget.</strong> Simning är motion, och många bad tar emot friskvårdsbidrag i kassan eller via en app. Skatteverkets gräns för skattefritt friskvårdsbidrag är 5 000 kr per år. Det är arbetsgivaren som bestämmer om bidraget erbjuds och hur stort det är.</p>
+  <p><strong>Välj rätt dag.</strong> En del bad har lägre pris på vardagar. Fyrishov tar 95 kr på vardagar men 115 kr på lördagar, söndagar och skollov.</p>
+  <p><strong>Kolla grannkommunen.</strong> På varje kommunsida jämför vi badens vuxenpris med grannkommunernas. Ibland ligger ett billigare bad bara en kort bit bort.</p>
+  <p><strong>Ta med egen handduk och hänglås.</strong> Hyra och köp i kassan kostar extra. På Fyrishov kostar en handduk 99 kr.</p>
+
+  <h2 id="skillnad">Varför skiljer sig priserna så mycket?</h2>
+  <p>De flesta simhallar ägs av kommunen, och avgiften är då ett politiskt beslut. En del kommuner ser badet som en folkhälsosatsning och håller priset lågt eller låter barn bada gratis. Andra vill att entréavgifterna ska täcka mer av driften. Det förklarar varför två badhus av samma storlek kan skilja sig med 50 kr.</p>
+  <p>Många bad drivs också av privata operatörer på uppdrag av kommunen. Bland baden på sajten hämtar vi uppgifter för {KAT.enheter.filter((e) => (e.extra?.kalla_urls ?? []).some((u) => /medley\.se/.test(u))).length} bad från Medleys webbplats och {KAT.enheter.filter((e) => (e.extra?.kalla_urls ?? []).some((u) => /actic\.se/.test(u))).length} från Actics. Där kan priset hänga ihop med gymkort och medlemskap, och entrén säljs ibland bara som en del av ett paket.</p>
+  <p>Till sist kostar en stor anläggning mer. Ett äventyrsbad med vattenrutschkanor, flera varma bassänger och ett café har högre kostnader för personal, vattenrening och energi än en hall med en enda bassäng.</p>
+
+  <h2 id="metod">Så har vi läst av priserna</h2>
+  <p>Priserna kommer från kommunernas och badens egna prislistor. De läses av automatiskt varje natt och visar ordinarie engångsbiljett. Vi räknar inte med kampanjpriser, kort eller kurser. Där vi har hittat fel i avläsningen har vi rättat för hand: för Fyrishov hade en gruppbiljett lästs som vuxenpris, och för ett bad i Vara hade priset hämtats från kommunens utomhusbad. De rättelserna står i källfilen för sajten.</p>
+  <p>Alla bad publicerar inte sina priser på ett sätt som går att läsa av. Det är därför bara {RIKS.antal} av {tal(KAT.enheter.length)} bad som har ett pris här. Ett bad utan pris i listan är alltså inte gratis. Ser du ett pris som är fel? Skriv till oss via <a href="/om/">Om-sidan</a>.</p>
+</Guide>
+
+<style>
+  .sim-guide-tabell { margin-block: 1rem; }
+  .sim-topp-lista { columns: 2 16rem; column-gap: 2rem; }
+  .sim-topp-lista li { break-inside: avoid; margin-bottom: .2rem; }
+</style>

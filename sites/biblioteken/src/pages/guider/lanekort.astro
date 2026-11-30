@@ -1,0 +1,121 @@
+---
+// Guide: lånekort/bibliotekskort – lagen, hur man skaffar kort, barn, tappat kort och avgifter i fyra storstäder.
+// Regler lästa på kommunernas egna bibliotekssidor 2026-11-30. Egen data: KB:s biblioteksstatistik 2025 (lib/kb.js).
+import Guide from "@natverk/core/Guide.astro";
+import { SITE } from "../../site.js";
+import { PUBLICERAD, GRANSKAD } from "../../lib/guider.js";
+import { KB, AR, RIKET, komma, heltal } from "../../lib/kb.js";
+
+const alla = Object.values(KB.kommuner);
+const avgiftsintakt = alla.reduce((s, r) => s + (r.intakt_avgifter ?? 0), 0);
+const utanAvgiftsintakt = alla.filter((r) => !r.intakt_avgifter).length;
+const aktivaUnga = alla.reduce((s, r) => s + (r.aktiva_under18 ?? 0), 0);
+const unga = alla.filter((r) => r.aktiva_under18).reduce((s, r) => s + (r.invanare_0_17 ?? 0), 0);
+const andelUnga = unga ? (100 * aktivaUnga) / unga : null;
+
+const stader = [
+  { stad: "Stockholm", kort: "20 kr (från 18 år)", sen: "10 kr per bok och påbörjad vecka", tak: "100 kr per bok", barn: "Ingen avgift under 18 år", ers: "350 kr (vuxenbok)" },
+  { stad: "Göteborg", kort: "30 kr", sen: "Inga förseningsavgifter sedan 2023", tak: "–", barn: "–", ers: "Beror på medietyp" },
+  { stad: "Malmö", kort: "25 kr (vuxen), 10 kr (barn)", sen: "2 kr per bok och dag", tak: "40 kr per bok", barn: "Ingen avgift på barnböcker", ers: "400 kr (vuxenmedier)" },
+  { stad: "Uppsala", kort: "25 kr (vuxen), 10 kr (barn)", sen: "Pausade 6 nov–31 dec 2026", tak: "–", barn: "–", ers: "350 kr (vuxenbok)" },
+];
+
+const avsnitt = [
+  { id: "lagen", rubrik: "Lånekortet är gratis – det står i lagen" },
+  { id: "skaffa", rubrik: "Så skaffar du lånekort" },
+  { id: "barn", rubrik: "Lånekort för barn och unga" },
+  { id: "tappat", rubrik: "Tappat eller glömt kortet" },
+  { id: "avgifter", rubrik: "Förseningsavgifter och ersättning" },
+  { id: "jamfor", rubrik: "Avgifterna i fyra storstäder" },
+  { id: "anvands", rubrik: "Hur många använder sitt lånekort?" },
+  { id: "mer", rubrik: "Mer än böcker på samma kort" },
+];
+
+const fragor = [
+  { fraga: "Kostar det något att skaffa lånekort?", svar: "Nej. Enligt bibliotekslagen ska allmänheten avgiftsfritt få låna litteratur på folkbiblioteken, och kortet är gratis i alla kommuner vi har kontrollerat. Det som kan kosta är ett nytt kort om du tappar det gamla, oftast 20–30 kronor för vuxna." },
+  { fraga: "Vad behöver jag ha med mig för att få lånekort?", svar: "Giltig legitimation. Göteborg godtar till exempel pass, körkort, id-kort och LMA-kort. Du skriver under bibliotekets låneregler och väljer en pinkod. Är du under 18 år behövs oftast en vårdnadshavares underskrift." },
+  { fraga: "Från vilken ålder kan barn få lånekort?", svar: "Det bestämmer varje kommun. I Uppsala kan barn få kort från det år de fyller sex. Under 18 år skriver en vårdnadshavare under, och vårdnadshavaren ansvarar för lånen. I Stockholm behövs ingen underskrift om du är 16 år och har egen legitimation." },
+  { fraga: "Kan jag låna utan lånekort?", svar: "Ibland. I Malmö får du låna mot legitimation om du glömt kortet, och i Uppsala kan du låna med personnummer och pinkod i låneautomaterna. E-böcker och meröppet kräver kort eller kontonummer och pinkod." },
+  { fraga: "Har alla bibliotek förseningsavgifter?", svar: "Nej. Göteborg tog bort förseningsavgifterna 1 januari 2023. Stockholm och Malmö har kvar dem för vuxna men inte för barn och barnböcker. Lagen tillåter förseningsavgifter men kräver dem inte." },
+  { fraga: "Vad händer om jag tappar bort en bok?", svar: "Du betalar en ersättningsavgift, oftast några hundra kronor för en vuxenbok – 350 kronor i Stockholm och Uppsala, 400 kronor i Malmö. Hittar du boken efteråt får du i regel inte tillbaka pengarna." },
+  { fraga: "Gäller lånekortet på alla bibliotek?", svar: "Det gäller på alla folkbibliotek i den kommun som utfärdat det. Vill du låna i en annan kommun skaffar du ett kort där också – det är gratis." },
+];
+
+const titel = "Lånekort på biblioteket – skaffa, tappat kort och avgifter";
+const beskrivning = "Lånekortet är gratis enligt lag. Så skaffar du kort, vad som gäller för barn, vad ett nytt kort kostar och förseningsavgifterna i Stockholm, Göteborg, Malmö och Uppsala.";
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Lånekort på biblioteket"
+  svar={`Lånekortet är <strong>gratis</strong>. Du skaffar det på ett bibliotek i din kommun genom att visa <strong>legitimation</strong> och skriva under lånereglerna, och under 18 år skriver en <strong>vårdnadshavare</strong> under. Tappar du kortet kostar ett nytt oftast <strong>20–30 kronor</strong>. Förseningsavgifterna skiljer sig mer: Göteborg har inga alls, medan Stockholm tar 10 kronor i veckan per bok.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Lånekort", href: "/guider/lanekort/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={GRANSKAD} avsnitt={avsnitt} fragor={fragor}
+  steg={{ namn: "Skaffa lånekort", beskrivning: "Så får du ett lånekort på folkbiblioteket.", steg: [
+    { namn: "Ta med legitimation", text: "Pass, körkort, id-kort eller LMA-kort. Under 18 år behövs oftast vårdnadshavares underskrift." },
+    { namn: "Gå till ett bibliotek under bemannad tid", text: "Personalen registrerar dig. I flera kommuner kan du ansöka på webben först och hämta kortet senare." },
+    { namn: "Skriv under lånereglerna", text: "Du ansvarar för det som lånas på kortet." },
+    { namn: "Välj pinkod", text: "Pinkoden behövs i låneautomater, för e-böcker, på webben och för meröppet." },
+  ] }}
+  relaterat={[
+    { namn: "E-böcker och ljudböcker", href: "/guider/e-bocker-och-ljudbocker/", text: "Låna i appen Biblio med samma kort" },
+    { namn: "Fjärrlån", href: "/guider/fjarrlan/", text: "När ditt bibliotek inte har boken" },
+    { namn: "Meröppet bibliotek", href: "/guider/meroppet-bibliotek/", text: "Gå in med kort och pinkod" },
+    { namn: "Stadsbibliotek", href: "/stadsbibliotek/", text: "Öppettider i alla kommuner" },
+  ]}
+  kallor={[
+    { namn: "Bibliotekslag (2013:801)", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/bibliotekslag-2013801_sfs-2013-801/", text: "6 och 9 §§ om folkbibliotek och avgiftsfria lån", datum: GRANSKAD },
+    { namn: "Stockholms stadsbibliotek: Lånevillkor och avgifter", url: "https://biblioteket.stockholm.se/lanevillkor-och-avgifter", datum: GRANSKAD },
+    { namn: "Stockholms stadsbibliotek: Bibliotekskortet", url: "https://biblioteket.stockholm.se/bibliotekskortet", datum: GRANSKAD },
+    { namn: "Göteborgs Stad: Biblioteksavgifter", url: "https://goteborg.se/wps/portal/start/uppleva-och-gora/bibliotek/ditt-bibliotekskonto/biblioteksavgifter", datum: GRANSKAD },
+    { namn: "Göteborgs Stad: Skaffa och spärra bibliotekskort", url: "https://goteborg.se/wps/portal?uri=gbglnk%3Agbg.page.8b552ab6-ac82-47c3-a04d-8624bf81e03c", datum: GRANSKAD },
+    { namn: "Malmö stad: Avgifter på biblioteken", url: "https://malmo.se/Uppleva-och-gora/Biblioteken/Lana-och-hantera-lan/Avgifter.html", datum: GRANSKAD },
+    { namn: "Bibliotek Uppsala: Lånevillkor", url: "https://bibliotekuppsala.se/lanevillkor", datum: GRANSKAD },
+    { namn: `Kungliga biblioteket: Bibliotek ${AR}, slutlig officiell statistik`, url: KB.url, text: "aktiva låntagare och avgiftsintäkter per kommun" },
+  ]}>
+
+  <h2 id="lagen">Lånekortet är gratis – det står i lagen</h2>
+  <p>Att låna på folkbiblioteket är inte en förmån som kommunen kan välja att ta betalt för. Bibliotekslagen (2013:801) säger i 6 § att varje kommun ska ha folkbibliotek som är tillgängliga för alla, och i 9 § att allmänheten <strong>avgiftsfritt</strong> ska få låna eller på annat sätt ta del av litteratur under en viss tid, oavsett om den är tryckt, digital eller inläst.</p>
+  <p>Samma paragraf säger också vad biblioteken ändå får ta betalt för: porto, kopiering och liknande tjänster – och en avgift när du inte lämnar tillbaka i tid. Därför är själva kortet och lånen gratis överallt, medan förseningsavgifter, avgift för ett nytt kort och ersättning för borttappade böcker skiljer sig mellan kommunerna. Varje kommun beslutar om sina egna låneregler.</p>
+
+  <h2 id="skaffa">Så skaffar du lånekort</h2>
+  <p>Grundprincipen är densamma i hela landet: du visar legitimation på ett bibliotek och skriver under ett låneavtal. Göteborg godtar pass, körkort, id-kort och LMA-kort. När du skrivit under lovar du att följa bibliotekets regler och tar ansvar för allt som lånas på kortet, så kortet är personligt – låna inte ut det.</p>
+  <p>Flera större bibliotek låter dig börja på webben. I Stockholm fyller du i ett formulär och har sedan sju dagar på dig att hämta kortet på ett bibliotek. I Göteborg kan den som är över 18 år ansöka online och få ett tillfälligt kort som räcker för att reservera; för att låna och använda de digitala tjänsterna måste du ändå komma in under bemannad tid med legitimation. Kan du inte själv ta dig till biblioteket kan ett ombud i Göteborg hämta kortet med ditt underskrivna avtal, din legitimation och sin egen.</p>
+  <p>Du får också en <strong>pinkod</strong>. Den behövs i låneautomaterna, för att logga in och låna om på webben, för e-böcker och för att komma in på meröppna bibliotek. Glömmer du koden kan biblioteket ge dig en ny. I Malmö nollställdes alla pinkoder den 2 juli, så den som inte skaffat en ny kod sedan dess måste göra det.</p>
+  <p>Kortet har inte alltid evig giltighet. I Göteborg gäller det i tre år och måste sedan förnyas – det görs på biblioteket.</p>
+
+  <h2 id="barn">Lånekort för barn och unga</h2>
+  <p>Barn kan ha egna lånekort, och det är ofta en bra idé: barnens lån räknas då inte mot förälderns gränser, och flera kommuner tar inga förseningsavgifter på barnkort. Åldersgränsen bestämmer kommunen. Bibliotek Uppsala ger kort från det år barnet fyller sex.</p>
+  <p>Under 18 år behöver en <strong>vårdnadshavare skriva under</strong>, och det är vårdnadshavaren som ansvarar för lånen – det gäller i Stockholm, Göteborg och Uppsala. Stockholm har ett undantag: den som är 16 år och har egen legitimation kan skaffa kort utan förälderns underskrift. Stockholms regler säger dessutom att vuxna ska låna på eget vuxenkort och att den som är under 18 bör låna på ett eget barnkort.</p>
+  <p>Barnkort är billigare att ersätta – 10 kronor i Malmö och Uppsala, och Stockholms avgift för nytt kort gäller bara från 18 år – och i Stockholm betalar barn ingen förseningsavgift, inte heller för böcker som lånades före 18-årsdagen. Ersättning för en borttappad bok betalar barn däremot, om än lägre belopp: 100 kronor i Stockholm.</p>
+
+  <h2 id="tappat">Tappat eller glömt kortet</h2>
+  <p>Ett borttappat kort ska <strong>spärras direkt</strong>. Du ansvarar för det som lånas på kortet tills det är spärrat. I Göteborg kan du spärra dygnet runt via telefonsvarare eller e-post; i Stockholm gör du det på webben eller hos personalen. Ett spärrat kort går inte att låna, låna om eller reservera med.</p>
+  <p>Ett nytt kort kostar några tiotal kronor för vuxna: 20 kronor i Stockholm, 25 i Malmö och Uppsala och 30 i Göteborg. Barnkort kostar mindre eller ingenting.</p>
+  <p>Har du bara glömt kortet hemma behöver du inte avstå från att låna. I Malmö går det att låna mot legitimation, och i Uppsala loggar du in i låneautomaten med personnummer och pinkod.</p>
+
+  <h2 id="avgifter">Förseningsavgifter och ersättning</h2>
+  <p>Här skiljer sig kommunerna mest. Lagen tillåter förseningsavgifter men kräver dem inte, och flera bibliotek har provat att avskaffa dem. <strong>Göteborg</strong> testade utan förseningsavgifter från 17 mars 2020 och kulturnämnden beslutade 2022 att ta bort dem för gott från 1 januari 2023. Där betalar du alltså inget om du lämnar tillbaka för sent – men behåller du ett lån utan att låna om blir du till slut skyldig att ersätta det, och över 99 kronors skuld spärras kortet.</p>
+  <p><strong>Stockholm</strong> tar 10 kronor per bok och påbörjad vecka, högst 100 kronor per exemplar, för låntagare som fyllt 18. Barnböcker är undantagna även för vuxna. Har du 100 kronor eller mer i skuld kan du inte låna eller reservera, och då kommer en faktura från staden. <strong>Malmö</strong> tar 2 kronor per bok och dag, högst 40 kronor per bok, inget på barnböcker och barntidskrifter. Vid 100 kronor i skuld måste allt betalas innan du får låna igen. <strong>Uppsala</strong> tar normalt förseningsavgifter men har pausat dem 6 november–31 december 2026 och strukit alla gamla skulder efter ett byte av bibliotekssystem.</p>
+  <p>Ersättning för en bok som försvunnit eller förstörts tar alla ut. Standardbeloppen för en vuxenbok är 350 kronor i Stockholm och Uppsala och 400 kronor i Malmö. Du kan i regel inte lämna in ett eget likadant exemplar i stället, och hittar du boken efter att du betalat får du inte tillbaka pengarna i Stockholm och Uppsala. Malmö gör undantag om boken förstörts i brand eller översvämning eller blivit stulen – då krävs polisanmälan eller försäkringshandlingar.</p>
+  <p>Hur mycket pengar handlar det om? Enligt KB:s statistik tog folkbiblioteken in <strong>{heltal(avgiftsintakt / 1e6)} miljoner kronor</strong> under {AR} i försenings- och reservationsavgifter och försäljning tillsammans. {utanAvgiftsintakt} kommuner redovisade noll kronor i den posten. Det kan jämföras med driftskostnaden på totalt {komma(RIKET.summaKostnad / 1e9)} miljarder kronor.</p>
+
+  <h2 id="jamfor">Avgifterna i fyra storstäder</h2>
+  <div class="bib-guide-tabell"><table>
+    <thead><tr><th>Kommun</th><th>Nytt kort</th><th>Försening</th><th>Tak</th><th>Barn</th><th>Borttappad bok</th></tr></thead>
+    <tbody>{stader.map((s) => <tr><th scope="row">{s.stad}</th><td>{s.kort}</td><td>{s.sen}</td><td>{s.tak}</td><td>{s.barn}</td><td>{s.ers}</td></tr>)}</tbody>
+  </table></div>
+  <p class="bib-guide-not">Enligt kommunernas egna lånevillkor, lästa 30 november 2026. Avgifterna ändras ibland vid nyår – kontrollera ditt eget bibliotek innan du räknar med ett belopp.</p>
+
+  <h2 id="anvands">Hur många använder sitt lånekort?</h2>
+  <p>KB räknar en <em>aktiv låntagare</em> som någon som lånat minst en gång under året. {AR} var de {heltal(RIKET.summaAktiva)} i landets folkbibliotek – ungefär {komma(RIKET.aktiva, 0)} procent av befolkningen.{andelUnga && <> Bland barn och unga under 18 år var andelen {komma(andelUnga, 0)} procent.</>} Många fler har ett kort i plånboken: siffran fångar bara den som faktiskt lånat.</p>
+  <p>Samtidigt gjordes {heltal(RIKET.summaBesok / 1e6)} miljoner besök och {heltal(RIKET.summaLan / 1e6)} miljoner fysiska lån – ungefär {komma(RIKET.besok)} besök och {komma(RIKET.lan)} lån per invånare. Hur din kommun ligger till ser du på kommunens sida, till exempel <a href="/stockholm/">Stockholm</a>, <a href="/goteborg/">Göteborg</a>, <a href="/malmo/">Malmö</a> och <a href="/uppsala/">Uppsala</a>, där vi jämför med länet, riket och grannkommunerna.</p>
+
+  <h2 id="mer">Mer än böcker på samma kort</h2>
+  <p>Kortet och pinkoden öppnar mer än bokhyllorna. På Stockholms stadsbibliotek använder du det för att låna i automaterna, läsa e-böcker och lyssna på e-ljudböcker i appen Biblio, reservera och låna om på webben, söka i bibliotekets databaser hemifrån och boka en dator. Att reservera är gratis i Stockholm, för både barn och vuxna, med högst tio reservationer åt gången.</p>
+  <p>Samma kort används för <a href="/guider/fjarrlan/">fjärrlån</a> när boken inte finns i kommunen och för att komma in på ett <a href="/guider/meroppet-bibliotek/">meröppet bibliotek</a> utanför de bemannade tiderna. Lånetiden är normalt fyra veckor; i Stockholm kan du låna om två gånger om ingen annan står i kö, och där får du ha högst 50 lån samtidigt.</p>
+</Guide>
+
+<style>
+  .bib-guide-tabell { overflow-x: auto; }
+  .bib-guide-tabell table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  .bib-guide-tabell th, .bib-guide-tabell td { padding: 0.4rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); text-align: left; vertical-align: top; }
+  .bib-guide-not { font-size: 0.85rem; opacity: 0.8; }
+</style>

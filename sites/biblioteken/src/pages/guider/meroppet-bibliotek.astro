@@ -1,0 +1,108 @@
+---
+// Guide: meröppet bibliotek. Regler lästa på Malmö stads sida om meröppet 2026-11-30. Egen data: meröppna timmar per
+// kommun ur KB:s biblioteksstatistik (lib/kb.js) och bibliotek märkta meröppet i vår katalog (OSM/kommunernas sidor).
+import Guide from "@natverk/core/Guide.astro";
+import { SITE, KAT } from "../../site.js";
+import { PUBLICERAD, GRANSKAD } from "../../lib/guider.js";
+import { KB, AR, RIKET, topplista, komma, heltal } from "../../lib/kb.js";
+
+const alla = Object.values(KB.kommuner);
+const mer = (r) => (r.meroppet_huvud ?? 0) + (r.meroppet_ovriga ?? 0);
+const merTimmar = alla.reduce((s, r) => s + mer(r), 0);
+const allaTimmar = alla.reduce((s, r) => s + (r.timmar_huvud ?? 0) + (r.timmar_ovriga ?? 0), 0);
+const medHuvud = alla.filter((r) => r.meroppet_huvud > 0).length;
+const medFilial = alla.filter((r) => r.meroppet_ovriga > 0).length;
+const storaK = alla.filter((r) => r.invanare >= 100000), storaMed = storaK.filter((r) => mer(r) > 0).length;
+const smaK = alla.filter((r) => r.invanare > 0 && r.invanare < 15000), smaMed = smaK.filter((r) => mer(r) > 0).length;
+const varden = alla.map(mer).filter((x) => x > 0).sort((a, b) => a - b);
+const medianMed = varden[Math.floor(varden.length / 2)];
+const HREF = new Map(KAT.kommuner.map((k) => [k.namn, k.href]));
+const topp = topplista("meroppet", 12);
+const iKatalog = KAT.enheter.filter((e) => e.extra?.meroppet === true).sort((a, b) => a.kommun.localeCompare(b.kommun, "sv"));
+
+const avsnitt = [
+  { id: "vad", rubrik: "Vad är meröppet?" },
+  { id: "tillgang", rubrik: "Så får du tillgång" },
+  { id: "gora", rubrik: "Det här kan du göra – och inte göra" },
+  { id: "utbredning", rubrik: "Hur vanligt är meröppet?" },
+  { id: "kommuner", rubrik: "Kommunerna med flest meröppna timmar" },
+  { id: "bibliotek", rubrik: "Meröppna bibliotek i vår katalog" },
+  { id: "tips", rubrik: "Tänk på det här" },
+];
+
+const fragor = [
+  { fraga: "Vad betyder meröppet bibliotek?", svar: "Att du kan gå in och använda biblioteket när det inte finns personal på plats, utanför de ordinarie öppettiderna. Du låser upp dörren med lånekort och pinkod." },
+  { fraga: "Hur får jag tillgång till meröppet?", svar: "I Malmö besöker du biblioteket under bemannad tid med legitimation och lånekort, får en genomgång av reglerna och skriver under ett avtal. Du måste ha fyllt 18 år. Andra kommuner har liknande upplägg men egna regler." },
+  { fraga: "Kan barn använda meröppet?", svar: "Det bestämmer kommunen. I Malmö krävs att du har fyllt 18 år för att få ett eget meröppetavtal. Fråga ditt bibliotek vad som gäller för barn i sällskap med vuxna." },
+  { fraga: "Vad kan jag göra på biblioteket under meröppet?", svar: "I Malmö kan du låna och lämna tillbaka, skriva ut, skanna och kopiera, använda datorer och wifi, läsa tidningar och studera. Tv-spel går inte att låna eftersom de kräver att du visar legitimation." },
+  { fraga: "Hur många kommuner har meröppet?", svar: `Enligt KB hade ${RIKET.medMeroppet} av landets ${RIKET.antal} kommuner meröppet på minst ett bibliotek under ${AR}.` },
+  { fraga: "Varför har biblioteket både meröppet och bemannade tider?", svar: "Meröppet förlänger öppettiderna men ersätter inte personalen. Behöver du hjälp med att söka, låna in en bok eller få råd kommer du under de bemannade tiderna." },
+];
+
+const titel = "Meröppet bibliotek – så funkar det och var det finns";
+const beskrivning = `Meröppet betyder att du går in i biblioteket med lånekort och pinkod när personalen gått hem. Så får du tillgång, vad du får göra och vilka av landets kommuner som har flest meröppna timmar.`;
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Meröppet bibliotek"
+  svar={`På ett <strong>meröppet</strong> bibliotek kommer du in med <strong>lånekort och pinkod</strong> även när ingen personal är på plats – ofta tidigt på morgonen, sent på kvällen och på helger. Du skriver först under ett avtal på biblioteket, i Malmö från <strong>18 år</strong>. Enligt KB hade <strong>${RIKET.medMeroppet} av ${RIKET.antal} kommuner</strong> meröppet någonstans under ${AR}.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Meröppet bibliotek", href: "/guider/meroppet-bibliotek/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={GRANSKAD} avsnitt={avsnitt} fragor={fragor}
+  steg={{ namn: "Börja använda meröppet", beskrivning: "Så får du tillgång till ett meröppet bibliotek.", steg: [
+    { namn: "Skaffa lånekort och pinkod", text: "Kortet är gratis. Pinkoden används för att låsa upp dörren." },
+    { namn: "Besök biblioteket under bemannad tid", text: "Ta med legitimation och lånekort." },
+    { namn: "Få en genomgång och skriv under avtalet", text: "Personalen går igenom reglerna och aktiverar meröppet på ditt kort." },
+    { namn: "Kom när det passar dig", text: "Lås upp med kort och pinkod under de meröppna tiderna." },
+  ] }}
+  relaterat={[
+    { namn: "Lånekort", href: "/guider/lanekort/", text: "Skaffa kort och pinkod" },
+    { namn: "Stadsbibliotek", href: "/stadsbibliotek/", text: "Öppettider i alla kommuner" },
+    { namn: "E-böcker och ljudböcker", href: "/guider/e-bocker-och-ljudbocker/", text: "Biblioteket som alltid har öppet" },
+    { namn: "Fjärrlån", href: "/guider/fjarrlan/", text: "Beställ böcker från andra bibliotek" },
+  ]}
+  kallor={[
+    { namn: "Malmö stad: Meröppet", url: "https://malmo.se/Uppleva-och-gora/Biblioteken/Tjanster-pa-biblioteken/Meroppet.html", text: "villkor, avtal och vad du får göra", datum: GRANSKAD },
+    { namn: "Bibliotekslag (2013:801)", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/bibliotekslag-2013801_sfs-2013-801/", text: "6 § – folkbiblioteken ska vara tillgängliga för alla", datum: GRANSKAD },
+    { namn: `Kungliga biblioteket: Bibliotek ${AR}, slutlig officiell statistik`, url: KB.url, text: "timmar meröppet per vecka, huvudbibliotek och övriga serviceställen" },
+    { namn: "biblioteken.nu:s bibliotekskatalog", text: "bibliotek märkta meröppet i OpenStreetMap och på kommunernas sidor" },
+  ]}>
+
+  <h2 id="vad">Vad är meröppet?</h2>
+  <p>Meröppet betyder att biblioteket håller öppet även när ingen personal finns på plats. Du låser upp dörren med ditt lånekort och din pinkod och använder lokalen på egen hand. Det gör att ett litet bibliotek med personal några timmar i veckan kan vara tillgängligt från tidig morgon till sen kväll, alla dagar.</p>
+  <p>Malmö stad beskriver det som att du kan använda biblioteket när det är obemannat, utanför de ordinarie öppettiderna, så att du har fler tider att välja mellan. Den som behöver personlig hjälp kommer under de bemannade timmarna. Bibliotekslagen kräver att folkbiblioteken ska vara tillgängliga för alla, och meröppet är ett sätt att hålla lokalen tillgänglig fler timmar än personalen kan vara där.</p>
+
+  <h2 id="tillgang">Så får du tillgång</h2>
+  <p>Meröppet kräver ett eget avtal utöver lånekortet. I Malmö går det till så här: du besöker biblioteket under bemannad öppettid, tar med legitimation och lånekort, får en genomgång av hur det meröppna biblioteket fungerar och vilka regler som gäller, och skriver under ett avtal. Du måste ha fyllt 18 år.</p>
+  <p>Andra kommuner har liknande upplägg men egna regler om ålder, vilka bibliotek avtalet gäller och om barn får följa med. Ditt lånekort fungerar som nyckel, så det är extra viktigt att spärra det direkt om du tappar bort det. Har du glömt pinkoden får du en ny under bemannad tid.</p>
+
+  <h2 id="gora">Det här kan du göra – och inte göra</h2>
+  <p>Under meröppet i Malmö kan du låna och lämna tillbaka böcker och andra medier i automaterna, skriva ut, skanna och kopiera, använda datorerna och det trådlösa nätverket, läsa tidningar och sitta och studera. Det som kräver att någon kontrollerar legitimation går inte: tv-spel kan inte lånas under meröppet, eftersom du behöver visa legitimation för att låna dem.</p>
+  <p>Ingen personal betyder också att du inte kan få hjälp att söka, beställa <a href="/guider/fjarrlan/">fjärrlån</a> över disk eller betala avgifter kontant.</p>
+
+  <h2 id="utbredning">Hur vanligt är meröppet?</h2>
+  <p>KB:s statistik för {AR} visar att <strong>{RIKET.medMeroppet} av {RIKET.antal} kommuner</strong> hade meröppet på minst ett serviceställe. {medHuvud} kommuner hade det på huvudbiblioteket – det bibliotek som har längst öppettid – och {medFilial} på filialer och andra serviceställen. Sammanlagt redovisade kommunerna <strong>{heltal(merTimmar)} meröppna timmar i veckan</strong>, vilket är {komma((100 * merTimmar) / allaTimmar, 0)} procent av alla folkbibliotekens öppettimmar. I en kommun med meröppet ligger mitten på {heltal(medianMed)} timmar i veckan räknat över alla bibliotek.</p>
+  <p>Meröppet finns i både stora och små kommuner: {storaMed} av de {storaK.length} kommunerna med minst 100 000 invånare har det, och {smaMed} av de {smaK.length} kommunerna med färre än 15 000 invånare.</p>
+
+  <h2 id="kommuner">Kommunerna med flest meröppna timmar</h2>
+  <p>Räknat i timmar per vecka över alla bibliotek i kommunen, enligt KB:</p>
+  <ol class="bib-guide-lista">{topp.map((x) => <li>{HREF.get(x.namn) ? <a href={HREF.get(x.namn)}>{x.namn}</a> : x.namn} – {heltal(x.varde)} timmar i veckan</li>)}</ol>
+  <p>Höga tal betyder oftast att flera filialer har meröppet samtidigt, inte att ett enskilt bibliotek har öppet dygnet runt. På kommunsidorna visar vi hur många timmar i veckan huvudbiblioteket har öppet, hur många av dem som är meröppet och hur många som ligger på kvällar och helger.</p>
+
+  <h2 id="bibliotek">Meröppna bibliotek i vår katalog</h2>
+  <p>I vår katalog finns {iKatalog.length} bibliotek där meröppet är angivet i OpenStreetMap eller på kommunens sida. Listan är inte komplett – enligt KB finns meröppet i betydligt fler kommuner – men på de här biblioteken syns meröppet på bibliotekets egen sida hos oss:</p>
+  <ul class="bib-guide-kolumner">{iKatalog.map((e) => <li><a href={e.href}>{e.namn}</a> <small>{e.kommun}</small></li>)}</ul>
+  <p>Saknas ditt bibliotek? Kontrollera bibliotekets egen webbplats – och tipsa oss gärna via <a href="/om/">Om-sidan</a>.</p>
+
+  <h2 id="tips">Tänk på det här</h2>
+  <ul>
+    <li><strong>Avtalet är personligt.</strong> Släpp inte in någon annan på ditt kort – du ansvarar för det som händer och för det som lånas.</li>
+    <li><strong>Kolla de meröppna tiderna.</strong> De skiljer sig ofta från de bemannade och kan ändras på sommaren och vid helgdagar.</li>
+    <li><strong>Ha pinkoden med dig.</strong> Utan den kommer du inte in, och ingen kan hjälpa dig på plats.</li>
+    <li><strong>Behöver du hjälp?</strong> Kom under bemannad tid, eller ring biblioteket. Våra sidor visar både öppettider och telefonnummer för varje bibliotek.</li>
+  </ul>
+</Guide>
+
+<style>
+  .bib-guide-lista li { margin: 0.15rem 0; }
+  .bib-guide-kolumner { columns: 2 16rem; padding-left: 1.1rem; }
+  .bib-guide-kolumner li { break-inside: avoid; margin: 0.15rem 0; }
+  .bib-guide-kolumner small { opacity: 0.7; }
+</style>

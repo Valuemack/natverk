@@ -1,0 +1,119 @@
+---
+// Guide: apotek utan disk – e-handelsapotek, dosapotek, sjukhusenheter och apoteksombud. Egen data: de enheter
+// i Läkemedelsverkets register som inte tar emot kunder på plats. Regler granskade mot lag (2009:366)
+// 2 kap. 10 a §, 2 a kap. och 6 kap. 2026-11-30.
+import Guide from "@natverk/core/Guide.astro";
+import { SITE } from "../../site.js";
+import { PUBLICERAD, tal, BUTIKER, REGISTER, DISTANS, STANGDA } from "../../guide.js";
+
+const ejButik = [...DISTANS, ...STANGDA].sort((a, b) => a.kommun.localeCompare(b.kommun, "sv") || a.namn.localeCompare(b.namn, "sv"));
+const thDistans = new Map();
+for (const e of DISTANS) thDistans.set(e.tillstandshavare, (thDistans.get(e.tillstandshavare) ?? 0) + 1);
+const thLista = [...thDistans].sort((a, b) => b[1] - a[1]);
+const kommunerDistans = new Set(DISTANS.map((e) => e.kommun)).size;
+const nyaDistans = DISTANS.filter((e) => e.tillstand_fran >= "2024-01-01").length;
+const sjukhus = STANGDA.filter((e) => /sjukhus/i.test(e.namn)).length;
+const typText = (t) => (t === "e-handel/dos/distans" ? "E-handel, dos eller distans" : "Stängt för allmänheten");
+
+const avsnitt = [
+  { id: "register", rubrik: "Apotek som inte har någon disk" },
+  { id: "ehandel", rubrik: "E-handelsapotek: samma tillstånd, fler krav" },
+  { id: "logga", rubrik: "Så känner du igen ett lagligt apotek på nätet" },
+  { id: "dos", rubrik: "Dosapotek och maskinell dosdispensering" },
+  { id: "sjukhus", rubrik: "Sjukhusapotek och enheter stängda för allmänheten" },
+  { id: "ombud", rubrik: "Apoteksombud – läkemedel i lanthandeln" },
+  { id: "lista", rubrik: "Alla enheter utan kundtillträde i registret" },
+];
+
+const fragor = [
+  { fraga: "Behöver ett nätapotek tillstånd?", svar: "Ja. Ett apotek som säljer receptbelagda läkemedel eller hela det receptfria sortimentet på nätet behöver samma tillstånd från Läkemedelsverket som ett apotek med butik. Tillståndet gäller det apotek, ofta ett lager, som läkemedlen skickas från." },
+  { fraga: "Hur vet jag att ett apotek på nätet är lagligt?", svar: "Webbplatsen ska tydligt visa EU:s gemensamma logotyp för nätförsäljning av läkemedel, ha kontaktuppgifter till Läkemedelsverket och länka till Läkemedelsverkets webbplats. Du kan också kontrollera apotekets tillstånd i Läkemedelsverkets söktjänst." },
+  { fraga: "Vad är ett dosapotek?", svar: "Ett apotek som maskinellt packar läkemedel i påsar med en dos i varje, för en viss person under en viss tid. Maskinell dosdispensering kräver ett eget tillstånd från Läkemedelsverket utöver apotekstillståndet." },
+  { fraga: "Vad är ett apoteksombud?", svar: "En butik, ofta på en mindre ort, som på uppdrag av ett apotek lämnar ut beställda läkemedel och tar emot beställningar. Det kostar inget extra för kunden. Apoteket är ansvarigt för verksamheten, och en skylt ska visa att det är ett apoteksombud och vilket apotek som står bakom." },
+  { fraga: "Kan ett apoteksombud ge råd om läkemedel?", svar: "Ombudets personal ger inga egna råd. Ombudet ska i stället se till att kunden kan få rådgivning av apotekets personal, till exempel via telefon." },
+  { fraga: "Kan jag gå in på ett e-handelsapotek och handla?", svar: "Nej, de flesta e-handelsenheter i registret är lager utan kundtillträde. Du beställer via webben och får varorna hemskickade eller till ett utlämningsställe." },
+];
+---
+<Guide site={SITE} titel="Apotek på nätet, dosapotek och apoteksombud – reglerna"
+  beskrivning={`Alla apotek har ingen butik. ${DISTANS.length} enheter i Läkemedelsverkets register är e-handel, dos eller distans. Så fungerar nätapotek, EU-logotypen, dosapotek och apoteksombud.`}
+  h1="Apotek på nätet, dosapotek och apoteksombud"
+  svar={`Av de ${tal(REGISTER.length)} apotek som finns i vår kopia av Läkemedelsverkets register tar <strong>${tal(BUTIKER.length)} emot kunder</strong> på plats. Övriga <strong>${DISTANS.length} är e-handel, dos eller distans</strong> och ${STANGDA.length} är stängda för allmänheten. Alla har samma slags tillstånd som ett vanligt apotek – nätapoteken ska dessutom visa <strong>EU:s logotyp</strong>. Apoteksombud är däremot inga apotek, utan butiker som lämnar ut läkemedel på ett apoteks uppdrag.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Nätet, dos och ombud", href: "/guider/apotek-pa-natet-dos-och-ombud/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad="2026-11-30" avsnitt={avsnitt} fragor={fragor}
+  relaterat={[
+    { namn: "Apotekskedjor i Sverige", href: "/guider/apotekskedjor/", text: "Butiksapoteken kedja för kedja" },
+    { namn: "Starta apotek", href: "/guider/starta-apotek/", text: "Tillstånd och avgifter" },
+    { namn: "Receptfria läkemedel utanför apotek", href: "/guider/receptfria-lakemedel-utanfor-apotek/", text: "Butiker utan apotekstillstånd" },
+    { namn: "Apotek på vårdcentralen", href: "/apotek-pa/vardcentral/", text: "Apotek i vårdens lokaler" },
+  ]}
+  kallor={[
+    { namn: "Lag (2009:366) om handel med läkemedel", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2009366-om-handel-med-lakemedel_sfs-2009-366/", text: "2 kap. 10 a § (distanshandel), 2 a kap. (apoteksombud) och 6 kap. (maskinell dosdispensering)", datum: "2026-11-30" },
+    { namn: "Läkemedelsverket – Apotek", url: "https://www.lakemedelsverket.se/sv/handel-med-lakemedel/apotek", text: "söktjänster för apotek med tillstånd och för apoteksombud", datum: "2026-11-30" },
+    { namn: "apoteken.nu – egen klassning av registret", text: "enhetstyp bedömd utifrån namn, kedjornas apotekssök och OpenStreetMap; kan avvika från apotekens egen beskrivning" },
+  ]}>
+  <style>
+    .apo-tab { width: 100%; border-collapse: collapse; font-size: .95rem; margin: .5rem 0 1rem; }
+    .apo-tab th, .apo-tab td { padding: .35rem .5rem; border-bottom: 1px solid #d7e6de; text-align: left; }
+    .apo-tab .apo-tal { text-align: right; font-variant-numeric: tabular-nums; }
+    .apo-tab thead th { background: #eef6f1; }
+    .apo-rull { overflow-x: auto; }
+  </style>
+
+  <h2 id="register">Apotek som inte har någon disk</h2>
+  <p>Läkemedelsverkets register över öppenvårdsapotek innehåller mer än butikerna på stan. Ett tillstånd att bedriva detaljhandel med läkemedel till konsument gäller ett visst apotek – men lagen säger inget om att apoteket måste ha en butik med entré mot gatan. Därför finns här också e-handelslager, distansapotek som skickar läkemedel till patienter och dosapotek som packar läkemedel åt vården.</p>
+  <p>Vi delar in registret i tre grupper:</p>
+  <table class="apo-tab">
+    <thead><tr><th>Grupp</th><th class="apo-tal">Antal</th><th>Vad det betyder för dig</th></tr></thead>
+    <tbody>
+      <tr><td>Tar emot kunder</td><td class="apo-tal">{tal(BUTIKER.length)}</td><td>Du kan gå in och handla. Alla finns som egna sidor på apoteken.nu.</td></tr>
+      <tr><td>E-handel, dos eller distans</td><td class="apo-tal">{DISTANS.length}</td><td>Beställ via webb eller vård; ingen butik att besöka.</td></tr>
+      <tr><td>Stängt för allmänheten</td><td class="apo-tal">{STANGDA.length}</td><td>Sjukhusenheter och andra apotek som bara servar vården eller en viss verksamhet.</td></tr>
+    </tbody>
+  </table>
+  <p>E-handels- och dosenheterna har {thLista.length} olika tillståndshavare och ligger i {kommunerDistans} kommuner. {nyaDistans} av dem har ett tillstånd från 2024 eller senare.</p>
+
+  <h2 id="ehandel">E-handelsapotek: samma tillstånd, fler krav</h2>
+  <p>Ett apotek som säljer på nätet har samma tillstånd som ett butiksapotek och ska uppfylla samma krav: farmaceut i tjänst under öppettiden, en läkemedelsansvarig, leveransplikt för förskrivna läkemedel, rådgivning och egenkontroll. Rådgivningen sker då via telefon, chatt eller e-post i stället för vid disken.</p>
+  <p>För distanshandeln tillkommer tre krav i 2 kap. 10 a § lagen om handel med läkemedel. Apoteket ska</p>
+  <ol class="apo-steg">
+    <li>se till att läkemedlen uppfyller reglerna om godkännande i det EES-land de säljs till,</li>
+    <li>ha kontaktuppgifter till Läkemedelsverket och en länk till Läkemedelsverkets webbplats på sin sajt, och</li>
+    <li>tydligt visa EU:s gemensamma logotyp för lagliga nätförsäljare av läkemedel.</li>
+  </ol>
+  <p>Störst bland e-handelsaktörerna i registret räknat i antal enheter är {thLista.slice(0, 3).map(([namn, c]) => `${namn} (${c})`).join(", ")}. Antalet enheter säger inget om försäljningens storlek – ett enda lager kan leverera till hela landet.</p>
+
+  <h2 id="logga">Så känner du igen ett lagligt apotek på nätet</h2>
+  <p>Falska nätapotek säljer ofta receptbelagda läkemedel utan recept, och det går inte att veta vad förpackningen innehåller. Gör så här innan du beställer:</p>
+  <ul class="apo-pkt">
+    <li>Leta efter <strong>EU-logotypen</strong> på webbplatsen. Den ska vara klickbar och leda till Läkemedelsverkets lista över lagliga försäljare.</li>
+    <li>Kontrollera att apoteket finns i <strong>Läkemedelsverkets söktjänst</strong> för apotek med tillstånd.</li>
+    <li>Var misstänksam mot sajter som säljer receptbelagda läkemedel utan att be om recept, eller som saknar svensk kundtjänst.</li>
+  </ul>
+  <p>Samma logotyp krävs av butiker utan apotekstillstånd som säljer receptfria läkemedel på nätet – se guiden om <a href="/guider/receptfria-lakemedel-utanfor-apotek/">receptfria läkemedel utanför apotek</a>.</p>
+
+  <h2 id="dos">Dosapotek och maskinell dosdispensering</h2>
+  <p>Många äldre och personer med många läkemedel får sina tabletter i dospåsar: små påsar märkta med datum och klockslag, en för varje tillfälle. Påsarna packas maskinellt på ett dosapotek. Lagen kallar det <strong>maskinell dosdispensering</strong>, och det kräver ett särskilt tillstånd från Läkemedelsverket utöver apotekstillståndet (6 kap. lagen om handel med läkemedel). Även det tillståndet avser ett visst apotek och gäller tills vidare, och väsentliga förändringar ska anmälas innan de genomförs.</p>
+  <p>Dosdispensering är också ett av få undantag från regeln att den som tillverkar läkemedel inte får driva apotek. Den som tillverkar enbart genom dosdispensering kan alltså få apotekstillstånd.</p>
+
+  <h2 id="sjukhus">Sjukhusapotek och enheter stängda för allmänheten</h2>
+  <p>{STANGDA.length} enheter i registret är stängda för allmänheten, varav {sjukhus} har ordet sjukhus i namnet. Hit hör sjukhusapotek som försörjer avdelningarna med läkemedel och försörjningsenheter som servar vården. Några apotek har också stängt sin butik för allmänheten men har tillståndet kvar. Vill du hämta ut ett recept på eller nära ett sjukhus, se i stället <a href="/apotek-pa/vardcentral/">apotek på vårdcentraler</a> eller sök på din kommun.</p>
+
+  <h2 id="ombud">Apoteksombud – läkemedel i lanthandeln</h2>
+  <p>Ett apoteksombud är inget apotek. Det är en annan näringsidkare – ofta en lanthandel, matbutik eller bensinstation – som på uppdrag av ett visst apotek lämnar ut läkemedel. Reglerna finns i 2 a kap. lagen om handel med läkemedel:</p>
+  <ul class="apo-pkt">
+    <li>Uppdraget ska förbättra tillgången till läkemedel där tillgången till apotek är begränsad. Ett ombud får inte startas nära ett apotek om det inte finns särskilda skäl.</li>
+    <li>Ombudet lämnar ut beställda läkemedel och förskrivna varor och tar emot beställningar, <strong>utan extra kostnad</strong> för kunden.</li>
+    <li>Kunden ska kunna få individuell rådgivning av apotekets personal.</li>
+    <li>En väl synlig skylt ska visa att det är ett apoteksombud och vilket apotek som ansvarar.</li>
+    <li>En butik får inte vara ombud för två olika tillståndshavare på samma ställe.</li>
+    <li>Ombudet får sälja de receptfria läkemedel som apoteket bestämmer, men inte till personer under 18 år.</li>
+  </ul>
+  <p>Från den 1 januari 2027 får receptfria läkemedel med krav på särskild rådgivning inte säljas genom apoteksombud. Det är apoteket, inte ombudet, som anmäler att det använder ombud. Läkemedelsverket har en söktjänst där du kan se vilka apoteksombud som är anlitade av vilka apotek.</p>
+
+  <h2 id="lista">Alla enheter utan kundtillträde i registret</h2>
+  <p>Listan visar de {ejButik.length} enheter som finns i registret men som inte tar emot kunder enligt vår klassning. Typen bygger på namn och kedjornas egna apotekssök och kan avvika från hur apoteket själv beskriver sin verksamhet.</p>
+  <div class="apo-rull"><table class="apo-tab">
+    <thead><tr><th>Enhet</th><th>Kommun</th><th>Tillståndshavare</th><th>Typ</th><th class="apo-tal">Tillstånd</th></tr></thead>
+    <tbody>{ejButik.map((e) => <tr><td>{e.namn}</td><td>{e.kommun}</td><td>{e.tillstandshavare}</td><td>{typText(e.typ)}</td><td class="apo-tal">{e.tillstand_fran?.slice(0, 4) ?? "–"}</td></tr>)}</tbody>
+  </table></div>
+</Guide>

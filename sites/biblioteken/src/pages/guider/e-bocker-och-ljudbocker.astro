@@ -1,0 +1,118 @@
+---
+// Guide: låna e-böcker och e-ljudböcker på folkbiblioteket. Regler lästa på Stockholms, Malmös och Uppsalas
+// bibliotekssidor och MTM 2026-11-30. Egen data: e-lån per kommun ur KB:s biblioteksstatistik (lib/kb.js).
+import Guide from "@natverk/core/Guide.astro";
+import { SITE, KAT } from "../../site.js";
+import { PUBLICERAD, GRANSKAD } from "../../lib/guider.js";
+import { KB, AR, RIKET, topplista, komma, heltal } from "../../lib/kb.js";
+
+const alla = Object.values(KB.kommuner);
+const s = (f) => alla.reduce((x, r) => x + (r[f] ?? 0), 0);
+const eLan = s("e_nedladdningar"), bokLan = s("lan_bocker_initiala");
+const eKr = s("kostnad_emedia"), fysKr = s("kostnad_media");
+const andelE = (100 * eLan) / (eLan + bokLan);
+const krPerELan = eKr / eLan;
+// Kommuner med minst 15 000 invånare. Tal över tre gånger rikets snitt räknas troligen på annat sätt och visas inte.
+const rimliga = topplista("eLan", 400, { minInv: 15000 }).filter((x) => x.varde <= 3 * RIKET.eLan);
+const borttagna = topplista("eLan", 400, { minInv: 15000 }).filter((x) => x.varde > 3 * RIKET.eLan).map((x) => x.namn);
+const hogst = rimliga.slice(0, 10), lagst = rimliga.slice(-5).reverse();
+const SITE_HREF = new Map(KAT.kommuner.map((k) => [k.namn, k.href]));
+const href = (namn) => SITE_HREF.get(namn);
+
+const regler = [
+  { bib: "Stockholm", gr: "12 e-böcker inklusive ljudböcker per 30 dagar", tid: "4 veckor", annat: "Skuld på 100 kr spärrar även e-lån" },
+  { bib: "Malmö", gr: "4 böcker per 30-dagarsperiod", tid: "30 dagar", annat: "Att lämna tillbaka tidigt ger inga fler lån; ingen nedladdning till läsplatta" },
+  { bib: "Uppsala", gr: "8 böcker per 28 dagar, högst 2 samtidigt", tid: "–", annat: "Nedladdning till läsplatta via Biblios webb och Adobe-konto" },
+];
+
+const avsnitt = [
+  { id: "biblio", rubrik: "Appen Biblio – så kommer du igång" },
+  { id: "granser", rubrik: "Hur många e-böcker får man låna?" },
+  { id: "lasplatta", rubrik: "Läsplatta, dator eller mobil" },
+  { id: "kostnad", rubrik: "Varför e-lånen är begränsade" },
+  { id: "kommuner", rubrik: "Var lånas flest e-böcker?" },
+  { id: "talbocker", rubrik: "Talböcker i Legimus" },
+  { id: "sprak", rubrik: "E-böcker på andra språk och fria böcker" },
+];
+
+const fragor = [
+  { fraga: "Kostar det något att låna e-böcker på biblioteket?", svar: "Nej, inte för dig. Du behöver bara ett lånekort och en pinkod. Biblioteket betalar för e-medierna – enligt KB lade folkbiblioteken " + heltal(eKr / 1e6) + " miljoner kronor på e-medier under " + AR + "." },
+  { fraga: "Vilken app använder biblioteket för e-böcker?", svar: "Stockholm, Malmö och Uppsala använder appen Biblio, där både e-böcker och e-ljudböcker finns. Du loggar in med lånekortsnummer eller personnummer och pinkod och väljer ditt bibliotek." },
+  { fraga: "Hur många e-böcker får jag låna?", svar: "Det bestämmer ditt bibliotek. Stockholm tillåter 12 per 30 dagar, Uppsala 8 per 28 dagar med högst 2 samtidigt och Malmö 4 per 30 dagar." },
+  { fraga: "Måste jag lämna tillbaka e-boken?", svar: "Nej. Lånet upphör automatiskt när lånetiden är slut. I Malmö ger det inte heller fler lån att lämna tillbaka tidigare – kvoten räknas per 30-dagarsperiod." },
+  { fraga: "Kan jag läsa bibliotekets e-böcker på min Kindle eller läsplatta?", svar: "Det beror på biblioteket. Uppsala låter dig ladda ner via Biblios webbplats med ett Adobe-konto, medan Malmö inte har köpt in den funktionen. Läsplattor med Android 7 och Google Play kan köra Biblio-appen." },
+  { fraga: "Vem får låna talböcker i Legimus?", svar: "Personer med en funktionsnedsättning som gör det svårt att läsa tryckt text, till exempel dyslexi, synnedsättning eller en tillfällig skada. Kontot skaffar du via ditt folkbibliotek." },
+];
+
+const titel = "E-böcker och ljudböcker på biblioteket – Biblio och gränser";
+const beskrivning = `Så lånar du e-böcker och e-ljudböcker gratis i appen Biblio, hur många du får per månad i Stockholm, Malmö och Uppsala och var i landet flest e-böcker lånas.`;
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="E-böcker och ljudböcker på biblioteket"
+  svar={`Med lånekort och pinkod lånar du e-böcker och e-ljudböcker <strong>gratis</strong>, oftast i appen <strong>Biblio</strong>. Biblioteket bestämmer hur många: <strong>12 per 30 dagar</strong> i Stockholm, 8 per 28 dagar i Uppsala och 4 per 30 dagar i Malmö. Lånen löper ut av sig själva. Under ${AR} gjordes ${komma(eLan / 1e6)} miljoner e-lån på folkbiblioteken, enligt KB.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "E-böcker och ljudböcker", href: "/guider/e-bocker-och-ljudbocker/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={GRANSKAD} avsnitt={avsnitt} fragor={fragor}
+  steg={{ namn: "Låna e-böcker i Biblio", beskrivning: "Så kommer du igång med bibliotekets e-böcker och e-ljudböcker.", steg: [
+    { namn: "Skaffa lånekort och pinkod", text: "Lånekortet får du gratis på biblioteket i din kommun." },
+    { namn: "Ladda ner Biblio", text: "Appen finns i App Store och Google Play, och det går även att läsa i webbläsaren." },
+    { namn: "Välj ditt bibliotek och logga in", text: "Logga in med lånekortsnummer eller personnummer och pinkod." },
+    { namn: "Bekräfta din e-post", text: "Du registreras hos leverantören av Biblio och behöver bekräfta e-postadressen." },
+    { namn: "Låna och läs eller lyssna", text: "Lånet upphör automatiskt när lånetiden är slut." },
+  ] }}
+  relaterat={[
+    { namn: "Lånekort", href: "/guider/lanekort/", text: "Skaffa kort och pinkod" },
+    { namn: "Fjärrlån", href: "/guider/fjarrlan/", text: "Tryckta böcker från andra bibliotek" },
+    { namn: "Meröppet bibliotek", href: "/guider/meroppet-bibliotek/", text: "Låna på kvällar och helger" },
+    { namn: "Alla guider", href: "/guider/" },
+  ]}
+  kallor={[
+    { namn: "Stockholms stadsbibliotek: Lånevillkor och avgifter", url: "https://biblioteket.stockholm.se/lanevillkor-och-avgifter", text: "12 e-böcker per 30 dagar", datum: GRANSKAD },
+    { namn: "Stockholms stadsbibliotek: Bibliotekskortet", url: "https://biblioteket.stockholm.se/bibliotekskortet", datum: GRANSKAD },
+    { namn: "Malmö stad: E-böcker", url: "https://malmo.se/Uppleva-och-gora/Biblioteken/E-medier-och-e-tjanster/E-bocker.html", text: "Biblio, 4 lån per 30 dagar, läsplattor", datum: GRANSKAD },
+    { namn: "Bibliotek Uppsala: E-böcker och e-ljudböcker", url: "https://bibliotekuppsala.se/e-bocker-och-e-ljudbocker", text: "8 lån per 28 dagar, nedladdning, Världens bibliotek, Bläddra", datum: GRANSKAD },
+    { namn: "Myndigheten för tillgängliga medier: Legimus", url: "https://www.mtm.se/legimus/", datum: GRANSKAD },
+    { namn: "Bibliotekslag (2013:801)", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/bibliotekslag-2013801_sfs-2013-801/", text: "9 § – avgiftsfritt oavsett publiceringsform", datum: GRANSKAD },
+    { namn: `Kungliga biblioteket: Bibliotek ${AR}, slutlig officiell statistik`, url: KB.url, text: "nedladdningar av e-böcker, ljudböcker och talböcker samt kostnad för e-medier per kommun" },
+  ]}>
+
+  <h2 id="biblio">Appen Biblio – så kommer du igång</h2>
+  <p>Bibliotekslagen säger att du ska kunna låna litteratur avgiftsfritt <em>oavsett publiceringsform</em>, och därför erbjuder folkbiblioteken e-böcker och e-ljudböcker på samma kort som de tryckta. Stockholm, Malmö och Uppsala använder appen <strong>Biblio</strong>, som finns för iPhone, iPad och Android och även fungerar i webbläsaren. Uppsala bytte till den nya versionen av appen våren 2025 – den känns igen på ikonen i bruna och lila toner.</p>
+  <p>Inloggningen går till så här i Uppsala: öppna Min profil, välj Inställningar och Logga in/Skapa konto, tryck på <em>Fortsätt med bibliotekskort</em>, sök fram ditt bibliotek och logga in med personnummer eller lånekortsnummer och pinkod. Sedan kopplar du en e-postadress till kontot. Malmö påpekar att du då registreras hos leverantören av Biblio, inte hos biblioteket, och att du måste klicka på länken i bekräftelsemejlet innan du kan låna.</p>
+  <p>Utan pinkod kommer du inte in. Har du glömt den, eller har biblioteket bytt system, får du en ny på biblioteket. Har du en skuld på 100 kronor eller mer i Stockholm spärras även e-lånen tills du betalat.</p>
+
+  <h2 id="granser">Hur många e-böcker får man låna?</h2>
+  <p>Gränserna bestäms av varje bibliotek och skiljer sig kraftigt. Så här ser det ut i tre av de största kommunerna:</p>
+  <div class="bib-guide-tabell"><table>
+    <thead><tr><th>Bibliotek</th><th>Gräns</th><th>Lånetid</th><th>Bra att veta</th></tr></thead>
+    <tbody>{regler.map((x) => <tr><th scope="row">{x.bib}</th><td>{x.gr}</td><td>{x.tid}</td><td>{x.annat}</td></tr>)}</tbody>
+  </table></div>
+  <p>Gränsen gäller oftast e-böcker och e-ljudböcker tillsammans. Den räknas som ett rullande fönster: i Malmö räknas 30-dagarsperioden exakt på minuten från varje lån, och att lämna tillbaka en bok i appen ger inte fler lån den månaden. Uppsala tillåter att du lämnar tillbaka för att låna nytt, men aldrig fler än åtta per 28 dagar. Vill du läsa vidare när lånet gått ut lånar du helt enkelt samma bok igen, om du har lån kvar.</p>
+  <p>Du behöver aldrig lämna tillbaka en e-bok i tid. Den slutar fungera automatiskt när lånetiden är slut, och därför finns inga förseningsavgifter på e-lån. Det går inte heller att kopiera eller skriva ut text ur böckerna.</p>
+
+  <h2 id="lasplatta">Läsplatta, dator eller mobil</h2>
+  <p>Enklast är att läsa och lyssna i appen i mobilen eller surfplattan. Den fungerar också på läsplattor som har minst Android 7 och kan installera appar från Google Play. För klassiska läsplattor som inte kan installera appar beror det på biblioteket. Uppsala låter dig logga in på Biblios webbplats, välja <em>Exportera</em> och föra över boken till läsplattan via datorn – då behövs ett användarkonto hos Adobe. Malmö har valt att inte köpa in den nedladdningsfunktionen, dels på grund av kostnaden, dels i väntan på en upphandling som väntas bli klar 2026, så där går det i nuläget inte.</p>
+  <p>E-ljudböckerna lyssnar du på i samma app. Vill du inte installera något kan du i Uppsala logga in på Biblios webbplats och läsa eller lyssna strömmande direkt i webbläsaren. Vilka titlar som finns beror på vad just ditt bibliotek har köpt in, så utbudet skiljer sig mellan kommunerna.</p>
+
+  <h2 id="kostnad">Varför e-lånen är begränsade</h2>
+  <p>Ett e-lån är inte gratis för biblioteket. Enligt KB:s statistik för {AR} lade landets folkbibliotek <strong>{heltal(eKr / 1e6)} miljoner kronor</strong> på e-medier, mot {heltal(fysKr / 1e6)} miljoner på tryckta böcker och andra fysiska medier. Samtidigt gjordes {heltal(eLan)} nedladdningar av e-böcker, e-ljudböcker och e-talböcker. Räknat rakt av motsvarar det ungefär {heltal(krPerELan)} kronor i e-mediekostnad per lån – en grov siffra, eftersom kostnaden även kan gälla databaser och strömmade tidningar.</p>
+  <p>E-lånen är alltså en budgetfråga för kommunen, och det förklarar varför gränserna varierar så mycket. Av alla initiala boklån – tryckta böcker plus e-böcker – var ungefär {komma(andelE, 0)} procent e-lån.</p>
+
+  <h2 id="kommuner">Var lånas flest e-böcker?</h2>
+  <p>I riket gjordes {heltal(RIKET.eLan)} e-lån per 1 000 invånare under {AR}. Bland kommuner med minst 15 000 invånare lånar man mest här:</p>
+  <ol class="bib-guide-lista">{hogst.map((x) => <li>{href(x.namn) ? <a href={href(x.namn)}>{x.namn}</a> : x.namn} – {heltal(x.varde)} per 1 000 invånare</li>)}</ol>
+  <p>Lägst var {lagst.map((x, i) => <>{i > 0 && (i === lagst.length - 1 ? " och " : ", ")}{href(x.namn) ? <a href={href(x.namn)}>{x.namn}</a> : x.namn} ({heltal(x.varde)})</>)}. {borttagna.length > 0 && <>Vi har utelämnat {borttagna.join(", ")}, som redovisade mer än tre gånger rikets snitt – det beror troligen på att nedladdningarna räknats på ett annat sätt.</>} Låga tal kan bero på snålare lånegränser, på att kommunen bytt leverantör under året eller på hur siffrorna rapporterats. Alla kommuners tal finns på respektive kommunsida.</p>
+
+  <h2 id="talbocker">Talböcker i Legimus</h2>
+  <p>För den som har svårt att läsa tryckt text finns <strong>Legimus</strong>, Myndigheten för tillgängliga mediers digitala bibliotek med talböcker, e-textböcker och punktskriftsböcker. Böckerna är framställda med stöd av ett undantag i upphovsrättslagen och får bara lånas av personer med en funktionsnedsättning som gör att de inte kan ta del av den tryckta boken på samma sätt som andra.</p>
+  <p>Exempel som ger rätt till Legimus är läs- och skrivsvårigheter som dyslexi, synnedsättning, rörelsenedsättning som gör det svårt att hålla en bok, intellektuell eller neuropsykiatrisk funktionsnedsättning och tillfälliga hinder efter skada eller sjukdom. Svårigheter som beror på att man inte kan språket ger däremot inte rätt till talböcker. Kontot får du via ditt folkbibliotek, och det ger tillgång till skönlitteratur och allmän facklitteratur för barn och vuxna. Bibliotekslagen säger också att biblioteken ska ägna särskild uppmärksamhet åt personer med funktionsnedsättning.</p>
+
+  <h2 id="sprak">E-böcker på andra språk och fria böcker</h2>
+  <p>Biblioteken ska enligt lagen erbjuda litteratur på de nationella minoritetsspråken, på andra språk och på lättläst svenska. Utöver Biblio tipsar Bibliotek Uppsala om <strong>Världens bibliotek</strong>, med gratis e-böcker och ljudböcker på andra språk än svenska, och appen <strong>Bläddra</strong> med e-böcker på finska, jiddisch, meänkieli, romani chib och samiska.</p>
+  <p>Vill du läsa klassiker behöver du inget lånekort alls. Projekt Runeberg ger ut fria elektroniska utgåvor av äldre nordisk litteratur, och det finns stora samlingar av upphovsrättsfria e-böcker på nätet, de flesta på engelska. Malmö stadsbibliotek listar flera sådana källor på sin sida om e-böcker.</p>
+</Guide>
+
+<style>
+  .bib-guide-tabell { overflow-x: auto; }
+  .bib-guide-tabell table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  .bib-guide-tabell th, .bib-guide-tabell td { padding: 0.4rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); text-align: left; vertical-align: top; }
+  .bib-guide-lista li { margin: 0.15rem 0; }
+</style>

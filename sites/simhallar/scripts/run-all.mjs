@@ -33,6 +33,8 @@ const backup = path.join(RAW_DIR, 'simhallar.prev.json');
 const prev = readJson(outFile, null);
 if (prev) fs.copyFileSync(outFile, backup);
 if (!run('03-extract.mjs') || !run('10-build.mjs')) { if (prev) fs.copyFileSync(backup, outFile); console.error('Bygget misslyckades, föregående simhallar.json återställd'); process.exit(1); }
+// Kursavgifter för simskola (offline ur samma sidor). Misslyckas steget ligger förra filen kvar.
+if (!run('20-simskola.mjs')) console.warn('simskola.json kunde inte uppdateras, använder befintlig fil');
 const now = readJson(outFile);
 const hours = (a) => a.filter((r) => r.oppettider).length;
 if (prev && (now.length < 0.85 * prev.length || hours(now) < 0.7 * hours(prev))) {

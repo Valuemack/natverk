@@ -1,24 +1,62 @@
 ---
-// Översikt: apotekens öppettider på årets helgdagar.
+// Översikt: apotekens öppettider på årets helgdagar – publicerade tider per helgdag, per kedja och per län,
+// röda dagar mot helgaftnar, och hur helgdagstiderna förhåller sig till vanliga söndagar.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
-import { SITE, UPPDATERAD, HELGDAGAR, helgStatus, st, datumTextAr, veckodagIso , fras } from "../../site.js";
+import { SITE, UPPDATERAD, HELGDAGAR, MED_TIDER, LAN, helgStatus, oppetDag, st, datumTextAr, veckodagIso, fras, lista, klSlut } from "../../site.js";
 
 const rader = HELGDAGAR.map((h) => {
   const s = helgStatus(h.nasta);
-  return { h, kanda: s.length, oppna: s.filter((x) => x.oppet).length };
+  const oppna = s.filter((x) => x.oppet);
+  // Hur många av dem som har öppet på helgdagen har också öppet en vanlig söndag?
+  const vanligSondag = oppna.filter((x) => oppetDag(x.a, "sun")).length;
+  const sist = [...oppna].sort((a, b) => b.stanger - a.stanger)[0];
+  return { h, s, kanda: s.length, oppna: oppna.length, vanligSondag, sist };
 });
 const nasta = rader[0];
+const medData = rader.filter((r) => r.kanda >= 20);
+const storst = [...medData].sort((a, b) => b.kanda - a.kanda)[0];
+const sondagsOppna = MED_TIDER.filter((a) => oppetDag(a, "sun")).length;
+const roda = HELGDAGAR.filter((h) => h.typ === "rod"), aftnar = HELGDAGAR.filter((h) => h.typ !== "rod");
+const pa = (iso) => ({ måndag: "en måndag", tisdag: "en tisdag", onsdag: "en onsdag", torsdag: "en torsdag", fredag: "en fredag", lördag: "en lördag", söndag: "en söndag" })[veckodagIso(iso)];
+
+// Kedjor: andel öppna av dem som publicerat, för helgdagar med underlag
+const kedjenamn = [...new Set(MED_TIDER.map((a) => a.kedja ?? "Fristående"))].filter((k) => MED_TIDER.filter((a) => (a.kedja ?? "Fristående") === k).length >= 10);
+const kedjeRader = kedjenamn.map((k) => ({
+  k,
+  celler: medData.map((r) => {
+    const x = r.s.filter((y) => (y.a.kedja ?? "Fristående") === k);
+    return x.length ? `${x.filter((y) => y.oppet).length}/${x.length}` : "–";
+  }),
+})).filter((r) => r.celler.some((c) => c !== "–"));
+
+// Län för den helgdag som har flest publicerade tider
+const lanRader = storst ? LAN.map((l) => {
+  const x = storst.s.filter((y) => y.a.lan === l.namn);
+  const o = x.filter((y) => y.oppet).sort((a, b) => b.stanger - a.stanger);
+  return { l, kanda: x.length, oppna: o.length, sist: o[0] };
+}).filter((r) => r.kanda).sort((a, b) => b.oppna - a.oppna) : [];
+
 const fragor = [
-  { fraga: "Har apoteken öppet på röda dagar?", svar: "Många apotek har öppet på röda dagar, men ofta med kortare tider. Apotek i stormarknader och köpcentrum har oftast öppet; mindre apotek har ofta stängt. Kedjorna publicerar helgtiderna en till två veckor innan, och vi visar dem så fort de finns." },
+  { fraga: "Har apoteken öppet på röda dagar?", svar: `Många har det, men med kortare tider. ${storst ? `Inför ${fras(storst.h.namn)} har ${storst.kanda} apotek publicerat tider, och ${storst.oppna} av dem har öppet.` : ""} Apotek i stormarknader och köpcentrum har oftast öppet; mindre apotek har ofta stängt.` },
   { fraga: "Vilken är nästa helgdag?", svar: `Nästa helgdag är ${fras(nasta.h.namn)}, ${veckodagIso(nasta.h.nasta)} ${datumTextAr(nasta.h.nasta)}.` },
+  { fraga: "Har apoteken samma tider på helgdagar som på söndagar?", svar: "Ofta liknande, men inte alltid. Kedjorna lägger ut särskilda tider för varje helgdag. Ett apotek som har söndagsöppet kan ha stängt på juldagen, och omvänt." },
+  { fraga: "När publiceras apotekens helgtider?", svar: "Kedjorna lägger oftast ut avvikande tider en till två veckor innan helgdagen. Vi hämtar dem varje natt och sparar dem, så att du ser både årets och förra årets tider." },
+  { fraga: "Är julafton en röd dag?", svar: "Nej. Julafton, nyårsafton, påskafton och midsommarafton är inga allmänna helgdagar enligt lag, men de jämställs med söndag i semesterlagen och de flesta apotek har kortare tider." },
 ];
 ---
 <Layout site={SITE} titel="Apotek öppet på helgdagar – jul, nyår, påsk och midsommar"
-  beskrivning="Vilka apotek har öppet på röda dagar? Kedjornas helgtider för julafton, juldagen, nyårsafton, påsk, 1 maj, nationaldagen och midsommar – per kommun."
+  beskrivning="Vilka apotek har öppet på röda dagar? Kedjornas helgtider för julafton, juldagen, nyårsafton, påsk, 1 maj, nationaldagen och midsommar – per kedja, län och kommun."
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Helgdagar", href: "/helgdagar/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+  <style>
+    .jour-tabell { width: 100%; border-collapse: collapse; font-size: .95rem; margin: .5rem 0 1rem; }
+    .jour-tabell th, .jour-tabell td { padding: .35rem .5rem; border-bottom: 1px solid #cfe3dd; text-align: left; }
+    .jour-tabell .jour-tal { text-align: right; font-variant-numeric: tabular-nums; }
+    .jour-tabell thead th { background: #e8f3f0; }
+    .jour-rull { overflow-x: auto; }
+  </style>
   <h1>Apotek öppet på helgdagar</h1>
   <p class="svar">Nästa helgdag är <strong>{fras(nasta.h.namn)}</strong>, {veckodagIso(nasta.h.nasta)} {datumTextAr(nasta.h.nasta)}. {nasta.kanda
     ? <>{st(nasta.oppna, "apotek", "apotek")} av {nasta.kanda} som publicerat tider har öppet.</>
@@ -32,8 +70,55 @@ const fragor = [
   <p class="kalla">"Publicerat" är antalet apotek som lagt ut tider för dagen. Kedjorna gör det oftast en till två veckor innan.</p>
   <p><strong><a href="/jul-och-nyar/">Jul och nyår</a></strong>: alla apotekens tider från julafton till trettondedag jul i en tabell.</p>
   <Annons plats="helger-1" />
-  <h2>Så fungerar apotekens helgtider</h2>
+
+  <h2 id="sa-fungerar">Så fungerar apotekens helgtider</h2>
   <p>Varje apotek bestämmer själv sina öppettider, även på helgdagar. Inför jul, nyår, påsk och midsommar lägger kedjorna ut avvikande tider i sina apotekssök. Vi hämtar dem varje natt och sparar dem, så att du kan se både årets och förra årets tider.</p>
   <p>Julafton, nyårsafton, påskafton och midsommarafton är inga röda dagar enligt lag, men de flesta apotek har ändå kortare tider då. På juldagen och nyårsdagen har flest apotek stängt.</p>
+
+  <h2 id="roda-dagar">Röda dagar och aftnar det kommande året</h2>
+  <p>Vi följer {HELGDAGAR.length} dagar: {roda.length} allmänna helgdagar enligt lagen om allmänna helgdagar och {aftnar.length} aftnar som jämställs med söndag i semesterlagen. Vilken veckodag de hamnar på spelar roll – en helgdag på en lördag ger andra tider än en på en tisdag.</p>
+  <div class="jour-rull"><table class="jour-tabell">
+    <thead><tr><th>Dag</th><th>Typ</th><th>Infaller</th></tr></thead>
+    <tbody>{rader.map(({ h }) => <tr><td><a href={`/helgdagar/${h.slug}/`}>{h.namn}</a></td><td>{h.typ === "rod" ? "Röd dag" : "Afton"}</td><td>{pa(h.nasta)}, {datumTextAr(h.nasta)}</td></tr>)}</tbody>
+  </table></div>
+
+  {medData.length > 0 && <>
+    <h2 id="sondag-eller-helgdag">Helgdag är inte samma sak som söndag</h2>
+    <p>En vanlig söndag har {st(sondagsOppna, "apotek", "apotek")} öppet. På helgdagarna ser det annorlunda ut, och det är inte alltid samma apotek som håller öppet. Tabellen visar för de helgdagar där minst 20 apotek publicerat tider hur många som har öppet, hur många av dem som också har öppet en vanlig söndag och vilket apotek som stänger sist.</p>
+    <div class="jour-rull"><table class="jour-tabell">
+      <thead><tr><th>Helgdag</th><th class="jour-tal">Publicerat</th><th class="jour-tal">Öppna</th><th class="jour-tal">Varav söndagsöppna</th><th>Stänger sist</th></tr></thead>
+      <tbody>{medData.map((r) => <tr><td><a href={`/helgdagar/${r.h.slug}/`}>{r.h.namn}</a></td><td class="jour-tal">{r.kanda}</td><td class="jour-tal">{r.oppna}</td><td class="jour-tal">{r.vanligSondag}</td><td>{r.sist ? `${r.sist.a.namn} (${r.sist.a.kommun}), ${klSlut(r.sist.stanger)}` : "Inget öppet"}</td></tr>)}</tbody>
+    </table></div>
+    <p>Skillnaden mellan kolumnerna "Öppna" och "Varav söndagsöppna" är apotek som har öppet på helgdagen trots att de normalt håller stängt på söndagar. Så du kan inte utgå från att ditt vanliga söndagsapotek har öppet på en röd dag – eller att det har stängt.</p>
+  </>}
+
+  {kedjeRader.length > 0 && <>
+    <h2 id="kedjor">Kedja för kedja</h2>
+    <p>Siffrorna visar öppna apotek av dem som publicerat tider, per kedja och helgdag. Ett streck betyder att ingen i kedjan har lagt ut tider än.</p>
+    {kedjeRader.length < kedjenamn.length && <p>Hittills har {lista(kedjeRader.map((r) => r.k))} lagt ut helgtider. Övriga kedjor har inte publicerat sina ännu – tabellen fylls på natt för natt.</p>}
+    <div class="jour-rull"><table class="jour-tabell">
+      <thead><tr><th>Kedja</th>{medData.map((r) => <th class="jour-tal">{r.h.namn}</th>)}</tr></thead>
+      <tbody>{kedjeRader.map((r) => <tr><td>{r.k}</td>{r.celler.map((c) => <td class="jour-tal">{c}</td>)}</tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {lanRader.length > 0 && <>
+    <h2 id="lan">{storst.h.namn} län för län</h2>
+    <p>{storst.h.namn} {datumTextAr(storst.h.nasta)} är den helgdag som flest apotek hittills har publicerat tider för, {storst.kanda} stycken. Så fördelar de sig:</p>
+    <div class="jour-rull"><table class="jour-tabell">
+      <thead><tr><th>Län</th><th class="jour-tal">Publicerat</th><th class="jour-tal">Öppna</th><th>Stänger sist</th></tr></thead>
+      <tbody>{lanRader.map((r) => <tr><td><a href={`/lan/${r.l.slug}/`}>{r.l.kortnamn}</a></td><td class="jour-tal">{r.kanda}</td><td class="jour-tal">{r.oppna}</td><td>{r.sist ? `${r.sist.a.namn}, ${klSlut(r.sist.stanger)}` : "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p>Län som saknas i tabellen har inga apotek med publicerade tider för dagen ännu. Har ditt apotek inte lagt ut sina tider, titta på kommunsidan – där ser du ordinarie söndagstider och närmaste söndagsöppna apotek.</p>
+  </>}
+
+  <h2 id="tips">Inför en helgdag</h2>
+  <ul>
+    <li>Hämta ut läkemedel du behöver över helgen i god tid. Har du e-recept kan du hämta ut dem på vilket apotek som helst.</li>
+    <li>Kolla helgdagssidan dagen innan – nya tider tillkommer varje natt fram till själva dagen.</li>
+    <li>Stormarknadernas apotek följer ofta butikens helgtider och är de som oftast har öppet.</li>
+    <li>Är apoteket stängt och det är bråttom: ring 1177. Vissa receptfria läkemedel finns i matbutiker och på bensinstationer, se <a href="/guider/receptfria-lakemedel-i-butik/">receptfria läkemedel i butik</a>.</li>
+  </ul>
+  <p>Vanliga söndagar har sin egen sida: <a href="/sondagsoppet/">söndagsöppna apotek</a>, län för län.</p>
   <Faq fragor={fragor} />
 </Layout>

@@ -1,0 +1,121 @@
+---
+// Guide: fjärrlån på folkbiblioteket. Regler lästa på Malmös och Uppsalas bibliotekssidor 2026-11-30, bibliotekslagen
+// (14–16 §§) och KB om Libris. Egen data: fjärrinlån per kommun ur KB:s biblioteksstatistik (lib/kb.js).
+import Guide from "@natverk/core/Guide.astro";
+import { SITE, KAT } from "../../site.js";
+import { PUBLICERAD, GRANSKAD } from "../../lib/guider.js";
+import { KB, AR, RIKET, topplista, komma, heltal } from "../../lib/kb.js";
+
+const alla = Object.values(KB.kommuner);
+const ut = alla.reduce((s, r) => s + (r.fjarrutlan ?? 0), 0);
+const ingaUt = alla.filter((r) => !r.fjarrutlan).length;
+const HREF = new Map(KAT.kommuner.map((k) => [k.namn, k.href]));
+const lank = (namn) => (HREF.get(namn) ? `<a href="${HREF.get(namn)}">${namn}</a>` : namn);
+const lista = topplista("fjarr", 400, { minInv: 15000 });
+const hogst = lista.slice(0, 10), lagst = lista.slice(-5).reverse();
+const storst = topplista("fjarr", 400).filter((x) => x.inv >= 200000);
+const andelAvLan = (100 * RIKET.summaFjarr) / RIKET.summaLan;
+
+const jamfor = [
+  { rad: "Vem får beställa", malmo: "Låntagare som fyllt 18 år", uppsala: "Låntagare hos Bibliotek Uppsala" },
+  { rad: "Max samtidigt", malmo: "3 fjärrlån", uppsala: "5 fjärrlån" },
+  { rad: "Inom Sverige", malmo: "Gratis", uppsala: "Gratis (hela Norden)" },
+  { rad: "Från utlandet", malmo: "250 kr", uppsala: "200 kr per bok utanför Norden" },
+  { rad: "Artikelkopia", malmo: "100 kr per artikel", uppsala: "Det långivande bibliotekets pris" },
+  { rad: "Nya böcker", malmo: "Bara böcker äldre än fem år", uppsala: "Senaste tre åren: lämna inköpsförslag" },
+  { rad: "Väntetid", malmo: "Cirka 1–2 veckor", uppsala: "1–2 veckor" },
+  { rad: "Borttappad bok", malmo: "Minst 400 kr", uppsala: "Det långivande bibliotekets taxa" },
+];
+
+const avsnitt = [
+  { id: "vad", rubrik: "Vad är ett fjärrlån?" },
+  { id: "bestall", rubrik: "Så beställer du ett fjärrlån" },
+  { id: "inte", rubrik: "Det här går inte att fjärrlåna" },
+  { id: "kostar", rubrik: "Vad kostar fjärrlån?" },
+  { id: "jamfor", rubrik: "Malmö och Uppsala sida vid sida" },
+  { id: "hamta", rubrik: "Hämta, låna om och lämna tillbaka" },
+  { id: "statistik", rubrik: "Hur många fjärrlån görs?" },
+];
+
+const fragor = [
+  { fraga: "Vad betyder fjärrlån?", svar: "Att ditt bibliotek lånar in en bok från ett annat bibliotek åt dig, när boken inte finns i kommunen. Du hämtar och lämnar tillbaka den på ditt eget bibliotek." },
+  { fraga: "Kostar fjärrlån något?", svar: "Lån av böcker från svenska bibliotek är gratis i Malmö och Uppsala. Lån från utlandet kostar – 250 kronor i Malmö och 200 kronor per bok utanför Norden i Uppsala – och artikelkopior kan kosta. Biblioteken beställer inget som kostar utan ditt godkännande." },
+  { fraga: "Hur lång tid tar ett fjärrlån?", svar: "Oftast en till två veckor om boken är tillgänglig. Beställningar behandlas i turordning och kan inte skyndas på." },
+  { fraga: "Kan jag fjärrlåna kurslitteratur?", svar: "Sällan. Uppsala lånar inte in kurslitteratur alls, och Malmö hänvisar till biblioteket på skolan eller högskolan." },
+  { fraga: "Kan jag beställa fjärrlån själv i Libris?", svar: "Nej, inte längre. Sedan juni 2026 går beställningar via ditt lokala bibliotek. Libris är fortfarande bra för att se vilka bibliotek som har boken." },
+  { fraga: "Hur länge får jag behålla ett fjärrlån?", svar: "Det bestämmer biblioteket som lånar ut boken, och det kan även kräva tillbaka den i förtid. Omlån begär du hos ditt bibliotek; lån från utlandet går oftast inte att låna om." },
+];
+
+const titel = "Fjärrlån på biblioteket – så beställer du och vad det kostar";
+const beskrivning = `Fjärrlån betyder att biblioteket lånar in en bok från ett annat bibliotek åt dig. Regler, väntetid och kostnad i Malmö och Uppsala, och hur många fjärrlån varje kommun gör.`;
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Fjärrlån – låna böcker från andra bibliotek"
+  svar={`Finns inte boken i din kommun kan biblioteket <strong>fjärrlåna</strong> den från ett annat bibliotek. Du beställer via ditt eget bibliotek med lånekortet, väntar oftast <strong>en till två veckor</strong> och hämtar boken där. Lån från svenska bibliotek är <strong>gratis</strong> i till exempel Malmö och Uppsala, medan böcker från utlandet kostar 200–250 kronor. Under ${AR} gjorde folkbiblioteken ${heltal(RIKET.summaFjarr)} fjärrinlån.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Fjärrlån", href: "/guider/fjarrlan/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={GRANSKAD} avsnitt={avsnitt} fragor={fragor}
+  steg={{ namn: "Beställa fjärrlån", beskrivning: "Så beställer du en bok från ett annat bibliotek.", steg: [
+    { namn: "Sök i ditt eget bibliotek först", text: "Fjärrlån görs bara när boken inte finns i kommunens bibliotek." },
+    { namn: "Logga in och fyll i beställningen", text: "Använd bibliotekets formulär för fjärrlån med lånekort och pinkod, eller fråga personalen." },
+    { namn: "Godkänn eventuell kostnad", text: "Biblioteket beställer inte mot avgift utan ditt godkännande." },
+    { namn: "Vänta på besked", text: "Oftast tar det en till två veckor. Du får ett meddelande när boken kommit." },
+    { namn: "Hämta med legitimation", text: "Lämna tillbaka över disk före den lånetid som det utlånande biblioteket satt." },
+  ] }}
+  relaterat={[
+    { namn: "Lånekort", href: "/guider/lanekort/", text: "Det behöver du för att beställa" },
+    { namn: "E-böcker och ljudböcker", href: "/guider/e-bocker-och-ljudbocker/", text: "E-böcker kan inte fjärrlånas" },
+    { namn: "Stadsbibliotek", href: "/stadsbibliotek/", text: "Huvudbiblioteken i alla kommuner" },
+    { namn: "Alla guider", href: "/guider/" },
+  ]}
+  kallor={[
+    { namn: "Malmö stad: Fjärrlån", url: "https://malmo.se/Uppleva-och-gora/Biblioteken/Lana-och-hantera-lan/Fjarrlan.html", datum: GRANSKAD },
+    { namn: "Bibliotek Uppsala: Fjärrlån", url: "https://bibliotekuppsala.se/fjarrlan", datum: GRANSKAD },
+    { namn: "Bibliotek Uppsala: Lånevillkor", url: "https://bibliotekuppsala.se/lanevillkor", text: "ersättning för fjärrlån", datum: GRANSKAD },
+    { namn: "Bibliotekslag (2013:801)", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/bibliotekslag-2013801_sfs-2013-801/", text: "13–16 §§ om lånecentraler och samverkan", datum: GRANSKAD },
+    { namn: "Kungliga biblioteket: Adjö till tidigare Libris söktjänst", url: "https://www.kb.se/for-bibliotekssektorn/nytt-fran-kb/nyheter-for-bibliotekssektorn/2026-06-03-adjo-till-tidigare-libris-soktjanst.html", text: "låntagarbeställningar i Libris upphörde 3 juni 2026" },
+    { namn: `Kungliga biblioteket: Bibliotek ${AR}, slutlig officiell statistik`, url: KB.url, text: "fjärrinlån och fjärrutlån per kommun" },
+  ]}>
+
+  <h2 id="vad">Vad är ett fjärrlån?</h2>
+  <p>Ett fjärrlån är när ditt bibliotek lånar in en bok från ett annat bibliotek åt dig. Det kan vara ett folkbibliotek i en annan kommun, ett universitetsbibliotek, en lånecentral eller ett bibliotek utomlands. Du märker inte mycket av det: du beställer hos ditt eget bibliotek, hämtar boken där och lämnar tillbaka den där.</p>
+  <p>Systemet vilar på bibliotekslagen. Enligt 14 § ska biblioteken samverka för att ge alla tillgång till landets samlade biblioteksresurser, och 13 § säger att det ska finnas lånecentraler för kompletterande medieförsörjning. Universitets- och högskolebibliotek och andra offentligt finansierade bibliotek ska enligt 15 § ställa sina samlingar till varandras förfogande utan avgift. Folk- och skolbibliotek är undantagna från den skyldigheten, men 16 § gör det möjligt för dem att låna ut avgiftsfritt även till bibliotek utanför kommungränsen.</p>
+
+  <h2 id="bestall">Så beställer du ett fjärrlån</h2>
+  <p>Du behöver ett lånekort hos biblioteket som ska beställa. I Malmö krävs dessutom att du fyllt 18 år. Beställningen gör du via bibliotekets formulär när du är inloggad, eller med hjälp av personalen. Ange gärna titel, författare, utgivningsår och ISBN så att rätt upplaga beställs.</p>
+  <p>Du kan inte själv vända dig direkt till ett annat bibliotek – Uppsala skriver uttryckligen att beställningen måste gå via ditt bibliotek i Uppsala. Den nationella katalogen <strong>Libris</strong> visar vilka svenska bibliotek som har en bok, men sedan KB stängde den gamla söktjänsten den 3 juni 2026 kan låntagare inte längre lägga beställningar själva där. Du hänvisas till ditt lokala bibliotek, som sköter beställningen.</p>
+  <p>Hur många fjärrlån du får ha igång samtidigt varierar: tre i Malmö, fem i Uppsala. När en bok lämnats tillbaka kan du beställa en ny.</p>
+
+  <h2 id="inte">Det här går inte att fjärrlåna</h2>
+  <p>Fjärrlån är tänkt som ett komplement, inte som ett sätt att slippa kön. Därför lånar biblioteken inte in böcker som redan finns i det egna beståndet. Uppsala lånar inte heller in böcker som finns på universitetsbiblioteken i staden, med undantag för skönlitteratur, och Malmö hänvisar på samma sätt till universitetsbiblioteken i Malmö och Lund, där alla över 18 som bor i Sverige kan skaffa konto.</p>
+  <p>Nyutkomna böcker köper biblioteket hellre in. Malmö fjärrlånar bara böcker som getts ut för minst fem år sedan och välkomnar inköpsförslag på resten. Uppsala ber dig lämna ett inköpsförslag om boken kommit ut de senaste tre åren och går att köpa.</p>
+  <p>Vissa medietyper går inte alls. Uppsala lånar inte in kurslitteratur, böcker med kortare lånetid än 28 dagar, e-böcker, tidskrifter, spelfilmer, musik eller mikrofilm. Malmö fjärrlånar inte tidskrifter och skriver att kurslitteratur sällan går att få – vänd dig då till biblioteket på din skola eller högskola.</p>
+
+  <h2 id="kostar">Vad kostar fjärrlån?</h2>
+  <p>För böcker från svenska bibliotek kostar det oftast ingenting. Både Malmö och Uppsala lånar in kostnadsfritt inom Sverige, och Uppsala gör det gratis från hela Norden. Det som kostar är lån från längre bort och kopior: Malmö tar 250 kronor för ett utlandslån och 100 kronor per artikelkopia, och Uppsala 200 kronor per bok från länder utanför Norden. Andra kommuner har egna taxor, och vissa tar en mindre avgift även för svenska lån – kolla ditt biblioteks prislista.</p>
+  <p>Biblioteken lovar att inte beställa något som kostar utan att du först godkänt det. Tappar du bort en fjärrlånad bok betalar du ersättning, i Malmö minst 400 kronor per bok och i Uppsala enligt det långivande bibliotekets taxa.</p>
+
+  <h2 id="jamfor">Malmö och Uppsala sida vid sida</h2>
+  <div class="bib-guide-tabell"><table>
+    <thead><tr><th></th><th>Malmö</th><th>Uppsala</th></tr></thead>
+    <tbody>{jamfor.map((x) => <tr><th scope="row">{x.rad}</th><td>{x.malmo}</td><td>{x.uppsala}</td></tr>)}</tbody>
+  </table></div>
+  <p class="bib-guide-not">Enligt bibliotekens egna sidor om fjärrlån, lästa 30 november 2026.</p>
+
+  <h2 id="hamta">Hämta, låna om och lämna tillbaka</h2>
+  <p>När boken kommit får du ett meddelande. I Malmö hämtas alla fjärrlån på Stadsbiblioteket om du inte valt ett annat bibliotek vid beställningen, och du visar legitimation i informationsdisken. Är du sjuk eller tillhör en riskgrupp kan ett ombud hämta boken med din legitimation. Uppsala hör bara av sig om fjärrlånet inte går att genomföra; status ser du under reservationerna på Mina sidor.</p>
+  <p>Lånetiden bestäms av biblioteket som lånar ut boken, och det kan också kräva tillbaka den i förtid. Vill du ha boken längre begär du omlån via ditt biblioteks formulär – det nya datumet syns på kontot efter några dagar. Böcker från utlandet går inte att låna om i Malmö.</p>
+  <p>I Malmö lämnas fjärrlån tillbaka <strong>över disk</strong>, inte i en automat, men på vilket folkbibliotek som helst i staden. Uppsalas bibliotek har inga bokinkast alls, så där lämnar du också tillbaka under öppettid.</p>
+
+  <h2 id="statistik">Hur många fjärrlån görs?</h2>
+  <p>Enligt KB lånade folkbiblioteken in <strong>{heltal(RIKET.summaFjarr)} böcker och artiklar</strong> från andra bibliotek åt sina låntagare under {AR}, eller {komma(RIKET.fjarr)} per 1 000 invånare. Det är litet jämfört med de {heltal(RIKET.summaLan / 1e6)} miljoner vanliga fysiska lånen – ungefär {komma(andelAvLan, 2)} procent. Åt andra hållet lånade folkbiblioteken ut {heltal(ut)} titlar till andra bibliotek; {ingaUt} kommuner redovisade inga fjärrutlån alls.</p>
+  <p>Bland kommuner med minst 15 000 invånare görs flest fjärrinlån per invånare här:</p>
+  <ol class="bib-guide-lista">{hogst.map((x) => <li set:html={`${lank(x.namn)} – ${komma(x.varde)} per 1 000 invånare`} />)}</ol>
+  <p set:html={`Lägst ligger ${lagst.map((x) => `${lank(x.namn)} (${komma(x.varde)})`).join(", ")}. Av de stora kommunerna med över 200 000 invånare har ${storst.map((x) => `${lank(x.namn)} ${komma(x.varde)}`).join(", ")} fjärrinlån per 1 000 invånare. Höga tal kan betyda ett aktivt bibliotek med generösa regler, men också ett litet eget bestånd – siffrorna för din kommun finns på kommunsidan.`} />
+</Guide>
+
+<style>
+  .bib-guide-tabell { overflow-x: auto; }
+  .bib-guide-tabell table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+  .bib-guide-tabell th, .bib-guide-tabell td { padding: 0.4rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); text-align: left; vertical-align: top; }
+  .bib-guide-lista li { margin: 0.15rem 0; }
+  .bib-guide-not { font-size: 0.85rem; opacity: 0.8; }
+</style>

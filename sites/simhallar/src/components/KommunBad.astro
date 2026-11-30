@@ -1,0 +1,93 @@
+---
+// Kommunsidans egna avsnitt (läggs i KatalogKommuns slot): entré mot län, land och grannar, bassänger med längd och
+// temperatur, vad som finns på varje bad och kursavgift för simskola. Text från SITE.rost.sim, siffror från lib/bad.js.
+import { SITE } from "../site.js";
+import { RIKS, pris, lanMedian, grannPriser, narmastPris, bassanger, ar50, ar25, varmast, FAC_KOLUMNER, harFac, simskolaRader, simskolaBarn, SIMSKOLA_RIKS } from "../lib/bad.js";
+
+const { kommun: k } = Astro.props;
+const S = SITE.rost.sim;
+const E = k.enheter;
+const prisRader = E.filter((e) => pris(e) != null).map((e) => ({ e, vuxen: pris(e), barn: pris(e, "barn"), pens: pris(e, "pensionar"), familj: pris(e, "familj") }))
+  .sort((a, b) => a.vuxen - b.vuxen);
+const lan = { namn: E[0]?.lan, ...lanMedian(E[0]?.lan) };
+const gratisBarn = E.filter((e) => pris(e, "barn") === 0);
+const visaPens = prisRader.some((r) => r.pens != null), visaFam = prisRader.some((r) => r.familj != null);
+
+const medBass = E.filter((e) => bassanger(e).length);
+const alla = medBass.flatMap(bassanger);
+const n50 = medBass.filter((e) => bassanger(e).some(ar50)).length;
+const n25 = medBass.filter((e) => bassanger(e).some(ar25)).length;
+const varm = varmast(medBass);
+const langd = (b) => (ar50(b) ? "50 m" : ar25(b) ? "25 m" : b.langd_m && !/bubbel|spa/i.test(b.namn) && !b.namn.includes(String(b.langd_m)) ? `${b.langd_m} m` : null);
+const bassRad = (b) => [b.namn, langd(b), b.banor && `${b.banor} banor`, b.temp_c && `${String(b.temp_c).replace(".", ",")} °C`].filter(Boolean).join(", ");
+
+const facRader = E.filter((e) => e.extra?.faciliteter).map((e) => ({ e, fac: Object.fromEntries(FAC_KOLUMNER.map(([key]) => [key, harFac(e, key)])) }));
+const facKol = FAC_KOLUMNER.filter(([key]) => facRader.some((r) => r.fac[key]));
+
+const skola = simskolaRader(k);
+const barn = simskolaBarn(k);
+const lank = (e) => (e.egenSida ? e.href : null);
+---
+{prisRader.length > 0 ? (
+  <section class="sim-del">
+    <h2 id="entre">{S.rubrik.entre(k)}</h2>
+    <p>{S.entre({ k, rader: prisRader, riks: RIKS, lan, grannar: grannPriser(k), gratisBarn })}</p>
+    <div class="tabell sim-pris-tabell"><table>
+      <thead><tr><th>Bad</th><th class="num">Vuxen</th><th class="num">Barn</th>{visaPens && <th class="num">Pensionär</th>}{visaFam && <th class="num">Familj</th>}</tr></thead>
+      <tbody>{prisRader.map((r) => <tr>
+        <td>{lank(r.e) ? <a href={lank(r.e)}>{r.e.namn}</a> : r.e.namn}</td>
+        <td class="num">{r.vuxen} kr</td><td class="num">{r.barn == null ? "–" : r.barn === 0 ? "gratis" : `${r.barn} kr`}</td>
+        {visaPens && <td class="num">{r.pens == null ? "–" : `${r.pens} kr`}</td>}{visaFam && <td class="num">{r.familj == null ? "–" : `${r.familj} kr`}</td>}
+      </tr>)}</tbody>
+    </table></div>
+    <p class="sim-fot">Engångsbiljett enligt badets prislista. Se <a href="/simhall-priser/">entrépriser i hela landet</a>.</p>
+  </section>
+) : E.length > 0 && (
+  <section class="sim-del">
+    <h2 id="entre">{S.rubrik.utanPris()}</h2>
+    <p>{S.utanPris({ k, n: E.length, nara: narmastPris(k, 2) })}</p>
+  </section>
+)}
+
+{alla.length > 0 && (
+  <section class="sim-del">
+    <h2 id="bassanger">{S.rubrik.bassanger(k, medBass.length)}</h2>
+    <p>{S.bassanger({ k, n50, n25, antal: alla.length, varm, utan: E.length - medBass.length })}</p>
+    <dl class="sim-bass-lista">{medBass.map((e) => <>
+      <dt>{lank(e) ? <a href={lank(e)}>{e.namn}</a> : e.namn}</dt>
+      <dd><ul>{bassanger(e).map((b) => <li>{bassRad(b)}</li>)}</ul></dd>
+    </>)}</dl>
+  </section>
+)}
+
+{facKol.length > 0 && (
+  <section class="sim-del">
+    <h2 id="finns">{S.rubrik.fac()}</h2>
+    {S.fac({ rader: facRader, kolumner: facKol }) && <p>{S.fac({ rader: facRader, kolumner: facKol })}</p>}
+    <div class="tabell sim-fac-tabell"><table>
+      <thead><tr><th>Bad</th>{facKol.map(([, n]) => <th>{n}</th>)}</tr></thead>
+      <tbody>{facRader.map((r) => <tr><td>{r.e.namn}</td>{facKol.map(([key]) => <td class="sim-bock">{r.fac[key] ? "✓" : "·"}</td>)}</tr>)}</tbody>
+    </table></div>
+  </section>
+)}
+
+{skola.length > 0 && (
+  <section class="sim-del">
+    <h2 id="simskola">{S.rubrik.simskola(k)}</h2>
+    <p>{S.simskola({ k, barn, riks: SIMSKOLA_RIKS.barn, antal: SIMSKOLA_RIKS.antal })} Mer om nivåer och skolans simkrav i <a href="/simskola/">guiden om simskola</a>.</p>
+    <ul class="sim-kurs-lista">{skola.slice(0, 8).map((r) => <li>{r.text}: <strong>{r.pris} kr</strong>{r.ickeKommuninvanare && " (ej kommuninvånare)"}</li>)}</ul>
+  </section>
+)}
+
+<style>
+  .sim-del { margin-block: 1.6rem; }
+  .sim-fot { font-size: .88rem; opacity: .8; }
+  .sim-bass-lista { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr; gap: .3rem 1rem; }
+  .sim-bass-lista dt { font-weight: 600; }
+  .sim-bass-lista dd { margin: 0; }
+  .sim-bass-lista ul { margin: 0; padding-left: 1rem; }
+  .sim-fac-tabell td.sim-bock { text-align: center; }
+  .sim-fac-tabell th { font-size: .82rem; }
+  .sim-kurs-lista li { margin-block: .15rem; }
+  @media (max-width: 560px) { .sim-bass-lista { grid-template-columns: 1fr; } }
+</style>

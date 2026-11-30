@@ -1,6 +1,8 @@
 import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog } from "@natverk/core/katalog.js";
+import { readFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -9,7 +11,24 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"simhall","plur":"simhallar","art":"en"};
 export const SCHEMA_TYP = "PublicSwimmingPool";
 export const TITEL_ORD = "öppettider och priser";
-export const KALLA = "Källor: kommunernas och badanläggningarnas webbplatser samt OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL). Kontrollera tiderna hos badet före besöket.";
+export const KALLA = "Källor: kommunernas och badanläggningarnas webbplatser samt OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL).";
+
+const lasJson = (f, standard) => { const p = resolve(process.cwd(), f); return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : standard; };
+/** Handgranskade prisrättelser (data/pris-rattelser.json): id -> { priser } där null betyder att priset inte visas. */
+export const RATTELSER = lasJson("data/pris-rattelser.json", {});
+const MANAD = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+const datumText = (d) => (d ? `${Number(d.slice(8, 10))} ${MANAD[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : null);
+const doman = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return null; } };
+/** Källraden för en sida: vilka webbplatser just de här baden hämtats från och när. Skiljer sig därför mellan sidor. */
+export function kallaFor(enheter) {
+  const webb = [...new Set(enheter.flatMap((e) => (e.extra?.kalla_urls ?? []).map(doman)).filter(Boolean))];
+  const datum = enheter.map((e) => e.extra?.senast_kontrollerad).filter(Boolean).sort().at(-1);
+  const utanWebb = enheter.filter((e) => !(e.extra?.kalla_urls ?? []).length).length;
+  const delar = [];
+  if (webb.length) delar.push(`Tider, entré och bassänger är avlästa på ${webb.length > 4 ? `${webb.slice(0, 4).join(", ")} med flera` : webb.join(webb.length === 2 ? " och " : ", ")}${datum ? ` (senast ${datumText(datum)})` : ""}.`);
+  if (utanWebb) delar.push(`${utanWebb === enheter.length ? (enheter.length === 1 ? "Badets" : "Badens") : `${utanWebb === 1 ? "Ett" : utanWebb} av baden har bara`} läge och namn från OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL).`);
+  return delar.join(" ");
+}
 
 const PRIS = { vuxen: "Vuxen", barn: "Barn", pensionar: "Pensionär", student: "Student", familj: "Familj" };
 export const FACILITET = {
@@ -31,13 +50,15 @@ const bassangText = (b) => {
 export const KAT = laddaKatalog("data/simhallar.json", {
   harEgenSida: (e) => !!(e.oppettider || e.extra?.priser || e.gatuadress),
   forbered: (e) => {
-    const x = e.extra ?? {};
+    const r = RATTELSER[e.id];
+    const x = r ? { ...(e.extra ?? {}), priser: r.priser } : (e.extra ?? {});
     const tider = e.oppettider && !(x.oppettider_etikett && FEL_TIDER.test(x.oppettider_etikett.trim())) ? e.oppettider : null;
     const priser = Object.entries(PRIS).filter(([k]) => x.priser?.[k] != null).map(([k, n]) => `${n} ${krText(x.priser[k])}`);
     const fac = Object.entries(FACILITET).filter(([k]) => harFacilitet(e, k)).map(([, v]) => v);
     const bass = (x.bassanger ?? []).filter((b) => b.namn).map(bassangText);
     return {
       ...e,
+      extra: x,
       oppettider: tider,
       listaRad: [e.typ && e.typ[0].toUpperCase() + e.typ.slice(1), x.priser?.vuxen != null && `vuxen ${krText(x.priser.vuxen)}`, harFacilitet(e, "rutschkana") && "rutschkana", harFacilitet(e, "bastu") && "bastu"].filter(Boolean).join(" · "),
       fakta: [
@@ -64,12 +85,12 @@ export const SITE = {
   beskrivning: "Alla simhallar, badhus och äventyrsbad i Sverige med öppettider, priser och bassänger – se vilken simhall som har öppet nu. Uppdateras varje natt.",
   organisation: "simhallar.se",
   farg: "#007c91",
-  meny: [{"namn":"Äventyrsbad","href":"/aventyrsbad/"},{"namn":"50 meter","href":"/50-meter/"},{"namn":"Alla län","href":"/#lan"},{"namn":"Om","href":"/om/"}],
+  meny: [{"namn":"Äventyrsbad","href":"/aventyrsbad/"},{"namn":"50 meter","href":"/50-meter/"},{"namn":"Priser","href":"/simhall-priser/"},{"namn":"Simskola","href":"/simskola/"},{"namn":"Guider","href":"/guider/"},{"namn":"Alla län","href":"/#lan"}],
   sidfot: [
     { namn: "Om simhallar.se", href: "/om/" },
     { namn: "Källor", href: "/om/#kallor" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
-  sidfotText: "Källor: kommunernas och badanläggningarnas webbplatser samt OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL). Kontrollera tiderna hos badet före besöket.",
+  sidfotText: "Uppgifterna läses av från kommunernas och badens egna webbplatser varje natt. Kartdata © OpenStreetMap-bidragsgivare (ODbL).",
   natverk: [],
 };

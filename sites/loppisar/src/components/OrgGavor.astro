@@ -1,22 +1,64 @@
 ---
-// "Skänka saker": vad organisationerna med butik på orten tar emot, med källa. Bara organisationer med verifierade uppgifter.
-import { ORG, HAMTAT } from "../lib/organisationer.js";
-import { organisationer } from "../lib/butik.js";
-const { enheter, plats, rubrikId = "skanka" } = Astro.props;
-const orgs = organisationer(enheter).filter(([k]) => ORG[k]?.tar || ORG[k]?.andamal);
+// "Skänka saker": vilka organisationer som tar emot gåvor på orten, räknat ur butiksregistret, med organisationernas
+// egna korta svar om möbler, hämtning och ändamål (src/lib/organisationer.js, fältet kort). De fullständiga listorna
+// över vad varje organisation tar emot och inte tar emot står i guiden /guider/skanka-mobler-och-saker/ – de upprepas
+// inte här, så att kommun- och butikssidorna bär sin egen data i stället för samma text på hundratals sidor.
+// Läge: kommunsida (flera butiker) eller butikssida (prop enhet).
+import { slug } from "@natverk/core/katalog.js";
+import { ORG, HAMTAT, orgNyckel } from "../lib/organisationer.js";
+import { organisationer, sondagsoppen, lordagsoppen, listaText } from "../lib/butik.js";
+import { kvallsoppen } from "../lib/gavodata.js";
+import { KAT } from "../site.js";
+const { enheter, plats, rubrikId = "skanka", enhet = null, kommun = null } = Astro.props;
+const GUIDE = "/guider/skanka-mobler-och-saker/";
+const orgs = organisationer(enheter).filter(([k]) => ORG[k]?.kort);
+const iRiket = Object.fromEntries(organisationer(KAT.enheter));
+const kort = (k) => ORG[k].namn.replace(/ \(f\.d\..*\)/, "");
+const avOrg = (k) => enheter.filter((e) => orgNyckel(e) === k);
+const V = enheter.filter((e) => orgNyckel(e) && ORG[orgNyckel(e)]?.kort);
+const lor = V.filter(lordagsoppen).length, son = V.filter(sondagsoppen).length, kv = V.filter(kvallsoppen).length;
+const oppetRegel = orgs.filter(([k]) => ORG[k].kort.oppetInlamning).map(([k]) => kort(k));
+// Butikssida
+const ek = enhet && orgNyckel(enhet);
+const eo = ek && ORG[ek]?.kort ? ORG[ek] : null;
+const sammaOrgIKommun = eo && kommun ? kommun.enheter.filter((x) => x !== enhet && orgNyckel(x) === ek) : [];
+const helgAndra = eo && kommun && !lordagsoppen(enhet) ? kommun.enheter.filter((x) => x !== enhet && orgNyckel(x) && lordagsoppen(x)) : [];
 ---
-{orgs.length > 0 && <>
-  <h2 id={rubrikId}>Skänka till second hand i {plats}</h2>
-  <p>{orgs.length === 1 ? "En organisation" : `${orgs.length} organisationer`} driver välgörenhetsbutiker i {plats}. Så här säger de själva om vad de tar emot och vart pengarna går:</p>
-  {orgs.map(([k, c]) => { const o = ORG[k]; return (
-    <section class="org">
-      <h3>{o.namn} <small>({c} {c === 1 ? "butik" : "butiker"})</small></h3>
-      <p>{o.driver} {o.andamal}</p>
-      {o.tar && <p><strong>Tar emot:</strong> {o.tar}</p>}
-      {o.tarInte && <p><strong>Tar inte emot:</strong> {o.tarInte}</p>}
-      {o.hamtning && <p><strong>Hämtning:</strong> {o.hamtning}</p>}
-      <p class="kalla">Källa: <a href={o.kalla.url} rel="nofollow noopener" target="_blank">{o.kalla.namn}</a>, hämtad {HAMTAT}. Reglerna kan skilja mellan butikerna – fråga din butik vid stora gåvor.</p>
-    </section>
-  ); })}
-  <p>Trasig och smutsig textil ska inte skänkas. Sedan 1 januari 2025 lämnas den i kommunens insamling av textilavfall. Läs mer i guiden <a href="/guider/skanka-mobler-och-saker/">Vad tar second hand-butikerna emot?</a></p>
+{enhet && eo && <>
+  <h2 id={rubrikId}>Skänka till {enhet.namn}</h2>
+  <p>
+    {enhet.namn} är en av {iRiket[ek]} butiker som {kort(ek)} har i vårt register{sammaOrgIKommun.length > 0 ? <>, och {sammaOrgIKommun.length === 1 ? `en till finns i ${kommun.namn}: ${sammaOrgIKommun[0].namn}` : `${sammaOrgIKommun.length} till finns i ${kommun.namn}`}</> : <>, och den enda från organisationen i {kommun?.namn ?? plats}</>}.
+    {eo.kort.oppetInlamning && <> {kort(ek)} skriver att gåvor lämnas under butikens öppettider.</>}
+    {helgAndra.length > 0 && <> Butiken har stängt på lördagar, men i kommunen tar {listaText(helgAndra.slice(0, 3).map((x) => x.namn))} emot besökare då.</>}
+  </p>
+  <dl class="lop-gava-fakta">
+    <dt>Möbler</dt><dd>{eo.kort.mobler}</dd>
+    <dt>Hämtning</dt><dd>{eo.kort.hamtar}</dd>
+    <dt>Överskottet går till</dt><dd>{eo.kort.till}</dd>
+    <dt>Allt som tas emot</dt><dd><a href={`${GUIDE}#org-${slug(ek)}`}>{kort(ek)} i guiden</a></dd>
+  </dl>
+  <p class="kalla">Källa: <a href={eo.kalla.url} rel="nofollow noopener" target="_blank">{eo.kalla.namn}</a>, hämtad {HAMTAT}.</p>
 </>}
+{!enhet && orgs.length > 0 && <>
+  <h2 id={rubrikId}>Lämna gåvor i {plats}</h2>
+  <p>
+    {V.length === 1 ? <>Den enda butiken i {plats} från en av de rikstäckande organisationerna är {V[0].namn}.</> : <>{V.length} butiker i {plats} drivs av {orgs.length === 1 ? kort(orgs[0][0]) : `${orgs.length} rikstäckande organisationer`}.</>}
+    {V.length > 1 && <> {lor === V.length ? "Alla" : lor === 0 ? "Ingen" : lor} har öppet på lördagar{son > 0 ? <> och {son} på söndagar</> : <>, ingen på söndagar</>}{kv > 0 && <>, och {kv} har öppet efter klockan 18 någon vardag</>}.</>}
+    {oppetRegel.length > 0 && <> {listaText(oppetRegel)} skriver att gåvor lämnas när butiken har öppet.</>}
+  </p>
+  <div class="tabell lop-gavor"><table>
+    <thead><tr><th>Organisation</th><th class="num">Butiker här</th><th class="num">Lördag</th><th>Möbler</th><th>Hämtning</th><th>Överskottet till</th></tr></thead>
+    <tbody>{orgs.map(([k, c]) => <tr>
+      <td><a href={`${GUIDE}#org-${slug(k)}`}>{kort(k)}</a></td><td class="num">{c}</td><td class="num">{avOrg(k).filter(lordagsoppen).length}</td>
+      <td>{ORG[k].kort.mobler}</td><td>{ORG[k].kort.hamtar}</td><td>{ORG[k].kort.till}</td>
+    </tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Antal och öppettider från vårt butiksregister. Möbler, hämtning och ändamål enligt organisationernas egna sidor, hämtade {HAMTAT}. Vad var och en tar emot och säger nej till står i <a href={GUIDE}>guiden om att skänka</a>.</p>
+</>}
+
+<style>
+  .lop-gava-fakta { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: .75rem 0; }
+  .lop-gava-fakta dt { font-weight: 600; }
+  .lop-gava-fakta dd { margin: 0; }
+  .lop-gavor td:first-child { white-space: nowrap; }
+</style>
