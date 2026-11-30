@@ -1,3 +1,4 @@
+import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog } from "@natverk/core/katalog.js";
 
@@ -52,6 +53,7 @@ export const KAT = laddaKatalog("data/simhallar.json", {
 });
 
 export const SITE = {
+  rost: ROST,
   tema: "sim",
   tagline: "Simhallar och badhus i hela Sverige",
   tjanstText: "Oberoende guide till simhallar · Uppgifter från kommuner och OpenStreetMap",

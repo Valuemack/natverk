@@ -1,3 +1,4 @@
+import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog } from "@natverk/core/katalog.js";
 
@@ -25,6 +26,7 @@ export const KAT = laddaKatalog("data/apotek.json", {
 });
 
 export const SITE = {
+  rost: ROST,
   tema: "apotek",
   tagline: "Öppettider för Sveriges apotek",
   tjanstText: "Oberoende apoteksguide · Uppgifter från Läkemedelsverkets register och apotekskedjorna",

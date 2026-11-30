@@ -1,17 +1,19 @@
 ---
 // Två sektioner för kommunsidor: antal per invånare (SCB) och närmaste enheter utanför kommunen.
-// `t` = resultatet av kommunTathet(kat, kommun, ord).
+// `t` = resultatet av kommunTathet(kat, kommun, ord). `R` = rost(SITE, ORD): sajtens egna rubriker och meningar.
+// Utan R.tathet(...) visas ingen täthetssektion – core skriver inga egna meningar (likhetsgranskningen 2026-11-30).
 import EnhetLista from "./EnhetLista.astro";
 import { FOLKMANGD_AR } from "../katalog.js";
-const { t, kommun: k, ord } = Astro.props;
+const { t, kommun: k, ord, R } = Astro.props;
+const tathet = R && t.per ? R.tathet({ t, k, ord, ar: FOLKMANGD_AR }) : null;
+const intro = R ? R.utanforIntro({ t, k, ord }) : null;
 ---
-{t.text && <>
-  <h2>Så många {ord.plur} finns det per invånare i {k.namn}</h2>
-  <p>{t.text} Räknat per invånare hamnar {k.namn} på plats <strong>{t.plats}</strong> av {t.antal} kommuner{t.plats <= t.antal / 4 ? " – bland de tätaste i landet" : t.plats > t.antal * 3 / 4 ? " – bland de glesaste i landet" : ""}.</p>
-  <p class="kalla">Folkmängd 31 december {FOLKMANGD_AR} enligt SCB.</p>
+{tathet && <>
+  <h2>{R.rubrik.tathet(k)}</h2>
+  <p>{tathet}</p>
 </>}
-{t.utanfor.length > 0 && <>
-  <h2>Närmaste {ord.plur} utanför {k.namn}</h2>
-  <p>{t.n === 1 ? `${k.namn} har bara ${ord.art} ${ord.sing}` : `${k.namn} har ${t.n} ${ord.plur}`}. Det här är de närmaste i grannkommunerna, räknat fågelvägen från kommunens mitt.</p>
+{R && t.utanfor.length > 0 && <>
+  <h2>{R.rubrik.utanfor(k)}</h2>
+  {intro && <p>{intro}</p>}
   <EnhetLista enheter={t.utanfor} visaKommun />
 </>}

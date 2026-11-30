@@ -1,3 +1,4 @@
+import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -49,6 +50,7 @@ for (const k of KAT.kommuner) for (const e of k.enheter) e.ankare = k.harSida ? 
 KAT.sidKommuner = KAT.kommuner.filter((k) => k.harSida);
 
 export const SITE = {
+  rost: ROST,
   tema: "loppis",
   tagline: "Loppis och second hand i hela Sverige",
   tjanstText: "Oberoende guide till loppisar och second hand · Uppdateras varje natt",

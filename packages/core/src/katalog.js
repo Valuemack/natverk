@@ -239,7 +239,7 @@ export function kommunTathet(kat, k, ord, { maxEgna = 3, maxKm = 80 } = {}) {
     ? kat.enheter.filter((e) => e.kommun !== k.namn && e.lat != null).map((e) => ({ enhet: e, km: avstandKm(k, e) }))
         .filter((x) => x.km <= maxKm).sort((a, b) => a.km - b.km).slice(0, 5)
     : [];
-  return { text, plats, antal: rangordnade.length, utanfor, n };
+  return { text, plats, antal: rangordnade.length, utanfor, n, per, perRiket, perLan, lan, folk: k.folk };
 }
 
 /** Grannkommuner: närmaste kommuner (via medelpunkt) som inte är kommunen själv. */

@@ -1,3 +1,4 @@
+import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog } from "@natverk/core/katalog.js";
 import { readFileSync } from "node:fs";
@@ -68,6 +69,7 @@ export const RIKET = { komvux: STAT["00"]?.komvux ?? null, sfi: STAT["00"]?.sfi 
 export const statFor = (kommun) => STAT[kommun.enheter[0]?.kommunkod] ?? null;
 
 export const SITE = {
+  rost: ROST,
   tema: "vuxen",
   tagline: "Komvux och sfi i alla kommuner",
   tjanstText: "Oberoende guide till vuxenutbildning · Uppgifter från Skolverket",

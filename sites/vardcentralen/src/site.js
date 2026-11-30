@@ -1,3 +1,4 @@
+import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog, veckoSammanfattning } from "@natverk/core/katalog.js";
 
@@ -32,6 +33,7 @@ export const KAT = laddaKatalog("data/enheter.json", {
 });
 
 export const SITE = {
+  rost: ROST,
   tema: "vard",
   tagline: "Vårdcentraler och hälsocentraler i Sverige",
   tjanstText: "Oberoende vårdguide · Akut: ring 112 · Rådgivning dygnet runt: 1177",

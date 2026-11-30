@@ -1,3 +1,4 @@
+import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog } from "@natverk/core/katalog.js";
 
@@ -23,6 +24,7 @@ export const KAT = laddaKatalog("../api-data/data/badplatser.json", {
 });
 
 export const SITE = {
+  rost: ROST,
   tema: "vatten",
   tagline: "Badplatser och vattenkvalitet",
   tjanstText: "Oberoende badguide · Provsvar från Havs- och vattenmyndighetens öppna data",

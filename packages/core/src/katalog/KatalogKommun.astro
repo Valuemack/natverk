@@ -1,16 +1,19 @@
 ---
 // Kommunsida: alla enheter i en kommun, grupperade per ort när kommunen är stor.
 // Unikt per kommun: antal, söndags-/kvällsöppet, kedjefördelning, orter, grannkommuner.
+// All synlig mallt text (titlar, rubriker, meningar, frågor) kommer från sajtens röst (SITE.rost, se rost.js).
 import Layout from "../Layout.astro";
 import Annons from "../Annons.astro";
 import Faq from "../Faq.astro";
 import { faqLd, besk } from "../seo.js";
 import EnhetLista from "./EnhetLista.astro";
 import OppetNuSkript from "./OppetNuSkript.astro";
-import { harOppettider, oppetHelg, sentOppet, grannkommuner, rakna, kmText, dagText, DAGAR, kommunTathet } from "../katalog.js";
+import { harOppettider, oppetHelg, sentOppet, grannkommuner, rakna, dagText, DAGAR, kommunTathet } from "../katalog.js";
 import KommunTathet from "./KommunTathet.astro";
+import { rost, valjTitel60 } from "../rost.js";
 
 const { site, kat, kommun: k, ord, uppdaterad, kallaText, extraFragor = [], titelOrd = "öppettider", kommunTitlar = null } = Astro.props;
+const R = rost(site, ord);
 const Plur = ord.plur[0].toUpperCase() + ord.plur.slice(1);
 const lan = kat.lan.find((l) => l.slug === k.lanSlug);
 const n = k.enheter.length;
@@ -24,92 +27,69 @@ const orter = rakna(k.enheter, (e) => e.ort);
 const perOrt = n > 8 && orter.length > 1;
 const grannar = grannkommuner(k, kat.kommuner, 6);
 const ingen = ord.art === "ett" ? "inget" : "ingen";
-const en = ord.art === "ett" ? "Ett" : "En";
 const antalText = (x) => (x === 1 ? `1 ${ord.sing}` : `${x} ${ord.plur}`);
-
-const titelKandidater = [...(kommunTitlar ? kommunTitlar(k, n) : []), `${Plur} i ${k.namn} – ${n} st med ${titelOrd}`, `${Plur} i ${k.namn} – ${n} st`];
-const titel = titelKandidater.find((t) => t.length <= 60) ?? titelKandidater.at(-1);
-const beskrivning = besk(
-  `${n === 1 ? `${ord.art === "ett" ? "Det" : "Den"} enda` : `Alla ${n}`} ${n === 1 ? ord.sing : ord.plur} i ${k.namn} med ${visaTider ? "adress och öppettider" : titelOrd}.`,
-  visaTider && "✓ Öppet nu", visaTider && sondag.length > 0 && "✓ Söndagsöppet",
-  `✓ Närmaste ${ord.sing} i grannkommunerna.`, lan && `${k.namn} kommun, ${lan.namn}.`, "Uppdateras varje natt.");
-
-// Täthet per invånare (SCB) och närmaste enheter utanför kommunen – gemensamt med sajternas egna kommunsidor.
 const tt = kommunTathet(kat, k, ord);
-const { text: tathetText, plats, antal: antalKommuner, utanfor } = tt;
+const c = { k, n, lan, ord, visaTider, sondag, lordag, kvall, kedjor, orter, grannar, t: tt, titelOrd };
+
+const titel = valjTitel60([...(kommunTitlar ? kommunTitlar(k, n) : []), ...(R.kommunTitel ? R.kommunTitel(c) : []), `${Plur} i ${k.namn}`]);
+const beskrivning = besk(
+  `${n === 1 ? `${ord.art === "ett" ? "Det" : "Den"} enda` : `Alla ${n}`} ${n === 1 ? ord.sing : ord.plur} i ${k.namn}${lan ? `, ${lan.namn}` : ""}.`,
+  ...(R.kommunBesk ? R.kommunBesk(c) : []));
 
 // Kompakt öppettidstabell (vardag, lördag, söndag) när kommunen har tider och inte är för stor.
 const visaTidtabell = visaTider && medTider.length <= 40;
 const vardag = (e) => { const t = DAGAR.slice(0, 5).map((d) => dagText(e.oppettider?.[d])); return t.every((x) => x === t[0]) ? t[0] : `${t[0]}*`; };
 const varierar = visaTidtabell && medTider.some((e) => vardag(e).endsWith("*"));
 
-const lista = (arr) => arr.slice(0, 5).map((e) => e.namn).join(", ") + (arr.length > 5 ? ` och ${arr.length - 5} till` : "");
-const fragor = [
-  { fraga: `Hur många ${ord.plur} finns det i ${k.namn}?`, svar: `Det finns ${antalText(n)} i ${k.namn} kommun${orter.length > 1 ? `, fördelade på ${orter.length} orter` : ""}.` },
-  visaTider && { fraga: `Vilka ${ord.plur} har öppet på söndagar i ${k.namn}?`, svar: sondag.length ? `${sondag.length === 1 ? en : sondag.length} har söndagsöppet: ${lista(sondag)}.` : `Enligt våra uppgifter har ${ingen} ${ord.sing} i ${k.namn} öppet på söndagar.${grannar[0] ? ` Prova ${grannar[0].namn}.` : ""}` },
-  visaTider && kvall.length > 0 && { fraga: `Vilka ${ord.plur} har öppet sent i ${k.namn}?`, svar: `${lista(kvall)} har öppet till klockan 20 eller senare någon vardag.` },
-  kedjor.length > 1 && { fraga: `Vilka kedjor finns i ${k.namn}?`, svar: kedjor.map(([namn, c]) => `${namn} (${c})`).join(", ") + "." },
-  tathetText && { fraga: `Hur många invånare går det på varje ${ord.sing} i ${k.namn}?`, svar: `${tathetText} Det placerar ${k.namn} på plats ${plats} av ${antalKommuner} kommuner räknat per invånare.` },
-  utanfor[0] && { fraga: `${ord.art === "ett" ? "Vilket" : "Vilken"} ${ord.sing} utanför ${k.namn} ligger närmast?`, svar: `${utanfor[0].enhet.namn} i ${utanfor[0].enhet.kommun} ligger cirka ${kmText(utanfor[0].km)} fågelvägen från kommunens mitt.` },
-  ...extraFragor,
-].filter(Boolean);
+// Inga inbyggda frågor: bara sajtens egna (R.faq.kommun) och sidans extraFragor.
+const fragor = [...R.faq.kommun(c), ...extraFragor].filter(Boolean);
 const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: k.namn, href: k.href }];
 ---
-<Layout site={site} titel={titel} beskrivning={beskrivning} smulor={smulor} jsonld={[faqLd(fragor)]} uppdaterad={uppdaterad}>
+<Layout site={site} titel={titel} beskrivning={beskrivning} smulor={smulor} jsonld={fragor.length ? [faqLd(fragor)] : []} uppdaterad={uppdaterad}>
   <h1>{Plur} i {k.namn}</h1>
-  <p class="svar">
+  {R.kommunSvar ? <p class="svar">{R.kommunSvar(c)}</p> : <p class="svar">
     I {k.namn} finns <strong>{antalText(n)}</strong>{orter.length > 1 && <> på {orter.length} orter</>}.
     {visaTider && <> {sondag.length ? <><strong>{sondag.length}</strong> har öppet på söndagar</> : <>{ingen[0].toUpperCase() + ingen.slice(1)} har öppet på söndagar</>}{lordag.length > 0 && <> och {lordag.length} på lördagar</>}.</>}
     {kedjor.length > 0 && kedjor[0][1] > 1 && <> Flest har {kedjor[0][0]} ({kedjor[0][1]} st).</>}
-  </p>
+  </p>}
   <slot name="ingress" />
 
-  {perOrt ? orter.map(([ort], i) => (
-    <>
-      <h2>{Plur} i {ort}</h2>
+  {R.ordning.kommun.map((sek) => sek === "lista" ? (perOrt ? <>
+    {orter.map(([ort], i) => <>
+      <h2>{R.rubrik.ort(ort, k)}</h2>
       <EnhetLista enheter={k.enheter.filter((e) => e.ort === ort)} />
       {i === 0 && <Annons plats="kommun-1" />}
-    </>
-  )) : <>
-    <h2>Alla {ord.plur} i {k.namn}</h2>
+    </>)}
+    {k.enheter.some((e) => !e.ort) && <EnhetLista enheter={k.enheter.filter((e) => !e.ort)} />}
+  </> : <>
+    <h2>{R.rubrik.alla(k)}</h2>
     <EnhetLista enheter={k.enheter} />
     <Annons plats="kommun-1" />
-  </>}
-  {perOrt && k.enheter.some((e) => !e.ort) && <EnhetLista enheter={k.enheter.filter((e) => !e.ort)} />}
-
-  {visaTider && sondag.length > 0 && sondag.length < n && <>
-    <h2>Söndagsöppet i {k.namn}</h2>
+  </>) : sek === "sondag" ? (visaTider && sondag.length > 0 && sondag.length < n && <>
+    <h2>{R.rubrik.sondag(k)}</h2>
     <ul>{sondag.map((e) => <li><a href={e.href}>{e.namn}</a>{e.ort && e.ort !== k.namn && `, ${e.ort}`}</li>)}</ul>
-  </>}
-
-  {visaTidtabell && <>
-    <h2>Öppettider för {ord.plur} i {k.namn}</h2>
+  </>) : sek === "tidtabell" ? (visaTidtabell && <>
+    <h2>{R.rubrik.tidtabell(k)}</h2>
     <div class="tabell"><table>
       <thead><tr><th>{Plur.length > 14 ? "Namn" : Plur}</th><th>Vardagar</th><th>Lördag</th><th>Söndag</th></tr></thead>
       <tbody>{medTider.map((e) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td>{vardag(e)}</td><td>{dagText(e.oppettider.sat)}</td><td>{dagText(e.oppettider.sun)}</td></tr>)}</tbody>
     </table></div>
-    <p class="kalla">{varierar && "* Tiderna skiljer sig mellan vardagarna – se respektive sida. "}Tiderna kan avvika vid helgdagar.</p>
-  </>}
-
-  <KommunTathet t={tt} kommun={k} ord={ord} />
-
-  {kedjor.length > 1 && <>
-    <h2>Kedjor i {k.namn}</h2>
+    {(varierar || R.tidNot) && <p class="kalla">{varierar && "* Vardagarna skiljer sig åt. "}{R.tidNot}</p>}
+  </>) : sek === "tathet" ? <KommunTathet t={tt} kommun={k} ord={ord} R={R} />
+    : sek === "kedjor" ? (kedjor.length > 1 && <>
+    <h2>{R.rubrik.kedjor(k)}</h2>
     <div class="tabell"><table>
       <thead><tr><th>Kedja</th><th class="num">Antal</th></tr></thead>
-      <tbody>{kedjor.map(([namn, c]) => <tr><td>{namn}</td><td class="num">{c}</td></tr>)}</tbody>
+      <tbody>{kedjor.map(([namn, x]) => <tr><td>{namn}</td><td class="num">{x}</td></tr>)}</tbody>
     </table></div>
-  </>}
-
-  <slot />
-
-  {grannar.length > 0 && <>
-    <h2>{Plur} i närliggande kommuner</h2>
+  </>) : sek === "slot" ? <slot />
+    : sek === "grannar" ? (grannar.length > 0 && <>
+    <h2>{R.rubrik.grannar(k)}</h2>
     <div class="kort">{grannar.map((g) => <a href={g.href}><strong>{g.namn}</strong><small>{antalText(g.enheter.length)}</small></a>)}</div>
-  </>}
+  </>) : null)}
 
   <Annons plats="kommun-2" />
-  <Faq fragor={fragor} />
-  <p class="kalla">{kallaText} Hittar du ett fel? <a href="/om/#kontakt">Tipsa oss</a>.</p>
+  {fragor.length > 0 && <Faq fragor={fragor} />}
+  <p class="kalla">{kallaText}{R.fel && <> {R.fel.text} <a href="/om/#kontakt">{R.fel.lank}</a>.</>}</p>
   <OppetNuSkript slot="skript" />
 </Layout>

@@ -1,3 +1,4 @@
+import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog, veckoSammanfattning } from "@natverk/core/katalog.js";
 
@@ -28,6 +29,7 @@ export const KAT = laddaKatalog("data/bibliotek.json", {
 });
 
 export const SITE = {
+  rost: ROST,
   tema: "bibliotek",
   tagline: "Sveriges folkbibliotek",
   tjanstText: "Oberoende biblioteksguide · Uppgifter från Kungliga bibliotekets biblioteksdatabas",

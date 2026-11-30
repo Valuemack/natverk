@@ -1,3 +1,4 @@
+import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog } from "@natverk/core/katalog.js";
 import { readFileSync } from "node:fs";
@@ -31,6 +32,7 @@ export const RIKET = STAT["00"]?.forskola ?? null;
 export const statFor = (kommun) => STAT[kommun.enheter[0]?.kommunkod]?.forskola ?? null;
 
 export const SITE = {
+  rost: ROST,
   tema: "skola",
   tagline: "Alla förskolor i Sverige",
   tjanstText: "Oberoende förskoleguide · Statistik från Skolverket och SCB",

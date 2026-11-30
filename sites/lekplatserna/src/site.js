@@ -1,3 +1,4 @@
+import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { byggKatalog } from "@natverk/core/katalog.js";
 import { readFileSync, existsSync } from "node:fs";
@@ -65,6 +66,7 @@ export const KAT = byggKatalog(RAA.filter((e) => e.kommun).map((e) => {
 }), { harEgenSida });
 
 export const SITE = {
+  rost: ROST,
   tema: "natur",
   tagline: "Lekplatser i hela Sverige",
   tjanstText: "Oberoende lekplatsguide · Uppgifter från kommuner och OpenStreetMap",

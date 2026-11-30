@@ -1,3 +1,4 @@
+import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog, veckoSammanfattning } from "@natverk/core/katalog.js";
 import { readFileSync } from "node:fs";
@@ -96,6 +97,7 @@ export const KAT = laddaKatalog("data/stationer.json", {
 });
 
 export const SITE = {
+  rost: ROST,
   tema: "bensin",
   tagline: "Alla bensinstationer i Sverige",
   tjanstText: "Oberoende guide till tankställen · Uppdateras varje natt",
