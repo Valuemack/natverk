@@ -24,6 +24,8 @@ export function maskinkontroll(a, kalltext) {
   if (!a.varfor || ordAv(a.varfor).length < 15) fel.push("'Varför det spelar roll' saknas eller är för kort");
   if (!/^[a-z0-9-]{8,80}$/.test(a.slug)) fel.push("ogiltig slug");
   if (!KAT_SLUGS.includes(a.kategori)) fel.push("okänd kategori");
+  for (const falt of ["rubrik", "ingress", "varfor"]) if (!String(a[falt] ?? "").trim()) fel.push(`${falt} saknas`);
+  if (!beskrivningOk(a.beskrivning)) fel.push("metabeskrivningen saknas eller har fel längd");
   const hela = [a.rubrik, a.ingress, ...a.avsnitt.flatMap((s) => s.stycken), ...(a.faktaruta?.punkter ?? []), a.varfor].join("\n");
   // Citat: allt inom citattecken måste stå ordagrant i källan.
   const kallNorm = norm(kalltext);
@@ -80,4 +82,24 @@ export function omskrivningsandel(a, kalltext) {
 export function naraOmskrivning(a, kalltext) {
   const andel = omskrivningsandel(a, kalltext);
   return andel >= NARA_ANDEL ? `nära omskrivning av källan (${Math.round(andel * 100)} % av meningarna)` : null;
+}
+
+// ---------- metabeskrivning ----------
+export const BESKRIVNING_MIN = 80;
+export const BESKRIVNING_MAX = 170;
+export const beskrivningOk = (b) => { const t = String(b ?? "").trim(); return t.length >= BESKRIVNING_MIN && t.length <= BESKRIVNING_MAX; };
+
+/**
+ * Metabeskrivning ur artikelns egen (faktagranskade) ingress, när skribenten lämnat den tom eller för kort/lång:
+ * hela meningar så länge de ryms i 155 tecken, annars första meningen kortad vid ett ordslut.
+ */
+export function beskrivningAv(a) {
+  const ingress = String(a.ingress ?? "").replace(/\s+/g, " ").trim();
+  const meningar = ingress.split(/(?<=[.!?])\s+/);
+  let ut = "";
+  for (const m of meningar) { if ((ut ? `${ut} ${m}` : m).length > 155) break; ut = ut ? `${ut} ${m}` : m; }
+  if (ut.length >= BESKRIVNING_MIN) return ut;
+  const forsta = meningar[0] ?? "";
+  if (forsta.length <= 155) return forsta;
+  return `${forsta.slice(0, 152).replace(/\s+\S*$/, "")} …`;
 }

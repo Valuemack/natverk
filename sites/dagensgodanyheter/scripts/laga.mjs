@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { laddaEnv } from "./lib/env.mjs";
 import { altFel, enkelAlt } from "../src/lib/bildtext.js";
+import { beskrivningAv } from "./lib/kontroll.mjs";
 
 laddaEnv();
 const ROT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,6 +41,18 @@ for (const { f, a } of artiklar) {
 }
 if (nyaIRegistret && !TORR) writeFileSync(REGISTER_FIL, JSON.stringify(register, null, 2) + "\n");
 if (nyaIRegistret) logg.push(`${nyaIRegistret} artiklar inlagda i registret`);
+
+// ---------- 1b. metabeskrivning ----------
+// En tom metabeskrivning stoppar formtestet (och ger en sida utan description). Den tas ur artikelns egen,
+// faktagranskade ingress – inget nytt påstående läggs till.
+let nyaBeskrivningar = 0;
+for (const { f, a } of artiklar) {
+  if (String(a.beskrivning ?? "").trim() || !String(a.ingress ?? "").trim()) continue;
+  a.beskrivning = beskrivningAv(a);
+  spara(f, a);
+  nyaBeskrivningar++;
+}
+if (nyaBeskrivningar) logg.push(`${nyaBeskrivningar} tomma metabeskrivningar ifyllda ur ingressen`);
 
 // ---------- 2. alt-texter ----------
 

@@ -68,3 +68,16 @@ test("medier har lägre tillit än förstahandskällor, och nekade medier är av
   }
   for (const id of ["guardian", "bbc", "npr", "positivenews"]) assert.equal(KALLOR.find((k) => k.id === id)?.av, true, id);
 });
+
+import { beskrivningAv, beskrivningOk, maskinkontroll } from "../scripts/lib/kontroll.mjs";
+
+test("tom metabeskrivning: tas ur ingressen, och maskinkontrollen stoppar en tom", () => {
+  const ingress = "Kazakstan har infört WTO:s gemensamma regler för hur länder hanterar tillstånd och krav på tjänsteföretag. Reglerna ska göra det lättare för små företag att verka utomlands, och WTO beräknar att de kan sänka handelskostnaderna med 127 miljarder dollar.";
+  const b = beskrivningAv({ ingress });
+  assert.ok(beskrivningOk(b), b);
+  assert.ok(ingress.startsWith(b.replace(/ …$/, "")), "bara ingressens egna ord");
+  const lang = beskrivningAv({ ingress: `${"Ett mycket långt ord ".repeat(12)}slut.` });
+  assert.ok(lang.length <= 155 && lang.endsWith("…"), lang);
+  const a = { rubrik: "R", ingress, varfor: "", beskrivning: "", slug: "kazakstan-wto", kategori: "ekonomi", avsnitt: [], faktaruta: { punkter: [] } };
+  assert.ok(maskinkontroll(a, "").includes("metabeskrivningen saknas eller har fel längd"));
+});

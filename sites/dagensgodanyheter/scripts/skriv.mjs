@@ -20,7 +20,7 @@ import { laddaEnv } from "./lib/env.mjs";
 import { KALLOR } from "./kallor.mjs";
 import { KAT_SLUGS } from "../src/lib/kategorier.js";
 import { AMNESHUBBAR } from "../src/lib/amnen.js";
-import { antalOrd, maskinkontroll, kopieradeFraser, naraOmskrivning, KOPIERAT } from "./lib/kontroll.mjs";
+import { antalOrd, maskinkontroll, kopieradeFraser, naraOmskrivning, beskrivningOk, beskrivningAv, KOPIERAT } from "./lib/kontroll.mjs";
 import { likhet, SAMMA_NYHET } from "./lib/likhet.mjs";
 import { troligaKallor, sidinfo, enligtFel, BYRA } from "./lib/forstahand.mjs";
 
@@ -303,6 +303,8 @@ for (const c of valda) {
     const a = skriv.data;
     if (a.avbryt) { rapport.hoppade.push({ ...logg, orsak: `skribenten avbröt: ${a.orsak}` }); continue; }
 
+    // Tom eller fel längd på metabeskrivningen: tas ur artikelns egen ingress i stället för att artikeln underkänns.
+    if (!beskrivningOk(a.beskrivning)) a.beskrivning = beskrivningAv(a);
     let maskin = maskinkontroll(a, kalltext);
     // Ett redigeringsvarv om det enda felet är kopierade ordföljder: de markerade fraserna skrivs om med egna ord,
     // sakuppgifterna får inte ändras. Sedan körs samma kontroll igen – och faktagranskningen därefter som vanligt.
@@ -316,6 +318,7 @@ for (const c of valda) {
       const ny = red.data;
       if (!ny.avbryt && ny.slug && ny.kategori) {
         Object.assign(a, ny);
+        if (!beskrivningOk(a.beskrivning)) a.beskrivning = beskrivningAv(a);
         maskin = maskinkontroll(a, kalltext);
         logg.redigerad = true;
       }

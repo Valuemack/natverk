@@ -4,7 +4,7 @@ import { maskinkontroll, antalOrd } from "../scripts/lib/kontroll.mjs";
 
 const fyll = (n, ord = "ord") => Array.from({ length: n }, (_, i) => `${ord}${i}`).join(" ");
 const artikel = (over = {}) => ({
-  slug: "en-bra-nyhet-idag", kategori: "vetenskap", rubrik: "Rubrik", ingress: fyll(30, "ingress"),
+  slug: "en-bra-nyhet-idag", kategori: "vetenskap", rubrik: "Rubrik", beskrivning: "En metabeskrivning som är lagom lång för sökresultatet och beskriver nyheten sakligt och kort.", ingress: fyll(30, "ingress"),
   avsnitt: [{ rubrik: "Ett", stycken: [fyll(150, "a")] }, { rubrik: "Två", stycken: [fyll(150, "b")] }],
   faktaruta: { rubrik: "Fakta", punkter: ["x", "y", "z"] }, varfor: fyll(30, "varfor"), ...over,
 });
