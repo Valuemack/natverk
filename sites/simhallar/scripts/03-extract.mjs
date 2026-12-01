@@ -165,7 +165,13 @@ for (const [key, g] of groups) {
   const phone = phones.sort((a, b) => phones.filter((x) => x === b).length - phones.filter((x) => x === a).length)[0] || null;
   let avvikande = null;
   for (const p of by(/oppettid|avvik|helg|jul|tider/)) { avvikande = parseDeviations(p.lines, today); if (avvikande) break; }
-  const stangd = [root, ...pages.slice(0, 3)].some((p) => CLOSED_RE.test(strip(`${p.title} ${p.h1} ${p.lines.slice(0, 40).join(' ')}`)));
+  // Bara titel och H1: brödtexten nämner ofta att en enskild bassäng, bastun eller matbeställningen är tillfälligt stängd,
+  // och gav 144 felaktigt "stängda" bad (2026-12-01). Avklarade händelser ("[Åtgärdat]") och delar av badet räknas inte.
+  const stangd = [root, ...pages.slice(0, 3)].some((p) => {
+    const t = strip(`${p.title} ${p.h1}`);
+    return CLOSED_RE.test(t) && !/atgardat|oppnar igen|har oppnat|oppet igen/.test(t)
+      && !/(bassang|bastu|relax|gym|cafe|kafe|rutschkana|plaskdamm|omkladningsrum)\w*\s+(ar\s+)?(tillfalligt|stangd|stangt)/.test(t);
+  });
   const typHint = /utomhusbassang|utomhusbad|friluftsbad|sommarbad/.test(strip(root.url + ' ' + root.title)) ? 'utomhusbad'
     : /aventyrsbad|upplevelsebad|aventyr/.test(headText) ? 'äventyrsbad' : /badhus/.test(headText) ? 'badhus' : null;
   const coords = pages.map((p) => p.coords).find(Boolean) || null;
