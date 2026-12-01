@@ -1,0 +1,146 @@
+// Generatorn för brevladorna.se. Körs av scripts/bygg.mjs (Vite SSR). Renderar varje sida till färdig HTML och
+// returnerar sidorna; bygget lägger dem i sajtens layout och skriver dist/<sökväg>/index.html.
+//
+// Mallarna skriver interna länkar i formen /brevlada/<kommun>. Här översätts alla sökvägar till sajtens egna
+// adresser (lib/seo.ts url()), och länkar till sidor som inte publiceras tas bort (blir vanlig text), så att det
+// aldrig finns en intern länk till en 404.
+import { renderToStaticMarkup } from "react-dom/server";
+import type { Route } from "../routes";
+import { SITE, ORG, articleLd, url } from "../lib/seo";
+import { routes as brevlada } from "../pages/brevlada/routes";
+import { routes as postombud } from "../pages/postombud/routes";
+import { routes as guider } from "../pages/guider/routes";
+import { OmUppgifterna } from "./OmUppgifterna";
+import { arPublicerad } from "../fas";
+
+export type Brevsida = {
+  /** Sökväg på brevladorna.se, t.ex. "/stockholm". */
+  path: string;
+  /** Sökväg i mallarna, t.ex. "/brevlada/stockholm" (används för kartfilernas namn). */
+  mallPath: string;
+  title: string;
+  description: string;
+  h1: string;
+  /** ISO-datum för senaste ändring av innehåll eller data. */
+  lastmod: string;
+  /** JSON-LD som läggs i <head> (BreadcrumbList, Article, Organization). Långa listor (ItemList) ligger i html. */
+  ld: object[];
+  html: string;
+  /** Ord i sidans innehåll. */
+  ord: number;
+  sektion: string;
+};
+
+export function raknaOrd(html: string): number {
+  const t = html
+    .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/g, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;/g, " ")
+    .replace(/&[a-z#0-9]+;/g, " ");
+  return (t.match(/[0-9A-Za-zÅÄÖåäöÉéÜü][\w\-–:.,/]*/g) ?? []).length;
+}
+
+function sektion(path: string): string {
+  if (path.startsWith("/guider")) return "guider";
+  return path.split("/")[1];
+}
+
+const escRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Byter alla interna sökvägar (href="..." och absoluta URL:er) till sajtens egna adresser. */
+function oversattLankar(s: string): string {
+  return s
+    .replace(/href="(\/[^"#?]*)([#?][^"]*)?"/g, (_m, p: string, rest = "") => `href="${url(p)}${rest}"`)
+    .replace(new RegExp(`${escRe(SITE)}(/[^"\\s<#?]*)`, "g"), (_m, p: string) => SITE + url(p));
+}
+
+/** Statiska sidor som bygget lägger till utöver mallarna (scripts/bygg.mjs). Interna länkar dit är tillåtna. */
+export const EXTRA_SIDOR = ["/om"];
+
+/**
+ * Tar bort interna länkar till sidor som inte finns på sajten: listpunkter och stycken som bara består av länken
+ * tas bort, övriga länkar blir vanlig text. Länkar till ankare på samma sida och till filer under /data lämnas.
+ */
+export function utanDodaLankar(html: string, finns: Set<string>): string {
+  let h = html;
+  const doda = new Set<string>();
+  for (const m of html.matchAll(/href="(\/[^"#?]*)/g)) {
+    const p = m[1] === "" ? "/" : m[1];
+    if (!finns.has(p) && !p.startsWith("/data/")) doda.add(p);
+  }
+  for (const p of doda) {
+    const href = `href="${escRe(p)}(?:[#?][^"]*)?"`;
+    const a = String.raw`<a[^>]*${href}[^>]*>[\s\S]*?<\/a>`;
+    h = h.replace(new RegExp(String.raw`<li[^>]*>\s*${a}(?:\s*\([^<]*\))?\s*<\/li>`, "g"), "");
+    h = h.replace(new RegExp(String.raw`<p[^>]*>\s*${a}\s*\.?\s*<\/p>`, "g"), "");
+    h = h.replace(new RegExp(String.raw`<a[^>]*${href}[^>]*>([\s\S]*?)<\/a>`, "g"), "$1");
+  }
+  return h;
+}
+
+function utanDodaLd(o: object, finns: Set<string>): object {
+  const x = o as { itemListElement?: { url?: unknown; item?: unknown }[] };
+  if (!Array.isArray(x.itemListElement)) return o;
+  const ok = (u?: unknown) => typeof u !== "string" || !u.startsWith(SITE) || finns.has(u.slice(SITE.length).replace(/[#?].*$/, "") || "/");
+  return { ...x, itemListElement: x.itemListElement.filter((e) => ok(e.url) && ok(e.item)).map((e, i) => ({ ...e, position: i + 1 })) };
+}
+
+function rendera(r: Route): Brevsida {
+  let html = renderToStaticMarkup(r.render());
+  const h1 = (/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "").replace(/<[^>]+>/g, "");
+  const antalH1 = (html.match(/<h1[\s>]/g) ?? []).length;
+  if (antalH1 !== 1) throw new Error(`${r.path}: ${antalH1} H1`);
+
+  if (!html.includes('id="om-uppgifterna"') && !html.includes('id="metod"')) {
+    html += renderToStaticMarkup(<OmUppgifterna sektion={sektion(r.path)} datum={r.head.lastmod} />);
+  }
+
+  // JSON-LD: listor med platser ligger i sidan, resten i <head>. Article på alla sidor som inte har en egen.
+  const egna = r.head.jsonld ?? [];
+  const medArtikel = egna.some((o) => (o as { "@type"?: string })["@type"] === "Article")
+    ? egna
+    : [...egna, articleLd({ rubrik: h1.replace(/&amp;/g, "&"), beskrivning: r.head.description, path: r.path, publicerad: r.head.lastmod ?? "", uppdaterad: r.head.lastmod ?? "" })];
+  const ld = [ORG, ...medArtikel].map((o) => ({ "@context": "https://schema.org", ...o }));
+  const ldHead = ld.filter((o) => (o as { "@type"?: string })["@type"] !== "ItemList");
+  const ldBody = ld.filter((o) => (o as { "@type"?: string })["@type"] === "ItemList");
+  for (const o of ldBody) html += `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
+
+  return {
+    path: url(r.path),
+    mallPath: r.path,
+    title: r.head.title,
+    description: r.head.description,
+    h1,
+    lastmod: r.head.lastmod ?? new Date().toISOString().slice(0, 10),
+    ld: ldHead,
+    html,
+    ord: 0,
+    sektion: sektion(r.path),
+  };
+}
+
+export const ALLA_RUTTER: Route[] = [...brevlada, ...postombud, ...guider];
+
+export function generera(): Brevsida[] {
+  const sett = new Set<string>();
+  const ut: Brevsida[] = [];
+  for (const r of ALLA_RUTTER) {
+    if (sett.has(r.path)) throw new Error("Dubbel sökväg: " + r.path);
+    sett.add(r.path);
+    if (!arPublicerad(r.path)) continue;
+    if (r.head.noindex) throw new Error(`${r.path}: noindex används inte, slå ihop sidan i stället`);
+    ut.push(rendera(r));
+  }
+  const finns = new Set([...ut.map((s) => s.path), ...EXTRA_SIDOR]);
+  for (const s of ut) {
+    s.html = utanDodaLankar(oversattLankar(s.html), finns);
+    s.ld = s.ld.map((o) => utanDodaLd(JSON.parse(oversattLankar(JSON.stringify(o))), finns));
+    s.html = s.html.replace(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g, (_m, j: string) =>
+      `<script type="application/ld+json">${JSON.stringify(utanDodaLd(JSON.parse(j), finns)).replace(/</g, "\\u003c")}</script>`);
+    s.ord = raknaOrd(s.html);
+  }
+  return ut;
+}
+
+export { SITE };
+export { KARTOR } from "../components/KartaRuta";

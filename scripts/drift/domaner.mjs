@@ -11,6 +11,8 @@ export const HUVUD = [
   // (sites/dagensbensinpris/scripts/bygg.mjs). Ta inte bort raden: www- och pages.dev-omdirigeringarna nedan behövs fortfarande.
   ["dagensbensinpris.se", "dagensbensinpris"], ["jourapotek.se", "jourapotek"],
   ["dagensgodanyheter.se", "dagensgodanyheter"], ["namnsdagaridag.se", "namnsdag"],
+  // brevladorna.se (2026-11-28): brevlådor och postombud i hela landet. Köpt hos one.com, namnservrar byts där (inte via Loopia).
+  ["brevladorna.se", "brevladorna"],
 ].map(([namn, projekt]) => ({ namn, ascii: domainToASCII(namn), projekt }));
 
 // DNS-uppslag via Cloudflares offentliga DNS-over-HTTPS (inga nycklar).

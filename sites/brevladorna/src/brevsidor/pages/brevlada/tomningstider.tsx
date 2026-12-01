@@ -1,0 +1,160 @@
+// /brevlada/tomningstider – reglerna och vad datan visar.
+import type { Route } from "../../routes";
+import { articleLd, breadcrumbLd } from "../../lib/seo";
+import { ALLA, DATALAGE, NATIONELL, SEN_KOMMUNER, kommunPerKod, senastTommda } from "../../components/brevlada/data";
+import { BK } from "../../components/brevlada/kallor";
+import { Attribution, Metod, BREVLADA, Fragor, Kallor, Kl, MerOmBrevlador, Ram, START, SenastLista, Sidhuvud, Siffror, Staplar, Svar, lador, procent, tal } from "../../components/brevlada/ui";
+import { kommunHref } from "./kommun";
+
+const PATH = "/brevlada/tomningstider";
+const PUBLICERAD = "2026-11-26";
+const H1 = "När töms brevlådan? Tider på vardag, lördag och helg";
+const DESC = "När töms brevlådan? Läs tiden på luckan rätt, se vilka klockslag som är vanligast och vad som gäller på lördag, söndag och röda dagar för PostNords lådor.";
+
+function Sida() {
+  const s = NATIONELL;
+  const topp = senastTommda(ALLA, 10);
+  const vanl = s.vanligaste.slice(0, 6);
+  const kommunLank = (b: { kommunkod: string }) => { const k = kommunPerKod.get(b.kommunkod); return k ? { namn: k.namn, href: kommunHref(k) } : null; };
+  return (
+    <div className="max-w-3xl">
+      <Sidhuvud smulor={[START, BREVLADA, { namn: "Tömningstider", href: PATH }]} h1={H1} />
+      <Svar datum={DATALAGE} kalla="PostNords brevlådelista, PTS, SVT och Dagens PS">
+        <p>
+          Brevlådan töms vid klockslaget som står på luckan, och bara de dagar luckan anger: vardagar, ibland lördag, aldrig söndag. Bland
+          lådorna på kartan sker sista vardagstömningen före kl. 12 för {procent(s.fore12, s.medVardag)} procent, och kl. {vanl[0]?.tid} är
+          den vanligaste tiden. Varje vardag töms {procent(s.dagliga, s.antal)} procent av lådorna. Sent ute? Senast i landet töms en låda kl. {s.senaste} på vardagar.
+        </p>
+      </Svar>
+
+      <Siffror rader={[
+        { etikett: "Före kl. 12", varde: `${procent(s.fore12, s.medVardag)} %`, not: `${tal(s.fore12)} lådor` },
+        { etikett: "Kl. 12–15", varde: `${procent(s.mellan12och15, s.medVardag)} %`, not: `${tal(s.mellan12och15)} lådor` },
+        { etikett: "Kl. 15 och senare", varde: `${procent(s.efter15, s.medVardag)} %`, not: `${tal(s.efter15)} lådor` },
+        { etikett: "Töms varje vardag", varde: `${procent(s.dagliga, s.antal)} %`, not: `${tal(s.dagliga)} lådor` },
+      ]} />
+      <p className="mt-2 text-sm text-muted-foreground">
+        Grunden är de {tal(s.medVardag)} lådor som har en vardagstid, och för varje låda räknas dagens sista tömning. Lördagsandelen räknas
+        på samtliga {tal(s.medTid)} lådor som har någon tid alls.
+      </p>
+
+      <div className="prosa">
+        <h2>Tiden på luckan</h2>
+        <p>
+          Skylten anger klockslaget för vardagar och, för de lådor som töms då, för lördag. Brev som ligger i lådan före det klockslaget tas med
+          samma dag. Kommer du efter, får brevet vänta till nästa tömning, som kan dröja en eller flera vardagar. Två klockslag betyder två
+          tömningar per dag.
+        </p>
+
+        <h2>Töms alla brevlådor varje dag?</h2>
+        <p>
+          Nej. PostNord hade drygt 15 500 lådor när 2026 började. Drygt 3 000 av dem är prioriterade, placerade där mycket folk rör sig, och
+          töms varje dag. De cirka 12 500 andra sitter utmed brevbärarnas rundor och töms när brevbäraren ändå är på plats
+          (<Kl k={BK.pts2026}>PTS, Svensk postmarknad 2026</Kl>). Den 6 maj 2024 gick de flesta lådor över från tömning varje arbetsdag till
+          varannan. PostNord motiverade det med att brevmängden fallit med 65 procent sedan 2010, medan lådorna bara blivit 16 procent färre
+          (<Kl k={BK.dpsVarannan}>Dagens PS</Kl>, <Kl k={BK.tv4Varannan}>TV4</Kl>).
+        </p>
+        <p>
+          Listan speglar det. Kl. {vanl[0]?.tid} toppar med {lador(vanl[0]?.antal ?? 0)}, långt före alla andra tider. Skylten
+          berättar när på dagen lådan töms, inte att den töms varje dag. Ska brevet iväg snabbt är en sen låda i en större ort det säkraste.
+        </p>
+      </div>
+
+      <Staplar rubrik="Sista vardagstömningen per klockslag (antal lådor)" rader={s.perTimme.map((t) => ({ etikett: `kl. ${String(t.timme).padStart(2, "0")}`, antal: t.antal }))} />
+
+      <Ram rubrik="Vanligaste tömningstiderna, vardagar">
+        <thead><tr><th scope="col">Klockslag</th><th scope="col">Lådor</th><th scope="col">Andel</th></tr></thead>
+        <tbody>
+          {vanl.map((v) => <tr key={v.tid}><td className="tabular-nums">{v.tid}</td><td className="tabular-nums">{tal(v.antal)}</td><td className="tabular-nums">{procent(v.antal, s.medVardag)} %</td></tr>)}
+        </tbody>
+      </Ram>
+
+      <div className="prosa">
+        <h2>Lördagstömning</h2>
+        <p>
+          PostNords lista anger bara tiden för vardagar, så lördagstider finns inte på kartan. Står en lördagstid på luckan gäller den.
+          Står ingen lördagstid där blir måndag nästa chans, eller nästa tömningsdag om lådan inte töms varje vardag.
+        </p>
+
+        <h2>Söndag</h2>
+        <p>
+          Den 1 juli 2019 slutade PostNord tömma lådor på söndagar. Bolaget pekade på att lagen bara kräver att post samlas in fem dagar per
+          vecka (<Kl k={BK.svtSondag}>SVT</Kl>). Nedräkningen på <a href="/brevlada/nara-mig">brevlåda nära mig</a> räknar därför aldrig med en söndagstömning.
+        </p>
+
+        <h2>Röda dagar</h2>
+        <p>
+          PostNords lista anger bara vardagstiden. På allmänna helgdagar räknar nedräkningen här därför med att lådan inte töms, som en söndag,
+          och på aftnar varnar den för att tiden kan avvika. Står något annat på skylten är det skylten som gäller.
+        </p>
+        <p>
+          Därför utgår vi från att ingen låda töms på allmänna helgdagar: första maj, nationaldagen, midsommardagen, Kristi himmelsfärdsdag,
+          långfredagen, annandag påsk, juldagen, annandag jul och nyårsdagen. För julafton, nyårsafton, midsommarafton och påskafton har
+          vi inget besked från PostNord, så där markeras tömningen som osäker. Titta alltid på skylten och PostNords information före storhelger.
+        </p>
+
+        <h2>Från tömning till brevlåda hos mottagaren</h2>
+        <p>
+          Postförordningens krav sedan 16 juni 2026: av alla inrikesbrev ska 85 procent vara framme på tre arbetsdagar och 97 procent på fem,
+          med start vid senaste inlämningstid (<Kl k={BK.postforordningen}>postförordningen 6 §</Kl>). Postar du i en låda börjar räkningen
+          när lådan töms. Det äldre kravet, 95 procent på två arbetsdagar, nådde PostNord inte 2025, då utfallet blev 94,4 procent
+          (<Kl k={BK.pts2026}>PTS</Kl>). På vissa håll provar PostNord att dela ut brev på två bestämda dagar i veckan
+          (<Kl k={BK.pnFastaDagar}>PostNord</Kl>), men något datum för resten av landet har bolaget inte bekräftat.
+        </p>
+
+        <h2>Jul och nyår</h2>
+        <p>
+          Något särskilt besked från PostNord om tömningen runt jul och nyår 2026 har vi inte hittat. Utgå från att juldagen, annandag jul och
+          nyårsdagen är utan tömning, och lägg på extra dagar eftersom de flesta lådor töms varannan arbetsdag. Julkort som måste fram i tid
+          postar du säkrast i en större ort, i en låda som töms dagligen.
+        </p>
+      </div>
+
+      <section aria-labelledby="senast">
+        <h2 id="senast">Brevlåda med sen tömning: de tio sista i Sverige</h2>
+        <SenastLista lador={topp} kommunLank={kommunLank} />
+        {SEN_KOMMUNER.length > 0 && (
+          <>
+            <h3>Kommuner med många sena lådor</h3>
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {SEN_KOMMUNER.map((x) => (
+                <li key={x.k.slug}><a href={`${kommunHref(x.k)}#sen-tomning`} className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 hover:bg-secondary">{x.k.namn} <span className="ml-2 text-sm text-muted-foreground">{lador(x.lador.length)}</span></a></li>
+              ))}
+            </ul>
+            <p className="mt-3"><a className="underline underline-offset-2" href="/brevlada/sen-tomning">Alla lådor som töms kl. 16 eller senare</a></p>
+          </>
+        )}
+      </section>
+
+      <Fragor rubrik="Frågor om tömningstider" fragor={[
+        { f: "Vilken tid töms brevlådan?", s: <>Tiderna skiljer sig mellan lådorna och står på luckan. Vanligast på kartan är kl. {vanl[0]?.tid}. Före lunch töms {procent(s.fore12, s.medVardag)} procent, och sist ut är en låda som töms kl. {s.senaste}. Din kommun hittar du på <a href="/brevlada">startsidan</a>.</> },
+        { f: "Töms brevlådan varje dag?", s: <>Bara de drygt 3 000 prioriterade lådorna, enligt PTS. De flesta andra töms varannan arbetsdag sedan maj 2024 (<Kl k={BK.dpsVarannan}>Dagens PS</Kl>).</> },
+        { f: "Töms brevlådan på lördag?", s: <>Bara om luckan anger en lördagstid. Kartan här visar vardagstiderna från PostNords lista. Saknar luckan lördagstid sker nästa tömning en vardag.</> },
+        { f: "Töms brevlådan på söndag?", s: <>Nej, inte sedan den 1 juli 2019 (<Kl k={BK.svtSondag}>SVT</Kl>).</> },
+        { f: "Gäller tömningen på röda dagar?", s: <>Utgå från att den inte gör det. Enligt PostNord 2019 kräver lagen insamling bara fem dagar per vecka, och på söndagar töms inget. På helgdagar och aftnar bör du räkna med att lådan står orörd och läsa skylten.</> },
+        { f: "Var ser jag när min postlåda töms?", s: <>På luckan. PostNord uppgav 2024 att appen och webbplatsen också visar vilka dagar lådan töms (<Kl k={BK.dpsVarannan}>Dagens PS</Kl>). Här ser du tiderna från PostNords lista per kommun och en nedräkning på <a href="/brevlada/nara-mig">brevlåda nära mig</a>.</> },
+        { f: "Om jag postar efter tömningen?", s: <>Då ligger brevet kvar till nästa tömning, nästa arbetsdag eller ännu senare om lådan töms varannan arbetsdag. Ska det fram fort, leta upp en låda med <a href="/brevlada/sen-tomning">sen tömning</a>.</> },
+      ]} />
+
+      <Metod antal={ALLA.length} medTid={s.medTid} datum={DATALAGE} />
+      <MerOmBrevlador utan={[PATH]} />
+      <Kallor lista={[BK.pts2026, BK.postforordningen, BK.pnFastaDagar, BK.dpsVarannan, BK.tv4Varannan, BK.svtSondag]} />
+      <Attribution datum={DATALAGE} />
+    </div>
+  );
+}
+
+export const tomningstiderRoute = (): Route => ({
+  path: PATH,
+  head: {
+    title: "När töms brevlådan? Tömning vardag, lördag och helg",
+    description: DESC,
+    path: PATH,
+    lastmod: DATALAGE,
+    jsonld: [
+      breadcrumbLd([START, BREVLADA, { namn: "Tömningstider", href: PATH }]),
+      articleLd({ rubrik: H1, beskrivning: DESC, path: PATH, publicerad: PUBLICERAD, uppdaterad: DATALAGE }),
+    ],
+  },
+  render: () => <Sida />,
+});
