@@ -1,10 +1,17 @@
 ---
 // Lång guide: högkostnadsskydd och frikort (öppen vård + läkemedel). Egen nytta: två kalkylatorer och en
-// uträkning av hur taken följer prisbasbeloppet (HSL 17 kap. 6 §, lag 2002:160 5 §). Belopp per region
-// anges inte – de är inte verifierade. Fakta granskade mot 1177 och riksdagen.se 2026-11-25.
+// uträkning av hur taken följer prisbasbeloppet (HSL 17 kap. 6 §, lag 2002:160 5 §) och patientavgifter per
+// region (src/lib/avgifter.js, hämtade från 1177:s regionsidor 2026-11-30). Fakta granskade mot 1177 och riksdagen.se.
 import Guide from "@natverk/core/Guide.astro";
 import { SITE } from "../site.js";
-import { PUBLICERAD, tal } from "../lib/guide.js";
+import { PUBLICERAD, tal, komma } from "../lib/guide.js";
+import { AVGIFTER, AVG_HAMTAD } from "../lib/avgifter.js";
+const avgSort = [...AVGIFTER].sort((a, b) => a.lakare - b.lakare || a.region.localeCompare(b.region, "sv"));
+const billigast = avgSort.filter((a) => a.lakare === avgSort[0].lakare), dyrast = avgSort.filter((a) => a.lakare === avgSort.at(-1).lakare);
+const medianAvg = avgSort[Math.floor(avgSort.length / 2)].lakare;
+const namnLista = (xs) => xs.length === 1 ? xs[0].region : `${xs.slice(0, -1).map((x) => x.region).join(", ")} och ${xs.at(-1).region}`;
+const besokTillTak = (avg) => Math.ceil(1450 / avg);
+const under18 = AVGIFTER.filter((a) => a.fri === "under 18 år");
 
 const TAK_VARD = 1450;   // 1177, högkostnadsskydd för öppenvård (uppdaterad 2026-01-01)
 const TAK_LKM = 3800;    // 1177, läkemedel på recept – kostnader (uppdaterad 2026-07-01)
@@ -23,7 +30,7 @@ const avsnitt = [
   { id: "lakemedel", rubrik: "Högkostnadsskydd för läkemedel: 3 800 kronor" },
   { id: "barn", rubrik: "Barn, unga och personer över 85 år" },
   { id: "2027", rubrik: "Högkostnadsskydd 2027 – så räknas beloppet fram" },
-  { id: "region", rubrik: "Avgifter i din region" },
+  { id: "region", rubrik: "Vad kostar ett besök? Avgifter per region" },
 ];
 
 const fragor = [
@@ -32,6 +39,7 @@ const fragor = [
   { fraga: "Gäller frikortet i hela Sverige?", svar: "Ja. Enligt 1177 gäller frikortet i alla regioner. Har du ett elektroniskt frikort kan en annan region be dig visa en papperskopia." },
   { fraga: "Vad ingår inte i högkostnadsskyddet?", svar: "Enligt 1177 räknas oftast inte vaccinationer, intyg, hälsoundersökningar, uteblivna besök och journalkopior in. Inte heller dagavgifter vid sjukhusvård eller expeditionsavgifter." },
   { fraga: "Hänger högkostnadsskyddet för vård och läkemedel ihop?", svar: `Nej, det är två separata skydd. För öppen vård är taket ${tal(TAK_VARD)} kronor och för receptbelagda läkemedel i högkostnadsskyddet ${tal(TAK_LKM)} kronor, båda under tolv månader.` },
+  { fraga: "Vad kostar ett besök på vårdcentralen?", svar: `Det bestämmer regionen. När vi gick igenom regionernas avgifter i november 2026 kostade ett läkarbesök på vårdcentralen för en vuxen mellan ${avgSort[0].lakare} och ${avgSort.at(-1).lakare} kronor. Mittenvärdet var ${medianAvg} kronor. Barn och unga är avgiftsfria, i de flesta regioner till 20 års ålder.` },
   { fraga: "Hur ser jag hur mycket jag har betalat?", svar: "För läkemedel ser du din nivå i E-hälsomyndighetens tjänst Läkemedelskollen. För vårdbesök sparar du kvittona eller frågar din region hur den registrerar avgifterna." },
   { fraga: "Betalar personer över 85 år för vård?", svar: "Nej. Enligt hälso- och sjukvårdslagen får regionen inte ta ut vårdavgifter för öppen vård av personer som är 85 år eller äldre." },
 ];
@@ -42,7 +50,7 @@ const beskrivning = `Högkostnadsskydd: högst ${tal(TAK_VARD)} kr för vård oc
 <Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Högkostnadsskydd och frikort"
   svar={`Du betalar högst <strong>${tal(TAK_VARD)} kronor</strong> i patientavgifter för öppen vård under tolv månader, räknat från första besöket. Sedan får du <strong>frikort</strong> som gäller i hela landet resten av perioden. För läkemedel på recept finns ett separat högkostnadsskydd på <strong>${tal(TAK_LKM)} kronor</strong>. Beloppen följer prisbasbeloppet och kan ändras vid årsskiftet.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Högkostnadsskydd och frikort", href: "/hogkostnadsskydd-frikort/" }]}
-  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
+  publicerad={PUBLICERAD} uppdaterad={AVG_HAMTAD} granskad={AVG_HAMTAD} avsnitt={avsnitt} fragor={fragor}
   relaterat={[
     { namn: "Förnya recept", href: "/fornya-recept/", text: "Så förnyar du på 1177" },
     { namn: "Akuten, närakut eller jourcentral", href: "/akut-narakut-jourcentral/", text: "Vart du ska vända dig" },
@@ -54,6 +62,7 @@ const beskrivning = `Högkostnadsskydd: högst ${tal(TAK_VARD)} kr för vård oc
     { namn: "1177 – Läkemedel på recept, kostnader", url: "https://www.1177.se/undersokning-behandling/behandling-med-lakemedel/att-fa-recept-och-att-kopa-lakemedel/lakemedel-pa-recept--kostnader/", text: "3 800 kr, rabattrappan och barn under 18 år", datum: "2026-11-25" },
     { namn: "Hälso- och sjukvårdslag (2017:30), 17 kap.", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/halso-och-sjukvardslag-201730_sfs-2017-30/", text: "0,025 prisbasbelopp, 85 år och äldre, syskon under 18 år", datum: "2026-11-25" },
     { namn: "Lag (2002:160) om läkemedelsförmåner m.m., 5 §", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2002160-om-lakemedelsformaner-mm_sfs-2002-160/", text: "kostnadstak 0,06463 prisbasbelopp och trappstegen", datum: "2026-11-25" },
+    { namn: "1177 – Patientavgifter per region (21 regionsidor)", url: "https://www.1177.se/sa-fungerar-varden/kostnader-och-ersattningar/", text: "avgift för besök, distanskontakt, uteblivet besök och åldersgräns i varje region; länkar per region i tabellen", datum: AVG_HAMTAD },
     { namn: "E-hälsomyndigheten – Läkemedelskollen", url: "https://www.ehalsomyndigheten.se/privatperson/lakemedelskollen/", text: "se din nivå i högkostnadsskyddet för läkemedel", datum: "2026-11-25" },
   ]}>
 
@@ -65,12 +74,13 @@ const beskrivning = `Högkostnadsskydd: högst ${tal(TAK_VARD)} kr för vård oc
   <h2 id="rakna">Räkna ut när du får frikort</h2>
   <p>Fyll i vad ett besök kostar i din region och hur många besök du räknar med under tolv månader. Kalkylatorn visar när du når taket och hur mycket du sparar. Avgiften per besök hittar du på 1177.se när du har valt din region, eller på kvittot från ett tidigare besök.</p>
   <form class="berakning" id="frikort" onsubmit="return false">
+    <label>Region (fyller i läkarbesök på vårdcentral)<select id="fk-reg"><option value="">Välj region …</option>{AVGIFTER.map((a) => <option value={a.lakare}>{a.region} – {a.lakare} kr</option>)}</select></label>
     <label>Avgift per besök (kr)<input type="number" id="fk-avg" min="0" step="10" value="200" inputmode="numeric" /></label>
     <label>Antal besök på tolv månader<input type="number" id="fk-ant" min="0" max="100" value="10" inputmode="numeric" /></label>
     <label>Tak i din region (kr)<input type="number" id="fk-tak" min="0" max={TAK_VARD} step="50" value={TAK_VARD} inputmode="numeric" /></label>
     <output id="fk-ut" aria-live="polite"></output>
   </form>
-  <p class="kalla">Exemplet 200 kr är bara ett räkneexempel, inte en verklig avgift. Avgifter som inte räknas in i skyddet ska inte vara med.</p>
+  <p class="kalla">Regionvalet fyller i avgiften för ett läkarbesök på vårdcentral för vuxna enligt regionens sida på 1177 ({AVG_HAMTAD}). Besök hos sjuksköterska och digitala besök kostar ofta mindre – se tabellen längre ned. Avgifter som inte räknas in i skyddet ska inte vara med.</p>
 
   <h2 id="ingar">Vad räknas in – och vad räknas inte in?</h2>
   <p>Lagen räknar upp vad som ingår: patientavgifter för öppen vård, avgifter för vissa förbrukningsartiklar som regionen tar betalt för, och avgifter för viss tandvård enligt 8 a § tandvårdslagen. Enligt 1177 räknas detta oftast <strong>inte</strong> in:</p>
@@ -119,9 +129,22 @@ const beskrivning = `Högkostnadsskydd: högst ${tal(TAK_VARD)} kr för vård oc
   </table></div>
   <p>Dagens tak på {tal(TAK_VARD)} kronor för vård gäller så länge prisbasbeloppet ligger mellan 58 000 och 59 999 kronor. Först när det når 60 000 kronor höjs taket till 1 500 kronor. Läkemedelstaket rör sig i mindre steg. Prisbasbeloppet för 2027 har vi ännu inte kunnat bekräfta i en officiell källa, så vi anger inget eget belopp för 2027. Vi uppdaterar sidan när 1177 publicerar beloppen.</p>
 
-  <h2 id="region">Avgifter i din region</h2>
-  <p>Vad ett enskilt besök kostar bestäms av varje region. Avgiften kan skilja sig mellan olika slags besök och mottagningar. Vi visar inga belopp per region här, eftersom vi inte har kunnat kontrollera dem mot en aktuell officiell sammanställning. Rätt avgift för dig hittar du på 1177.se när du har valt region, under kostnader och patientavgifter.</p>
-  <p>Ett vårdbesök kostar lika mycket på en privat vårdcentral som ingår i regionens vårdval som på regionens egen. Väljer du en vårdcentral i en annan region är det den regionens avgifter som gäller. Läs mer om att <a href="/byta-vardcentral/">byta vårdcentral</a>.</p>
+  <h2 id="region">Vad kostar ett besök? Avgifter per region</h2>
+  <p>Taket på {tal(TAK_VARD)} kronor är detsamma i hela landet, men vad varje besök kostar bestämmer regionen. Vi har gått igenom avgiftssidorna för alla 21 regioner. Ett läkarbesök på vårdcentralen för en vuxen kostar från <strong>{avgSort[0].lakare} kronor</strong> ({namnLista(billigast)}) till <strong>{avgSort.at(-1).lakare} kronor</strong> ({namnLista(dyrast)}). Mittenvärdet är {medianAvg} kronor. Med den lägsta avgiften når du taket efter {besokTillTak(avgSort[0].lakare)} läkarbesök, med den högsta redan efter {besokTillTak(avgSort.at(-1).lakare)}.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Region</th><th class="num">Läkarbesök vårdcentral</th><th>Sjuksköterska m.fl.</th><th>Digitalt besök</th><th>Uteblivet besök</th><th>Avgiftsfritt för barn</th><th>Akutmottagning</th></tr></thead>
+    <tbody>{AVGIFTER.map((a) => <tr><td><a href={a.url} rel="nofollow noopener" target="_blank">{a.region}</a></td><td class="num">{a.lakare} kr{a.not && " *"}</td><td>{a.ssk}</td><td>{a.digital}</td><td>{a.uteblivet}</td><td>{a.fri}</td><td>{a.akut}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: regionernas avgiftssidor på 1177.se (Norrbotten: norrbotten.se, Gotland: regionens avgiftslista {AVGIFTER.find((a) => a.region === "Gotland").uppd}), hämtade {AVG_HAMTAD}. Sidornas uppdateringsdatum varierar från {[...AVGIFTER].map((a) => a.uppd).filter((d) => /^\d/.test(d)).sort()[0]} till {[...AVGIFTER].map((a) => a.uppd).filter((d) => /^\d/.test(d)).sort().at(-1)}. Inga regioner hade publicerat avgifter för 2027. "–" = inte angivet på sidan. * {AVGIFTER.find((a) => a.not)?.region}: {AVGIFTER.find((a) => a.not)?.not}. Kontrollera alltid aktuell avgift hos din region.</p>
+  <p>Några skillnader att lägga märke till:</p>
+  <ul>
+    <li><strong>Sjuksköterskebesök</strong> kostar lika mycket som läkarbesök i de flesta regioner, men betydligt mindre i till exempel Västra Götaland (50 kronor), Halland (100 kronor) och Kronoberg (150 kronor).</li>
+    <li><strong>Digitala besök</strong> kostar lika mycket som ett fysiskt besök i en del regioner, men mindre i andra – till exempel 100 kronor i Sörmland och Jönköping och 120 kronor för video i Västernorrland.</li>
+    <li><strong>Uteblivna besök</strong> är dyrare än själva besöket i många regioner och räknas inte in i högkostnadsskyddet. Avboka därför i tid.</li>
+    <li><strong>Åldersgränsen för barn</strong> är 20 år i de flesta regioner, men {under18.length} regioner ({namnLista(under18)}) har avgiftsfrihet bara för barn under 18 år.</li>
+    <li><strong>Var du är listad</strong> kan spela roll. I Västra Götaland kostar ett besök på en annan vårdcentral än din egen mer, och i Blekinge är avgiften högre om du inte är listad på vårdcentralen.</li>
+  </ul>
+  <p>Ett vårdbesök kostar lika mycket på en privat vårdcentral som ingår i regionens vårdval som på regionens egen. Söker du vård i en annan region än där du bor är det i regel den regionens avgifter som gäller. Läs mer om att <a href="/byta-vardcentral/">byta vårdcentral</a>.</p>
 
   <script is:inline slot="skript">
     (() => {
@@ -144,6 +167,7 @@ const beskrivning = `Högkostnadsskydd: högst ${tal(TAK_VARD)} kr för vård oc
         betalt = Math.min(betalt, T);
         $("lkm-ut").innerHTML = k >= S[3] ? `Du har nått frikort och betalar <strong>${kr(T)}</strong> totalt.` : `Av ${kr(k)} betalar du ungefär <strong>${kr(betalt)}</strong>. Kvar till frikort: ${kr(T - betalt)}.`;
       };
+      $("fk-reg").addEventListener("change", (e) => { if (e.target.value) { $("fk-avg").value = e.target.value; fk(); } });
       ["fk-avg", "fk-ant", "fk-tak"].forEach((id) => $(id).addEventListener("input", fk));
       $("lkm-kost").addEventListener("input", lkm);
       fk(); lkm();

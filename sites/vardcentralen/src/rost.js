@@ -35,7 +35,7 @@ export const ROST = {
   },
   ordning: {
     enhet: ["tider", "helg", "kontakt", "nara", "slot"],
-    kommun: ["lista", "tidtabell", "tathet", "grannar"],
+    kommun: ["lista", "tidtabell", "slot", "tathet", "grannar"],
     lan: ["tabell", "tathet", "storst"],
   },
   tidNot: "Telefontider och drop-in kan skilja sig från mottagningens öppettider.",

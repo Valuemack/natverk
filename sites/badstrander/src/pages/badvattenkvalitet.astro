@@ -5,6 +5,8 @@
 import Guide from "@natverk/core/Guide.astro";
 import { SITE } from "../site.js";
 import { E, LAN, ALLA_PROV, PROV_AR, KLASS_AR, klassAr, tal, pct } from "../lib/guidedata.js";
+import { KAT } from "../site.js";
+import { kommunData } from "../lib/kommunstat.js";
 
 const PUBLICERAD = "2026-11-25";
 const nyast = KLASS_AR[0];
@@ -32,6 +34,12 @@ const lanRader = LAN.map((l) => {
   return { l, kl: kl.length, utm: kl.filter((k) => /utmärkt/i.test(k)).length, dalig: kl.filter((k) => /dålig/i.test(k)).length };
 }).filter((r) => r.kl >= 10).sort((a, b) => b.utm / b.kl - a.utm / a.kl);
 
+// De kommuner som oftast söks med "vattenkvalitet", "vattenprov" och "badplatser" (sökordslistan).
+const STORA = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Linköping", "Västerås", "Örebro", "Helsingborg", "Jönköping", "Norrköping", "Umeå", "Lund", "Halmstad", "Nyköping", "Västervik", "Växjö"];
+const storaRader = STORA.map((n) => KAT.kommuner.find((k) => k.namn === n)).filter(Boolean).map((k) => kommunData(k)).filter((d) => d.sistaAr);
+const provAr = storaRader[0]?.sistaAr.y;
+const utanOtj = storaRader.filter((d) => d.sistaAr.otj === 0);
+
 const SASONG = [
   { period: "21 juni–20 augusti", lan: "Blekinge, Skåne, Halland och Västra Götaland", prov: 4 },
   { period: "21 juni–15 augusti", lan: "Stockholm, Uppsala, Södermanland, Östergötland, Jönköping, Kronoberg, Kalmar, Gotland, Värmland, Örebro, Västmanland, Dalarna och Gävleborg", prov: 3 },
@@ -47,6 +55,7 @@ const avsnitt = [
   { id: "lan", rubrik: `Vattenkvalitet per län ${nyast}` },
   { id: "provtagning", rubrik: "Hur ofta tas proverna?" },
   { id: "avradan", rubrik: "När kommunen avråder från bad" },
+  { id: "kolla", rubrik: "Kolla vattenkvaliteten där du ska bada" },
 ];
 
 const fragor = [
@@ -65,7 +74,7 @@ const beskrivning = `Vad betyder tjänligt, tjänligt med anmärkning och otjän
 <Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Badvattenkvalitet: så läser du provsvaren"
   svar={`Ett vattenprov är <strong>tjänligt</strong> när både E. coli och intestinala enterokocker ligger på högst 100 per 100 ml. Över det blir det <strong>tjänligt med anmärkning</strong>, och vid över 1 000 E. coli eller över 300 enterokocker <strong>otjänligt</strong>. ${pct(otj.length, P.length, 1)} av ${tal(P.length)} prov ${ar0}–${ar1} var otjänliga. Klassningen utmärkt–dålig bygger på fyra somrars prover.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Badvattenkvalitet", href: "/badvattenkvalitet/" }]}
-  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
+  publicerad={PUBLICERAD} uppdaterad="2026-11-30" granskad="2026-11-30" avsnitt={avsnitt} fragor={fragor}
   relaterat={[
     { namn: "Bäst vattenkvalitet", href: "/basta-vattenkvalitet/", text: `Alla badplatser med utmärkt kvalitet` },
     { namn: "Sveriges bästa stränder", href: "/basta-strander/", text: "Sandstränder med utmärkt vatten tre år i rad" },
@@ -146,6 +155,17 @@ const beskrivning = `Vad betyder tjänligt, tjänligt med anmärkning och otjän
   <h2 id="avradan">När kommunen avråder från bad</h2>
   <p>Vid ett otjänligt prov ska kommunen genast informera på badplatsen och bör avråda från bad. Ett kontrollprov bör tas inom tre dygn. Visar det att föroreningen har upphört räknas den som kortvarig, och kommunen tar ett ersättningsprov inom sju dygn. Skylten kan tas ner så snart ett nytt prov är tjänligt eller tjänligt med anmärkning.</p>
   <p>En badplats som klassats som dålig ska ha skylt om detta och avrådan från bad hela säsongen. Har den klassats som dålig fem år i rad ska den avregistreras som EU-bad, och kommunen ska då avråda permanent. Kommunen kan också avråda tillfälligt vid algblomning eller av andra skäl. Aktuella avrådanden visas på badplatsens sida här.</p>
+
+  <h2 id="kolla">Kolla vattenkvaliteten där du ska bada</h2>
+  <p>Det snabbaste sättet att kontrollera vattnet är att titta på badplatsens senaste provsvar. Kommunen ska rapportera varje prov senast tio arbetsdagar efter provtagningen, och uppgifterna publiceras av HaV. Här på sajten visas de på varje badplats sida tillsammans med klassningen, temperaturen och eventuell avrådan. Titta på datumet: ett prov från förra veckan säger mer än ett från förra månaden.</p>
+  <p>Vid ett otjänligt prov ska kommunen också informera på plats, så läs skylten vid badplatsen. Utanför badsäsongen tas inga prov vid de flesta badplatser, och då är klassningen den bästa vägledningen inför nästa sommar. På kommunsidorna finns alla prov och klassningar för kommunens badplatser samlade.</p>
+  {storaRader.length > 0 && <>
+    <p>Så här såg det ut i några av de kommuner som oftast söks tillsammans med vattenkvalitet och vattenprov. {utanOtj.length > 0 ? <>{utanOtj.length === 1 ? utanOtj[0].k.namn : `${utanOtj.slice(0, -1).map((d) => d.k.namn).join(", ")} och ${utanOtj.at(-1).k.namn}`} hade inget otjänligt prov {provAr}.</> : <>Alla hade minst ett otjänligt prov {provAr}.</>}</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Badplatser</th><th class="num">Prov {provAr}</th><th class="num">Otjänliga</th><th class="num">Utmärkt {nyast}</th></tr></thead>
+      <tbody>{storaRader.map((d) => <tr><td><a href={d.k.href}>{d.k.namn}</a></td><td class="num">{d.n}</td><td class="num">{d.sistaAr.y === provAr ? d.sistaAr.n : "–"}</td><td class="num">{d.sistaAr.y === provAr ? d.sistaAr.otj : "–"}</td><td class="num">{d.u.n ? `${d.u.utm} av ${d.u.n}` : "–"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
 </Guide>
 <script is:inline slot="skript">
 (() => {

@@ -4,6 +4,7 @@
 import Guide from "@natverk/core/Guide.astro";
 import { SITE } from "../site.js";
 import { E, text, tal, perLan } from "../lib/guidedata.js";
+import { KAT } from "../site.js";
 
 const PUBLICERAD = "2026-11-25";
 const HUNDBAD = /hundbad|hundstrand|hundbadplats|badplats för hundar|hundar får bada|kopplade hundar är välkomna/i;
@@ -28,6 +29,12 @@ const perioder = Object.entries(forbud.reduce((m, e) => { const k = period(e) ??
 const forbudKommuner = Object.entries(forbud.reduce((m, e) => ((m[e.kommun] = (m[e.kommun] ?? 0) + 1), m), {})).sort((a, b) => b[1] - a[1]);
 const bada = (k) => hundbad.filter((e) => e.kommun === k);
 const STAD = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Helsingborg", "Kalmar"];
+// De 30 kommuner som oftast söks tillsammans med "hundbad" (sökordslistan), i den ordningen.
+const SOKTA = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Linköping", "Västerås", "Örebro", "Helsingborg", "Jönköping", "Norrköping", "Umeå", "Lund", "Borås", "Huddinge", "Nacka", "Eskilstuna", "Halmstad", "Gävle", "Södertälje", "Haninge", "Sundsvall", "Växjö", "Karlstad", "Botkyrka", "Järfälla", "Kristianstad", "Kungsbacka", "Solna", "Luleå", "Skellefteå"];
+const kommunRader = SOKTA.map((n) => KAT.kommuner.find((k) => k.namn === n)).filter(Boolean)
+  .map((k) => ({ k, n: k.enheter.length, bad: bada(k.namn), forbud: forbud.filter((e) => e.kommun === k.namn).length }));
+const medHundbad = kommunRader.filter((r) => r.bad.length);
+const medForbud = kommunRader.filter((r) => r.forbud);
 
 const avsnitt = [
   { id: "regler", rubrik: "Får hunden följa med till stranden?" },
@@ -35,6 +42,7 @@ const avsnitt = [
   { id: "forbud", rubrik: "Hundförbud på badplatser – vanliga perioder" },
   { id: "uppsikt", rubrik: "1 mars–20 augusti: extra uppsikt i naturen" },
   { id: "stader", rubrik: "Hundbad i Stockholm, Göteborg och Malmö" },
+  { id: "kommuner", rubrik: "Hundbad i de största kommunerna" },
   { id: "alger", rubrik: "Algblomning – den största risken för hunden" },
   { id: "tips", rubrik: "Tänk på det här vid hundbad" },
 ];
@@ -54,7 +62,7 @@ const beskrivning = `${hundbad.length} hundbad och hundstränder i Sverige ur ko
 <Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Hundbad och hundstränder"
   svar={`Det finns ingen nationell regel om hundar på badplatser. Det är <strong>kommunen</strong> som bestämmer i sina lokala ordningsföreskrifter, och många har <strong>hundförbud på stränderna 1 juni–31 augusti</strong>. I HaV:s register beskriver kommunerna ${hundbad.length} badplatser med hundbad eller en hundstrand i närheten. Algblomning är den största faran för hunden i vattnet.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Hundbad", href: "/hundbad/" }]}
-  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
+  publicerad={PUBLICERAD} uppdaterad="2026-11-30" granskad="2026-11-30" avsnitt={avsnitt} fragor={fragor}
   relaterat={[
     { namn: "Algblomning", href: "/algblomning/", text: "Så känner du igen blågröna alger" },
     { namn: "Sveriges bästa stränder", href: "/basta-strander/", text: "Sandstränder med utmärkt vatten" },
@@ -101,6 +109,14 @@ const beskrivning = `${hundbad.length} hundbad och hundstränder i Sverige ur ko
     {STAD.map((k) => { const b = bada(k), f = forbud.filter((e) => e.kommun === k).length; return <li><strong>{k}:</strong> {b.length ? <>hundbad vid {b.map((e, i) => <>{i > 0 && ", "}<a href={e.href}>{e.namn}</a></>)}</> : "inget hundbad nämns i registret"}{f > 0 && `; hundförbud angivet vid ${f} badplatser`}.</li>; })}
   </ul>
   <p>Stockholms stad hänvisar inte till något hundbad i badplatsregistret, men i grannkommunerna nämns hundbad vid Gömmaren i Huddinge och vid Lillsjön och Hällkana i Upplands-Bro. I Göteborg finns flera hundförbud i registret men inget utpekat hundbad, så där är kommunens egen information det bästa stället att leta. Malmö har en badplats för hundar vid Ribersborg.</p>
+
+  <h2 id="kommuner">Hundbad i de {kommunRader.length} största kommunerna</h2>
+  <p>Tabellen visar de kommuner som oftast söks tillsammans med ordet hundbad. Av dem nämner {medHundbad.length} något hundbad i HaV:s register, och {medForbud.length} anger hundförbud vid minst en badplats. Att en kommun står med en nolla betyder bara att kommunen inte har skrivit om hundar i badplatsregistret. Många hundbad ligger på platser som inte är registrerade badplatser, och då står de i stället på kommunens egen webbplats.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Badplatser</th><th>Hundbad enligt kommunen</th><th class="num">Hundförbud</th></tr></thead>
+    <tbody>{kommunRader.map((r) => <tr><td><a href={r.k.href}>{r.k.namn}</a></td><td class="num">{r.n}</td><td>{r.bad.length ? r.bad.map((e, i) => <>{i > 0 && ", "}<a href={e.href}>{e.namn}</a></>) : "Nämns inte"}</td><td class="num">{r.forbud}</td></tr>)}</tbody>
+  </table></div>
+  <p>På varje kommunsida finns också en sammanställning av vad kommunen skriver om sina badplatser, till exempel bryggor, sandstrand och tillgänglighet.</p>
 
   <h2 id="alger">Algblomning – den största risken för hunden</h2>
   <p>Hundar dricker gärna vattnet de badar i, och det gör dem sårbara för alggifter. SMHI skriver att husdjur löper störst risk och att djur som dricker algbemängt vatten kan bli allvarligt sjuka och till och med dö. 1177 konstaterar att hundar, katter och andra husdjur är särskilt känsliga och råder dig att hålla husdjur borta från stränderna när det blommar.</p>

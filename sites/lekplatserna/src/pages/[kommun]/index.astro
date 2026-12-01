@@ -1,27 +1,26 @@
 ---
-// Lekplatser i en kommun: utvalda lekplatser, redskap i kommunen och alla lekplatser per ort.
+// Lekplatser i en kommun: fakta ur sajtens egen data (täthet, orter, avstånd, redskap, miljö, lekland) och alla lekplatser.
+// Löptexten byggs i src/lib/kommuntext.js av fakta från src/lib/kommunfakta.js; varje mening finns bara när faktumet finns.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import EnhetLista from "@natverk/core/katalog/EnhetLista.astro";
-import { rost } from "@natverk/core/rost.js";
-import KommunTathet from "@natverk/core/katalog/KommunTathet.astro";
 import { faqLd, besk } from "@natverk/core/seo.js";
-import { grannkommuner, rakna, kommunTathet } from "@natverk/core/katalog.js";
+import { rakna, kommunTathet } from "@natverk/core/katalog.js";
 import { SITE, KAT, UPPDATERAD, KALLA, UTRUSTNING, utrustning, ORD } from "../../site.js";
+import { kommunFakta } from "../../lib/kommunfakta.js";
+import { tathetText, orterText, avstandText, redskapText, miljoText, leklandText, dec, meter, pct, talText } from "../../lib/kommuntext.js";
 
 export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
 const { kommun: k } = Astro.props;
+const f = kommunFakta(k);
 const tt = kommunTathet(KAT, k, ORD);
-const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
+const lan = f.lan;
 const alla = k.enheter;
 const n = alla.length;
 const tema = alla.filter((e) => e.typ !== "lekplats");
 const tillg = alla.filter((e) => e.extra?.tillganglighet === "tillgänglighetsanpassad");
-const officiell = alla.some((e) => e.extra?.kommun_har_officiell_data);
-const redskap = Object.keys(UTRUSTNING).map((u) => [u, alla.filter((e) => e.extra?.utrustning?.includes(u))]).filter(([, l]) => l.length).sort((a, b) => b[1].length - a[1].length);
 const sarskilda = ["linbana", "vattenlek", "studsmatta", "kompisgunga", "klättervägg", "hinderbana", "skatepark", "hoppkudde"].map((u) => [u, alla.filter((e) => e.extra?.utrustning?.includes(u))]).filter(([, l]) => l.length);
-const orter = rakna(alla, (e) => e.ort ?? k.namn);
 // Lekplatser med egen sida eller kända redskap visas som lista; övriga som kompakt namnlista per ort.
 const MAX = 100;
 const huvud = alla.filter((e) => e.egenSida || utrustning(e).length > 0).sort((a, b) => (b.egenSida - a.egenSida) || utrustning(b).length - utrustning(a).length);
@@ -30,35 +29,109 @@ const resten = alla.filter((e) => !visa.includes(e));
 const utanNamn = resten.filter((e) => /^(Lekplats|Temalekplats|Naturlekplats) i /.test(e.namn));
 const medNamn = resten.filter((e) => !utanNamn.includes(e));
 const restOrter = rakna(medNamn, (e) => e.ort ?? k.namn).map(([ort]) => [ort, medNamn.filter((e) => (e.ort ?? k.namn) === ort).map((e) => e.namn)]).map(([ort, l]) => [ort, rakna(l, (x) => x).sort((a, b) => a[0].localeCompare(b[0], "sv")).map(([x, c]) => (c > 1 ? `${x} (${c} st)` : x))]);
-const grannar = grannkommuner(k, KAT.kommuner, 6);
+
+const texter = { tathet: tathetText(k, f), orter: orterText(k, f), avstand: avstandText(k, f), redskap: redskapText(k, f), miljo: miljoText(k, f), lekland: leklandText(k, f) };
+const grannRader = [{ k, n, per: f.per, jag: true }, ...f.grannar].filter((x) => x.per).sort((a, b) => b.per - a.per);
+const storlekar = Object.entries(f.storlek).sort((a, b) => b[1] - a[1]);
+const lekStallen = f.lekland;
+
 const fragor = [
-  { fraga: `Hur många lekplatser finns det i ${k.namn}?`, svar: `Vi känner till ${n} lekplatser i ${k.namn}${orter.length > 1 ? ` på ${orter.length} orter` : ""}.${officiell ? " Uppgifterna kommer delvis från kommunens öppna data." : " Uppgifterna kommer från OpenStreetMap och kan vara ofullständiga."}` },
+  { fraga: `Hur många lekplatser finns det i ${k.namn}?`, svar: `Vi känner till ${n} lekplatser i ${k.namn}${f.ortLista.length > 1 ? `, fördelade på ${f.ortLista.length} orter` : ""}.` },
   tema.length > 0 && { fraga: `Finns det temalekplatser i ${k.namn}?`, svar: `Ja, till exempel ${tema.slice(0, 3).map((e) => `${e.namn}${e.extra?.tema ? ` (${e.extra.tema.toLowerCase()})` : ""}`).join(", ")}.` },
   ...sarskilda.slice(0, 2).map(([u, l]) => ({ fraga: `Vilka lekplatser i ${k.namn} har ${UTRUSTNING[u].toLowerCase()}?`, svar: `${l.length} ${l.length === 1 ? "lekplats" : "lekplatser"} i ${k.namn} har ${UTRUSTNING[u].toLowerCase()} enligt våra uppgifter, bland annat ${l.slice(0, 3).map((e) => e.namn).join(", ")}.` })),
   tillg.length > 0 && { fraga: `Finns det tillgänglighetsanpassade lekplatser i ${k.namn}?`, svar: `${tillg.length} lekplatser i ${k.namn} är tillgänglighetsanpassade enligt kommunen, till exempel ${tillg.slice(0, 3).map((e) => e.namn).join(", ")}.` },
+  f.renov.length >= 3 && { fraga: `Vilka lekplatser i ${k.namn} har rustats upp senast?`, svar: `Enligt kommunens data ${f.renov.slice(0, 3).map((x) => `${x.e.namn} (${x.ar})`).join(", ")}.` },
 ].filter(Boolean);
-const titel = [tema.length > 0 && `Lekplatser i ${k.namn} – ${n} st med redskap och teman`, redskap.length > 2 && `Lekplatser i ${k.namn} – ${n} st och deras redskap`, `Lekplatser i ${k.namn} – ${n} st, karta och närmaste lekpark`, `Lekplatser i ${k.namn} – ${n} st`].filter(Boolean).find((t) => t.length <= 60) ?? `Lekplatser i ${k.namn}`;
+const titel = [tema.length > 0 && `Lekplatser i ${k.namn} – ${n} st med redskap och teman`, f.red > 2 && `Lekplatser i ${k.namn} – ${n} st och deras redskap`, `Lekplatser i ${k.namn} – ${n} st, karta och närmaste lekpark`, `Lekplatser i ${k.namn} – ${n} st`].filter(Boolean).find((t) => t.length <= 60) ?? `Lekplatser i ${k.namn}`;
 ---
 <Layout site={SITE} titel={titel}
-  beskrivning={besk(`Alla ${n} lekplatser i ${k.namn}${sarskilda.length ? ` – bland annat med ${sarskilda.slice(0, 3).map(([u]) => UTRUSTNING[u].toLowerCase()).join(", ")}` : ""}.${tema.length ? ` ✓ ${tema.length} temalekplatser` : ""} ✓ Närmaste lekplats ✓ Vägbeskrivning.`.slice(0, 158), `${k.namn} kommun, ${KAT.lan.find((l) => l.slug === k.lanSlug)?.namn ?? ""}.`, "Uppdateras varje natt.")}
+  beskrivning={besk(`Alla ${n} lekplatser i ${k.namn}${sarskilda.length ? ` – bland annat med ${sarskilda.slice(0, 3).map(([u]) => UTRUSTNING[u].toLowerCase()).join(", ")}` : ""}.${tema.length ? ` ✓ ${tema.length} temalekplatser` : ""} ✓ Närmaste lekplats ✓ Vägbeskrivning.`.slice(0, 158), `${k.namn} kommun, ${lan?.namn ?? ""}.`, "Uppdateras varje natt.")}
   smulor={[{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: k.namn, href: k.href }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Lekplatser i {k.namn}</h1>
   <p class="svar">
-    I {k.namn} finns <strong>{n} lekplatser</strong>{orter.length > 1 && <> på {orter.length} orter</>}.
+    I {k.namn} finns <strong>{n} lekplatser</strong>{f.ortLista.length > 1 && <> på {f.ortLista.length} orter</>}.
     {tema.length > 0 && <> {tema.length} är tema- eller naturlekplatser.</>}
     {sarskilda.length > 0 && <> Det finns bland annat {sarskilda.slice(0, 3).map(([u, l]) => `${UTRUSTNING[u].toLowerCase()} på ${l.length} ${l.length === 1 ? "lekplats" : "lekplatser"}`).join(", ")}.</>}
   </p>
 
-  {redskap.length > 2 && <>
-    <h2>Redskap på lekplatserna i {k.namn}</h2>
-    <div class="tabell"><table>
-      <thead><tr><th>Redskap</th><th class="num">Lekplatser</th></tr></thead>
-      <tbody>{redskap.slice(0, 15).map(([u, l]) => <tr><td>{UTRUSTNING[u]}</td><td class="num">{l.length}</td></tr>)}</tbody>
-    </table></div>
-    <p class="kalla">Redskap är kända för {alla.filter((e) => utrustning(e).length).length} av {n} lekplatser.</p>
+  <div class="tabell"><table>
+    <caption>{k.namn} i siffror</caption>
+    <tbody>
+      <tr><th scope="row">Lekplatser</th><td class="num">{n}</td></tr>
+      {f.folk && <tr><th scope="row">Invånare (SCB)</th><td class="num">{talText(f.folk)}</td></tr>}
+      {f.per && <tr><th scope="row">Lekplatser per 10 000 invånare</th><td class="num">{dec(f.per)} (riket {dec(f.riketPer)})</td></tr>}
+      {f.plats > 0 && <tr><th scope="row">Plats bland landets kommuner</th><td class="num">{f.plats} av {f.antal}</td></tr>}
+      {f.lanPlats > 0 && f.lanAntal > 1 && <tr><th scope="row">Plats i {lan.kortnamn}</th><td class="num">{f.lanPlats} av {f.lanAntal}</td></tr>}
+      {f.nnMedian != null && f.geo >= 3 && <tr><th scope="row">Typiskt avstånd till nästa lekplats</th><td class="num">{meter(f.nnMedian)}</td></tr>}
+      {f.red > 0 && <tr><th scope="row">Lekplatser med kända redskap</th><td class="num">{f.red}</td></tr>}
+      {f.renov.length > 0 && <tr><th scope="row">Senast upprustade (år)</th><td class="num">{f.renov[0].ar}</td></tr>}
+      <tr><th scope="row">Kommunens egen lekplatsdata</th><td class="num">{f.harOfficiell ? "Ja" : "Nej"}</td></tr>
+    </tbody>
+  </table></div>
+
+  {texter.tathet && <>
+    <h2>Fler eller färre lekplatser än grannarna?</h2>
+    <p>{texter.tathet}</p>
+    {grannRader.length > 2 && <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Lekplatser</th><th class="num">Per 10 000 invånare</th></tr></thead>
+      <tbody>{grannRader.map((x) => <tr><td>{x.jag ? <strong>{x.k.namn}</strong> : <a href={x.k.href}>{x.k.namn}</a>}</td><td class="num">{x.n}</td><td class="num">{dec(x.per)}</td></tr>)}</tbody>
+    </table></div>}
+  </>}
+
+  {(texter.orter || f.ortLista.length > 3) && <>
+    <h2>Orter och stadsdelar i {k.namn}</h2>
+    {texter.orter && <p>{texter.orter}</p>}
+    {f.ortLista.length > 3 && <div class="tabell"><table>
+      <thead><tr><th>Ort</th><th class="num">Lekplatser</th><th class="num">Andel</th></tr></thead>
+      <tbody>{f.ortLista.slice(0, 12).map(([o, c]) => <tr><td>{o}</td><td class="num">{c}</td><td class="num">{pct(c, n)} %</td></tr>)}</tbody>
+    </table></div>}
+  </>}
+
+  {texter.avstand && <>
+    <h2>Avstånd mellan lekplatserna</h2>
+    <p>{texter.avstand}</p>
   </>}
 
   <Annons plats="kommun-1" />
+
+  {texter.redskap && <>
+    <h2>Redskap på lekplatserna i {k.namn}</h2>
+    <p>{texter.redskap}</p>
+    {f.redskap.length > 2 && <div class="tabell"><table>
+      <thead><tr><th>Redskap</th><th class="num">Lekplatser</th><th class="num">Andel här</th><th class="num">Andel i landet</th></tr></thead>
+      <tbody>{f.redskap.slice(0, 15).map((x) => <tr><td>{UTRUSTNING[x.u]}</td><td class="num">{x.n}</td><td class="num">{Math.round(x.andel * 100)} %</td><td class="num">{Math.round(x.riket * 100)} %</td></tr>)}</tbody>
+    </table></div>}
+    <p class="kalla">Andelarna räknas på lekplatser med kända redskap: {f.red} här och {talText(KAT.enheter.filter((e) => utrustning(e).length).length)} i hela landet.</p>
+  </>}
+
+  {texter.miljo && <>
+    <h2>Underlag, belysning och tillgänglighet</h2>
+    <p>{texter.miljo}</p>
+    {storlekar.length > 1 && storlekar.reduce((s, [, c]) => s + c, 0) >= 5 && <div class="tabell"><table>
+      <caption>Lekplatsernas storlek enligt kommunen</caption>
+      <thead><tr><th>Typ</th><th class="num">Antal</th></tr></thead>
+      <tbody>{storlekar.map(([t, c]) => <tr><td>{t[0].toUpperCase() + t.slice(1)}</td><td class="num">{c}</td></tr>)}</tbody>
+    </table></div>}
+    {f.renov.length >= 5 && <div class="tabell"><table>
+      <caption>Senast upprustade lekplatser</caption>
+      <thead><tr><th>Lekplats</th><th class="num">År</th></tr></thead>
+      <tbody>{f.renov.slice(0, 8).map((x) => <tr><td>{x.e.egenSida ? <a href={x.e.href}>{x.e.namn}</a> : x.e.namn}</td><td class="num">{x.ar}</td></tr>)}</tbody>
+    </table></div>}
+  </>}
+
+  {f.utflykt.length >= 2 && <>
+    <h2>Utflyktslekplatser strax utanför {k.namn}</h2>
+    <p>Närmast av grannkommunernas tema- och speciallekplatser är {f.utflykt[0].e.namn} i {f.utflykt[0].e.kommun}, {meter(f.utflykt[0].km)} bort fågelvägen.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Lekplats</th><th>Kommun</th><th>Det speciella</th><th class="num">Km</th></tr></thead>
+      <tbody>{f.utflykt.map((x) => <tr><td>{x.e.egenSida ? <a href={x.e.href}>{x.e.namn}</a> : x.e.namn}</td><td>{x.e.kommun}</td><td>{x.vad.join(", ")}</td><td class="num">{dec(x.km)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {texter.lekland && <>
+    <h2><a href="/lekland/">Lekland</a> och inomhuslek</h2>
+    <p>{texter.lekland}</p>
+  </>}
 
   {visa.length > 0 && <>
     <h2>{resten.length ? `Lekplatser med redskap i ${k.namn}` : `Alla lekplatser i ${k.namn}`}</h2>
@@ -66,23 +139,21 @@ const titel = [tema.length > 0 && `Lekplatser i ${k.namn} – ${n} st med redska
   </>}
 
   {resten.length > 0 && <>
-    <h2>{visa.length ? "Fler lekplatser" : `Alla lekplatser i ${k.namn}`}</h2>
+    <h2>{visa.length ? "Fler lekplatser" : `Alla lekplatser i ${k.namn}`}{medNamn.some((e) => /^Lekplats vid /.test(e.namn)) && " (namn eller gata)"}</h2>
     {restOrter.map(([ort, namn]) => <>
       {restOrter.length > 1 && <h3>{ort}</h3>}
-      <ul class="kolumner">{namn.map((x) => <li>{x}</li>)}</ul>
+      <ul class="kolumner">{namn.map((x) => <li>{x.replace(/^Lekplats vid /, "")}</li>)}</ul>
     </>)}
-    {utanNamn.length > 0 && <p class="kalla">Ytterligare {utanNamn.length} {utanNamn.length === 1 ? "lekplats saknar" : "lekplatser saknar"} namn och adress i källorna och visas därför inte i listan, men finns med i sökningen efter närmaste lekplats.</p>}
+    {utanNamn.length > 0 && <p class="kalla">{utanNamn.length === 1 ? "En namnlös lekplats" : `${utanNamn.length} namnlösa lekplatser`} utan adress finns bara med i sökningen efter närmaste lekplats.</p>}
   </>}
 
-  <KommunTathet t={tt} kommun={k} ord={ORD} R={rost(SITE, ORD)} />
-
-
-  {grannar.length > 0 && <>
-    <h2>Lekplatser i närliggande kommuner</h2>
-    <ul class="kolumner">{grannar.map((g) => <li><a href={g.href}>{g.namn}</a> ({g.enheter.length})</li>)}</ul>
+  {tt.utanfor.length > 0 && <>
+    <h2>Närmaste lekplatser utanför {k.namn}</h2>
+    <p>Med {n === 1 ? "en enda registrerad lekplats" : `${n} registrerade lekplatser`} kan det löna sig att åka över kommungränsen. De här ligger närmast kommunens mitt, räknat fågelvägen.</p>
+    <EnhetLista enheter={tt.utanfor} visaKommun />
   </>}
 
   <Annons plats="kommun-2" />
   <Faq fragor={fragor} />
-  <p class="kalla">{KALLA}{!officiell && " Kommunen publicerar ingen öppen lekplatsdata, så listan bygger på OpenStreetMap."}</p>
+  <p class="kalla">{KALLA} Folkmängd från SCB. Lekland från OpenStreetMap (ODbL).</p>
 </Layout>

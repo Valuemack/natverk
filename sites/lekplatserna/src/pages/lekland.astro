@@ -1,0 +1,145 @@
+---
+// Lekland, trampolinparker och inomhuslekplatser i Sverige. Allt räknas ur data/lekland.json, en engångshämtning
+// från OpenStreetMap (2026-11-30, ODbL), kopplad till kommun med SCB:s gränser. Öppettider från OSM visas inte
+// eftersom de inte går att kontrollera; läsaren hänvisas till ställets egen webbplats.
+import Guide from "@natverk/core/Guide.astro";
+import { avstandKm } from "@natverk/core/katalog.js";
+import { SITE, KAT, LEKLAND, LEKLAND_DATA } from "../site.js";
+import { tal, kommun, rakna } from "../lib/guider.js";
+
+const PUBLICERAD = "2026-11-30";
+const HAMTAD = LEKLAND_DATA.hamtad ?? PUBLICERAD;
+const TYP = { lekland: "Lekland", trampolinpark: "Trampolinpark", parkourhall: "Parkourhall", inomhuslekplats: "Inomhuslekplats" };
+const STORA = LEKLAND.filter((x) => x.typ !== "inomhuslekplats");
+const SMA = LEKLAND.filter((x) => x.typ === "inomhuslekplats");
+const nLek = LEKLAND.filter((x) => x.typ === "lekland").length;
+const nTramp = LEKLAND.filter((x) => x.typ === "trampolinpark").length;
+const kedjor = rakna(STORA.filter((x) => x.kedja), (x) => x.kedja).map(([kedja, n]) => ({ kedja, n, kommuner: [...new Set(STORA.filter((x) => x.kedja === kedja).map((x) => x.kommun))].sort((a, b) => a.localeCompare(b, "sv")) }));
+const fristaende = STORA.filter((x) => !x.kedja);
+const namnlosa = STORA.filter((x) => !x.namn).length;
+const sortera = (a, b) => a.kommun.localeCompare(b.kommun, "sv") || (a.namn ?? "~").localeCompare(b.namn ?? "~", "sv");
+
+// Per län och kommun.
+const lanAv = (namn) => KAT.lan.find((l) => l.slug === kommun(namn)?.lanSlug);
+const perLan = KAT.lan.map((l) => {
+  const x = STORA.filter((p) => lanAv(p.kommun) === l);
+  return { l, lek: x.filter((p) => p.typ === "lekland").length, tramp: x.filter((p) => p.typ !== "lekland").length, n: x.length, per: l.folk ? (100000 * x.length) / l.folk : 0 };
+}).sort((a, b) => b.n - a.n || b.per - a.per);
+const lanUtan = perLan.filter((x) => !x.n);
+const perKommun = rakna(STORA, (x) => x.kommun);
+const kommunerMed = new Set(STORA.map((x) => x.kommun));
+const folkTotalt = KAT.kommuner.reduce((s, k) => s + (k.folk ?? 0), 0);
+const folkMed = KAT.kommuner.filter((k) => kommunerMed.has(k.namn)).reduce((s, k) => s + (k.folk ?? 0), 0);
+
+// Avstånd från varje kommuns mittpunkt till närmaste lekland eller trampolinpark (fågelvägen).
+const avst = KAT.kommuner.filter((k) => k.lat != null).map((k) => {
+  const best = STORA.map((x) => ({ x, km: avstandKm(k, x) })).sort((a, b) => a.km - b.km)[0];
+  return { k, ...best };
+});
+const utan = avst.filter((a) => !kommunerMed.has(a.k.namn));
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]; };
+const medianUtan = Math.round(median(utan.map((a) => a.km)));
+const inom30 = utan.filter((a) => a.km <= 30);
+const langst = [...utan].sort((a, b) => b.km - a.km).slice(0, 10);
+const folkLangt = utan.filter((a) => a.km > 100).reduce((s, a) => s + (a.k.folk ?? 0), 0);
+const storstaUtan = [...utan].sort((a, b) => (b.k.folk ?? 0) - (a.k.folk ?? 0)).slice(0, 6);
+
+const medWebb = STORA.filter((x) => x.webb).length;
+const avgiftJa = STORA.filter((x) => x.avgift === "yes").length;
+const medTider = STORA.filter((x) => x.oppettider_osm).length;
+const smaNamngivna = SMA.filter((x) => x.namn).sort(sortera);
+const smaKommuner = rakna(SMA, (x) => x.kommun);
+const leo = kedjor.find((x) => x.kedja === "Leo's Lekland");
+const jy = kedjor.find((x) => x.kedja === "JumpYard");
+const kref = (namn) => kommun(namn)?.href;
+
+const avsnitt = [
+  { id: "vad", rubrik: "Lekland, trampolinpark och inomhuslekplats" },
+  { id: "kedjor", rubrik: "Kedjorna och de fristående" },
+  { id: "lan", rubrik: "Lekland per län" },
+  { id: "alla", rubrik: `Alla ${STORA.length} lekland och trampolinparker` },
+  { id: "avstand", rubrik: "Hur långt är det till närmaste lekland?" },
+  { id: "inomhus", rubrik: "Mindre inomhuslekplatser" },
+  { id: "infor", rubrik: "Inför besöket" },
+  { id: "saknas", rubrik: "Varför saknas ett lekland?" },
+];
+const fragor = [
+  { fraga: "Hur många lekland finns det i Sverige?", svar: `I OpenStreetMap finns ${nLek} lekland, ${nTramp} trampolinparker och ${SMA.length} mindre inomhuslekplatser i Sverige (hämtat ${HAMTAD}). Det verkliga antalet är högre, eftersom alla ställen inte är inlagda.` },
+  leo && { fraga: "Vilken lekland-kedja är störst?", svar: `Leo's Lekland är den kedja som har flest anläggningar i OpenStreetMap, ${leo.n} stycken i ${leo.kommuner.length} kommuner.${jy ? ` Bland trampolinparkerna har JumpYard flest, ${jy.n}.` : ""}` },
+  { fraga: "Vilket län har flest lekland?", svar: `${perLan[0].l.namn} har flest, ${perLan[0].n} lekland och trampolinparker, följt av ${perLan[1].l.namn} (${perLan[1].n}) och ${perLan[2].l.namn} (${perLan[2].n}).${lanUtan.length ? ` I ${lanUtan.map((x) => x.l.namn).join(" och ")} finns inget i OpenStreetMap.` : ""}` },
+  { fraga: "Vad är skillnaden mellan lekland och trampolinpark?", svar: "Ett lekland är byggt för små barn, med klätterbanor, rutschkanor, bollhav och ofta en avdelning för de minsta. En trampolinpark har stora ytor med trampoliner och hopp ner i skumgropar, och vänder sig mer till skolbarn, tonåringar och vuxna." },
+  { fraga: "Hur hittar jag närmaste lekland?", svar: `Gå till din kommuns sida på lekplatserna.nu. Där står vilka lekland som finns i kommunen eller, om det inte finns något, vilket som ligger närmast. För kommuner utan eget lekland är det i mitten ${medianUtan} km fågelvägen till närmaste.` },
+  { fraga: "Kostar det att gå på lekland?", svar: "Ja, lekland och trampolinparker tar entré. Priser, åldersgränser och öppettider varierar och ändras, så kontrollera alltid på ställets egen webbplats innan ni åker." },
+].filter(Boolean);
+---
+<Guide site={SITE} titel={`Lekland i Sverige – ${STORA.length} lekland och trampolinparker`}
+  beskrivning={`${nLek} lekland och ${nTramp} trampolinparker i Sverige per län och kommun, kedjorna, avstånd till närmaste lekland och ${SMA.length} mindre inomhuslekplatser. Data från OpenStreetMap.`}
+  h1="Lekland och trampolinparker i Sverige"
+  svar={`I OpenStreetMap finns <strong>${nLek} lekland och ${nTramp} trampolinparker</strong> i ${kommunerMed.size} av Sveriges 290 kommuner, plus ${SMA.length} mindre inomhuslekplatser. Störst är Leo's Lekland med ${leo?.n ?? 0} anläggningar. ${Math.round((100 * folkMed) / folkTotalt)} procent av invånarna bor i en kommun med minst ett lekland eller en trampolinpark.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Lekland", href: "/lekland/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={PUBLICERAD} avsnitt={avsnitt} fragor={fragor}
+  relaterat={[
+    { namn: "Vad göra med barn", href: "/vad-gora-med-barn/", text: "Utflykter och regnväderstips" },
+    { namn: "Barnkalas", href: "/barnkalas/", text: "Kalas på lekplats eller lekland" },
+    { namn: "Temalekplatser", href: "/temalekplatser/", text: "Gratis alternativ utomhus" },
+    { namn: "Plaskdammar och vattenlek", href: "/lekplatser-med-vattenlek/", text: "För varma dagar" },
+  ]}
+  kallor={[
+    { namn: "OpenStreetMap", url: "https://www.openstreetmap.org/copyright", text: `lekland (leisure=indoor_play), trampolinparker (leisure=trampoline_park och sports_centre med sport=trampoline) och inomhuslekplatser (leisure=playground med indoor=yes), © OpenStreetMap-bidragsgivare, ODbL`, datum: HAMTAD },
+    { namn: "SCB – kommungränser och folkmängd", url: "https://www.scb.se/", text: "kommun för varje ställe och invånare per län", datum: HAMTAD },
+  ]}>
+
+  <h2 id="vad">Lekland, trampolinpark och inomhuslekplats</h2>
+  <p>Den här sidan samlar tre sorters ställen där barn kan leka inomhus. Vi delar in dem efter hur de är taggade i OpenStreetMap, den öppna karta som vi hämtat uppgifterna från.</p>
+  <p><strong>Lekland</strong> ({nLek} i Sverige) är kommersiella lekhallar med klätterbanor i flera våningar, rutschkanor och bollhav, ofta med kafé. De är byggda för förskole- och lågstadiebarn, och många har en inhägnad del för de allra minsta. <strong>Trampolinparker</strong> ({nTramp}) har stora sammanhängande trampolinytor och vänder sig till lite större barn, tonåringar och vuxna. Hit räknar vi också en parkourhall i Uppsala. <strong>Inomhuslekplatser</strong> ({SMA.length}) är mindre lekytor inomhus, till exempel en lekhörna i ett köpcentrum. De listas för sig längre ner.</p>
+  <p>Gemensamt för lekland och trampolinparker är att de tar betalt och har egna öppettider, till skillnad från kommunens lekplatser som är gratis och öppna dygnet runt. I OpenStreetMap är {avgiftJa} av de {STORA.length} ställena uttryckligen märkta som avgiftsbelagda; för resten saknas uppgiften, inte avgiften.</p>
+
+  <h2 id="kedjor">Kedjorna och de fristående</h2>
+  <p>{STORA.length - fristaende.length} av de {STORA.length} lekländen och trampolinparkerna hör till någon av {kedjor.length} kedjor. {leo && <>Leo's Lekland är klart störst, med {leo.n} anläggningar i {leo.kommuner.length} kommuner. </>}Bland trampolinparkerna dominerar JumpYard och Yoump. De övriga {fristaende.length} är fristående{namnlosa ? <>, varav {namnlosa} saknar namn i kartan</> : ""}, till exempel Alfons Åbergs Kulturhus i Göteborg, Mulle Meck i Glada Hudik i Hudiksvall och trampolinparken Flipit i Vemdalen.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Kedja</th><th class="num">Anläggningar</th><th>Kommuner</th></tr></thead>
+    <tbody>
+      {kedjor.map((x) => <tr><td>{x.kedja}</td><td class="num">{x.n}</td><td>{x.kommuner.join(", ")}</td></tr>)}
+      <tr><td>Fristående</td><td class="num">{fristaende.length}</td><td>{[...new Set(fristaende.map((x) => x.kommun))].sort((a, b) => a.localeCompare(b, "sv")).join(", ")}</td></tr>
+    </tbody>
+  </table></div>
+  <p>Att en kommun saknas i tabellen betyder inte säkert att kedjan saknas där, bara att ingen har lagt in stället i OpenStreetMap ännu.</p>
+
+  <h2 id="lan">Lekland per län</h2>
+  <p>{perLan[0].l.namn} och {perLan[1].l.namn} har flest lekland och trampolinparker, vilket följer folkmängden. Räknat per invånare ser det annorlunda ut: {(() => { const t = [...perLan].filter((x) => x.n).sort((a, b) => b.per - a.per)[0]; return <>{t.l.namn} har flest, {t.per.toFixed(1).replace(".", ",")} per 100 000 invånare</>; })()}.{lanUtan.length > 0 && <> I {lanUtan.map((x) => x.l.namn).join(" och ")} hittar vi inget alls.</>}</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Lekland</th><th class="num">Trampolinparker</th><th class="num">Per 100 000 invånare</th></tr></thead>
+    <tbody>{perLan.map((x) => <tr><td><a href={x.l.href}>{x.l.namn}</a></td><td class="num">{x.lek}</td><td class="num">{x.tramp}</td><td class="num">{x.per.toFixed(1).replace(".", ",")}</td></tr>)}</tbody>
+  </table></div>
+  <p>Kommunerna med flest är {perKommun.slice(0, 5).map(([namn, n]) => `${namn} (${n})`).join(", ")}. Stockholms län har många ställen men de ligger i förortskommunerna, exempelvis Huddinge med köpcentrumområdet Kungens kurva, och inget i själva Stockholms kommun enligt kartan.</p>
+
+  <h2 id="alla">Alla {STORA.length} lekland och trampolinparker</h2>
+  <p>Sorterat på kommun. Adressen står med när den finns i OpenStreetMap. Länken går till kommunens lekplatssida, där även kommunens utomhuslekplatser finns.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Namn</th><th>Typ</th><th>Kommun</th><th>Adress</th></tr></thead>
+    <tbody>{[...STORA].sort(sortera).map((x) => <tr><td>{x.webb ? <a href={x.webb} rel="nofollow noopener" target="_blank">{x.namn ?? "Namn saknas"}</a> : (x.namn ?? "Namn saknas")}</td><td>{TYP[x.typ]}</td><td>{kref(x.kommun) ? <a href={kref(x.kommun)}>{x.kommun}</a> : x.kommun}</td><td>{[x.gatuadress, x.ort && x.ort !== x.kommun ? x.ort : null].filter(Boolean).join(", ") || "–"}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="avstand">Hur långt är det till närmaste lekland?</h2>
+  <p>{kommunerMed.size} kommuner har minst ett lekland eller en trampolinpark, och där bor {Math.round((100 * folkMed) / folkTotalt)} procent av befolkningen. För övriga {utan.length} kommuner har vi mätt fågelvägen från kommunens mitt till närmaste ställe. Medianen är {medianUtan} km. {inom30.length} kommuner har ett lekland inom 30 km, ofta i grannkommunen, medan {tal(folkLangt)} personer bor i kommuner där det närmaste ligger mer än 100 km bort.</p>
+  <p>Störst utan eget lekland i kartan är {storstaUtan.map((a) => `${a.k.namn} (${Math.round(a.km)} km till ${a.x.namn ?? "närmaste"} i ${a.x.kommun})`).join(", ")}. Stockholm är ett specialfall: inget ställe ligger innanför kommungränsen, men flera finns strax utanför.</p>
+  <div class="tabell"><table>
+    <caption>Längst till närmaste lekland eller trampolinpark</caption>
+    <thead><tr><th>Kommun</th><th>Närmaste</th><th class="num">Km fågelvägen</th></tr></thead>
+    <tbody>{langst.map((a) => <tr><td><a href={a.k.href}>{a.k.namn}</a></td><td>{a.x.namn ?? TYP[a.x.typ]}, {a.x.kommun}</td><td class="num">{Math.round(a.km)}</td></tr>)}</tbody>
+  </table></div>
+  <p>Avstånd fågelvägen underskattar resan, särskilt i fjällen och längs kusten där vägarna slingrar. Räkna med att bilvägen är längre.</p>
+
+  <h2 id="inomhus">Mindre inomhuslekplatser</h2>
+  <p>OpenStreetMap har också {SMA.length} lekplatser som är markerade som inomhus. Det kan vara en lekhörna i ett köpcentrum eller ett väntrum, och de flesta saknar namn i kartan. De finns i {smaKommuner.map(([namn, n]) => (n > 1 ? `${namn} (${n})` : namn)).join(", ")}. Solna har flest, {smaKommuner.find(([namn]) => namn === "Solna")?.[1] ?? 0}.</p>
+  {smaNamngivna.length > 0 && <p>De som har namn: {smaNamngivna.map((x, i) => <>{i > 0 && ", "}{x.webb ? <a href={x.webb} rel="nofollow noopener" target="_blank">{x.namn}</a> : x.namn} ({x.kommun})</>)}.</p>}
+
+  <h2 id="infor">Inför besöket</h2>
+  <p>Öppettider, priser och regler skiljer sig mycket mellan ställena och ändras ofta, så vi visar dem inte. {medTider} av lekländen och trampolinparkerna har öppettider i OpenStreetMap, men de kan vara inaktuella. {medWebb} har en webbplats angiven, och den är den säkra källan. Kolla också vad som gäller för strumpor, medhavd mat och åldersgränser, eftersom ställena har egna regler.</p>
+  <p>Planerar ni ett barnkalas finns det fler saker att jämföra, som kalaspaket och om man får ta med tårta. Ett kalas på lekplats är ett gratis alternativ som vi skriver om i <a href="/barnkalas/">guiden till barnkalas</a>. För dagar då det regnar för mycket för lekplatsen har vi samlat fler idéer i <a href="/vad-gora-med-barn/">vad göra med barn</a>.</p>
+  <p>Lek inomhus innebär en del fall och stötar. Vid en skada som inte är akut kan ni ringa 1177 för råd, och vid olyckor som kräver snabb hjälp ringer ni 112.</p>
+
+  <h2 id="saknas">Varför saknas ett lekland?</h2>
+  <p>OpenStreetMap byggs av frivilliga, och lekland är en kategori som många inte har lagt in. Därför saknas sannolikt en hel del, både fristående ställen och kedjeanläggningar. Siffrorna på den här sidan är en undre gräns, inte en räkning av alla lekland i Sverige.</p>
+  <p>Känner du till ett lekland som saknas kan du lägga in det själv på <a href="https://www.openstreetmap.org/">openstreetmap.org</a> med taggen leisure=indoor_play (eller leisure=trampoline_park för en trampolinpark). Då kommer det med här nästa gång vi hämtar data.</p>
+</Guide>

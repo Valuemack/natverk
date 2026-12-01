@@ -1,0 +1,124 @@
+---
+// Lång guide: 1177 (telefon, 1177.se, e-tjänster, appen). Egen data: e-tjänster i vårdcentralernas
+// kontaktkort på 1177 per län (scripts/08, hämtad 2026-11-25) och 1177 Hitta vårds vårdtyper (scripts/06).
+// Fakta granskade mot 1177.se och inera.se 2026-11-30.
+import Guide from "@natverk/core/Guide.astro";
+import { SITE, KAT } from "../site.js";
+import { V, DATA_DATUM, lanRader, tal, pct } from "../lib/guide.js";
+import { info } from "../lib/kommun.js";
+
+const rader = lanRader((lan) => {
+  const es = KAT.enheter.filter((e) => e.lan === lan);
+  const c = (f) => es.filter((e) => info(e)[f]).length;
+  return { n: es.length, boka: c("boka"), recept: c("recept"), digital: c("digital"), journal: c("journal") };
+}).sort((a, b) => pct(b.boka, b.n) - pct(a.boka, a.n));
+const tot = (f) => rader.reduce((s, r) => s + r[f], 0);
+const N = tot("n"), BOKA = tot("boka"), RECEPT = tot("recept"), DIGITAL = tot("digital"), JOURNAL = tot("journal");
+const hogst = rader[0], lagst = rader.at(-1);
+const typer = Object.entries(V.typer).filter(([t]) => t !== "Akutmottagning").map(([t, v]) => ({ t, n: v.antal }));
+
+const avsnitt = [
+  { id: "vad", rubrik: "Vad är 1177?" },
+  { id: "ring", rubrik: "Ring 1177 – sjukvårdsrådgivning dygnet runt" },
+  { id: "vart", rubrik: "1177, 112 eller vårdcentralen?" },
+  { id: "logga-in", rubrik: "Logga in på 1177.se" },
+  { id: "e-tjanster", rubrik: "E-tjänsterna – vad du kan göra" },
+  { id: "per-lan", rubrik: "Vilka vårdcentraler har e-tjänster? Per län" },
+  { id: "appen", rubrik: "1177-appen" },
+  { id: "sprak", rubrik: "Andra språk, teckenspråk och Teletal" },
+];
+
+const fragor = [
+  { fraga: "Är 1177 öppet dygnet runt?", svar: "Ja. Du kan ringa 1177 för sjukvårdsrådgivning dygnet runt, alla dagar. Sjuksköterskor svarar och bedömer ditt behov av vård." },
+  { fraga: "Kostar det att ringa 1177?", svar: "Det kostar lika mycket som ett vanligt telefonsamtal. Ringer du från ett utländskt abonnemang eller utanför EU kan det bli dyrare." },
+  { fraga: "Vilket nummer ringer jag till 1177 från utlandet?", svar: "Från utlandet ringer du +46 771-11 77 00 för sjukvårdsrådgivning." },
+  { fraga: "Hur loggar jag in på 1177.se?", svar: "Du behöver ett svenskt personnummer och en e-legitimation. Du kan använda BankID eller Freja+. Utländsk e-legitimation och Mobilt SäkerhetsID går inte att använda." },
+  { fraga: "Kan jag boka tid på vårdcentralen via 1177?", svar: `Ofta, men inte alltid. Vilka e-tjänster som finns bestämmer varje mottagning. Av ${tal(N)} vårdcentraler i vår katalog hade ${tal(BOKA)} e-tjänsten Boka tid i sitt kontaktkort på 1177.` },
+  { fraga: "Kan jag läsa min journal på 1177?", svar: "Ja, du som är över 16 år kan läsa delar av din journal när du loggat in. Hur mycket som går att läsa skiljer sig mellan regionerna." },
+  { fraga: "Finns 1177 som app?", svar: "Ja. 1177-appen finns i Google Play och App Store och ger tillgång till 1177.se och e-tjänsterna. Du loggar in med BankID eller Freja+." },
+  { fraga: "Vem står bakom 1177?", svar: "1177 är ett samarbete mellan Sveriges regioner. Regionerna beslutar och bolaget Inera utvecklar och förvaltar tjänsterna." },
+];
+
+const titel = "1177 – ring, logga in och vad du kan göra på 1177.se";
+const beskrivning = `Ring 1177 dygnet runt för sjukvårdsrådgivning, logga in med BankID eller Freja+ och använd e-tjänsterna. Plus vilka vårdcentraler som har e-tjänster per län.`;
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="1177 – telefon, 1177.se och e-tjänsterna"
+  svar={`<strong>1177</strong> är regionernas gemensamma tjänst för sjukvårdsrådgivning och vårdens e-tjänster. Du kan <strong>ringa 1177 dygnet runt</strong> och prata med en sjuksköterska, och på <strong>1177.se</strong> logga in med BankID eller Freja+ för att boka tid, förnya recept och läsa din journal. Vid livshotande tillstånd ringer du 112.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "1177", href: "/1177/" }]}
+  publicerad="2026-11-30" uppdaterad="2026-11-30" granskad="2026-11-30" avsnitt={avsnitt} fragor={fragor}
+  relaterat={[
+    { namn: "Akuten, närakut eller jourcentral", href: "/akut-narakut-jourcentral/", text: "När vårdcentralen har stängt" },
+    { namn: "Förnya recept", href: "/fornya-recept/", text: "Steg för steg i e-tjänsten" },
+    { namn: "Byta vårdcentral", href: "/byta-vardcentral/", text: "Lista dig via 1177.se" },
+    { namn: "Vårdcentraler med drop-in", href: "/drop-in/", text: "Utan bokad tid" },
+  ]}
+  kallor={[
+    { namn: "1177 – Om 1177", url: "https://www.1177.se/om-1177/", text: "samarbete mellan regionerna", datum: "2026-11-30" },
+    { namn: "1177 – Ring 1177: få sjukvårdsrådgivning dygnet runt", url: "https://www.1177.se/om-1177/nar-du-ringer-1177/ring-1177--fa-sjukvardsradgivning-dygnet-runt/", text: "dygnet runt, kostnad, nummer från utlandet, cirka fyra miljoner samtal per år", datum: "2026-11-30" },
+    { namn: "1177 – Att logga in på 1177.se", url: "https://www.1177.se/om-1177/nar-du-loggar-in-pa-1177.se/att-logga-in-pa-1177.se/", text: "personnummer, BankID och Freja+", datum: "2026-11-30" },
+    { namn: "1177 – Det här kan du göra när du loggat in", url: "https://www.1177.se/om-1177/nar-du-loggar-in-pa-1177.se/det-har-kan-du-gora-nar-du-loggat-in/", text: "e-tjänster och journalen", datum: "2026-11-30" },
+    { namn: "1177 – Om 1177-appen", url: "https://www.1177.se/om-1177/om-1177-appen/", text: "appen", datum: "2026-11-30" },
+    { namn: "Inera – 1177", url: "https://www.inera.se/tjanster/1177/", text: "regionerna beslutar, Inera utvecklar och förvaltar", datum: "2026-11-30" },
+    { namn: "1177 – kontaktkort i Hitta vård", url: "https://www.1177.se/hitta-vard/", text: "e-tjänster per vårdcentral, sammanställt av redaktionen", datum: DATA_DATUM },
+  ]}>
+
+  <h2 id="vad">Vad är 1177?</h2>
+  <p>1177 är ett samarbete mellan Sveriges regioner. Under samma namn finns telefonnumret 1177 för sjukvårdsrådgivning, webbplatsen 1177.se med information om sjukdomar och om hur vården fungerar, e-tjänsterna där du sköter dina vårdkontakter, och appen. Regionerna bestämmer över tjänsterna, medan bolaget Inera, som ägs av regioner och kommuner, utvecklar och förvaltar dem tekniskt.</p>
+  <p>Eftersom det är regionerna som driver vården ser en del saker olika ut beroende på var du bor. Informationen om hur vården är organiserad, vad det kostar och vilka mottagningar som finns visas därför för den region du väljer på 1177.se. Den medicinska informationen om sjukdomar och symtom är däremot gemensam för hela landet.</p>
+  <p>1177 är också registret bakom sökfunktionen Hitta vård, där mottagningarna själva lägger in adress, öppettider och e-tjänster. Uppgifterna om vårdcentraler här på sajten kommer till stor del därifrån. I Hitta vård listas till exempel {typer.map((x, i) => <>{i > 0 && (i === typer.length - 1 ? " och " : ", ")}{tal(x.n)} under vårdtypen {x.t.toLowerCase()}</>)}.</p>
+
+  <h2 id="ring">Ring 1177 – sjukvårdsrådgivning dygnet runt</h2>
+  <p>När du ringer 1177 svarar en sjuksköterska som bedömer ditt behov av vård. Du kan få råd om hur du kan ta hand om dig själv, eller hjälp att hitta rätt mottagning om du behöver träffa vården. Du kan ringa dygnet runt, alla dagar, och sjuksköterskorna svarar på cirka fyra miljoner samtal varje år.</p>
+  <ul>
+    <li><strong>Nummer i Sverige:</strong> 1177.</li>
+    <li><strong>Från utlandet:</strong> +46 771-11 77 00.</li>
+    <li><strong>Kostnad:</strong> som ett vanligt telefonsamtal. Ringer du från ett utländskt abonnemang eller utanför EU kan det bli dyrare.</li>
+  </ul>
+  <p>Ha gärna personnumret till den som är sjuk framme, och berätta vilka besvär det gäller, hur länge de har pågått och om personen har några sjukdomar eller tar läkemedel. Det gör det lättare för sjuksköterskan att göra en bedömning.</p>
+  <p>Vid hög belastning, till exempel kvällar och helger under förkylningssäsongen, kan det bli kö. Är det bråttom men inte livshotande kan du i stället vända dig direkt till en <a href="/akut-narakut-jourcentral/">närakut eller jourmottagning</a>.</p>
+
+  <h2 id="vart">1177, 112 eller vårdcentralen?</h2>
+  <p>Vilket nummer du ska ringa beror på hur bråttom det är. Tabellen är en förenkling – är du osäker, ring 1177 och få en bedömning.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Situation</th><th>Vart du vänder dig</th></tr></thead>
+    <tbody>
+      <tr><td>Någon är allvarligt sjuk eller skadad, livshotande läge</td><td><strong>Ring 112</strong></td></tr>
+      <tr><td>Du är osäker på hur allvarligt det är eller vart du ska gå</td><td><strong>Ring 1177</strong>, dygnet runt</td></tr>
+      <tr><td>Det kan inte vänta, men vårdcentralen har stängt</td><td>Jourmottagning eller närakut – se <a href="/akut-narakut-jourcentral/">vår guide</a></td></tr>
+      <tr><td>Besvär som kan vänta till vardagen, kontroller, recept</td><td>Din vårdcentral, per telefon eller via 1177.se</td></tr>
+      <tr><td>Frågor om dina läkemedel</td><td>Den som skrev ut läkemedlet, apoteket eller 1177</td></tr>
+    </tbody>
+  </table></div>
+  <p>1177 ersätter inte 112. Är du eller någon annan allvarligt sjuk eller skadad ska du alltid ringa 112 direkt.</p>
+
+  <h2 id="logga-in">Logga in på 1177.se</h2>
+  <p>För att logga in på 1177.se behöver du ett svenskt personnummer och en e-legitimation. Du kan använda <strong>BankID</strong> eller <strong>Freja+</strong>. Utländsk e-legitimation och Mobilt SäkerhetsID går inte att använda. Har du inget svenskt personnummer, till exempel om du har samordningsnummer, kan du inte logga in, men du kan fortfarande ringa 1177 och kontakta mottagningar per telefon.</p>
+  <p>När du loggat in ser du de mottagningar du har kontakt med, dina bokade tider och dina ärenden. Det är också här du ser vilken vårdcentral du är listad på – läs mer i guiden om att <a href="/byta-vardcentral/">byta vårdcentral</a>.</p>
+
+  <h2 id="e-tjanster">E-tjänsterna – vad du kan göra</h2>
+  <p>Enligt 1177 kan du när du loggat in till exempel förnya recept och boka, omboka eller avboka tider. Du som är över 16 år kan läsa delar av din journal; hur mycket som visas skiljer sig mellan regionerna. Vanliga e-tjänster i vårdcentralernas kontaktkort är:</p>
+  <ul>
+    <li><strong>Boka tid</strong> eller kontakta mottagningen för att boka.</li>
+    <li><strong>Omboka eller avboka tid</strong> – gör det i god tid, eftersom uteblivna besök kan kosta.</li>
+    <li><strong>Förnya recept</strong> på läkemedel, hjälpmedel eller förbrukningsartiklar. Se <a href="/fornya-recept/">förnya recept steg för steg</a>.</li>
+    <li><strong>Sök vård digitalt</strong> genom ett formulär eller en chatt, där personalen gör en första bedömning.</li>
+    <li><strong>Beställ utskrift från journal</strong>, om du vill ha delar av journalen som inte syns i e-tjänsten.</li>
+    <li><strong>Lämna synpunkter och klagomål</strong> – mer om det i guiden om <a href="/patientnamnden/">patientnämnden</a>.</li>
+  </ul>
+  <p>Det är varje mottagning som bestämmer vilka e-tjänster den erbjuder. Därför kan två vårdcentraler i samma stad ha helt olika möjligheter på 1177.se.</p>
+
+  <h2 id="per-lan">Vilka vårdcentraler har e-tjänster? Per län</h2>
+  <p>Vi har gått igenom vårdcentralernas kontaktkort på 1177 och räknat vilka e-tjänster de visar. Av {tal(N)} vårdcentraler hade <strong>{tal(BOKA)}</strong> ({pct(BOKA, N)} procent) e-tjänsten <em>Boka tid</em>, {tal(DIGITAL)} ({pct(DIGITAL, N)} procent) en ingång för att söka vård digitalt och {tal(JOURNAL)} ({pct(JOURNAL, N)} procent) beställning av journalutskrift. Bara {tal(RECEPT)} ({pct(RECEPT, N)} procent) hade en e-tjänst med exakt namnet <em>Förnya recept på läkemedel</em> – många vårdcentraler hanterar receptförnyelse via sitt kontaktformulär eller den digitala ingången i stället. Störst andel med tidsbokning har {hogst.kortnamn} ({pct(hogst.boka, hogst.n)} procent), minst {lagst.kortnamn} ({pct(lagst.boka, lagst.n)} procent).</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Vårdcentraler</th><th class="num">Boka tid</th><th class="num">Sök vård digitalt</th><th class="num">Journalutskrift</th><th class="num">Förnya recept (namngiven)</th></tr></thead>
+    <tbody>{rader.map((r) => <tr><td><a href={r.href}>{r.kortnamn}</a></td><td class="num">{r.n}</td><td class="num">{pct(r.boka, r.n)} %</td><td class="num">{pct(r.digital, r.n)} %</td><td class="num">{pct(r.journal, r.n)} %</td><td class="num">{pct(r.recept, r.n)} %</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: e-tjänster i vårdcentralernas kontaktkort på 1177.se, hämtade {DATA_DATUM} och sammanställda av vårdcentralen.nu. Vi räknar e-tjänstens namn som det står i kortet; samma tjänst kan heta olika i olika regioner. Uppgifterna per vårdcentral finns på kommunsidorna.</p>
+
+  <h2 id="appen">1177-appen</h2>
+  <p>1177-appen är en tjänst från Sveriges regioner som ger tillgång till 1177.se i mobilen, inklusive e-tjänsterna. Den finns i Google Play och App Store, och du loggar in med BankID eller Freja+ på samma sätt som på webbplatsen.</p>
+
+  <h2 id="sprak">Andra språk, teckenspråk och Teletal</h2>
+  <p>Delar av informationen på 1177.se finns översatt till andra språk, bland annat arabiska, engelska, finska, persiska, ryska, somaliska, spanska, tigrinska och ukrainska. Översättningarna gäller texter på webbplatsen.</p>
+  <p>Har du en hörselnedsättning kan du ringa 1177 via bildtelefon, där en teckenspråkstolk ringer 1177 och tolkar samtalet. Tjänsten Teletal finns också för dig som behöver stöd i samtalet. Vilka sätt som finns i din region står på 1177.se under Om 1177.</p>
+</Guide>

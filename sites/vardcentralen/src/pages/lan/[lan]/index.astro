@@ -1,8 +1,107 @@
 ---
-import KatalogLan from "@natverk/core/katalog/KatalogLan.astro";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../../../site.js";
+// Länssida för vårdcentralen.nu (ersätter core-mallen KatalogLan, som saknar plats för egen data).
+// Unikt per län: kommuntabell med täthet, privata, drop-in, helgöppet och patientbetyg; vårdgivare i länet;
+// patientenkät per kommun; jour och närakut; BVC/MVC/UMO per län. All text är sajtens egen.
+import Layout from "@natverk/core/Layout.astro";
+import Annons from "@natverk/core/Annons.astro";
+import Faq from "@natverk/core/Faq.astro";
+import { faqLd, besk } from "@natverk/core/seo.js";
+import { invanarePer, talText, FOLK_SVERIGE, FOLKMANGD_AR, rakna } from "@natverk/core/katalog.js";
+import { valjTitel60 } from "@natverk/core/rost.js";
+import { SITE, KAT, UPPDATERAD, KALLA } from "../../../site.js";
+import { ROST } from "../../../rost.js";
+import { stat, RIKET, lanStat, kommunExtra, NPE_PERIOD } from "../../../lib/kommun.js";
+import { G, V } from "../../../lib/guide.js";
 
 export const getStaticPaths = () => KAT.lan.map((l) => ({ params: { lan: l.slug }, props: { lan: l } }));
-const { lan } = Astro.props;
+const { lan: l } = Astro.props;
+const L = lanStat(l.namn);
+const komma = (x) => (x == null ? "–" : x.toFixed(1).replace(".", ","));
+const allaN = KAT.enheter.length;
+const perLan = invanarePer(l.folk, l.antal), perRiket = invanarePer(FOLK_SVERIGE, allaN);
+const rader = l.kommuner.map((k) => ({ k, s: stat(k.enheter), x: kommunExtra(k), per: invanarePer(k.folk, k.enheter.length) }));
+const tathet = rader.filter((r) => r.per).sort((a, b) => a.per - b.per);
+const tatast = tathet[0], glesast = tathet.length > 2 ? tathet.at(-1) : null;
+const betyg = rader.filter((r) => r.s.nNpe >= 2).sort((a, b) => b.s.till - a.s.till);
+const givare = rakna(l.kommuner.flatMap((k) => k.enheter), (e) => e.extra?.vardgivare || e.kedja).filter(([g]) => g);
+const lanRang = [...KAT.lan].filter((x) => x.folk).sort((a, b) => b.antal / b.folk - a.antal / a.folk);
+const rang = lanRang.indexOf(l) + 1;
+const jour = G.narakutEllerJour.lista.filter((j) => j.lan === l.namn).sort((a, b) => a.kommun?.localeCompare(b.kommun ?? "", "sv") ?? 0);
+const typ = (t) => V.typer[t]?.perLan?.[l.namn] ?? 0;
+const kort = G.kort[l.namn];
+const vbLan = G.vardbetyg[l.namn];
+const andelText = (a, b) => (a == null || b == null ? "" : a > b + 2 ? "fler än" : a < b - 2 ? "färre än" : "ungefär lika många som");
+
+const titel = valjTitel60(ROST.lanTitel({ l }));
+const beskrivning = besk(`${l.antal} vårdcentraler i ${l.namn}, ${l.kommuner.length} kommuner.`, "Täthet per kommun, privata och regionens mottagningar, drop-in, helgöppet och patienternas betyg.");
+const fragor = [
+  { fraga: `Hur många vårdcentraler finns i ${l.namn}?`, svar: `${l.antal} i ${l.kommuner.length} kommuner, varav ${L.privat} drivs av privata vårdgivare och ${L.region} av regionen.` },
+  betyg[0] && { fraga: `Var i ${l.kortnamn} ger patienterna vårdcentralerna högst betyg?`, svar: `Bland kommuner med minst två vårdcentraler i Nationell patientenkät ${NPE_PERIOD} har ${betyg[0].k.namn} högst snitt för tillgänglighet (${komma(betyg[0].s.till)} av 100)${betyg.length > 2 ? ` och ${betyg.at(-1).k.namn} lägst (${komma(betyg.at(-1).s.till)})` : ""}.` },
+  { fraga: `Vilka vårdcentraler i ${l.kortnamn} har öppet på helgen?`, svar: L.lordag.length || L.sondag.length ? `${L.lordag.length} har lördagsöppet och ${L.sondag.length} söndagsöppet. Se kommunsidorna för vilka.` : "Ingen vårdcentral i länet har ordinarie helgöppet enligt de tider vi har. Kontakta jourmottagning eller närakut, eller ring 1177." },
+  { fraga: `Finns det närakut eller jourcentral i ${l.namn}?`, svar: jour.length ? `1177 listar ${jour.length} jourmottagningar och närakuter i länet, i ${[...new Set(jour.map((j) => j.kommun).filter(Boolean))].length} kommuner.` : "1177 listar ingen jourmottagning eller närakut i länet. Ring 1177 för rådgivning och 112 vid livshotande tillstånd." },
+].filter(Boolean);
 ---
-<KatalogLan site={SITE} kat={KAT} lan={lan} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} />
+<Layout site={SITE} titel={titel} beskrivning={beskrivning} smulor={[{ namn: "Start", href: "/" }, { namn: l.kortnamn, href: l.href }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+  <h1>Vårdcentraler i {l.namn}</h1>
+  <p class="svar">{ROST.lanSvar({ l, perLan, talText })}</p>
+
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Vårdcentraler</th><th class="num">Invånare per vårdcentral</th><th class="num">Privata</th><th class="num">Drop-in</th><th class="num">Helgöppet</th><th class="num">Tillgänglighet</th></tr></thead>
+    <tbody>{rader.map(({ k, s, per }) => <tr>
+      <td><a href={k.href}>{k.namn}</a></td><td class="num">{s.n}</td><td class="num">{per ? talText(per) : "–"}</td>
+      <td class="num">{s.privat}</td><td class="num">{s.dropin.length}</td><td class="num">{s.nTider ? new Set([...s.lordag, ...s.sondag]).size : "–"}</td><td class="num">{s.nNpe ? komma(s.till) : "–"}</td>
+    </tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Folkmängd 31 december {FOLKMANGD_AR}: SCB. Helgöppet = öppet lördag eller söndag enligt ordinarie tider. Tillgänglighet = snitt i Nationell patientenkät {NPE_PERIOD} (0–100), via Vårdbetyg (CC BY 4.0).</p>
+  <Annons plats="lan-1" />
+
+  <h2 id="tathet">Vårdcentraler per invånare i {l.kortnamn}</h2>
+  <p>I {l.namn} går det {perLan ? talText(perLan) : "–"} invånare på varje vårdcentral, mot {talText(perRiket)} i hela landet. Räknat per invånare ligger länet på plats {rang} av {lanRang.length}.
+    {tatast && glesast && <> Tätast är det i {tatast.k.namn} med {talText(tatast.per)} invånare per vårdcentral, glesast i {glesast.k.namn} med {talText(glesast.per)}. </>}
+    Glest betyder inte alltid långt till vården – i glesbygd kan en vårdcentral ha flera filialer, och du får lista dig var du vill, även i en grannkommun eller ett annat län.</p>
+
+  <h2 id="huvudman">Regionens och de privata vårdcentralerna</h2>
+  <p>{L.privat} av länets {l.antal} vårdcentraler drivs av privata vårdgivare, alltså {L.privatAndel} procent mot {RIKET.privatAndel} procent i hela landet. {L.privatAndel > RIKET.privatAndel + 2 ? "Länet har alltså en större andel privata vårdcentraler än genomsnittet" : L.privatAndel < RIKET.privatAndel - 2 ? "Regionen driver alltså en större del av vårdcentralerna själv än genomsnittet i landet" : "Fördelningen ligger nära riksgenomsnittet"}. De privata arbetar på uppdrag av regionen inom vårdvalet.</p>
+  {givare.length > 1 && <>
+    <p>Flest mottagningar i länet har dessa vårdgivare:</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Vårdgivare</th><th class="num">Vårdcentraler</th></tr></thead>
+      <tbody>{givare.slice(0, 10).map(([g, c]) => <tr><td>{g}</td><td class="num">{c}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  <h2 id="betyg">Patienternas betyg per kommun</h2>
+  {L.nNpe > 0 ? <>
+    <p>{L.nNpe} av länets vårdcentraler har resultat i Nationell patientenkät {NPE_PERIOD}, med totalt {talText(L.svar)} svar. Snittet för tillgänglighet är {komma(L.till)} av 100, mot {komma(RIKET.till)} i hela landet, och för bemötande {komma(L.bem)} mot {komma(RIKET.bem)}.
+      {betyg.length > 2 && <> Mellan kommunerna skiljer det från {komma(betyg[0].s.till)} i {betyg[0].k.namn} till {komma(betyg.at(-1).s.till)} i {betyg.at(-1).k.namn}.</>}
+      Resultatet för varje vårdcentral finns på kommunsidorna.</p>
+    {betyg.length > 0 && <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Vårdcentraler i enkäten</th><th class="num">Tillgänglighet</th><th class="num">Bemötande</th><th class="num">Kontinuitet</th></tr></thead>
+      <tbody>{betyg.map(({ k, s }) => <tr><td><a href={`${k.href}#betyg`}>{k.namn}</a></td><td class="num">{s.nNpe}</td><td class="num">{komma(s.till)}</td><td class="num">{komma(s.bem)}</td><td class="num">{komma(s.kont)}</td></tr>)}</tbody>
+    </table></div>}
+    <p class="kalla">Kommuner med minst två vårdcentraler i enkäten. Ovägda medelvärden av vårdcentralernas resultat, räknade av vårdcentralen.nu. Källa: Nationell patientenkät via Vårdbetyg (CC BY 4.0).</p>
+  </> : <p>För vårdcentralerna i {l.namn} finns inga resultat från Nationell patientenkät i de öppna data vi använder.</p>}
+
+  <h2 id="oppet">Drop-in, kvällar och helger i länet</h2>
+  <p>{L.dropin.length} vårdcentraler i {l.namn} har drop-in, {L.dropinAndel} procent mot {RIKET.dropinAndel} procent i landet{L.dropinProv.length > 0 && <>, och ytterligare {L.dropinProv.length} har drop-in bara för provtagning</>}.
+    {L.nTider > 0 && <> {L.lordag.length} har öppet på lördagar, {L.sondag.length} på söndagar och {L.kvall.length} efter klockan 20 någon vardag.</>}
+    Läs mer i guiden om <a href="/drop-in/">vårdcentraler med drop-in</a>.</p>
+
+  <h2 id="jour">Jour och närakut i {l.kortnamn}</h2>
+  {jour.length > 0 ? <>
+    <p>1177 listar {jour.length} jourmottagningar och närakuter i länet. Hit går du när vårdcentralen har stängt och det inte kan vänta, men inte är livshotande – då ringer du 112.</p>
+    <ul class="kolumner">{jour.map((j) => <li>{j.namn}{j.narakut ? " (närakut)" : ""}</li>)}</ul>
+  </> : <p>1177 listar ingen jourmottagning eller närakut i {l.namn}. Ring 1177 för råd när vårdcentralen har stängt, och 112 vid livshotande tillstånd.</p>}
+  <p>Se också <a href="/akut-narakut-jourcentral/">akuten, närakut eller jourcentral – vart ska du gå?</a></p>
+
+  <h2 id="fler">BVC, barnmorskemottagning och ungdomsmottagning</h2>
+  <p>1177 listar {typ("Barnavårdscentral")} barnavårdscentraler, {typ("Barnmorskemottagning")} barnmorskemottagningar och {typ("Ungdomsmottagning")} ungdomsmottagningar i {l.namn}{typ("Provtagning") > 0 && <>, och {typ("Provtagning")} mottagningar för provtagning</>}. Namnen finns på varje kommunsida. Hur regionerna registrerar mottagningarna skiljer sig, så låga tal kan betyda att BVC eller barnmorska ingår i vårdcentralen.
+    {kort && kort.kort > 0 && <> Av vårdcentralernas kontaktkort på 1177 i länet erbjuder {kort.recept} förnyelse av recept och {kort.provBoka} bokning eller information om provtagning som e-tjänst.</>}</p>
+  <p>Läs mer om <a href="/bvc/">BVC</a>, <a href="/barnmorskemottagning/">barnmorskemottagning</a> och <a href="/ungdomsmottagning/">ungdomsmottagning</a>.</p>
+
+  <h2 id="storst">Flest vårdcentraler</h2>
+  <div class="kort">{[...rader].sort((a, b) => b.s.n - a.s.n).slice(0, 6).map(({ k, s }) => <a href={k.href}><strong>{k.namn}</strong><small>{s.n === 1 ? "en vårdcentral" : `${s.n} vårdcentraler`}</small></a>)}</div>
+
+  <Faq fragor={fragor} />
+  <p class="kalla">{KALLA}</p>
+</Layout>

@@ -9,6 +9,7 @@ import KommunTathet from "@natverk/core/katalog/KommunTathet.astro";
 import { faqLd, besk } from "@natverk/core/seo.js";
 import { grannkommuner, rakna, kommunTathet } from "@natverk/core/katalog.js";
 import { SITE, KAT, UPPDATERAD, KALLA, RIKET, statFor, ORD } from "../../site.js";
+import { kommunAnalys } from "../../kommuntext.js";
 
 export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
 const { kommun: k } = Astro.props;
@@ -47,6 +48,7 @@ const fragor = [
   s?.andel_forskollarexamen != null && { fraga: `Hur många förskollärare finns det i ${gen(k.namn)} förskolor?`, svar: `${tal(s.andel_forskollarexamen)} % av personalen i ${gen(k.namn)} förskolor har förskollärarexamen, jämfört med ${tal(RIKET?.andel_forskollarexamen)} % i hela riket (${s.ar}).` },
   { fraga: `Hur söker man förskola i ${k.namn}?`, svar: `Du ansöker om förskoleplats hos ${k.namn} kommun, oftast via kommunens e-tjänst. Det gäller även många fristående förskolor. Kommunen ska erbjuda plats inom fyra månader från ansökan enligt skollagen.` },
 ].filter(Boolean);
+const ANALYS = kommunAnalys(k);
 const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: k.namn, href: k.href }];
 ---
 <Layout site={SITE} titel={titel ?? `Förskolor i ${k.namn}`}
@@ -66,6 +68,9 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
     </table></div>
     <p class="kalla">Källa: Skolverket, kommunala jämförelsetal. Värdena gäller kommunens förskolor sammantaget, inte enskilda förskolor.</p>
   </>}
+
+  {ANALYS.map((a) => <><h2 id={a.id}>{a.rubrik}</h2>{a.stycken.map((p) => <p set:html={p} />)}</>)}
+  {ANALYS.length > 0 && <p class="kalla">Placeringarna gäller landets {KAT.kommuner.length} kommuner i Skolverkets kommunala jämförelsetal hösten {s?.ar}. Länssnitten är viktade med antal inskrivna barn. Inriktningar bygger på förskolornas och huvudmännens namn i sajtens katalog.</p>}
 
   <Annons plats="kommun-1" />
 

@@ -1,0 +1,127 @@
+---
+// Lång guide: patienternas betyg på vårdcentraler (Nationell patientenkät). Svarar på "bästa vårdcentralen",
+// "vårdcentral betyg" och "nationell patientenkät". Egen data: resultat per vårdcentral via Vårdbetyg
+// (CC BY 4.0), kopplade till vår katalog (scripts/08). Fakta om enkäten granskade mot patientenkat.se 2026-11-30.
+import Guide from "@natverk/core/Guide.astro";
+import { SITE, KAT } from "../site.js";
+import { tal, komma, pct } from "../lib/guide.js";
+import { info, NPE_PERIOD, RIKET } from "../lib/kommun.js";
+
+const rader = KAT.enheter.map((e) => ({ e, x: info(e).npe })).filter((r) => r.x);
+const N = rader.length;
+const medel = (xs, f) => { const v = xs.map((r) => r.x[f]).filter((y) => y != null); return v.reduce((a, b) => a + b, 0) / v.length; };
+const DIM = [
+  { f: "bem", namn: "Bemötande" }, { f: "del", namn: "Delaktighet" }, { f: "till", namn: "Tillgänglighet" },
+  { f: "beh", namn: "Vård och behandling" }, { f: "inf", namn: "Information" }, { f: "kont", namn: "Kontinuitet" },
+].map((d) => ({ ...d, v: medel(rader, d.f) })).sort((a, b) => b.v - a.v);
+const svarMedian = [...rader].map((r) => r.x.svar).sort((a, b) => a - b)[Math.floor(N / 2)];
+const ciMedian = [...rader].map((r) => r.x.tillCi).filter(Boolean).sort((a, b) => a - b)[Math.floor(N / 2)];
+const over90 = rader.filter((r) => r.x.till >= 90).length, under60 = rader.filter((r) => r.x.till < 60).length;
+const priv = rader.filter((r) => r.e.extra?.huvudman === "privat"), reg = rader.filter((r) => r.e.extra?.huvudman === "region");
+const normGivare = (g) => g?.replace(/\s+AB$/, "").trim();
+const grupper = {};
+for (const r of rader) { const g = normGivare(r.e.extra?.vardgivare || r.e.kedja); if (g) (grupper[g] ??= []).push(r); }
+const givare = Object.entries(grupper).filter(([, v]) => v.length >= 10).map(([g, v]) => ({ g, n: v.length, till: medel(v, "till"), bem: medel(v, "bem"), kont: medel(v, "kont") })).sort((a, b) => b.till - a.till);
+const MIN_SVAR = 100;
+const topp = rader.filter((r) => r.x.svar >= MIN_SVAR).sort((a, b) => b.x.till - a.x.till).slice(0, 20);
+const kommunAv = (e) => KAT.kommuner.find((k) => k.namn === e.kommun);
+const perLan = KAT.lan.map((l) => {
+  const i = rader.filter((r) => r.e.lan === l.namn && r.x.svar >= 50).sort((a, b) => b.x.till - a.x.till);
+  return { l, bast: i[0] ?? null, n: rader.filter((r) => r.e.lan === l.namn).length };
+});
+const saknas = perLan.filter((p) => p.n === 0).map((p) => p.l.namn);
+
+const avsnitt = [
+  { id: "enkaten", rubrik: "Vad är Nationell patientenkät?" },
+  { id: "las", rubrik: "Så läser du betygen" },
+  { id: "dimensioner", rubrik: "Vad patienterna är mest och minst nöjda med" },
+  { id: "privat", rubrik: "Privata eller regionens vårdcentraler?" },
+  { id: "vardgivare", rubrik: "Betyg per vårdgivare" },
+  { id: "topp", rubrik: `Högst betyg för tillgänglighet ${NPE_PERIOD}` },
+  { id: "lan", rubrik: "Högst betyg i varje län" },
+  { id: "valja", rubrik: "Så använder du betygen när du väljer vårdcentral" },
+];
+
+const fragor = [
+  { fraga: "Vilken är Sveriges bästa vårdcentral?", svar: `Det finns inget officiellt svar, eftersom vårdcentralerna mäts på flera områden och resultaten är osäkra när få har svarat. Bland vårdcentraler med minst ${MIN_SVAR} svar fick ${topp[0].e.namn} högst betyg för tillgänglighet i Nationell patientenkät ${NPE_PERIOD}, ${komma(topp[0].x.till)} av 100.` },
+  { fraga: "Var hittar jag betyg på min vårdcentral?", svar: "Resultaten från Nationell patientenkät publiceras av SKR och finns sammanställda per vårdcentral bland annat på Vårdbetyg. Här på sajten ser du resultaten för alla vårdcentraler i en kommun på kommunsidan." },
+  { fraga: "Hur ofta görs Nationell patientenkät i primärvården?", svar: "Enkäten görs på hösten varje år. Jämna år är det frivilligt för regionerna att delta. Resultaten för 2025 publicerades i mars 2026." },
+  { fraga: "Vem får enkäten?", svar: "Ett slumpmässigt urval av patienter som besökt en vårdcentral under september eller oktober får enkäten månaden efter besöket." },
+  { fraga: "Vad mäter Nationell patientenkät?", svar: "Patienternas upplevelse inom sex dimensioner: tillgänglighet, delaktighet, bemötande, kontinuitet, information samt vård och behandling." },
+  { fraga: "Får privata vårdcentraler bättre betyg?", svar: `I ${NPE_PERIOD} års mätning var snittet för tillgänglighet ${komma(medel(priv, "till"))} på de privata vårdcentralerna och ${komma(medel(reg, "till"))} på regionens. Skillnaden säger inget om en enskild vårdcentral.` },
+  { fraga: "Varför saknar min vårdcentral betyg?", svar: `Vårdcentralen kan ha fått för få svar för att resultatet ska redovisas, vara ny, eller ligga i en region som inte deltog. ${saknas.length ? `I ${NPE_PERIOD} års mätning saknas resultat för ${saknas.join(", ")}.` : ""}` },
+];
+
+const titel = "Bästa vårdcentralen? Patienternas betyg i patientenkäten";
+const beskrivning = `Nationell patientenkät ${NPE_PERIOD}: betyg för ${tal(N)} vårdcentraler. Högst betyg för tillgänglighet, bäst i varje län, privata mot regionens och vad betygen betyder.`;
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Bästa vårdcentralen – vad patienterna tycker"
+  svar={`Det finns ingen officiell lista över bästa vårdcentral, men i <strong>Nationell patientenkät</strong> betygsätter patienterna sin vårdcentral på sex områden. I mätningen ${NPE_PERIOD} har ${tal(N)} vårdcentraler i vår katalog resultat. Snittet för tillgänglighet är ${komma(RIKET.till)} av 100. ${DIM[0].namn} får högst betyg och ${DIM.at(-1).namn.toLowerCase()} lägst.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Vårdcentralernas betyg", href: "/vardcentral-betyg/" }]}
+  publicerad="2026-11-30" uppdaterad="2026-11-30" granskad="2026-11-30" avsnitt={avsnitt} fragor={fragor}
+  relaterat={[
+    { namn: "Byta vårdcentral", href: "/byta-vardcentral/", text: "Lista dig där du vill" },
+    { namn: "Vårdgaranti och väntetider", href: "/vardgaranti/", text: "Tillgänglighet per region" },
+    { namn: "Patientnämnden", href: "/patientnamnden/", text: "Om du inte är nöjd" },
+    { namn: "Vårdcentraler med drop-in", href: "/drop-in/", text: "Utan bokad tid" },
+  ]}
+  kallor={[
+    { namn: "Nationell patientenkät – om enkäten", url: "https://patientenkat.se/nationellpatientenkat/nationellpatientenkat.78822.html", text: "SKR samordnar, regionerna beställer", datum: "2026-11-30" },
+    { namn: "Nationell patientenkät – tidplan", url: "https://patientenkat.se/nationellpatientenkat/nationellpatientenkat/tidplan.44356.html", text: "varje höst, jämna år frivilligt, urval september–oktober, publicering 2 mars 2026", datum: "2026-11-30" },
+    { namn: "Nationell patientenkät – resultat", url: "https://patientenkat.se/nationellpatientenkat/nationellpatientenkat/resultat.92670.html", text: "de sex dimensionerna", datum: "2026-11-30" },
+    { namn: "Vårdbetyg – om datan (CC BY 4.0)", url: "https://vardbetyg.se/om-datan", text: "resultat per vårdcentral på skalan 0–100, svarsfrekvens", datum: "2026-11-30" },
+  ]}>
+
+  <h2 id="enkaten">Vad är Nationell patientenkät?</h2>
+  <p>Nationell patientenkät är den gemensamma enkät som regionerna använder för att fråga patienter hur de har upplevt vården. Arbetet samordnas av Sveriges Kommuner och Regioner (SKR), medan regionerna själva beställer undersökningarna. Primärvårdsmätningen görs på hösten varje år. Jämna år är det frivilligt för regionerna att delta. Resultaten för {NPE_PERIOD} publicerades i mars 2026.</p>
+  <p>Enkäten skickas till ett slumpmässigt urval av patienter som har besökt en vårdcentral eller hälsocentral under september eller oktober, månaden efter besöket. Frågorna besvaras på en fyrgradig skala, till exempel från "mycket bra" till "mycket dålig", och sammanfattas i sex områden, så kallade dimensioner: tillgänglighet, delaktighet, bemötande, kontinuitet, information samt vård och behandling.</p>
+  <p>Resultaten per vårdcentral finns som öppna data hos tjänsten Vårdbetyg, under licensen CC BY 4.0, omräknade till en skala från 0 till 100. Det är de siffrorna vi använder här och på kommunsidorna. Enligt Vårdbetyg skickades drygt 416 000 enkäter ut i mätningen {NPE_PERIOD} och cirka 180 000 besvarades, en svarsfrekvens på 45,2 procent. Region Sörmland deltog inte.</p>
+
+  <h2 id="las">Så läser du betygen</h2>
+  <p>Ett betyg på 0–100 ser exakt ut, men det bygger på ett begränsat antal svar. Hälften av vårdcentralerna i vår sammanställning har {svarMedian} svar eller färre, och den med minst underlag har {Math.min(...rader.map((r) => r.x.svar))}. Osäkerheten är därför stor: för tillgänglighet är det typiska konfidensintervallet ungefär ±{komma(ciMedian)} enheter. Två vårdcentraler som skiljer sig med fem enheter kan alltså i praktiken vara lika bra.</p>
+  <ul>
+    <li><strong>Jämför inom samma region.</strong> Regionernas förutsättningar och sätt att organisera vården skiljer sig.</li>
+    <li><strong>Titta på antalet svar.</strong> Ett betyg från 300 svar är säkrare än ett från 40.</li>
+    <li><strong>Titta på flera dimensioner.</strong> En vårdcentral kan vara lätt att nå men ha svårt med kontinuiteten, eller tvärtom.</li>
+    <li><strong>Betygen är en ögonblicksbild.</strong> De speglar besök under två höstmånader. Personal och arbetssätt kan ha ändrats sedan dess.</li>
+  </ul>
+  <p>Av de {tal(N)} vårdcentralerna har {over90} ett betyg på 90 eller mer för tillgänglighet, och {under60} ligger under 60.</p>
+
+  <h2 id="dimensioner">Vad patienterna är mest och minst nöjda med</h2>
+  <p>Räknat över alla vårdcentraler i vår sammanställning är patienterna mest nöjda med <strong>{DIM[0].namn.toLowerCase()}</strong> och minst nöjda med <strong>{DIM.at(-1).namn.toLowerCase()}</strong>, alltså möjligheten att träffa samma läkare eller sjuksköterska vid flera besök.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Dimension</th><th class="num">Snitt (0–100)</th></tr></thead>
+    <tbody>{DIM.map((d) => <tr><td>{d.namn}</td><td class="num">{komma(d.v)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Ovägda medelvärden av {tal(N)} vårdcentralers resultat i Nationell patientenkät {NPE_PERIOD}, via Vårdbetyg (CC BY 4.0), räknade av vårdcentralen.nu.</p>
+
+  <h2 id="privat">Privata eller regionens vårdcentraler?</h2>
+  <p>I mätningen {NPE_PERIOD} har {tal(priv.length)} privata vårdcentraler och {tal(reg.length)} som drivs av regionerna resultat. De privata får i snitt {komma(medel(priv, "till"))} för tillgänglighet mot {komma(medel(reg, "till"))} för regionens, och {komma(medel(priv, "bem"))} mot {komma(medel(reg, "bem"))} för bemötande. För kontinuitet är det {komma(medel(priv, "kont"))} mot {komma(medel(reg, "kont"))}.</p>
+  <p>Skillnaderna i snitt är små jämfört med spridningen mellan enskilda vårdcentraler, och de kan bero på annat än driftform – till exempel var vårdcentralerna ligger och vilka patienter de har. Både privata och regionens vårdcentraler i vårdvalet arbetar på regionens uppdrag.</p>
+
+  <h2 id="vardgivare">Betyg per vårdgivare</h2>
+  <p>Vårdgivare som driver minst tio vårdcentraler med resultat i enkäten, sorterade efter snittet för tillgänglighet. Regionernas egna vårdcentraler redovisas under regionens namn.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Vårdgivare</th><th class="num">Vårdcentraler</th><th class="num">Tillgänglighet</th><th class="num">Bemötande</th><th class="num">Kontinuitet</th></tr></thead>
+    <tbody>{givare.map((g) => <tr><td>{g.g}</td><td class="num">{g.n}</td><td class="num">{komma(g.till)}</td><td class="num">{komma(g.bem)}</td><td class="num">{komma(g.kont)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Vårdgivare enligt 1177 och regionernas öppna data. Ovägda medelvärden. En vårdgivare kan ha mottagningar i flera regioner med olika förutsättningar.</p>
+
+  <h2 id="topp">Högst betyg för tillgänglighet {NPE_PERIOD}</h2>
+  <p>De 20 vårdcentraler som fick högst betyg för tillgänglighet, bland dem med minst {MIN_SVAR} svar. Gränsen gör listan säkrare men utesluter små vårdcentraler.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Vårdcentral</th><th>Kommun</th><th class="num">Tillgänglighet</th><th class="num">Bemötande</th><th class="num">Svar</th></tr></thead>
+    <tbody>{topp.map(({ e, x }) => { const k = kommunAv(e); return <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td>{k ? <a href={`${k.href}#betyg`}>{k.namn}</a> : e.kommun}</td><td class="num">{komma(x.till)}</td><td class="num">{x.bem != null ? komma(x.bem) : "–"}</td><td class="num">{x.svar}</td></tr>; })}</tbody>
+  </table></div>
+
+  <h2 id="lan">Högst betyg i varje län</h2>
+  <p>Vårdcentralen med högst betyg för tillgänglighet i varje län, bland dem med minst 50 svar. Hela listan för varje kommun finns på kommunsidorna.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th>Vårdcentral</th><th class="num">Tillgänglighet</th><th class="num">Vårdcentraler med resultat</th></tr></thead>
+    <tbody>{perLan.map(({ l, bast, n }) => <tr><td><a href={`${l.href}#betyg`}>{l.kortnamn}</a></td><td>{bast ? (bast.e.egenSida ? <a href={bast.e.href}>{bast.e.namn}</a> : bast.e.namn) : "–"}</td><td class="num">{bast ? komma(bast.x.till) : "–"}</td><td class="num">{n}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="valja">Så använder du betygen när du väljer vårdcentral</h2>
+  <p>Betygen är ett av flera underlag när du väljer var du vill vara listad. Lika viktigt kan vara hur nära vårdcentralen ligger, om den har <a href="/drop-in/">drop-in</a> eller öppet de tider du kan, om den har kö för nya patienter och om du kan boka tid via 1177. Har du en kronisk sjukdom kan kontinuiteten – att träffa samma läkare – betyda mest.</p>
+  <p>Du får byta vårdcentral när du vill, och det gör du enkelt via 1177.se. Läs mer i guiden om att <a href="/byta-vardcentral/">byta vårdcentral</a>. Är du missnöjd med vården du har fått kan du också vända dig till <a href="/patientnamnden/">patientnämnden</a>.</p>
+</Guide>

@@ -1,8 +1,24 @@
 ---
 import KatalogKommun from "@natverk/core/katalog/KatalogKommun.astro";
+import KommunData from "../../components/KommunData.astro";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA, TITEL_ORD } from "../../site.js";
+import { stat, info, kommunExtra, NPE_PERIOD } from "../../lib/kommun.js";
 
 export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
 const { kommun } = Astro.props;
+
+// Frågor som bara den här kommunens data kan besvara.
+const S = stat(kommun.enheter);
+const X = kommunExtra(kommun);
+const komma = (x) => x.toFixed(1).replace(".", ",");
+const npe = kommun.enheter.map((e) => ({ e, x: info(e).npe })).filter((r) => r.x).sort((a, b) => b.x.till - a.x.till);
+const extraFragor = [
+  npe.length >= 2 && { fraga: `Vilken vårdcentral i ${kommun.namn} får bäst betyg av patienterna?`, svar: `För tillgänglighet i Nationell patientenkät ${NPE_PERIOD} får ${npe[0].e.namn} högst betyg i kommunen, ${komma(npe[0].x.till)} av 100. ${npe[1].e.namn} kommer tvåa med ${komma(npe[1].x.till)}.` },
+  { fraga: `Finns det vårdcentral med drop-in i ${kommun.namn}?`, svar: S.dropin.length ? `Ja, ${S.dropin.length === 1 ? S.dropin[0].namn : `${S.dropin.length} vårdcentraler, bland annat ${S.dropin.slice(0, 2).map((e) => e.namn).join(" och ")}`}. Kontrollera tiderna på 1177 innan du går dit.` : `Nej, enligt 1177 har ingen vårdcentral i ${kommun.namn} drop-in för besök${S.dropinProv.length ? `, men ${S.dropinProv.map((e) => e.namn).join(" och ")} har drop-in för provtagning` : ""}.` },
+  { fraga: `Var finns BVC i ${kommun.namn}?`, svar: X.bvc.length ? `1177 listar ${X.bvc.length === 1 ? `en barnavårdscentral: ${X.bvc[0].namn}` : `${X.bvc.length} barnavårdscentraler, till exempel ${X.bvc.slice(0, 3).map((b) => b.namn).join(", ")}`}.` : `1177 listar ingen separat BVC i ${kommun.namn}. Fråga vårdcentralen – ofta finns barnhälsovården i samma hus.` },
+  { fraga: `Finns det jour eller närakut i ${kommun.namn}?`, svar: X.jour.length ? `Ja: ${X.jour.map((j) => j.namn).join(", ")}. Vid livshotande tillstånd ringer du 112.` : `Nej, inte enligt 1177:s register. Ring 1177 för råd om vart du ska vända dig när vårdcentralen har stängt, och 112 vid livshotande tillstånd.` },
+].filter(Boolean);
 ---
-<KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} />
+<KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} extraFragor={extraFragor}>
+  <KommunData kommun={kommun} />
+</KatalogKommun>

@@ -9,6 +9,7 @@ export const GUIDER = [
   { href: "/vad-gora-med-barn/", namn: "Vad göra med barn", text: "Utflykter, gratis aktiviteter och regnväder" },
   { href: "/lekplatser-med-vattenlek/", namn: "Plaskdammar och vattenlek", text: "Säsong, hygienregler och alla lekplatser med vatten" },
   { href: "/temalekplatser/", namn: "Temalekplatser och naturlekplatser", text: "Alla teman och var de finns" },
+  { href: "/lekland/", namn: "Lekland och trampolinparker", text: "Per län och kommun, kedjorna och avstånd till närmaste" },
 ];
 
 export const har = (u) => (e) => !!e.extra?.utrustning?.includes(u);

@@ -97,3 +97,8 @@ export const PARKERINGAR = existsSync(PFIL)
       platser: p.extra?.kapacitet ?? null,
     }))
   : [];
+
+// Lekland, trampolinparker och inomhuslekplatser från OpenStreetMap (engångshämtning, se data/lekland.json).
+const LFIL = resolve(process.cwd(), "data/lekland.json");
+export const LEKLAND_DATA = existsSync(LFIL) ? JSON.parse(readFileSync(LFIL, "utf8")) : { poster: [] };
+export const LEKLAND = LEKLAND_DATA.poster;
