@@ -11,7 +11,7 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"simhall","plur":"simhallar","art":"en"};
 export const SCHEMA_TYP = "PublicSwimmingPool";
 export const TITEL_ORD = "öppettider och priser";
-export const KALLA = "Källor: kommunernas och badanläggningarnas webbplatser samt OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL).";
+export const KALLA = "Källor: kommunernas och badanläggningarnas webbplatser samt öppna kartdata.";
 
 const lasJson = (f, standard) => { const p = resolve(process.cwd(), f); return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : standard; };
 /** Handgranskade prisrättelser (data/pris-rattelser.json): id -> { priser } där null betyder att priset inte visas. */
@@ -26,7 +26,7 @@ export function kallaFor(enheter) {
   const utanWebb = enheter.filter((e) => !(e.extra?.kalla_urls ?? []).length).length;
   const delar = [];
   if (webb.length) delar.push(`Tider, entré och bassänger är avlästa på ${webb.length > 4 ? `${webb.slice(0, 4).join(", ")} med flera` : webb.join(webb.length === 2 ? " och " : ", ")}${datum ? ` (senast ${datumText(datum)})` : ""}.`);
-  if (utanWebb) delar.push(`${utanWebb === enheter.length ? (enheter.length === 1 ? "Badets" : "Badens") : `${utanWebb === 1 ? "Ett" : utanWebb} av baden har bara`} läge och namn från OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL).`);
+  if (utanWebb) delar.push(`${utanWebb === enheter.length ? (enheter.length === 1 ? "Badets" : "Badens") : `${utanWebb === 1 ? "Ett" : utanWebb} av baden har bara`} läge och namn från öppna kartdata.`);
   return delar.join(" ");
 }
 
@@ -77,8 +77,9 @@ export const SITE = {
   rost: ROST,
   tema: "sim",
   tagline: "Simhallar och badhus i hela Sverige",
-  tjanstText: "Oberoende guide till simhallar · Uppgifter från kommuner och OpenStreetMap",
-  kallor: ["Kommunernas och badens webbplatser","© OpenStreetMap-bidragsgivare (ODbL)"],
+  tjanstText: "Oberoende guide till simhallar · Uppgifter från kommuner och öppna kartdata",
+  kallor: ["Kommunernas och badens webbplatser"],
+  licenser: [{ text: "Platsuppgifter och kartdata: © OpenStreetMap-bidragsgivare, tillgängliga under Open Database License (ODbL)", url: "https://www.openstreetmap.org/copyright", lanktext: "openstreetmap.org/copyright" }],
   namn: "Simhallar",
   visningsnamn: "simhallar.se",
   url: "https://simhallar.se",
@@ -91,6 +92,6 @@ export const SITE = {
     { namn: "Källor", href: "/om/#kallor" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
-  sidfotText: "Uppgifterna läses av från kommunernas och badens egna webbplatser varje natt. Kartdata © OpenStreetMap-bidragsgivare (ODbL).",
+  sidfotText: "Uppgifterna läses av från kommunernas och badens egna webbplatser varje natt.",
   natverk: [],
 };

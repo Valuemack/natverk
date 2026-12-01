@@ -9,7 +9,7 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"bibliotek","plur":"bibliotek","art":"ett"};
 export const SCHEMA_TYP = "Library";
 export const TITEL_ORD = "öppettider";
-export const KALLA = "Källor: Kungliga bibliotekets biblioteksdatabas och OpenStreetMap (© OpenStreetMaps bidragsgivare, ODbL).";
+export const KALLA = "Källor: Kungliga bibliotekets biblioteksdatabas och öppna kartdata.";
 
 const MAN = ["januari","februari","mars","april","maj","juni","juli","augusti","september","oktober","november","december"];
 const fran = (f) => (!f ? null : /^v\d+/.test(f) ? `vecka ${+f.slice(1)}` : `${+f.slice(3)} ${MAN[+f.slice(0, 2) - 1]}`);
@@ -33,7 +33,8 @@ export const SITE = {
   tema: "bibliotek",
   tagline: "Sveriges folkbibliotek",
   tjanstText: "Oberoende biblioteksguide · Uppgifter från Kungliga bibliotekets biblioteksdatabas",
-  kallor: ["Kungliga biblioteket, Biblioteksdatabasen","© OpenStreetMap-bidragsgivare (ODbL)","SCB"],
+  kallor: ["Kungliga biblioteket, Biblioteksdatabasen","SCB"],
+  licenser: [{ text: "Platsuppgifter och kartdata: © OpenStreetMap-bidragsgivare, tillgängliga under Open Database License (ODbL)", url: "https://www.openstreetmap.org/copyright", lanktext: "openstreetmap.org/copyright" }],
   namn: "Biblioteken",
   visningsnamn: "biblioteken.nu",
   url: "https://biblioteken.nu",
@@ -46,6 +47,6 @@ export const SITE = {
     { namn: "Källor", href: "/om/#kallor" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
-  sidfotText: "Källor: Kungliga bibliotekets biblioteksdatabas och OpenStreetMap (© OpenStreetMaps bidragsgivare, ODbL).",
+  sidfotText: "Källor: Kungliga bibliotekets biblioteksdatabas och öppna kartdata.",
   natverk: [],
 };

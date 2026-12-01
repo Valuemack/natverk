@@ -16,7 +16,7 @@ export const URVAL = {
     titel: (n) => `Gratis parkering – ${n} avgiftsfria parkeringar i Sverige`,
     h1: "Gratis parkering i Sverige",
     filter: arGratis,
-    intro: (n, l) => `${n} parkeringar i ${l} län är avgiftsfria enligt kommunernas och OpenStreetMaps uppgifter.`,
+    intro: (n, l) => `${n} parkeringar i ${l} län är avgiftsfria enligt kommunernas uppgifter och öppna kartdata.`,
     fraga: "Gäller det ingen tidsgräns på gratis parkering?",
     svar: "Avgiftsfri betyder inte alltid fri tid. Många gratisparkeringar kräver p-skiva och har en längsta parkeringstid, till exempel 2 eller 24 timmar. Skyltningen på plats gäller alltid.",
   },

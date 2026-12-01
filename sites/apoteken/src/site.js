@@ -9,7 +9,7 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"apotek","plur":"apotek","art":"ett"};
 export const SCHEMA_TYP = "Pharmacy";
 export const TITEL_ORD = "öppettider";
-export const KALLA = "Källor: Läkemedelsverkets register över öppenvårdsapotek och OpenStreetMap (© OpenStreetMaps bidragsgivare, ODbL).";
+export const KALLA = "Källor: Läkemedelsverkets register över öppenvårdsapotek och öppna kartdata.";
 
 const AR_TEXT = (d) => d && `${d.slice(0, 4)}`;
 export const KAT = laddaKatalog("data/apotek.json", {
@@ -30,7 +30,8 @@ export const SITE = {
   tema: "apotek",
   tagline: "Sveriges apoteksregister – kedja, tillstånd och kontakt",
   tjanstText: "Oberoende apoteksguide · Uppgifter från Läkemedelsverkets register och apotekskedjorna",
-  kallor: ["Läkemedelsverket (register över öppenvårdsapotek)","Apotekskedjornas apotekssök","© OpenStreetMap-bidragsgivare (ODbL)"],
+  kallor: ["Läkemedelsverket (register över öppenvårdsapotek)","Apotekskedjornas apotekssök"],
+  licenser: [{ text: "Platsuppgifter och kartdata: © OpenStreetMap-bidragsgivare, tillgängliga under Open Database License (ODbL)", url: "https://www.openstreetmap.org/copyright", lanktext: "openstreetmap.org/copyright" }],
   namn: "Apoteken",
   visningsnamn: "apoteken.nu",
   url: "https://apoteken.nu",
@@ -43,6 +44,6 @@ export const SITE = {
     { namn: "Källor", href: "/om/#kallor" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
-  sidfotText: "Källor: Läkemedelsverkets register över öppenvårdsapotek och OpenStreetMap (© OpenStreetMaps bidragsgivare, ODbL).",
+  sidfotText: "Källor: Läkemedelsverkets register över öppenvårdsapotek och öppna kartdata.",
   natverk: [],
 };

@@ -5,29 +5,57 @@ import Faq from "@natverk/core/Faq.astro";
 import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
 import { VERKTYG } from "../verktyg.js";
 import { faqLd, websiteLd } from "@natverk/core/seo.js";
-import { harOppettider, oppetHelg } from "@natverk/core/katalog.js";
+import { harOppettider, oppetHelg, talText, slug } from "@natverk/core/katalog.js";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
 import Prisrutor from "../components/Prisrutor.astro";
 import { idagPris, kr, LP_DATUM, datumText } from "../pris.js";
 import { GUIDER } from "../guider.js";
+import { sammanfatta, funktion } from "../stationsfakta.js";
 
 const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
-const n = KAT.enheter.length;
-const sondag = KAT.enheter.filter((e) => oppetHelg(e, "sun") === true).length;
+const E = KAT.enheter;
+const n = E.length;
+const pct = (a, b) => Math.round((100 * a) / Math.max(1, b));
+const medTider = E.filter(harOppettider).length;
+const sondag = E.filter((e) => oppetHelg(e, "sun") === true).length;
 const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
+
+// Läget vid pumparna, räknat ur stationsregistret.
+const S = sammanfatta(E);
+const kedjor = S.kedjor.filter(([k]) => k !== "Fristående och övriga");
+const ovriga = S.kedjor.find(([k]) => k === "Fristående och övriga")?.[1] ?? 0;
+const bemannade = E.filter((e) => e.typRa === "bemannad").length;
+const truck = E.filter((e) => e.typRa === "truckstation").length;
+const hvo = funktion("hvo100");
+const utanHvo = KAT.kommuner.filter((k) => !k.enheter.some(hvo.test)).length;
+const perInv = KAT.kommuner.filter((k) => k.folk).map((k) => ({ k, per: Math.round(k.folk / k.enheter.length) })).sort((a, b) => a.per - b.per);
+const tatast = perInv[0], glesast = perInv.at(-1);
+
 const fragor = [
-  { fraga: `Hur många ${ORD.plur} finns det i Sverige?`, svar: `Vi listar ${n} ${ORD.plur} i ${KAT.kommuner.length} kommuner. Listan uppdateras varje natt.` },
-  storst[0] && { fraga: `Vilken kommun har flest ${ORD.plur}?`, svar: `${storst[0].namn} har flest med ${storst[0].enheter.length} st, följt av ${storst.slice(1, 3).map((k) => `${k.namn} (${k.enheter.length})`).join(" och ")}.` },
+  { fraga: "Hur många mackar är obemannade?", svar: `${talText(S.obemannade.length)} av ${talText(n)} stationer saknar personal, ${pct(S.obemannade.length, n)} procent. ${talText(bemannade)} är bemannade och ${talText(truck)} är truckstationer för tunga fordon.` },
+  kedjor.length >= 3 && { fraga: "Vilken bensinkedja har flest stationer?", svar: `${kedjor[0][0]} med ${talText(kedjor[0][1])} stationer. Sedan följer ${kedjor[1][0]} (${talText(kedjor[1][1])}) och ${kedjor[2][0]} (${talText(kedjor[2][1])}).${ovriga ? ` ${talText(ovriga)} mackar hör inte till någon kedja i vår lista.` : ""}` },
+  storst[0] && tatast && { fraga: "Var ligger bensinstationerna tätast?", svar: `I antal har ${storst[0].namn} flest, ${talText(storst[0].enheter.length)} stycken. Räknat mot folkmängden ligger ${tatast.k.namn} först med en station på ${talText(tatast.per)} invånare, medan ${glesast.k.namn} har en på ${talText(glesast.per)}.` },
 ].filter(Boolean);
 ---
 <Layout site={SITE} titel="Bensinstationer nära dig – alla mackar i Sverige"
   beskrivning={`Hitta bensinstationer nära dig – alla ${n} i Sverige med öppettider och drivmedel. ✓ Öppet nu ✓ HVO100, E85 och laddning ✓ Dagens bensinpris.`}
   jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Hitta bensinstation nära dig</h1>
-  <p class="svar">Här finns <strong>{n} {ORD.plur}</strong> i {KAT.kommuner.length} kommuner med adress{KAT.enheter.some(harOppettider) && " och öppettider"}.{sondag > 0 && <> <strong>{sondag}</strong> har öppet på söndagar.</>}</p>
+  <p class="svar">Vi har koll på <strong>{talText(n)} {ORD.plur}</strong> runt om i landet, med drivmedel, adress och, för {talText(medTider)} av dem, öppettider.{sondag > 0 && <> {pct(sondag, medTider)} procent av mackarna med kända tider har öppet även på söndagar.</>}</p>
+
+  <h2>Läget vid pumparna</h2>
+  <dl class="fakta">
+    <dt>Obemannade</dt><dd>{talText(S.obemannade.length)} stationer, {pct(S.obemannade.length, n)} procent av alla</dd>
+    {kedjor.length >= 3 && <><dt>Största kedjorna</dt><dd><a href={`/kedja/${slug(kedjor[0][0])}/`}>{kedjor[0][0]}</a> {talText(kedjor[0][1])}, {kedjor[1][0]} {talText(kedjor[1][1])}, {kedjor[2][0]} {talText(kedjor[2][1])}</dd></>}
+    <dt>Laddning för elbil</dt><dd>{talText(S.per.laddning.length)} stationer</dd>
+    <dt>Lastbilsdiesel</dt><dd>{talText(S.per.lastbil.length)} stationer, truckstationer inräknade</dd>
+    <dt>Utan HVO100</dt><dd>{utanHvo} kommuner saknar station som säljer det</dd>
+    {tatast && glesast && <><dt>Invånare per station</dt><dd>från {talText(tatast.per)} i {tatast.k.namn} till {talText(glesast.per)} i {glesast.k.namn}</dd></>}
+  </dl>
+
   <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
 
-  <h2>Flest {ORD.plur}</h2>
+  <h2>Kommuner med flest mackar</h2>
   <div class="kort">{storst.map((k) => <a href={k.href}><strong>{Plur} i {k.namn}</strong><small>{k.enheter.length} st</small></a>)}</div>
 
   <h2>Bensinpris idag</h2>

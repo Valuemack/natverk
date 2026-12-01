@@ -12,7 +12,7 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"loppis","plur":"loppisar","art":"en"};
 export const SCHEMA_TYP = "Store";
 export const TITEL_ORD = "öppettider";
-export const KALLA = "Källor: välgörenhetsorganisationernas och kedjornas egna butiksuppgifter samt OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL).";
+export const KALLA = "Källor: välgörenhetsorganisationernas och kedjornas egna butiksuppgifter samt öppna kartdata.";
 
 const TYP = {"second hand":"Second hand-butik","kupan":"Kupan / Röda Korset second hand","loppis":"Loppis","återbruk":"Återbruk","second hand outlet":"Second hand-outlet","retro":"Retrobutik","antikvariat":"Antikvariat","loppmarknad":"Loppmarknad","vintage":"Vintagebutik","secondhand-varuhus":"Second hand-varuhus"};
 const DATAFIL = resolve(process.cwd(), process.env.DATAFIL ?? "data/butiker.json");
@@ -54,7 +54,8 @@ export const SITE = {
   tema: "loppis",
   tagline: "Loppis och second hand i hela Sverige",
   tjanstText: "Oberoende guide till loppisar och second hand · Uppdateras varje natt",
-  kallor: ["Organisationernas butikssök (Röda Korset, Erikshjälpen, Myrorna, Stadsmissionen m.fl.)","© OpenStreetMap-bidragsgivare (ODbL)"],
+  kallor: ["Organisationernas butikssök (Röda Korset, Erikshjälpen, Myrorna, Stadsmissionen m.fl.)"],
+  licenser: [{ text: "Platsuppgifter och kartdata: © OpenStreetMap-bidragsgivare, tillgängliga under Open Database License (ODbL)", url: "https://www.openstreetmap.org/copyright", lanktext: "openstreetmap.org/copyright" }],
   namn: "Loppisar",
   visningsnamn: "loppisar.nu",
   url: "https://loppisar.nu",
@@ -68,6 +69,6 @@ export const SITE = {
     { namn: "Guider", href: "/guider/" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
-  sidfotText: "Källor: välgörenhetsorganisationernas och kedjornas egna butiksuppgifter samt OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL).",
+  sidfotText: "Källor: välgörenhetsorganisationernas och kedjornas egna butiksuppgifter samt öppna kartdata.",
   natverk: [],
 };

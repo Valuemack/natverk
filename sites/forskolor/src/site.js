@@ -11,7 +11,7 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"förskola","plur":"förskolor","art":"en"};
 export const SCHEMA_TYP = "Preschool";
 export const TITEL_ORD = "barngrupper";
-export const KALLA = "Källor: SCB (öppna geodata, förskolor), Skolverket (kommunala jämförelsetal) och OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL). Statistiken gäller hela kommunen, inte enskilda förskolor.";
+export const KALLA = "Källor: SCB (öppna geodata, förskolor), Skolverket (kommunala jämförelsetal) och öppna kartdata. Statistiken gäller hela kommunen, inte enskilda förskolor.";
 
 export const KAT = laddaKatalog("../skolor/data/forskolor.json", {
   harEgenSida: (e) => !!(e.gatuadress && (e.telefon || e.webb || e.extra?.inriktning)),
@@ -36,7 +36,8 @@ export const SITE = {
   tema: "skola",
   tagline: "Alla förskolor i Sverige",
   tjanstText: "Oberoende förskoleguide · Statistik från Skolverket och SCB",
-  kallor: ["SCB, öppna geodata Förskolor","Skolverket, kommunala jämförelsetal","© OpenStreetMap-bidragsgivare (ODbL)"],
+  kallor: ["SCB, öppna geodata Förskolor","Skolverket, kommunala jämförelsetal"],
+  licenser: [{ text: "Platsuppgifter och kartdata: © OpenStreetMap-bidragsgivare, tillgängliga under Open Database License (ODbL)", url: "https://www.openstreetmap.org/copyright", lanktext: "openstreetmap.org/copyright" }],
   namn: "Förskolor",
   visningsnamn: "förskolor.nu",
   url: "https://xn--frskolor-n4a.nu",
@@ -49,6 +50,6 @@ export const SITE = {
     { namn: "Källor", href: "/om/#kallor" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
-  sidfotText: "Källor: SCB (öppna geodata, förskolor), Skolverket (kommunala jämförelsetal) och OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL). Statistiken gäller hela kommunen, inte enskilda förskolor.",
+  sidfotText: "Källor: SCB (öppna geodata, förskolor), Skolverket (kommunala jämförelsetal) och öppna kartdata. Statistiken gäller hela kommunen, inte enskilda förskolor.",
   natverk: [],
 };

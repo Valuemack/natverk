@@ -16,7 +16,7 @@ export const URVAL = {
     titel: (n) => `Lekplatser med linbana – ${n} lekplatser i Sverige`,
     h1: "Lekplatser med linbana",
     filter: har("linbana"),
-    intro: (n, l) => `${n} lekplatser i ${l} län har linbana enligt kommunernas och OpenStreetMaps uppgifter.`,
+    intro: (n, l) => `${n} lekplatser i ${l} län har linbana enligt kommunernas uppgifter och öppna kartdata.`,
     fraga: "Från vilken ålder kan barn åka linbana?",
     svar: "De flesta linbanor på lekplatser är byggda för barn från ungefär fyra till fem år som själva kan hålla sig fast. Mindre barn bör åka med en vuxen bredvid.",
   },

@@ -6,5 +6,5 @@ export default defineConfig({
   site: "https://parkeringar.nu",
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [unikaKlasser(), sitemap({ filter: (url) => !url.includes("/integritet/") })],
+  integrations: [unikaKlasser(), sitemap({ filter: (url) => !url.includes("/integritet/") && !url.includes("/datakallor/") })],
 });

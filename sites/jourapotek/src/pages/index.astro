@@ -20,6 +20,13 @@ const hs = helgStatus(helg.nasta);
 const hOppna = hs.filter((x) => x.oppet);
 const storst = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Linköping", "Örebro", "Västerås", "Helsingborg", "Norrköping", "Jönköping", "Umeå", "Lund", "Borås", "Gävle", "Eskilstuna", "Karlstad"]
   .map((x) => KOMMUNER.find((k) => k.namn === x)).filter(Boolean);
+// Kvällar och söndagar i hela landet: mittenvärden för stängning och kommuner utan kvälls- eller söndagsöppet.
+const mitten = (xs) => { const v = [...xs].sort((a, b) => a - b); return v.length ? v[v.length >> 1] : null; };
+const stangerVardag = mitten(MED_TIDER.map(senastVardag).filter((m) => m > 0));
+const stangerSondag = mitten(MED_TIDER.filter((a) => oppetDag(a, "sun")).map((a) => a.stanger.sun));
+const utanSondag = KOMMUNER.filter((k) => !k.medTider.some((a) => oppetDag(a, "sun"))).length;
+const utanKvall = KOMMUNER.filter((k) => !k.medTider.some((a) => senastVardag(a) >= 20 * 60)).length;
+const lanUtanSent = LAN.filter((l) => l.kommuner.length && !l.kommuner.some((k) => k.medTider.some((a) => senastVardag(a) >= 21 * 60)));
 const senast = [...MED_TIDER].filter((a) => !a.dygnet).sort((x, y) => senastVardag(y) - senastVardag(x)).slice(0, 8);
 const fragor = [
   { fraga: "Vad är ett jourapotek?", svar: "Ett jourapotek är ett apotek med långa öppettider: sent på kvällen, på helger och ibland dygnet runt. Sverige har inget officiellt jourapotekssystem sedan apoteksmarknaden omreglerades 2009, så varje apotek bestämmer själv sina tider. Vi visar vilka som har öppet när." },
@@ -43,6 +50,11 @@ const fragor = [
     <li><a href="/oppet-tidigt/"><span class="tnamn">Öppnar senast 08</span><span class="tal">{tidigt}</span><span class="tinfo">apotek</span></a></li>
     <li><a href="/dygnet-runt/"><span class="tnamn">Dygnet runt</span><span class="tal">{dygnet.length}</span><span class="tinfo">apotek</span></a></li>
   </ul>
+
+  {stangerVardag != null && <>
+    <h2>Kvällar och söndagar i hela landet</h2>
+    <p>Mittenapoteket stänger klockan {klSlut(stangerVardag)} på vardagar{stangerSondag != null && <> och klockan {klSlut(stangerSondag)} de söndagar det har öppet</>}. Enligt apotekens egna tider saknar {utanSondag} av {KOMMUNER.length} kommuner ett söndagsöppet apotek, och i {utanKvall} kommuner har alla apotek stängt före klockan 20 på vardagskvällarna.{lanUtanSent.length > 0 && <> I {lista(lanUtanSent.map((l) => l.namn))} finns inget apotek som har öppet till 21.</>}</p>
+  </>}
 
   <h2>Jourapotek i din stad</h2>
   <ul class="kolumner">{storst.map((k) => <li><a href={`/${k.slug}/`}>Jourapotek {k.namn}</a></li>)}</ul>

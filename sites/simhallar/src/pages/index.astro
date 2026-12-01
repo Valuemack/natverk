@@ -5,27 +5,49 @@ import Faq from "@natverk/core/Faq.astro";
 import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
 import { VERKTYG } from "../verktyg.js";
 import { faqLd, websiteLd } from "@natverk/core/seo.js";
-import { harOppettider, oppetHelg } from "@natverk/core/katalog.js";
+import { harOppettider, oppetHelg, talText } from "@natverk/core/katalog.js";
+import { FOLKMANGD } from "@natverk/core/folkmangd.js";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
 import { GUIDER } from "../lib/guider.js";
+import { RIKS, MED_PRIS, pris, typMedian, harFac, SIMSKOLA_RIKS } from "../lib/bad.js";
 
 const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
-const n = KAT.enheter.length;
-const sondag = KAT.enheter.filter((e) => oppetHelg(e, "sun") === true).length;
+const E = KAT.enheter;
+const n = E.length;
+const medTider = E.filter(harOppettider).length;
+const sondag = E.filter((e) => oppetHelg(e, "sun") === true).length;
 const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
+const typer = (t) => E.filter((e) => e.typ === t).length;
+const aventyrMedian = typMedian("äventyrsbad");
+const dyrast = [...MED_PRIS].sort((a, b) => pris(b) - pris(a))[0] ?? null;
+const bastu = E.filter((e) => harFac(e, "bastu")).length;
+const utanBad = Object.keys(FOLKMANGD).length - KAT.kommuner.length;
+
 const fragor = [
-  { fraga: `Hur många ${ORD.plur} finns det i Sverige?`, svar: `Vi listar ${n} ${ORD.plur} i ${KAT.kommuner.length} kommuner. Listan uppdateras varje natt.` },
-  storst[0] && { fraga: `Vilken kommun har flest ${ORD.plur}?`, svar: `${storst[0].namn} har flest med ${storst[0].enheter.length} st, följt av ${storst.slice(1, 3).map((k) => `${k.namn} (${k.enheter.length})`).join(" och ")}.` },
+  RIKS.vuxen != null && { fraga: "Vad kostar det att bada i simhall?", svar: `En vuxenbiljett kostar i mitten ${RIKS.vuxen} kr${RIKS.barn != null ? ` och en barnbiljett ${RIKS.barn} kr` : ""}, räknat på de ${RIKS.antal} bad som publicerar priser.${aventyrMedian ? ` Äventyrsbaden ligger högre, kring ${aventyrMedian} kr för en vuxen.` : ""}` },
+  medTider > 0 && { fraga: "Har simhallarna öppet på söndagar?", svar: `${sondag} av de ${medTider} bad där vi har öppettiderna håller öppet på söndagar, ${Math.round((100 * sondag) / medTider)} procent.` },
+  SIMSKOLA_RIKS.antal > 0 && { fraga: "Vad kostar simskola för barn?", svar: `I de ${SIMSKOLA_RIKS.antal} kommuner vars prislistor vi har gått igenom kostar den billigaste simskolekursen för barn ${talText(SIMSKOLA_RIKS.barn)} kr i mittenkommunen.${SIMSKOLA_RIKS.baby ? ` Babysim ligger kring ${talText(SIMSKOLA_RIKS.baby)} kr.` : ""}` },
 ].filter(Boolean);
 ---
 <Layout site={SITE} titel="Simhallar nära dig – öppettider, priser och bassänger"
   beskrivning={`Hitta simhallar nära dig – alla ${n} simhallar, badhus och äventyrsbad i Sverige. ✓ Öppettider ✓ Entrépriser ✓ Bassänger ✓ Öppet nu.`}
   jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Hitta en simhall nära dig</h1>
-  <p class="svar">Här finns <strong>{n} {ORD.plur}</strong> i {KAT.kommuner.length} kommuner med adress{KAT.enheter.some(harOppettider) && " och öppettider"}.{sondag > 0 && <> <strong>{sondag}</strong> har öppet på söndagar.</>}</p>
+  <p class="svar">Vi har samlat <strong>{n} bad</strong> i {KAT.kommuner.length} kommuner: {typer("simhall")} simhallar, {typer("äventyrsbad")} äventyrsbad, {typer("badhus")} badhus och {typer("utomhusbad")} utomhusbad.{RIKS.vuxen != null && <> Entrén för en vuxen kostar i mitten <strong>{RIKS.vuxen} kr</strong>.</>}</p>
+
+  <h2>Simhallarna i korthet</h2>
+  <dl class="fakta">
+    {RIKS.vuxen != null && <><dt>Entré</dt><dd>vuxen {RIKS.vuxen} kr{RIKS.barn != null && <>, barn {RIKS.barn} kr</>}{RIKS.pensionar != null && <>, pensionär {RIKS.pensionar} kr</>} (mittenvärden från {RIKS.antal} bad)</dd></>}
+    {dyrast && <><dt>Dyraste vuxenentrén</dt><dd>{pris(dyrast)} kr på {dyrast.egenSida ? <a href={dyrast.href}>{dyrast.namn}</a> : dyrast.namn} i {dyrast.kommun}</dd></>}
+    {medTider > 0 && <><dt>Söndagsöppet</dt><dd>{sondag} av {medTider} bad med kända tider</dd></>}
+    {SIMSKOLA_RIKS.antal > 0 && <><dt>Simskola för barn</dt><dd>billigaste barnkursen kostar {talText(SIMSKOLA_RIKS.barn)} kr i mittenkommunen, <a href="/simskola/">priser från {SIMSKOLA_RIKS.antal} kommuner</a></dd></>}
+    {bastu > 0 && <><dt>Bastu</dt><dd>{bastu} bad har bastu</dd></>}
+    {utanBad > 0 && <><dt>Kommuner utan bad</dt><dd>{utanBad} kommuner saknar simhall i listan</dd></>}
+  </dl>
+
   <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
 
-  <h2>Flest {ORD.plur}</h2>
+  <h2>Kommuner med flest bad</h2>
   <div class="kort">{storst.map((k) => <a href={k.href}><strong>{Plur} i {k.namn}</strong><small>{k.enheter.length} st</small></a>)}</div>
 
   <h2>Guider om bad och simning</h2>
@@ -33,7 +55,7 @@ const fragor = [
 
   <Annons plats="start-1" />
 
-  <h2 id="lan">{Plur} per län och kommun</h2>
+  <h2 id="lan">Simhallar och bad per län</h2>
   {KAT.lan.map((l) => (
     <>
       <h3><a href={l.href}>{l.namn}</a> <small>({l.antal})</small></h3>

@@ -12,5 +12,5 @@ export default defineConfig({
   site: "https://loppisar.nu",
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [unikaKlasser(), sitemap({ filter: (url) => !url.includes("/integritet/") }), omdirigeringar],
+  integrations: [unikaKlasser(), sitemap({ filter: (url) => !url.includes("/integritet/") && !url.includes("/datakallor/") }), omdirigeringar],
 });

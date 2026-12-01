@@ -12,7 +12,7 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"bensinstation","plur":"bensinstationer","art":"en"};
 export const SCHEMA_TYP = "GasStation";
 export const TITEL_ORD = "öppettider och drivmedel";
-export const KALLA = "Källor: bensinbolagens egna stationsuppgifter och OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL).";
+export const KALLA = "Källor: bensinbolagens egna stationsuppgifter och öppna kartdata.";
 
 /** Drivmedel i visningsordning: nyckel, kort namn, långt namn, slug för drivmedelssida (null = ingen egen sida). */
 export const DRIVMEDEL = [
@@ -101,7 +101,8 @@ export const SITE = {
   tema: "bensin",
   tagline: "Alla bensinstationer i Sverige",
   tjanstText: "Oberoende guide till tankställen · Uppdateras varje natt",
-  kallor: ["Bensinbolagens stationssök","Kedjornas publicerade listpriser","EU-kommissionen, Weekly Oil Bulletin (CC BY 4.0)","© OpenStreetMap-bidragsgivare (ODbL)"],
+  kallor: ["Bensinbolagens stationssök","Kedjornas publicerade listpriser","EU-kommissionen, Weekly Oil Bulletin (CC BY 4.0)"],
+  licenser: [{ text: "Platsuppgifter och kartdata: © OpenStreetMap-bidragsgivare, tillgängliga under Open Database License (ODbL)", url: "https://www.openstreetmap.org/copyright", lanktext: "openstreetmap.org/copyright" }],
   namn: "Bensinstationer",
   visningsnamn: "bensinstationer.nu",
   url: "https://bensinstationer.nu",
@@ -116,6 +117,6 @@ export const SITE = {
     { namn: "Öppna prisdata (JSON)", href: "/om/#data" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
-  sidfotText: "Källor: bensinbolagens egna stationsuppgifter och OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL).",
+  sidfotText: "Källor: bensinbolagens egna stationsuppgifter och öppna kartdata.",
   natverk: [],
 };

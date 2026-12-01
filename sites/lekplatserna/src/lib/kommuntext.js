@@ -82,7 +82,7 @@ export function miljoText(k, f) {
   if (f.stangsel >= 2) s.push(`${f.stangsel} lekplatser är inhägnade, bra för de minsta.`);
   const tgSum = f.tg.a + f.tg.d + f.tg.e;
   if (tgSum >= 3) s.push(`Kommunen har bedömt tillgängligheten för ${tgSum} lekplatser: ${f.tg.a} är tillgänglighetsanpassade${f.tg.d ? `, ${f.tg.d} delvis` : ""}${f.tg.e ? ` och ${f.tg.e} inte` : ""}.`);
-  else if (f.rull.ja + f.rull.delvis >= 2) s.push(`I OpenStreetMap är ${f.rull.ja + f.rull.delvis} lekplatser markerade som helt eller delvis framkomliga med rullstol.`);
+  else if (f.rull.ja + f.rull.delvis >= 2) s.push(`I öppna kartdata är ${f.rull.ja + f.rull.delvis} lekplatser markerade som helt eller delvis framkomliga med rullstol.`);
   if (f.renov.length >= 5) {
     const sen = f.renov.filter((x) => x.ar >= 2020).length;
     s.push(`${f.renov.length} lekplatser har ett år för senaste upprustning, och ${sen} av dem är upprustade 2020 eller senare${f.renov[0] ? `, den senaste ${f.renov[0].e.namn} (${f.renov[0].ar})` : ""}.`);
@@ -94,12 +94,12 @@ export function miljoText(k, f) {
 export function leklandText(k, f) {
   if (f.lekland.length) {
     const typer = f.lekland.map((x) => `${x.namn ?? "ett namnlöst ställe"}${x.typ === "trampolinpark" ? " (trampolinpark)" : x.typ === "parkourhall" ? " (parkourhall)" : ""}`);
-    return `För regniga dagar finns ${f.lekland.length === 1 ? "ett inomhusställe" : `${f.lekland.length} inomhusställen`} i kommunen enligt OpenStreetMap: ${lista(typer)}.`;
+    return `För regniga dagar finns ${f.lekland.length === 1 ? "ett inomhusställe" : `${f.lekland.length} inomhusställen`} i kommunen enligt öppna kartdata: ${lista(typer)}.`;
   }
   const nx = f.leklandNara;
   if (!nx) return null;
   const km = Math.round(nx.km), namn = nx.x.namn ?? "ett namnlöst lekland";
-  if (km <= 15) return `${k.namn} saknar eget lekland i OpenStreetMap, men ${namn} i ${nx.x.kommun} ligger bara ${km} km bort.`;
+  if (km <= 15) return `${k.namn} saknar eget lekland i öppna kartdata, men ${namn} i ${nx.x.kommun} ligger bara ${km} km bort.`;
   if (km <= 60) return `Inget lekland finns registrerat i ${k.namn}. För en regnig dag får man åka till ${nx.x.kommun}, där ${namn} ligger cirka ${km} km fågelvägen från kommunens mitt.`;
   return `Lekland är långt borta härifrån: närmaste vi känner till, ${namn} i ${nx.x.kommun}, ligger ${km} km bort räknat fågelvägen.`;
   return null;

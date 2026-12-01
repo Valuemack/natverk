@@ -4,7 +4,7 @@ import { riktigaTider } from "../grind.js";
 import { orgNyckel } from "./organisationer.js";
 
 export const KALLNAMN = {
-  osm: "OpenStreetMap", rodakorset: "Röda Korsets butikssök", erikshjalpen: "Erikshjälpens butikslista", myrorna: "Myrornas butikslista",
+  osm: "Öppna kartdata", rodakorset: "Röda Korsets butikssök", erikshjalpen: "Erikshjälpens butikslista", myrorna: "Myrornas butikslista",
   pmu: "PMU:s butikslista", stadsmissionen: "Stadsmissionens webbplats", helamanniskan: "Hela Människans butikslista",
   humanbridge: "Lindras butikslista", emmaus: "Emmaus-föreningarnas webbplatser",
 };
@@ -44,7 +44,8 @@ export const dagarOppet = (e) => (riktigaTider(e) ? DAGAR.filter((d) => (tolkaIn
 export function tidKalla(e) {
   const k = e.kvalitet?.oppettider;
   const kalla = (e.kallor ?? []).find((x) => x.kalla === k) ?? e.kallor?.[0];
-  return kalla ? { namn: KALLNAMN[kalla.kalla] ?? kalla.kalla, url: kalla.url, hamtad: kalla.hamtad } : null;
+  // Öppna kartdata länkas till /datakallor/ (licensen står där), inte till enskilda kartobjekt.
+  return kalla ? { namn: KALLNAMN[kalla.kalla] ?? kalla.kalla, url: kalla.kalla === "osm" ? "/datakallor/" : kalla.url, hamtad: kalla.hamtad } : null;
 }
 
 /** Organisationerna (med verifierad gåvoinfo) bland butikerna, flest först. */

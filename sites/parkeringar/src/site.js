@@ -8,7 +8,7 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"parkering","plur":"parkeringar","art":"en"};
 export const SCHEMA_TYP = "ParkingFacility";
 export const TITEL_ORD = "pris och öppettider";
-export const KALLA = "Källor: kommunernas öppna data, parkeringsoperatörernas webbplatser och OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL). Kontrollera alltid skyltningen på plats.";
+export const KALLA = "Källor: kommunernas öppna data, parkeringsoperatörernas webbplatser och öppna kartdata. Kontrollera alltid skyltningen på plats.";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 const KEDJA = { trafikverket: "Trafikverket", "okänd": null };
@@ -119,8 +119,9 @@ export { maxTid, platser };
 export const SITE = {
   tema: "trafik",
   tagline: "Parkering i hela Sverige",
-  tjanstText: "Oberoende parkeringsguide · Uppgifter från kommuner, operatörer och OpenStreetMap",
-  kallor: ["Kommunernas öppna data","Parkeringsoperatörernas anläggningssidor","© OpenStreetMap-bidragsgivare (ODbL)"],
+  tjanstText: "Oberoende parkeringsguide · Uppgifter från kommuner, operatörer och öppna kartdata",
+  kallor: ["Kommunernas öppna data","Parkeringsoperatörernas anläggningssidor"],
+  licenser: [{ text: "Platsuppgifter och kartdata: © OpenStreetMap-bidragsgivare, tillgängliga under Open Database License (ODbL)", url: "https://www.openstreetmap.org/copyright", lanktext: "openstreetmap.org/copyright" }],
   namn: "Parkeringar",
   visningsnamn: "parkeringar.nu",
   url: "https://parkeringar.nu",
@@ -134,6 +135,6 @@ export const SITE = {
     { namn: "Källor", href: "/om/#kallor" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
-  sidfotText: "Källor: kommunernas öppna data, parkeringsoperatörernas webbplatser och OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL). Kontrollera alltid skyltningen på plats.",
+  sidfotText: "Källor: kommunernas öppna data, parkeringsoperatörernas webbplatser och öppna kartdata. Kontrollera alltid skyltningen på plats.",
   natverk: [],
 };

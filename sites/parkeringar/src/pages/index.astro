@@ -11,10 +11,13 @@ import { websiteLd } from "@natverk/core/seo.js";
 import { talText } from "@natverk/core/katalog.js";
 import { SITE, KAT, ORD, UPPDATERAD, MED_SIDA, KOMMUNTAXOR } from "../site.js";
 import { GUIDEGRUPPER } from "../guider.js";
-import { nyckeltal, krTim, timprisAv, tal } from "../fakta.js";
+import { nyckeltal, krTim, timprisAv, tal, vidStation } from "../fakta.js";
 
 const s = nyckeltal(KAT.enheter);
 const sidor = KAT.enheter.filter((e) => e.egenSida).length;
+const operatorer = s.operatorer.slice(0, 3);
+const station = vidStation(KAT.enheter).length;
+const gratisGrans = s.gratisTid[0] ?? null;
 const storst = [...MED_SIDA].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
 const stader = MED_SIDA.filter((k) => k.taxa).map((k) => {
   const z = k.taxa.zoner.filter((x) => x.timpris).map((x) => x.timpris);
@@ -22,7 +25,7 @@ const stader = MED_SIDA.filter((k) => k.taxa).map((k) => {
 }).sort((a, b) => b.max - a.max);
 const billigaStader = MED_SIDA.map((k) => ({ k, n: nyckeltal(k.enheter) })).filter((x) => x.n.medPris.length >= 10).sort((a, b) => a.n.medianTim - b.n.medianTim);
 const fragor = [
-  { fraga: "Hur många parkeringar finns det i Sverige?", svar: `Vi listar ${talText(s.n)} parkeringar i ${KAT.kommuner.length} kommuner, med minst ${talText(s.platser)} platser. Det är parkeringar som finns i OpenStreetMap, kommunernas öppna data eller hos de stora operatörerna – inte alla privata gårdar.` },
+  { fraga: "Hur stor är listan över parkeringar?", svar: `Den omfattar ${talText(s.n)} parkeringar i ${KAT.kommuner.length} kommuner med sammanlagt minst ${talText(s.platser)} platser. Underlaget är kommunernas öppna data, operatörernas egna uppgifter och andra öppna register, så privata gårdar och små ytor saknas ofta.` },
   stader[0] && { fraga: "Var är det dyrast att parkera på gatan?", svar: `Av städerna där vi har kontrollerat kommunens taxa har ${stader[0].k.namn} högst timpris på gatan, ${tal(stader[0].max)} kr i den dyraste zonen. ${stader.slice(1, 3).map((x) => `${x.k.namn} har som mest ${tal(x.max)} kr`).join(" och ")}.` },
   billigaStader[0] && { fraga: "Var är det billigast att parkera?", svar: `Bland kommunerna med minst tio prissatta parkeringar har ${billigaStader[0].k.namn} lägst mittenvärde, ${krTim(billigaStader[0].n.medianTim)}, följt av ${billigaStader.slice(1, 3).map((x) => `${x.k.namn} (${krTim(x.n.medianTim)})`).join(" och ")}.` },
   { fraga: "Hur hittar jag gratis parkering?", svar: `${talText(s.gratis.length)} parkeringar i vår lista är avgiftsfria. Se sidan Gratis parkering eller din kommuns sida. Många har tidsgräns och kräver p-skiva.` },
@@ -35,6 +38,15 @@ const fragor = [
   <h1>Parkering i Sverige – hitta pris och plats</h1>
   <p class="svar">Parkering i Sverige: vi listar <strong>{talText(s.n)} parkeringar</strong> i {KAT.kommuner.length} kommuner med minst {talText(s.platser)} platser. {talText(s.medPris.length)} har ett känt timpris med mittenvärdet <strong>{krTim(s.medianTim)}</strong>{s.medianDygn && <>, och ett dygn kostar i mitten {tal(s.medianDygn)} kr</>}. <strong>{talText(s.gratis.length)}</strong> är avgiftsfria och {talText(s.ladd.length)} har laddplatser för elbil.</p>
   <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
+
+  <h2>Bra att veta innan du parkerar</h2>
+  <dl class="fakta">
+    {operatorer.length > 0 && <><dt>Största operatörerna</dt><dd>{operatorer.map(([o, c], i) => <>{i > 0 && ", "}{o} ({talText(c)})</>)}</dd></>}
+    {s.dyrast && <><dt>Dyrast i listan</dt><dd>{s.dyrast.egenSida ? <a href={s.dyrast.href}>{s.dyrast.namn}</a> : s.dyrast.namn} i {s.dyrast.kommun}, {krTim(timprisAv(s.dyrast))}</dd></>}
+    {s.hcp.length > 0 && <><dt>Platser för rörelsehindrade</dt><dd>{talText(s.hcpPlatser)} platser på {talText(s.hcp.length)} parkeringar</dd></>}
+    {station > 0 && <><dt>Vid station eller resecentrum</dt><dd>{talText(station)} parkeringar</dd></>}
+    {gratisGrans && <><dt>Vanligaste tidsgränsen när det är gratis</dt><dd>{gratisGrans[0]} ({gratisGrans[1]} parkeringar)</dd></>}
+  </dl>
 
   {stader.length > 0 && <>
     <h2>Vad kostar parkering i storstäderna?</h2>
@@ -68,7 +80,7 @@ const fragor = [
     <div class="kort">{g.guider.map((x) => <a href={`/guider/${x.slug}/`}><strong>{x.namn}</strong><small>{x.text}</small></a>)}</div>
   </>)}
 
-  <h2>Flest parkeringar</h2>
+  <h2>Kommuner med flest parkeringar</h2>
   <div class="kort">{storst.map((k) => <a href={k.href}><strong>Parkering i {k.namn}</strong><small>{k.enheter.length} st</small></a>)}</div>
 
   <h2 id="lan">Parkering per län och kommun</h2>

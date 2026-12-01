@@ -5,44 +5,72 @@ import Faq from "@natverk/core/Faq.astro";
 import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
 import { VERKTYG } from "../verktyg.js";
 import { faqLd, websiteLd } from "@natverk/core/seo.js";
-import { harOppettider, oppetHelg } from "@natverk/core/katalog.js";
+import { talText } from "@natverk/core/katalog.js";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
+import { RIKET, lanStat, NPE_PERIOD } from "../lib/kommun.js";
+import { AVGIFTER } from "../lib/avgifter.js";
 
 const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
 const n = KAT.enheter.length;
-const sondag = KAT.enheter.filter((e) => oppetHelg(e, "sun") === true).length;
 const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
+const komma = (v) => v.toFixed(1).replace(".", ",");
+const lista = (xs) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
+const R = RIKET;
+
+// Andel privata vårdcentraler per län, högst och lägst.
+const lanPrivat = KAT.lan.map((l) => ({ l, p: lanStat(l.namn).privatAndel })).filter((x) => x.p != null).sort((a, b) => b.p - a.p);
+// Patientavgift för ett läkarbesök, per region (1177.se).
+const avgMin = Math.min(...AVGIFTER.map((a) => a.lakare)), avgMax = Math.max(...AVGIFTER.map((a) => a.lakare));
+const billigaRegioner = AVGIFTER.filter((a) => a.lakare === avgMin).map((a) => a.region);
+const dyraRegioner = AVGIFTER.filter((a) => a.lakare === avgMax).map((a) => a.region);
+const gratisUnder20 = AVGIFTER.filter((a) => a.fri === "under 20 år").length;
+
 const fragor = [
-  { fraga: `Hur många ${ORD.plur} finns det i Sverige?`, svar: `Vi listar ${n} ${ORD.plur} i ${KAT.kommuner.length} kommuner. Listan uppdateras varje natt.` },
-  storst[0] && { fraga: `Vilken kommun har flest ${ORD.plur}?`, svar: `${storst[0].namn} har flest med ${storst[0].enheter.length} st, följt av ${storst.slice(1, 3).map((k) => `${k.namn} (${k.enheter.length})`).join(" och ")}.` },
+  AVGIFTER.length > 0 && { fraga: "Vad kostar ett läkarbesök på vårdcentralen?", svar: `Det beror på regionen. Lägst avgift, ${avgMin} kr, har ${lista(billigaRegioner.slice(0, 3))}${billigaRegioner.length > 3 ? " med flera" : ""}, och högst har ${lista(dyraRegioner)} med ${avgMax} kr. I ${gratisUnder20} av ${AVGIFTER.length} regioner är besöket gratis för den som är under 20 år.` },
+  { fraga: "Hur många vårdcentraler drivs privat?", svar: `${talText(R.privat)} av ${talText(n)}, alltså ${R.privatAndel} procent. Övriga ${talText(R.region)} drivs av regionen. Båda sorterna ingår i vårdvalet, och du väljer själv var du vill vara listad.` },
+  R.nTider > 0 && { fraga: "Har någon vårdcentral öppet på helgen?", svar: `Enligt öppettiderna vi har för ${talText(R.nTider)} vårdcentraler är ${R.lordag.length} öppna på lördagar och ${R.sondag.length} på söndagar. När din vårdcentral har stängt kan du ringa 1177 för råd om vart du ska vända dig.` },
 ].filter(Boolean);
-const GUIDER = [
-  { href: "/1177/", namn: "1177", text: "Ring, logga in och e-tjänster" },
-  { href: "/akut-narakut-jourcentral/", namn: "Akuten, närakut eller jourcentral", text: "Vart du ska vända dig" },
-  { href: "/byta-vardcentral/", namn: "Byta vårdcentral", text: "Lista dig där du vill" },
-  { href: "/hogkostnadsskydd-frikort/", namn: "Högkostnadsskydd och frikort", text: "Med kalkylator" },
-  { href: "/vardgaranti/", namn: "Vårdgaranti", text: "0–3–90–90 och väntetider" },
-  { href: "/bvc/", namn: "BVC", text: "Besök och vaccinationer" },
-  { href: "/influensavaccin/", namn: "Influensavaccin 2026", text: "Gratis för vem?" },
-];
 ---
 <Layout site={SITE} titel="Vårdcentral nära dig – alla vårdcentraler i Sverige"
-  beskrivning={`Hitta ${ORD.plur} nära dig – alla ${n} i Sverige med adress och öppettider. ✓ Öppet nu ✓ Närmaste ${ORD.sing} ✓ Uppdateras varje natt.`}
+  beskrivning={`Hitta ${ORD.plur} nära dig – alla ${n} i Sverige med adress och öppettider. ✓ Öppet nu ✓ Närmaste ${ORD.sing} ✓ Drop-in och patientenkät.`}
   jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Hitta vårdcentral nära dig</h1>
-  <p class="svar">Här finns <strong>{n} {ORD.plur}</strong> i {KAT.kommuner.length} kommuner med adress{KAT.enheter.some(harOppettider) && " och öppettider"}.{sondag > 0 && <> <strong>{sondag}</strong> har öppet på söndagar.</>}</p>
+  <p class="svar">Här hittar du <strong>{talText(n)} {ORD.plur}</strong> fördelade på {KAT.kommuner.length} kommuner. {R.privatAndel} procent drivs av privata vårdgivare och resten av regionerna. Varje mottagning visas med öppettider och drop-in, och där det finns även hur patienterna betygsatte den.</p>
   <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
 
-  <h2>Flest {ORD.plur}</h2>
+  <h2>Primärvården i siffror</h2>
+  <div class="tabell"><table>
+    <tbody>
+      <tr><th>Har drop-in</th><td class="num">{R.dropin.length}</td></tr>
+      {R.dropinProv.length > 0 && <tr><th>Drop-in bara för provtagning</th><td class="num">{R.dropinProv.length}</td></tr>}
+      <tr><th>Går att boka tid på 1177.se</th><td class="num">{talText(R.boka.length)} ({R.bokaAndel} %)</td></tr>
+      <tr><th>Har en digital vårdentré</th><td class="num">{talText(R.digital.length)}</td></tr>
+      <tr><th>Öppet på lördagar</th><td class="num">{R.lordag.length}</td></tr>
+      <tr><th>Öppet på söndagar</th><td class="num">{R.sondag.length}</td></tr>
+      {R.nNpe > 0 && <tr><th>Tillgänglighet i patientenkäten {NPE_PERIOD}, snitt av 100</th><td class="num">{komma(R.till)}</td></tr>}
+      {AVGIFTER.length > 0 && <tr><th>Avgift för läkarbesök, beroende på region</th><td class="num">{avgMin}–{avgMax} kr</td></tr>}
+    </tbody>
+  </table></div>
+  {lanPrivat.length > 1 && <p>Andelen privata vårdcentraler skiljer sig mycket över landet. I {lanPrivat[0].l.namn} är {lanPrivat[0].p} procent privata, i {lanPrivat.at(-1).l.namn} {lanPrivat.at(-1).p} procent.{R.nNpe > 0 && <> Patientenkäten omfattar {talText(R.nNpe)} av vårdcentralerna.</>}</p>}
+
+  <h2>Störst antal vårdcentraler</h2>
   <div class="kort">{storst.map((k) => <a href={k.href}><strong>{Plur} i {k.namn}</strong><small>{k.enheter.length} st</small></a>)}</div>
 
   <h2 id="guider">Guider om vården</h2>
-  <div class="kort">{GUIDER.map((g) => <a href={g.href}><strong>{g.namn}</strong><small>{g.text}</small></a>)}</div>
+  <div class="kort">
+    <a href="/1177/"><strong>1177</strong><small>Ring, logga in och e-tjänster</small></a>
+    <a href="/akut-narakut-jourcentral/"><strong>Akuten, närakut eller jourcentral</strong><small>Vart du ska vända dig</small></a>
+    <a href="/byta-vardcentral/"><strong>Byta vårdcentral</strong><small>Lista dig där du vill</small></a>
+    <a href="/hogkostnadsskydd-frikort/"><strong>Högkostnadsskydd och frikort</strong><small>Med kalkylator</small></a>
+    <a href="/vardgaranti/"><strong>Vårdgaranti</strong><small>0–3–90–90 och väntetider</small></a>
+    <a href="/bvc/"><strong>BVC</strong><small>Besök och vaccinationer</small></a>
+    <a href="/influensavaccin/"><strong>Influensavaccin 2026</strong><small>Gratis för vem?</small></a>
+  </div>
   <p><a href="/guider/">Alla guider →</a></p>
 
   <Annons plats="start-1" />
 
-  <h2 id="lan">{Plur} per län och kommun</h2>
+  <h2 id="lan">Hitta vårdcentral i ditt län</h2>
   {KAT.lan.map((l) => (
     <>
       <h3><a href={l.href}>{l.namn}</a> <small>({l.antal})</small></h3>

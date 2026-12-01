@@ -7,6 +7,8 @@ import { VERKTYG } from "../verktyg.js";
 import { faqLd, websiteLd } from "@natverk/core/seo.js";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA, RIKET, grupp } from "../site.js";
 import { GUIDER } from "../guider.js";
+import { talText, rakna } from "@natverk/core/katalog.js";
+import { FOLKMANGD } from "@natverk/core/folkmangd.js";
 
 const n = KAT.enheter.length;
 const antal = (g) => KAT.enheter.filter((e) => grupp(e) === g).length;
@@ -14,8 +16,15 @@ const medSfi = KAT.enheter.filter((e) => e.extra?.nivaer?.includes("sfi")).lengt
 const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
 const tal = (v, d = 1) => (v == null ? "–" : Number(v).toLocaleString("sv-SE", { maximumFractionDigits: d }));
 const kv = RIKET.komvux, sf = RIKET.sfi;
+// Vem driver skolenheterna, och vilka utbildningsföretag kommunerna anlitar på entreprenad (Skolenhetsregistret).
+const huvudman = Object.fromEntries(rakna(KAT.enheter, (e) => e.extra?.huvudmanstyp));
+const entreprenad = KAT.enheter.flatMap((e) => (e.extra?.entreprenad_anordnare ?? []).filter((a) => a.anordnare && a.anordnare !== e.kedja).map((a) => ({ a: a.anordnare, e })));
+const medEntreprenad = new Set(entreprenad.map((x) => x.e)).size;
+const kommunerEntreprenad = new Set(entreprenad.map((x) => x.e.kommun)).size;
+const vanligast = rakna([...new Map(entreprenad.map((x) => [`${x.e.id}|${x.a}`, x])).values()], (x) => x.a).slice(0, 2);
+const utanEnhet = Object.keys(FOLKMANGD).length - KAT.kommuner.length;
 const fragor = [
-  { fraga: "Hur många komvuxskolor finns det i Sverige?", svar: `Skolverkets register har ${n} skolenheter för kommunal vuxenutbildning i ${KAT.kommuner.length} kommuner. ${medSfi} av dem har sfi. Många kommuner köper dessutom utbildning av privata anordnare.` },
+  { fraga: "Hur många skolor för vuxenutbildning finns det?", svar: `Skolverkets register har ${n} skolenheter för kommunal vuxenutbildning i ${KAT.kommuner.length} kommuner, och ${medSfi} av dem undervisar i sfi.${medEntreprenad ? ` Vid ${medEntreprenad} av enheterna anlitar kommunen dessutom ett utbildningsföretag på entreprenad.` : ""}` },
   kv && { fraga: "Hur många läser på komvux?", svar: `${tal(kv.elever_gymnasial, 0)} personer läste på gymnasial nivå och ${tal(kv.elever_grundlaggande, 0)} på grundläggande nivå ${kv.ar}. ${tal(kv.andel_distans_gymnasial)} % av eleverna på gymnasial nivå läste på distans.` },
   sf && { fraga: "Hur många läser sfi?", svar: `${tal(sf.elever, 0)} personer läste sfi ${sf.ar}. ${tal(sf.andel_godkanda_av_avslutade_eller_avbrutna)} % av de avslutade eller avbrutna kurserna blev godkända.` },
   { fraga: "Hur söker man till komvux?", svar: "Du söker hos kommunen där du är folkbokförd, oftast via kommunens e-tjänst. Vill du läsa i en annan kommun kan din hemkommun ofta ordna det genom samverkansavtal." },
@@ -26,14 +35,23 @@ const fragor = [
   beskrivning={`Alla ${n} komvuxskolor och sfi-skolor i Sverige med adress, utbildningsnivåer och statistik per kommun. ✓ Grundläggande och gymnasial ✓ Sfi ✓ Så söker du.`}
   jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Hitta komvux i din kommun</h1>
-  <p class="svar">Här finns <strong>{n} skolenheter</strong> för vuxenutbildning i {KAT.kommuner.length} kommuner: {antal("komvux")} för komvux, {antal("sfi")} renodlade sfi-skolor och {antal("anpassad")} för anpassad utbildning. Välj din kommun för att se skolor, anordnare och hur kommunen står sig mot riket.</p>
+  <p class="svar">Vuxenutbildningen bedrivs vid <strong>{n} skolenheter</strong> i {KAT.kommuner.length} kommuner. {antal("komvux")} är komvuxskolor, {antal("sfi")} är renodlade sfi-skolor och {antal("anpassad")} ger anpassad utbildning. På kommunens sida ser du skolorna, vilka anordnare kommunen använder och hur kommunen står sig mot riket.</p>
   <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
   <p><a class="knapp" href="/csn/">Räkna ut CSN för komvux 2027 →</a></p>
+
+  <h2>Vem driver skolorna?</h2>
+  <dl class="fakta">
+    <dt>Kommunen själv</dt><dd>{talText(huvudman.kommunal ?? 0)} skolenheter</dd>
+    {huvudman.kommunalförbund > 0 && <><dt>Kommunalförbund</dt><dd>{huvudman.kommunalförbund} skolenheter, där flera kommuner driver utbildningen tillsammans</dd></>}
+    {huvudman.region > 0 && <><dt>Region</dt><dd>{huvudman.region} skolenheter</dd></>}
+    {medEntreprenad > 0 && <><dt>Företag på entreprenad</dt><dd>vid {medEntreprenad} skolenheter i {kommunerEntreprenad} kommuner{vanligast.length === 2 && <>, oftast {vanligast[0][0]} ({vanligast[0][1]}) och {vanligast[1][0]} ({vanligast[1][1]})</>}</dd></>}
+    {utanEnhet > 0 && <><dt>Utan egen skolenhet</dt><dd>{utanEnhet} kommuner har ingen skolenhet i registret</dd></>}
+  </dl>
 
   <h2>Guider om komvux</h2>
   <div class="kort">{GUIDER.map((g) => <a href={g.href}><strong>{g.namn}</strong><small>{g.text}</small></a>)}</div>
 
-  <h2>Flest skolenheter</h2>
+  <h2>Kommuner med flest skolenheter</h2>
   <div class="kort">{storst.map((k) => <a href={k.href}><strong>Komvux i {k.namn}</strong><small>{k.enheter.length} skolenheter</small></a>)}</div>
 
   {kv && sf && <>

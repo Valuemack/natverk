@@ -5,27 +5,55 @@ import Faq from "@natverk/core/Faq.astro";
 import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
 import { VERKTYG } from "../verktyg.js";
 import { faqLd, websiteLd } from "@natverk/core/seo.js";
-import { harOppettider, oppetHelg } from "@natverk/core/katalog.js";
+import { harOppettider, oppetHelg, talText } from "@natverk/core/katalog.js";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
 import { GUIDER } from "../lib/guider.js";
+import { RIKET, AR, topplista, komma, heltal } from "../lib/kb.js";
 
 const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
-const n = KAT.enheter.length;
-const sondag = KAT.enheter.filter((e) => oppetHelg(e, "sun") === true).length;
+const E = KAT.enheter;
+const n = E.length;
+const medTider = E.filter(harOppettider).length;
+const sondag = E.filter((e) => oppetHelg(e, "sun") === true).length;
+const huvud = E.filter((e) => e.typ === "huvudbibliotek").length;
+const filialer = E.filter((e) => e.typ === "filial").length;
+const kombinerade = E.filter((e) => e.extra?.integrerat_skolbibliotek).length;
 const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
+const ettBibliotek = KAT.kommuner.filter((k) => k.enheter.length === 1).length;
+
+// KB:s officiella statistik: riket och den kommun (minst 10 000 invånare) som ligger högst.
+const toppen = (falt) => topplista(falt, 1, { minInv: 10000 })[0] ?? null;
+const rader = RIKET ? [
+  { namn: "Fysiska besök per invånare", riket: komma(RIKET.besok), topp: toppen("besok"), fmt: (v) => komma(v) },
+  { namn: "Fysiska lån per invånare", riket: komma(RIKET.lan), topp: toppen("lan"), fmt: (v) => komma(v) },
+  { namn: "Aktiva låntagare, andel av invånarna", riket: `${heltal(RIKET.aktiva)} %`, topp: toppen("aktiva"), fmt: (v) => `${heltal(v)} %` },
+  { namn: "Driftkostnad per invånare", riket: `${heltal(RIKET.kostnad)} kr`, topp: toppen("kostnad"), fmt: (v) => `${heltal(v)} kr` },
+] : [];
+
 const fragor = [
-  { fraga: `Hur många ${ORD.plur} finns det i Sverige?`, svar: `Vi listar ${n} ${ORD.plur} i ${KAT.kommuner.length} kommuner. Listan uppdateras varje natt.` },
-  storst[0] && { fraga: `Vilken kommun har flest ${ORD.plur}?`, svar: `${storst[0].namn} har flest med ${storst[0].enheter.length} st, följt av ${storst.slice(1, 3).map((k) => `${k.namn} (${k.enheter.length})`).join(" och ")}.` },
+  RIKET && { fraga: "Hur ofta går svenskarna till biblioteket?", svar: `KB räknade ${komma(RIKET.summaBesok / 1e6)} miljoner fysiska besök på folkbiblioteken under ${AR}, ${komma(RIKET.besok)} per invånare. Lånen var ${komma(RIKET.lan)} per invånare.` },
+  RIKET && { fraga: "Vad betyder meröppet?", svar: `Biblioteket går att besöka med lånekort och pinkod när ingen personal är på plats. ${RIKET.medMeroppet} av ${RIKET.antal} kommuner hade meröppet på minst ett bibliotek under ${AR}.` },
+  storst.length >= 3 && { fraga: "Var finns flest bibliotek?", svar: `${storst[0].namn} har ${storst[0].enheter.length}, ${storst[1].namn} ${storst[1].enheter.length} och ${storst[2].namn} ${storst[2].enheter.length}. I ${ettBibliotek} kommuner finns bara ett bibliotek.` },
 ].filter(Boolean);
 ---
 <Layout site={SITE} titel="Bibliotek nära dig – öppettider för alla bibliotek"
-  beskrivning={`Hitta ${ORD.plur} nära dig – alla ${n} i Sverige med adress och öppettider. ✓ Öppet nu ✓ Närmaste ${ORD.sing} ✓ Uppdateras varje natt.`}
+  beskrivning={`Hitta ${ORD.plur} nära dig – alla ${n} i Sverige med adress och öppettider. ✓ Öppet nu ✓ Meröppet ✓ KB:s statistik för din kommun.`}
   jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Hitta bibliotek nära dig</h1>
-  <p class="svar">Här finns <strong>{n} {ORD.plur}</strong> i {KAT.kommuner.length} kommuner med adress{KAT.enheter.some(harOppettider) && " och öppettider"}.{sondag > 0 && <> <strong>{sondag}</strong> har öppet på söndagar.</>}</p>
+  <p class="svar">I listan finns <strong>{huvud} huvudbibliotek</strong> och <strong>{talText(filialer)} filialer</strong>, plus bokbussar och utlåningsställen, sammanlagt {talText(n)} {ORD.plur} i {KAT.kommuner.length} kommuner.{medTider > 0 && <> Öppettider finns för {talText(medTider)} av dem{sondag > 0 && <>, och {sondag} av dessa är öppna på söndagar</>}.</>}</p>
   <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
 
-  <h2>Flest {ORD.plur}</h2>
+  {rader.length > 0 && <>
+    <h2>Biblioteksåret {AR} i korthet</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Nyckeltal</th><th class="num">Hela landet</th><th>Högst, kommuner över 10 000 invånare</th></tr></thead>
+      <tbody>{rader.map((r) => <tr><td>{r.namn}</td><td class="num">{r.riket}</td><td>{r.topp ? <>{r.topp.namn}, {r.fmt(r.topp.varde)}</> : "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p>I mittenkommunen har biblioteket med längst öppettid öppet {heltal(RIKET.medianTimmar)} timmar i veckan. <a href="/guider/meroppet-bibliotek/">Meröppet</a> fanns i {RIKET.medMeroppet} kommuner och bokbuss eller bokbåt i {RIKET.medBokbuss}.{kombinerade > 0 && <> {kombinerade} av biblioteken i vår lista är kombinerade folk- och skolbibliotek.</>}</p>
+    <p class="kalla">Nyckeltalen kommer från Kungliga bibliotekets officiella biblioteksstatistik för {AR}.</p>
+  </>}
+
+  <h2>Kommuner med många bibliotek</h2>
   <div class="kort">{storst.map((k) => <a href={k.href}><strong>{Plur} i {k.namn}</strong><small>{k.enheter.length} st</small></a>)}</div>
 
   <h2>Guider om biblioteket</h2>
@@ -33,7 +61,7 @@ const fragor = [
 
   <Annons plats="start-1" />
 
-  <h2 id="lan">{Plur} per län och kommun</h2>
+  <h2 id="lan">Bibliotek i varje län</h2>
   {KAT.lan.map((l) => (
     <>
       <h3><a href={l.href}>{l.namn}</a> <small>({l.antal})</small></h3>

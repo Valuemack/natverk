@@ -9,6 +9,7 @@ import "../styles/sajt.css";
 import {
   SITE, IDAG, AR, UPPDATERAD, MANADER, VARIANTER, UTAN_NAMNSDAG, namnPaDag, mmddAv, dagText, dagHref, namnHref, manadHref,
   lista, plusDagar, veckodag, iso, barare, tal, UTAN_NAMN, helgnamn, ANTAL_NU, ANTAL_SEN, NYA_AR, beskriv, konAndel, kalenderHref, KALENDER_AR,
+  ALLA_NAMN, giltigt, SCB_TOTALT,
 } from "../site.js";
 import Sok from "../components/Sok.astro";
 import DagSkript from "../components/DagSkript.astro";
@@ -42,6 +43,12 @@ const fakta = idag.flatMap((n) => {
   if (tr && tr.ord !== "ligger ungefär still") ut.push(`${n.namn} ${tr.ord} bland nyfödda: i snitt ${tal(Math.round(tr.nu))} barn per år 2018–2022 mot ${tal(Math.round(tr.fore))} åren 2013–2017.`);
   return ut;
 });
+// Så många firar: SCB:s tilltalsnamn 2020 för almanackans namn, dagens namn och veckans största namnsdag.
+const almanacka = ALLA_NAMN.filter((n) => giltigt(n) && barare(n) > 0);
+const iAlmanackan = almanacka.reduce((s, n) => s + barare(n), 0);
+const idagStat = idag.map((n) => ({ namn: n.namn, b: barare(n), al: medelalder(n.namn)?.total ?? null, s: scb(n.namn) })).filter((x) => x.b > 0);
+const idagSumma = idagStat.reduce((s, x) => s + x.b, 0);
+const storstaDag = vecka.map((d, i) => ({ ...d, i, b: d.namn.reduce((s, n) => s + barare(n), 0) })).sort((a, b) => b.b - a.b)[0];
 const visste = fakta[IDAG.getUTCDate() % Math.max(1, fakta.length)] ?? null;
 const urs = flest ? ursprung(flest.namn) : null;
 
@@ -108,6 +115,17 @@ const titel = idagText
       </li>
     ))}
   </ul>
+
+  <h2>Så många firar namnsdag</h2>
+  {SCB_TOTALT?.personer > 0 && <p>Almanackans {ANTAL_NU} namn är tilltalsnamn för {tal(iAlmanackan)} personer, {Math.round((100 * iAlmanackan) / SCB_TOTALT.personer)} procent av alla som SCB räknade år 2020. Övriga bär något av {tal(SCB_TOTALT.namn - almanacka.length)} namn som inte står i almanackan, och de kan fira den 1 januari eller på dagen för ett liknande namn.</p>}
+  {idagStat.length > 0 && <div data-byggdagsfakta>
+    <p>{idagStat.length > 1 ? <>Dagens namn bärs av {tal(idagSumma)} personer tillsammans.</> : <>{idagStat[0].namn} är tilltalsnamn för {tal(idagSumma)} personer.</>}</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Namn</th><th class="num">Har namnet som tilltalsnamn</th><th class="num">Medelålder</th><th>Kön</th></tr></thead>
+      <tbody>{idagStat.map((x) => <tr><td><a href={namnHref(x.namn)}>{x.namn}</a></td><td class="num">{tal(x.b)}</td><td class="num">{x.al != null ? `${komma(x.al)} år` : "–"}</td><td>{x.s ? konAndel(x.s.K, x.s.M) ?? "–" : "–"}</td></tr>)}</tbody>
+    </table></div>
+  </div>}
+  {storstaDag?.b > 0 && <p data-byggdagsfakta>Störst av veckans namnsdagar är {storstaDag.i === 0 ? "dagens" : storstaDag.i === 1 ? "morgondagens" : `${veckodag(storstaDag.dt)}ens, den ${dagText(storstaDag.k)}`}, då {lista(storstaDag.namn.map((n) => n.namn))} firar, sammanlagt {tal(storstaDag.b)} personer.</p>}
 
   <Annons plats="start-1" />
 

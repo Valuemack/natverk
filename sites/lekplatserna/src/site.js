@@ -11,7 +11,7 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"lekplats","plur":"lekplatser","art":"en"};
 export const SCHEMA_TYP = "Playground";
 export const TITEL_ORD = "utrustning";
-export const KALLA = "Källor: kommunernas öppna data och OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL).";
+export const KALLA = "Källor: kommunernas öppna data och öppna kartdata.";
 
 /** Utrustning med svensk visningsform, i den ordning den visas. */
 export const UTRUSTNING = {
@@ -69,8 +69,9 @@ export const SITE = {
   rost: ROST,
   tema: "natur",
   tagline: "Lekplatser i hela Sverige",
-  tjanstText: "Oberoende lekplatsguide · Uppgifter från kommuner och OpenStreetMap",
-  kallor: ["Kommunernas öppna data","© OpenStreetMap-bidragsgivare (ODbL)"],
+  tjanstText: "Oberoende lekplatsguide · Uppgifter från kommuner och öppna kartdata",
+  kallor: ["Kommunernas öppna data"],
+  licenser: [{ text: "Platsuppgifter och kartdata: © OpenStreetMap-bidragsgivare, tillgängliga under Open Database License (ODbL)", url: "https://www.openstreetmap.org/copyright", lanktext: "openstreetmap.org/copyright" }],
   namn: "Lekplatserna",
   visningsnamn: "lekplatserna.nu",
   url: "https://lekplatserna.nu",
@@ -83,7 +84,7 @@ export const SITE = {
     { namn: "Källor", href: "/om/#kallor" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
-  sidfotText: "Källor: kommunernas öppna data och OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL).",
+  sidfotText: "Källor: kommunernas öppna data och öppna kartdata.",
   natverk: [],
 };
 
