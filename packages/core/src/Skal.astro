@@ -1,0 +1,139 @@
+---
+// Sidskalet (allt i <body> runt innehållet): sidhuvud, meny, brödsmulor, sidfot.
+// Varje sajt får sitt eget skal enligt stilar.js – samma innehåll, olika uppbyggnad.
+// Används av Layout.astro och av sajter med egen layout (t.ex. namnsdag).
+import { TEMAN } from "./teman.js";
+import { stilFor } from "./stilar.js";
+
+const { site, smulor = [], uppdaterad } = Astro.props;
+const tema = site.tema ?? "kalender";
+const stil = stilFor(tema);
+const skal = stil.skal;
+const ikon = stil.logga
+  ? `<img src="/logga.webp" width="96" height="96" alt="" decoding="async">`
+  : (TEMAN[tema]?.logga ?? "");
+const tjanst = site.tjanstText ?? "Oberoende informationstjänst";
+const har = (href) => (Astro.url.pathname === href ? "page" : undefined);
+const kolumnFot = stil.fot === "kolumner" || stil.fot === "mork";
+const ar = new Date().getFullYear();
+const ansvar = `© ${ar} ${site.organisation}. Oberoende tjänst – inte ansluten till någon myndighet, region eller kedja.`;
+---
+{skal === "list" && (
+  <div class="tjanstelist"><div class="ram"><span>{tjanst}</span>{uppdaterad && <span>Uppdaterad {uppdaterad}</span>}</div></div>
+)}
+{skal === "tidning" && (
+  <div class="datumrad"><div class="ram">{uppdaterad && <span>Uppdaterad <time datetime={uppdaterad}>{uppdaterad}</time></span>}<span>{tjanst}</span></div></div>
+)}
+
+{skal === "sido" ? (
+  <div class="sidoskal">
+    <header class="sidopanel">
+      <a class="logga" href="/">
+        <span class="logga-ikon" set:html={ikon} />
+        <span class="logga-text"><strong>{site.visningsnamn}</strong>{site.tagline && <small>{site.tagline}</small>}</span>
+      </a>
+      <nav class="sidomeny" aria-label="Huvudmeny">
+        {site.meny.map((m) => <a href={m.href} aria-current={har(m.href)}>{m.namn}</a>)}
+      </nav>
+      <p class="sido-info">{tjanst}{uppdaterad && <><br />Uppdaterad {uppdaterad}</>}</p>
+    </header>
+    <div class="sido-innehall">
+      <main id="innehall">
+        {smulor.length > 1 && (
+          <nav class="smulor" aria-label="Brödsmulor"><ol>
+            {smulor.map((s, i) => <li>{i < smulor.length - 1 ? <a href={s.href}>{s.namn}</a> : <span aria-current="page">{s.namn}</span>}</li>)}
+          </ol></nav>
+        )}
+        <slot />
+      </main>
+      <footer class={`botten fot-${stil.fot}`}>
+        <div class="fotinnehall">
+          <nav aria-label="Sidfot">{site.sidfot.map((m) => <a href={m.href}>{m.namn}</a>)}</nav>
+          {site.natverk?.length > 0 && <p class="natverk">Fler nyttiga sajter: {site.natverk.map((n, i) => <>{i > 0 && " · "}<a href={n.href}>{n.namn}</a></>)}</p>}
+          {site.kallor?.length > 0 && <p class="kallor-rad"><strong>Datakällor:</strong> {site.kallor.join(" · ")}</p>}
+          <p>{site.sidfotText}</p>
+          <p>{ansvar}</p>
+        </div>
+      </footer>
+    </div>
+  </div>
+) : (
+  <>
+    <header class={`topp topp-${skal}`}>
+      {skal === "band" ? (
+        <>
+          <div class="band"><div class="ram">
+            <a class="logga" href="/">
+              <span class="logga-ikon" set:html={ikon} />
+              <span class="logga-text"><strong>{site.visningsnamn}</strong>{site.tagline && <small>{site.tagline}</small>}</span>
+            </a>
+            <p class="band-info">{tjanst}</p>
+          </div></div>
+          <nav class="menyrad" aria-label="Huvudmeny"><div class="ram">
+            {site.meny.map((m) => <a href={m.href} aria-current={har(m.href)}>{m.namn}</a>)}
+          </div></nav>
+        </>
+      ) : skal === "centrerad" || skal === "tidning" ? (
+        <>
+          <div class="ram mast">
+            <a class="logga" href="/">
+              <span class="logga-ikon" set:html={ikon} />
+              <span class="logga-text"><strong>{site.visningsnamn}</strong>{site.tagline && <small>{site.tagline}</small>}</span>
+            </a>
+          </div>
+          <nav class="flikar" aria-label="Huvudmeny"><div class="ram">
+            {site.meny.map((m) => <a href={m.href} aria-current={har(m.href)}>{m.namn}</a>)}
+          </div></nav>
+        </>
+      ) : (
+        <div class="ram">
+          <a class="logga" href="/">
+            <span class="logga-ikon" set:html={ikon} />
+            <span class="logga-text"><strong>{site.visningsnamn}</strong>{site.tagline && <small>{site.tagline}</small>}</span>
+          </a>
+          <nav aria-label="Huvudmeny">
+            {site.meny.map((m) => <a href={m.href} aria-current={har(m.href)}>{m.namn}</a>)}
+          </nav>
+        </div>
+      )}
+    </header>
+    <main class="ram" id="innehall">
+      {smulor.length > 1 && (
+        <nav class="smulor" aria-label="Brödsmulor"><ol>
+          {smulor.map((s, i) => <li>{i < smulor.length - 1 ? <a href={s.href}>{s.namn}</a> : <span aria-current="page">{s.namn}</span>}</li>)}
+        </ol></nav>
+      )}
+      <slot />
+      {uppdaterad && skal !== "tidning" && <p class="uppdaterad">Uppdaterad <time datetime={uppdaterad}>{uppdaterad}</time></p>}
+    </main>
+    {(skal === "centrerad" || skal === "kompakt" || skal === "band") && (
+      <div class="tjanstelist tjanst-nere"><div class="ram"><span>{tjanst}</span>{uppdaterad && skal !== "band" && <span>Uppdaterad {uppdaterad}</span>}</div></div>
+    )}
+    <footer class={`botten fot-${stil.fot}`}>
+      {kolumnFot ? (
+        <div class="ram fotgrid">
+          <div class="fot-om">
+            <strong>{site.visningsnamn}</strong>
+            <p>{site.sidfotText}</p>
+          </div>
+          <nav aria-label="Sidfot">{site.sidfot.map((m) => <a href={m.href}>{m.namn}</a>)}</nav>
+          {site.natverk?.length > 0 && (
+            <div class="fot-natverk"><strong>Fler nyttiga sajter</strong><ul>{site.natverk.map((n) => <li><a href={n.href}>{n.namn}</a></li>)}</ul></div>
+          )}
+          {site.kallor?.length > 0 && (
+            <div class="fot-kallor"><strong>Datakällor</strong><ul>{site.kallor.map((k) => <li>{k}</li>)}</ul></div>
+          )}
+          <p class="fot-ansvar">{ansvar}</p>
+        </div>
+      ) : (
+        <div class="ram">
+          <nav aria-label="Sidfot">{site.sidfot.map((m) => <a href={m.href}>{m.namn}</a>)}</nav>
+          {site.natverk?.length > 0 && <p class="natverk">Fler nyttiga sajter: {site.natverk.map((n, i) => <>{i > 0 && " · "}<a href={n.href}>{n.namn}</a></>)}</p>}
+          {site.kallor?.length > 0 && <p class="kallor-rad"><strong>Datakällor:</strong> {site.kallor.join(" · ")}</p>}
+          <p>{site.sidfotText}</p>
+          <p>{ansvar}</p>
+        </div>
+      )}
+    </footer>
+  </>
+)}

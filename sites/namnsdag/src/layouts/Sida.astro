@@ -2,10 +2,12 @@
 // Namnsdagssajtens layout: samma struktur och CSS som @natverk/core/Layout.astro, plus det core inte har:
 // OG-bild (1200×630) och Twitter-kort med titel/bild, och JSON-LD för WebPage (dateModified),
 // Organization och – på startsidan – WebSite med SearchAction. Övrig JSON-LD skickas in via `jsonld`.
-// (Core ändras inte här; om core får samma stöd kan sajten gå tillbaka till core-layouten.)
+// Sidskalet (sidhuvud, meny, sidfot) kommer från @natverk/core/Skal.astro precis som för övriga sajter.
 import "@natverk/core/bas.css";
+import "@natverk/core/stilar.css";
+import Skal from "@natverk/core/Skal.astro";
+import { ikonLankar, stilVar, kroppKlass } from "@natverk/core/stilar.js";
 import { abs, breadcrumbLd, kortaBesk } from "@natverk/core/seo.js";
-import { TEMAN } from "@natverk/core/teman.js";
 
 const { site, titel: titelRa, beskrivning: beskrivningRa, sokvag = Astro.url.pathname, smulor = [], jsonld = [],
   uppdaterad, noindex = false, ogTyp = "website", ogBild = "/og/standard.png", ogAlt, sidtyp = "WebPage" } = Astro.props;
@@ -13,10 +15,9 @@ const canonical = abs(site, sokvag);
 const beskrivning = kortaBesk(beskrivningRa);
 const titel = String(titelRa ?? "").replace(/­/g, "");
 const tema = site.tema ?? "kalender";
-const logga = TEMAN[tema]?.logga ?? "";
 const bild = abs(site, ogBild);
 const bildAlt = ogAlt ?? titel;
-const org = { "@type": "Organization", "@id": `${site.url}/#org`, name: site.organisation, url: `${site.url}/`, logo: abs(site, "/favicon.svg") };
+const org = { "@type": "Organization", "@id": `${site.url}/#org`, name: site.organisation, url: `${site.url}/`, logo: abs(site, "/favicon-192.png") };
 const startsida = sokvag === "/";
 const grund = [
   { "@context": "https://schema.org", ...org },
@@ -59,55 +60,13 @@ const allaLd = [...grund, ...(smulor.length > 1 ? [breadcrumbLd(site, smulor)] :
     <meta name="twitter:image" content={bild} />
     <meta name="twitter:image:alt" content={bildAlt} />
     <meta name="theme-color" content={site.farg} />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <style set:html={`:root{--farg:${site.farg}}`}></style>
+    <Fragment set:html={ikonLankar(tema)} />
+    <style set:html={stilVar(site)}></style>
     {allaLd.map((ld) => <script type="application/ld+json" set:html={JSON.stringify(ld)} />)}
   </head>
-  <body class={`tema-${tema}`}>
+  <body class={kroppKlass(tema)}>
     <a class="hoppa" href="#innehall">Till innehållet</a>
-    <div class="tjanstelist">
-      <div class="ram">
-        <span>{site.tjanstText ?? "Oberoende informationstjänst"}</span>
-        {uppdaterad && <span>Uppdaterad {uppdaterad}</span>}
-      </div>
-    </div>
-    <header class="topp">
-      <div class="ram">
-        <a class="logga" href="/">
-          <span class="logga-ikon" set:html={logga} />
-          <span class="logga-text"><strong>{site.visningsnamn}</strong>{site.tagline && <small>{site.tagline}</small>}</span>
-        </a>
-        <nav aria-label="Huvudmeny">
-          {site.meny.map((m) => <a href={m.href} aria-current={Astro.url.pathname === m.href ? "page" : undefined}>{m.namn}</a>)}
-        </nav>
-      </div>
-    </header>
-    <main class="ram" id="innehall">
-      {smulor.length > 1 && (
-        <nav class="smulor" aria-label="Brödsmulor">
-          <ol>
-            {smulor.map((s, i) => (
-              <li>{i < smulor.length - 1 ? <a href={s.href}>{s.namn}</a> : <span aria-current="page">{s.namn}</span>}</li>
-            ))}
-          </ol>
-        </nav>
-      )}
-      <slot />
-      {uppdaterad && <p class="uppdaterad">Uppdaterad <time datetime={uppdaterad}>{uppdaterad}</time></p>}
-    </main>
-    <footer class="botten">
-      <div class="ram">
-        <nav aria-label="Sidfot">
-          {site.sidfot.map((m) => <a href={m.href}>{m.namn}</a>)}
-        </nav>
-        {site.natverk?.length > 0 && (
-          <p class="natverk">Fler nyttiga sajter: {site.natverk.map((n, i) => <>{i > 0 && " · "}<a href={n.href}>{n.namn}</a></>)}</p>
-        )}
-        {site.kallor?.length > 0 && <p class="kallor-rad"><strong>Datakällor:</strong> {site.kallor.join(" · ")}</p>}
-        <p>{site.sidfotText}</p>
-        <p>© {new Date().getFullYear()} {site.organisation}. Oberoende tjänst – inte ansluten till någon myndighet.</p>
-      </div>
-    </footer>
+    <Skal site={site} smulor={smulor} uppdaterad={uppdaterad}><slot /></Skal>
     <slot name="skript" />
   </body>
 </html>

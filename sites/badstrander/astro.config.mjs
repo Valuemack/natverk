@@ -1,9 +1,10 @@
 import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
+import unikaKlasser from "@natverk/core/unika-klasser.mjs";
 
 export default defineConfig({
   site: "https://xn--badstrnder-v5a.se",
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [sitemap({ filter: (url) => !url.includes("/integritet/") })],
+  integrations: [unikaKlasser(), sitemap({ filter: (url) => !url.includes("/integritet/") })],
 });
