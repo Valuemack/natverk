@@ -1,7 +1,6 @@
 // bensinstationer.nu:s egen röst för katalogmallarna (se packages/core/src/rost.js).
 // Vinkel: drivmedel och pris – vad stationen säljer och kedjans listpris, inte bara öppettider.
-import { veckoSammanfattning, kmText as km2, talText as tt2 } from "@natverk/core/katalog.js";
-const sonText = (e) => veckoSammanfattning({ sun: e.oppettider.sun }).replace(/^sön /, "");
+import { kmText as km2 } from "@natverk/core/katalog.js";
 
 export const ROST = {
   enhetTitel: ({ titelNamn: n, plats, harOrt }) => [
@@ -18,14 +17,14 @@ export const ROST = {
     fler: (k) => `Fler stationer i ${k.namn}`,
   },
   ordning: { enhet: ["slot", "tider", "helg", "kontakt", "nara"] },
-  lage: ({ e, iKommunen, kommun, perInv }) => `${iKommunen === 1 ? `${e.namn} är den enda stationen vi har i ${kommun.namn}.` : `${kommun.namn} har ${iKommunen} bensinstationer i vår lista.`}${perInv ? ` Det motsvarar en station per ${tt2(perInv)} invånare.` : ""}`,
-  tidNot: "Obemannade pumpar har ofta öppet dygnet runt även när butiken är stängd.",
+  // Bara antalet i kommunen (kommunnamnet först gör meningen unik). Täthet per invånare står på kommunsidan, inte på varje station.
+  lage: ({ e, iKommunen, kommun }) => (iKommunen === 1 ? `${e.namn} är den enda stationen vi har i ${kommun.namn}.` : `${kommun.namn} har ${iKommunen} bensinstationer i vår lista.`),
+  tidNot: null,
   faq: {
-    enhet: ({ e, sondag, nara, vs }) => [
-      vs && { fraga: `Vilka tider har ${e.namn}?`, svar: `Butiken har öppet ${vs}.` },
+    // Öppettider och söndagstider står redan i tabellen ovanför; frågorna upprepade dem på över 900 sidor.
+    enhet: ({ e, nara }) => [
       e.gatuadress && { fraga: `Var ligger ${e.namn}?`, svar: `På ${e.gatuadress}${e.ort ? ` i ${e.ort}` : ""}.` },
       e.kedja && { fraga: `Vilken kedja tillhör ${e.namn}?`, svar: `${e.kedja}.` },
-      sondag && { fraga: `Går det att tanka på ${e.namn} på söndag?`, svar: sondag.length ? `Ja, stationen har öppet söndagar ${sonText(e)}.` : "Butiken har stängt på söndagar, men obemannade pumpar kan vara öppna." },
       nara[0] && { fraga: `Var ligger närmaste andra bensinstation?`, svar: `${nara[0].enhet.namn}, cirka ${km2(nara[0].km)} från ${e.namn}.` },
     ],
   },

@@ -8,9 +8,11 @@ import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
 import { VERKTYG } from "../verktyg.js";
 import { websiteLd } from "@natverk/core/seo.js";
 import { rakna, slug, talText, invanarePer, FOLK_SVERIGE } from "@natverk/core/katalog.js";
-import OmUppgifterna from "../components/OmUppgifterna.astro";
-import { ORG } from "../lib/organisationer.js";
-import { kategori, sondagsoppen, lordagsoppen, organisationer, listaText, timmarVecka } from "../lib/butik.js";
+import { ORG, orgNyckel } from "../lib/organisationer.js";
+import { KEDJOR } from "../lib/kedjor.js";
+import { kategori, sondagsoppen, lordagsoppen, organisationer, listaText, timmarVecka, KALLNAMN } from "../lib/butik.js";
+import { tidsprofil, kvallsoppen } from "../lib/gavodata.js";
+import { veckoprofil, flestSamtidigt, bastaDag } from "../lib/veckostat.js";
 import { riktigaTider } from "../grind.js";
 import { GUIDER } from "../guider.js";
 import { SITE, KAT, UPPDATERAD, KALLA } from "../site.js";
@@ -39,10 +41,30 @@ const fragor = [
   { fraga: "Var finns flest loppisar?", svar: `Flest butiker har ${storst[0].namn}, ${storst[0].enheter.length} stycken. Efter kommer ${listaText(storst.slice(1, 4).map((k) => `${k.namn} med ${k.enheter.length}`))}.` },
   median && { fraga: "Hur länge har en second hand-butik öppet?", svar: `Mittenvärdet är ${median} timmar i veckan bland butikerna med kända tider. Många välgörenhetsbutiker drivs av volontärer och har öppet bara några dagar i veckan, så kontrollera tiderna innan du åker.` },
 ].filter(Boolean);
+// Veckan i siffror för alla butiker med kända tider.
+const profil = veckoprofil(E);
+const bast = bastaDag(profil);
+const lorTopp = flestSamtidigt(E, "sat"), sonTopp = flestSamtidigt(E, "sun");
+const kvall = E.filter(kvallsoppen).length;
+const glesast = [...profil.dagar.slice(0, 5)].sort((a, b) => a.oppna - b.oppna)[0];
+const toppNamn = new Set(storst.slice(0, 3).map((k) => k.namn));
+const andelValg = (X) => ({ n: X.length, andel: pct(X.filter((e) => e.valgorenhet).length, X.length) });
+const topp3 = andelValg(E.filter((e) => toppNamn.has(e.kommun))), ovriga = andelValg(E.filter((e) => !toppNamn.has(e.kommun)));
+// Kedjorna med egen sida, med det namn folk söker på som länktext.
+const kedjor = Object.entries(KEDJOR).map(([k, K]) => {
+  const B = E.filter((e) => e.kedja === k);
+  return { k, K, antal: B.length, lor: B.filter(lordagsoppen).length, son: B.filter(sondagsoppen).length, kommuner: new Set(B.map((e) => e.kommun)).size, href: `/kedja/${slug(k)}/` };
+}).filter((x) => kedjeSidor.has(x.k)).sort((a, b) => b.antal - a.antal);
+const profilPer = Object.fromEntries(tidsprofil().map((p) => [p.k, p]));
+// Största kommunerna fördelade på typ av butik.
+const storstTyp = storst.map((k) => ({ k, valg: k.enheter.filter((e) => e.valgorenhet).length, privat: k.enheter.filter((e) => kategori(e) === "Privat second hand").length,
+  ovrigt: k.enheter.filter((e) => !e.valgorenhet && kategori(e) !== "Privat second hand").length, sond: k.enheter.filter(sondagsoppen).length }));
+const perKalla = rakna(E, (e) => (KALLNAMN[e.kvalitet?.oppettider] ? e.kvalitet.oppettider : e.kallor?.[0]?.kalla ?? null)).map(([k, c]) => `${KALLNAMN[k] ?? k} ${c}`);
+const cta = { huvud: { text: "Närmaste loppis", geo: true }, status: `${talText(n)} loppisar och second hand` };
 ---
 <Layout site={SITE} titel="Loppis nära dig – loppisar och second hand i Sverige"
   beskrivning={`Loppis nära dig: alla ${talText(n)} loppisar och second hand-butiker i Sverige med öppettider. ✓ Öppet nu ✓ Söndagsöppet ✓ Välgörenhet ✓ Uppdateras varje natt.`}
-  jsonld={[websiteLd(SITE)]} uppdaterad={UPPDATERAD}>
+  jsonld={[websiteLd(SITE)]} uppdaterad={UPPDATERAD} cta={cta}>
   <h1>Hitta loppis nära dig</h1>
   <p class="svar">I katalogen finns <strong>{talText(n)} loppisar och second hand-butiker</strong> i {KAT.kommuner.length} kommuner. Öppettider har vi för {medTider.length} av dem, och <strong>{sondag.length}</strong> är öppna på söndagar. {valg.length} butiker drivs av ideella organisationer, så att överskottet går till deras arbete. Sök på din ort eller låt webbläsaren hitta din position.</p>
   <Sokverktyg ord={{ sing: "loppis", plur: "loppisar", art: "en" }} kat={KAT} {...VERKTYG} />
@@ -54,19 +76,43 @@ const fragor = [
   </table></div>
   <p>Av butikerna med kända tider har {pct(lordag.length, medTider.length)} procent öppet på lördagar och {pct(sondag.length, medTider.length)} procent på söndagar.{median && <> En typisk butik har öppet {median} timmar i veckan.</>} Det finns ungefär en loppis eller second hand-butik på {talText(perRiket)} invånare.</p>
 
-  <h2>Kommuner med flest butiker</h2>
-  <div class="kort">{storst.map((k) => <a href={k.href}><strong>Loppis i {k.namn}</strong><small>{k.enheter.length} butiker · {k.enheter.filter(sondagsoppen).length} söndagsöppna</small></a>)}</div>
+  <h2 id="veckan">När har loppisarna öppet? Veckan i siffror</h2>
+  <p>Av de {talText(medTider.length)} butikerna med kända tider har flest öppet på {bast.namn.toLowerCase()}ar ({talText(bast.oppna)} st). {glesast.namn} är veckans glesaste vardag: {talText(medTider.length - glesast.oppna)} butiker har stängt då.
+    {lorTopp.antal > 0 && <> På lördagar är flest butiker öppna samtidigt kl. {lorTopp.tid}, då {talText(lorTopp.antal)} har öppet.</>}
+    {sonTopp.antal > 0 && <> På söndagar toppar det kl. {sonTopp.tid} med {talText(sonTopp.antal)} öppna butiker.</>}
+    {" "}{talText(kvall)} butiker har öppet efter klockan 18 minst en vardag.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Dag</th><th class="num">Öppna butiker</th><th class="num">Andel</th><th class="num">Vanligast öppnar</th><th class="num">Vanligast stänger</th><th class="num">Senast stänger</th></tr></thead>
+    <tbody>{profil.dagar.map((x) => <tr><td>{x.namn}</td><td class="num">{talText(x.oppna)}</td><td class="num">{pct(x.oppna, profil.medTider)} %</td><td class="num">{x.oppnar ?? "–"}</td><td class="num">{x.stanger ?? "–"}</td><td class="num">{x.senast ?? "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: ordinarie veckotider för {talText(profil.medTider)} butiker i vårt register, räknat {UPPDATERAD}. Mer om tiderna i guiden <a href="/guider/oppettider-second-hand/">När har loppisarna öppet?</a></p>
+
+  <h2 id="storst">Loppis och second hand i de största städerna</h2>
+  <p>{listaText(storst.slice(0, 3).map((k) => k.namn))} har tillsammans {talText(topp3.n)} av landets {talText(n)} butiker. Där drivs {topp3.andel} procent av butikerna för välgörenhet, mot {ovriga.andel} procent i övriga kommuner.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Butiker</th><th class="num">Välgörenhet</th><th class="num">Privat second hand</th><th class="num">Loppis, vintage m.m.</th><th class="num">Söndagsöppna</th></tr></thead>
+    <tbody>{storstTyp.map((x) => <tr><td><a href={x.k.href}>Second hand {x.k.namn === "Gotland" ? "på" : "i"} {x.k.namn}</a></td><td class="num">{x.k.enheter.length}</td><td class="num">{x.valg}</td><td class="num">{x.privat}</td><td class="num">{x.ovrigt}</td><td class="num">{x.sond}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: vårt butiksregister. Loppis, vintage m.m. omfattar loppisar, loppmarknader, antikvariat, vintage- och retrobutiker och återbruk.</p>
 
   <Annons plats="start-1" />
 
+  <h2 id="kedjor">Second hand-kedjorna: Erikshjälpen, Myrorna, Röda Korset och de andra</h2>
+  <p>{kedjor.length} organisationer har minst fem butiker i vårt register och en egen sida med alla butiker, öppettider, vart pengarna går och vad de tar emot. Störst är {kedjor[0].K.sokord} med {kedjor[0].antal} butiker i {kedjor[0].kommuner} kommuner.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Kedja</th><th class="num">Butiker</th><th class="num">Kommuner</th><th class="num">Lördagsöppet</th><th class="num">Söndagsöppet</th><th>Enligt organisationen</th></tr></thead>
+    <tbody>{kedjor.map((x) => <tr><td><a href={x.href}>{x.K.sokord}</a></td><td class="num">{x.antal}</td><td class="num">{x.kommuner}</td><td class="num">{x.lor}</td><td class="num">{x.son}</td><td>{x.K.egnaButiker ?? "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: vårt butiksregister och organisationernas egna uppgifter om antal butiker (se källorna på respektive kedjesida). Skillnaderna beror bland annat på att vissa organisationer räknar butiker i Norge eller nätbutiken.</p>
+
   <h2 id="organisationer">Välgörenhetsbutikerna – vem driver dem?</h2>
   <div class="tabell"><table>
-    <thead><tr><th>Organisation</th><th class="num">Butiker</th><th>Överskottet går till</th></tr></thead>
+    <thead><tr><th>Organisation</th><th class="num">Butiker</th><th class="num">Timmar/vecka</th><th>Överskottet går till</th></tr></thead>
     <tbody>{orgs.map(([k, c]) => { const kd = kedjaFor(k); return <tr>
       <td>{kd && kedjeSidor.has(kd) ?<a href={`/kedja/${slug(kd)}/`}>{ORG[k]?.namn ?? k}</a> : (ORG[k]?.namn ?? k)}</td>
-      <td class="num">{c}</td><td>{ORG[k]?.andamal ?? "–"}</td></tr>; })}</tbody>
+      <td class="num">{c}</td><td class="num">{profilPer[k]?.timmar ?? "–"}</td><td>{ORG[k]?.andamal ?? "–"}</td></tr>; })}</tbody>
   </table></div>
-  <p class="kalla">Antal butiker i vår katalog. Ändamålen enligt organisationernas egna webbplatser, hämtade 2026-11-27. <a href="/valgorenhet/">Alla välgörenhetsbutiker</a> · <a href="/guider/valgorenhet-vart-gar-pengarna/">Vart går pengarna?</a></p>
+  <p class="kalla">Källa: antal butiker och öppettimmar (median per butik) från vår katalog. Ändamålen enligt organisationernas egna webbplatser, hämtade 2026-11-27. <a href="/valgorenhet/">Alla välgörenhetsbutiker</a> · <a href="/guider/valgorenhet-vart-gar-pengarna/">Vart går pengarna?</a></p>
 
   <h2 id="helg">Loppis öppet på helgen – per län</h2>
   <div class="tabell"><table>
@@ -89,6 +135,5 @@ const fragor = [
   ))}
 
   <Faq fragor={fragor} />
-  <OmUppgifterna enheter={E} plats="hela Sverige" />
-  <p class="kalla">{KALLA}</p>
+  <p class="kalla">{KALLA} Butiker per källa för öppettiderna: {perKalla.join(", ")}. <a href="/om/#kallor">Så samlar vi in uppgifterna</a>.</p>
 </Layout>

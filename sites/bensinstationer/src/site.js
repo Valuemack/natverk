@@ -1,6 +1,6 @@
 import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
-import { laddaKatalog, veckoSammanfattning } from "@natverk/core/katalog.js";
+import { laddaKatalog, veckoSammanfattning, titelNamn as kortTitelNamn } from "@natverk/core/katalog.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { harEgenSida } from "./grind.js";
@@ -90,11 +90,23 @@ export const KAT = laddaKatalog("data/stationer.json", {
         butikAnnan && { namn: "Butikens öppettider", varde: Object.values(x.oppettider_butik).every((v) => v === "00:00-24:00") ? "Dygnet runt" : veckoSammanfattning(x.oppettider_butik) ?? "Se stationens webbplats" },
         x.max_fordonslangd_m && { namn: "Max fordonslängd", varde: `${String(x.max_fordonslangd_m).replace(".", ",")} m` },
         x.f_d_shell && { namn: "Tidigare", varde: "Shell-station" },
-        lp && { namn: `${kedja}s listpris idag`, varde: { __html: `${["bensin95", "diesel", "e85", "hvo100"].filter((k) => lp.priser?.[k] && harDrivmedel(e, k)).map((k) => `${DRIVMEDEL.find((y) => y[0] === k)[2]}: <strong>${kr(lp.priser[k].pris)}</strong>/l`).join("<br>")}<br><small>Kedjans listpris för företagskunder inkl. moms. Priset vid pumpen kan skilja sig.</small>` } },
+        lp && { namn: `${kedja}s listpris idag`, varde: { __html: `${["bensin95", "diesel", "e85", "hvo100"].filter((k) => lp.priser?.[k] && harDrivmedel(e, k)).map((k) => `${DRIVMEDEL.find((y) => y[0] === k)[2]}: <strong>${kr(lp.priser[k].pris)}</strong>/l`).join("<br>")}<br><small>Företagslistpris inkl. moms, ${LISTPRISER.datum}.</small>` } },
       ].filter(Boolean),
     };
   },
 });
+
+// Stationer med samma namn (motorvägsstationer i båda körriktningarna, två stationer på samma gata) fick identiska
+// titlar och H1. Katalogen sätter e.skilj (gatuadress, kommun eller löpnummer); kedjans egen stationsadress säger ofta
+// körriktningen, som är det besökaren känner igen. Namnet byggs ut så att titel och H1 blir unika.
+const RIKTNING = [[/norrgaende|-norr\/?$/, "norrgående"], [/sodergaende|-soder\/?$/, "södergående"], [/-vast\/?$/, "västra"], [/-ost\/?$/, "östra"]];
+for (const e of KAT.enheter) {
+  if (!e.skilj || !e.egenSida) continue;
+  const r = e.webb && RIKTNING.find(([re]) => re.test(e.webb));
+  const tillagg = r ? r[1] : e.skilj;
+  e.titelNamn = `${e.titelNamn ?? kortTitelNamn(e.namn)} (${tillagg})`;
+  e.namn = `${e.namn} (${tillagg})`;
+}
 
 export const SITE = {
   rost: ROST,

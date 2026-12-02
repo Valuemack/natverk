@@ -141,11 +141,12 @@ export default function Karta({ src, format, typ, antal, plats, ram }: Props) {
   };
 
   const ord = ORD[typ];
+  // Kort rubrik (högst fem ord utöver siffrorna), så att den inte blir en mallmening på varje sida.
   const rubrik = antal
-    ? `${plats ? `Kartan över ${plats}` : "Kartan"} – ${tal(antal)} ${antal === 1 ? ord.en : ord.flera}`
-    : `Sveriges ${ord.flera} på en karta`;
+    ? `${plats ? `${plats} på kartan` : "Kartan"} (${tal(antal)})`
+    : `Alla ${ord.flera} på kartan`;
   return (
-    <section id="karta" aria-labelledby="karta-rubrik" data-mall="gemensam" className="mt-8">
+    <section data-mall="gemensam" id="karta" aria-labelledby="karta-rubrik" className="mt-8">
       <h2 id="karta-rubrik" className="mt-0!">{rubrik}</h2>
       <div ref={ruta} className="relative mt-3 h-[340px] overflow-hidden rounded-2xl border border-border bg-secondary/40 sm:h-[420px]">
         <div ref={yta} style={{ position: "absolute", inset: 0 }} role="region" aria-label={rubrik} />
@@ -163,9 +164,7 @@ export default function Karta({ src, format, typ, antal, plats, ram }: Props) {
             >
               {lage === "laddar" ? "Kartan laddas …" : lage === "fel" ? "Ladda om kartan" : "Öppna kartan"}
             </button>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              {lage === "fel" ? "Kartan gick inte att ladda. Länkarna i listan nedanför fungerar ändå." : "Tryck på en prick för att se tiderna och få vägbeskrivning dit."}
-            </p>
+            {lage === "fel" && <p className="max-w-sm text-sm text-muted-foreground">Kartan gick inte att ladda. Länkarna i listan nedanför fungerar ändå.</p>}
           </div>
         )}
       </div>
@@ -178,7 +177,7 @@ export default function Karta({ src, format, typ, antal, plats, ram }: Props) {
       <p className="mt-2 text-xs text-muted-foreground">
         Bakgrundskarta © <a className="underline underline-offset-2" href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap-bidragsgivare</a>{" · Kartbild: "}
         <a className="underline underline-offset-2" href="https://openfreemap.org" rel="noopener" target="_blank">OpenFreeMap</a>{" © "}
-        <a className="underline underline-offset-2" href="https://openmaptiles.org/" rel="noopener" target="_blank">OpenMapTiles</a>. Panorera på mobilen med två fingrar mot skärmen.
+        <a className="underline underline-offset-2" href="https://openmaptiles.org/" rel="noopener" target="_blank">OpenMapTiles</a>.
       </p>
     </section>
   );

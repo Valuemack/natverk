@@ -1,16 +1,20 @@
 // /brevlada (sajtens startsida /) – ingången för "brevlåda", "närmaste brevlåda", "postlåda nära mig" och "när töms brevlådan".
-// Ordning: hitta lådan (nära mig, sök kommun, län), sedan tiden, sedan korta svar med källa.
+// Ordning: hitta lådan (nära mig, karta, sök kommun, län), sedan tiden, sedan korta svar med källa.
+// Hit är tre tunnare sidor sammanslagna (301, se SAMMANSLAGNA i fas.ts): /nara-mig (sökningen och kartan över hela landet),
+// /gul-eller-bla (avsnittet om färgerna) och /guider/brevlada-borttagen (avsnittet om borttagna lådor).
 import type { Route } from "../../routes";
 import { O } from "../../components/O";
 import { breadcrumbLd } from "../../lib/seo";
-import { DATALAGE, harSida, KOMMUNER, LAN, META, NATIONELL, SEN_KOMMUNER, kommunPerKod, senastTommda, ALLA } from "../../components/brevlada/data";
+import { DATALAGE, harSida, KOMMUNER, LAN, META, NATIONELL, SEN_KOMMUNER, kommunPerKod, senastTommda, ALLA, ladorI, statistik, type Stat } from "../../components/brevlada/data";
 import { BK } from "../../components/brevlada/kallor";
 import { sidLista } from "../../components/brevlada/ld";
-import { Attribution, BREVLADA, Metod, Fragor, LaggTill, Staplar, Kallor, Kl, START, SenastLista, Sidhuvud, Siffror, Svar, procent, tal } from "../../components/brevlada/ui";
+import { Attribution, BREVLADA, Fragor, Ram, Staplar, Kallor, Kl, START, SenastLista, Sidhuvud, Siffror, Svar, procent, tal } from "../../components/brevlada/ui";
+import { KartaRuta } from "../../components/KartaRuta";
 import { kommunHref } from "./kommun";
 import { lanPath } from "./lan";
 
 const PATH = "/brevlada";
+const lanStat = new Map<string, Stat>(LAN.map((l) => [l.slug, statistik(l.kommuner.flatMap((kod) => ladorI(kod)))]));
 
 function Sida() {
   const n = META?.antalBrevlador ?? ALLA.length;
@@ -20,22 +24,34 @@ function Sida() {
   const utan = Object.fromEntries(KOMMUNER.filter((k) => !harSida(k)).map((k) => [k.slug, k.lanSlug]));
   const sokLista = KOMMUNER.map((k) => [k.namn, kommunHref(k), k.antalBrevlador]);
   const vanl = NATIONELL.vanligaste[0];
+  // Län och kommuner i siffror, räknat ur PostNords lista.
+  const lanRader = LAN.map((l) => ({ l, s: lanStat.get(l.slug)! })).sort((a, b) => b.s.antal - a.s.antal);
+  const andel = (x: { s: Stat }) => x.s.dagliga / Math.max(1, x.s.antal);
+  const dagligast = [...lanRader].sort((a, b) => andel(b) - andel(a))[0];
+  const glesast = [...lanRader].sort((a, b) => andel(a) - andel(b))[0];
+  const storstaKommuner = [...KOMMUNER].sort((a, b) => b.antalBrevlador - a.antalBrevlador).slice(0, 3);
+  const fa = KOMMUNER.filter((k) => k.antalBrevlador < 10);
+  const utanDaglig = KOMMUNER.filter((k) => !ladorI(k.kommunkod).some((b) => b.daglig)).length;
   return (
     <div className="max-w-4xl">
-      <Sidhuvud smulor={[START, BREVLADA]} h1="Hitta närmaste brevlåda – karta, gata och tömningstid" />
-      <Svar datum={DATALAGE} kalla="PostNords brevlådelista och PTS">
+      <Sidhuvud smulor={[START, BREVLADA]} h1="Brevlåda nära mig – hitta närmaste postlåda och tömningstid" />
+      <Svar datum={DATALAGE}>
         <p>
-          Tryck på knappen här under, så ser du de tio brevlådor som står närmast dig: gatan, avståndet och när de töms nästa gång. Kartan
-          täcker {tal(n)} lådor i alla 290 kommuner, och för {tal(medTid)} av dem finns tömningstiden inlagd. Senast på vardagar töms en
-          låda kl. {NATIONELL.senaste}. Säger du postlåda menar vi samma sak: PostNords gula låda för frankerade brev.
+          Närmaste brevlåda får du fram med knappen här under. Dela din position, så listas de tio postlådor som står närmast dig, med gata,
+          avstånd och en nedräkning mot nästa tömning. Vill du inte dela positionen går det att skriva en gata eller ort. Alla{" "}
+          {tal(n)} lådor i PostNords lista finns med, i samtliga 290 kommuner.
         </p>
       </Svar>
 
-      <section aria-labelledby="hitta" className="mt-6">
-        <h2 id="hitta" className="mt-0!">Brevlåda nära mig</h2>
-        <p className="mt-2 text-muted-foreground">Använd din position eller skriv en gata. Listan räknar ner till nästa tömning för varje låda.</p>
-        <div className="mt-3"><O namn="BrevladaNaraMig" props={{ utan }} /></div>
+      <section aria-labelledby="hitta" id="hitta-avsnitt" className="mt-4 scroll-mt-4">
+        <h2 id="hitta" className="sr-only">Sök med position eller adress</h2>
+        <O namn="BrevladaNaraMig" props={{ utan }} />
+        <p className="mt-3 text-sm text-muted-foreground">
+          Positionen används bara i din webbläsare för att räkna avståndet, och avståndet mäts fågelvägen. Säger du postlåda menar vi samma sak: den gula lådan för frankerade brev.
+        </p>
       </section>
+
+      <KartaRuta sida={PATH} typ="brevlada" alla />
 
       <div className="mt-6 rounded-xl border border-border bg-card p-5 shadow-sm">
         <h2 className="mt-0!">Brevlådor i din kommun</h2>
@@ -45,10 +61,10 @@ function Sida() {
       <nav aria-labelledby="vilken" className="mt-6 rounded-xl border border-border bg-secondary/40 p-5">
         <h2 id="vilken" className="mt-0! text-lg">Genvägar</h2>
         <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-          <li><a className="inline-flex min-h-11 items-center underline underline-offset-2" href="/brevlada/nara-mig">Postlåda nära mig, med karta</a></li>
           <li><a className="inline-flex min-h-11 items-center underline underline-offset-2" href="/brevlada/tomningstider">När töms brevlådan?</a></li>
-          <li><a className="inline-flex min-h-11 items-center underline underline-offset-2" href="/brevlada/sen-tomning">Lådor som töms sent på dagen</a></li>
-          <li><a className="inline-flex min-h-11 items-center underline underline-offset-2" href="/brevlada/gul-eller-bla">Gul eller blå låda</a></li>
+          <li><a className="inline-flex min-h-11 items-center underline underline-offset-2" href="/brevlada/tomningstider#sena">Lådor som töms sent på dagen</a></li>
+          <li><a className="inline-flex min-h-11 items-center underline underline-offset-2" href="#gul-eller-bla">Gul eller blå låda</a></li>
+          <li><a className="inline-flex min-h-11 items-center underline underline-offset-2" href="#borttagen">Brevlådan borttagen</a></li>
           <li><a className="inline-flex min-h-11 items-center underline underline-offset-2" href="/guider/regler-for-egen-postlada">Postlådan hemma: höjd, lås och placering</a></li>
           <li><a className="inline-flex min-h-11 items-center underline underline-offset-2" href="/postombud">Postombud på kartan</a></li>
         </ul>
@@ -63,17 +79,34 @@ function Sida() {
 
       <section aria-labelledby="lan">
         <h2 id="lan">Brevlådor län för län</h2>
-        <p className="mt-2 text-muted-foreground">Varje länssida har kartan, en tabell över kommunerna och de lådor som töms sist.</p>
-        <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {LAN.map((l) => (
-            <li key={l.slug}>
-              <a href={lanPath(l)} className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-border bg-card px-4 py-2 hover:bg-secondary">
-                <span className="font-medium">{l.namn}</span>
-                <span className="text-sm tabular-nums text-muted-foreground">{tal(l.antalBrevlador)}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
+        <p className="mt-2">
+          Flest lådor har {lanRader[0].l.namn} med {tal(lanRader[0].s.antal)} och {lanRader[1].l.namn} med {tal(lanRader[1].s.antal)}. Minst
+          är {lanRader[lanRader.length - 1].l.namn}, {tal(lanRader[lanRader.length - 1].s.antal)} lådor. Störst andel som töms varje vardag har{" "}
+          {dagligast.l.namn} ({procent(dagligast.s.dagliga, dagligast.s.antal)} %), minst {glesast.l.namn} ({procent(glesast.s.dagliga, glesast.s.antal)} %).
+          Varje länssida har kartan, en tabell över kommunerna och de lådor som töms sist.
+        </p>
+        <Ram rubrik="Brevlådor per län (vardagar)">
+          <thead>
+            <tr>
+              <th scope="col">Län</th>
+              <th scope="col" className="text-right">Lådor</th>
+              <th scope="col" className="text-right">Varje vardag</th>
+              <th scope="col" className="text-right">Före kl. 12</th>
+              <th scope="col" className="text-right">Sist</th>
+            </tr>
+          </thead>
+          <tbody data-lista="platser">
+            {LAN.map((l) => { const s = lanStat.get(l.slug)!; return (
+              <tr key={l.slug}>
+                <td><a className="underline underline-offset-2" href={lanPath(l)}>{l.namn}</a></td>
+                <td className="text-right tabular-nums">{tal(s.antal)}</td>
+                <td className="text-right tabular-nums">{tal(s.dagliga)}</td>
+                <td className="text-right tabular-nums">{procent(s.fore12, s.medVardag)} %</td>
+                <td className="text-right tabular-nums">{s.senaste ?? "–"}</td>
+              </tr>
+            ); })}
+          </tbody>
+        </Ram>
       </section>
 
       <section aria-labelledby="storst">
@@ -89,7 +122,7 @@ function Sida() {
         <section aria-labelledby="senast">
           <h2 id="senast">Sist tömda lådorna i landet</h2>
           <SenastLista lador={topp} kommunLank={(b) => { const k = kommunPerKod.get(b.kommunkod); return k ? { namn: k.namn, href: kommunHref(k) } : null; }} />
-          <p className="mt-3"><a className="underline underline-offset-2" href="/brevlada/sen-tomning">{SEN_KOMMUNER.length} kommuner med många sena lådor</a></p>
+          <p className="mt-3"><a className="underline underline-offset-2" href="/brevlada/tomningstider#sena">{SEN_KOMMUNER.length} kommuner med många sena lådor</a></p>
         </section>
       )}
 
@@ -97,8 +130,8 @@ function Sida() {
         <h2 id="tomning">När töms brevlådan?</h2>
         <p>
           Klockslaget på luckan är när PostNord tar ut breven. Hinner du inte dit före det, åker brevet med vid nästa tömning i stället.
-          Av PostNords drygt 15 500 lådor i början av 2026 räknas drygt 3 000 som prioriterade: de står där många passerar och töms
-          varje dag. Resten sitter längs brevbärarnas rundor och töms när brevbäraren kommer förbi (<Kl k={BK.pts2026}>PTS, Svensk postmarknad 2026</Kl>).
+          I PostNords lista är {tal(NATIONELL.dagliga)} av de {tal(n)} lådorna markerade som strategiska, vilket betyder att de töms varje
+          vardag. Övriga {tal(n - NATIONELL.dagliga)} töms när brevbäraren ändå delar ut post i området.
         </p>
         <p>
           I maj 2024 gick PostNord över till att tömma de flesta lådor varannan arbetsdag (<Kl k={BK.dpsVarannan}>Dagens PS</Kl>). Söndagar har
@@ -106,62 +139,100 @@ function Sida() {
           av lådorna med vardagstid före lunch, alltså före kl. 12{vanl ? `, och kl. ${vanl.tid} är vanligast` : ""}. {tal(NATIONELL.fran16)} lådor
           töms kl. 16 eller senare. Lördag, röda dagar och tabeller finns under <a href="/brevlada/tomningstider">tömningstider</a>.
         </p>
-
-        <h2>Gul eller blå?</h2>
         <p>
-          Använd den gula. Den tar emot alla frankerade brev, både inom Sverige och till utlandet. De blå lådorna kom till för lokalpost, brev
-          som skulle stanna i samma område, så att sorteringen gick fortare. Färgernas bakgrund: <a href="/brevlada/gul-eller-bla">gul eller blå brevlåda</a>.
+          Nedräkningen i listan ovan följer svensk tid och vet vilken veckodag det är. Söndagar och röda dagar räknas som dagar utan tömning,
+          och inför påskafton, midsommarafton, julafton och nyårsafton varnar den för att tiden kan avvika. Lådor som inte töms varje vardag
+          räknas bara på sina egna dagar.
         </p>
 
         <h2>Hur många brevlådor finns det i Sverige?</h2>
         <p>
-          Färre för varje år. Posten hade nära 30 000 gula och blå lådor 2009 (<Kl k={BK.sr2009}>Sveriges Radio</Kl>). PTS räknade cirka 20 600
-          insamlingslådor i januari 2024 och cirka 17 700 ett år senare, ett tapp på ungefär 14 procent (<Kl k={BK.pts2025}>PTS, Svensk postmarknad 2025</Kl>).
-          I början av 2026 återstod drygt 15 500 (<Kl k={BK.pts2026}>PTS, Svensk postmarknad 2026</Kl>). PTS räknar platser, inte lådor: två
-          lådor på samma ställe blir en i statistiken.
+          PostNords brevlådelista, utlämnad den 8 januari 2026, har {tal(n)} lådor. Alla står på kartan här. Flest i en enskild kommun har{" "}
+          {storstaKommuner.map((k, i) => <span key={k.slug}>{i ? (i === storstaKommuner.length - 1 ? " och " : ", ") : ""}<a href={kommunHref(k)}>{k.namn}</a> ({tal(k.antalBrevlador)})</span>)}.
+          {" "}I {tal(fa.length)} kommuner står färre än tio lådor{utanDaglig
+            ? `, och ${tal(utanDaglig)} kommuner saknar helt en låda som töms varje vardag.`
+            : `. Ändå har varje kommun minst en låda som töms varje vardag.`}
         </p>
         <p>
-          Trafikanalys, som för den officiella statistiken, kommer fram till drygt 16 000 lådor under 2025 och en minskning på 12 procent på ett
-          år (<Kl k={BK.trafa2025}>Trafikanalys, Postverksamhet 2025</Kl>). Skillnaden mot PTS beror på metoden. Trafikanalys frågar
-          postoperatörerna och redovisar helåret, PTS räknar PostNords unika platser när året börjar. Enligt båda källorna försvann 12–14 procent
-          av lådorna på ett år.
-        </p>
-        <p>
-          Av de drygt 15 500 töms omkring 12 500 vid den vanliga utdelningen. Postflyget upphörde i september 2025. För att brev från
-          norra Sverige ändå ska vinna en dag finns sedan dess fem nya prioriterade lådor i centrala Gällivare, Haparanda, Kalix, Kiruna
-          och Överkalix (<Kl k={BK.pts2026}>PTS</Kl>).
+          Fem lådor är dessutom märkta som extra prioriterade i listan. De står i Gällivare, Haparanda, Kalix, Kiruna och Överkalix, och alla
+          fem töms varje vardag (PostNords brevlådelista, januari 2026).
         </p>
       </section>
-      <Staplar rubrik="Insamlingslådor över tid, enligt Sveriges Radio och PTS" rader={[
-        { etikett: "2009", antal: 30000 }, { etikett: "jan 2024", antal: 20600 }, { etikett: "jan 2025", antal: 17700 }, { etikett: "2026", antal: 15500 },
-      ]} />
-      <p className="mt-2 text-sm text-muted-foreground">Värdena är avrundade. Siffran för 2009 gäller gula och blå lådor enligt Posten, de senare PTS antal lådor för insamling.</p>
+      <Staplar rubrik="Sista vardagstömning per timme" rader={NATIONELL.perTimme.map((x) => ({ etikett: `kl. ${String(x.timme).padStart(2, "0")}`, antal: x.antal }))} />
       <section className="prosa">
-        <p>
-          Kartan här har alla {tal(n)} lådor i PostNords brevlådelista från januari 2026, så den täcker hela landet och stämmer med de drygt
-          15 500 som PTS räknar. Har en låda tillkommit senare, se <a href="#saknas">saknas en brevlåda</a>.
-        </p>
-
         <h2>Hur fort kommer brevet fram?</h2>
         <p>
           Postförordningen ändrades den 16 juni 2026. Nu ska 85 procent av inrikesbreven vara utdelade senast tredje arbetsdagen efter
-          senaste inlämningstid, och 97 procent senast femte arbetsdagen (<Kl k={BK.postforordningen}>postförordningen 6 §</Kl>). Förut gällde
-          95 procent på två arbetsdagar, en nivå PostNord missade 2025 med 94,4 procent (<Kl k={BK.pts2026}>PTS</Kl>). För ett brev i lådan
-          börjar klockan när lådan töms, så räkna med upp till tre arbetsdagar därifrån. I några områden provar PostNord två fasta
-          utdelningsdagar i veckan (<Kl k={BK.pnFastaDagar}>PostNord</Kl>). Något datum för hela landet har bolaget inte gett.
+          senaste inlämningstid, och 97 procent senast femte arbetsdagen (<Kl k={BK.postforordningen}>postförordningen 6 §</Kl>). För ett
+          brev i lådan börjar klockan när lådan töms, så räkna med upp till tre arbetsdagar därifrån. I några områden provar PostNord två
+          fasta utdelningsdagar i veckan (<Kl k={BK.pnFastaDagar}>PostNord</Kl>). Något datum för hela landet har bolaget inte gett.
         </p>
+      </section>
 
-        <h2>Från svart till gul</h2>
+      <section aria-labelledby="gul-eller-bla" className="prosa">
+        <h2 id="gul-eller-bla" className="scroll-mt-4">Gul eller blå brevlåda?</h2>
         <p>
-          Sverige fick frimärken och brevlådor 1855. Lådorna var först svarta i Postverkets färg och blev gula 1912. I början av 1900-talet hade
-          spårvagnarna egna lådor i olika färger, men 1923 var även de gula. Blå lådor för lokalpost provades i Stockholm 1988 för att snabba
-          upp sorteringen (<Kl k={BK.pmBrevlador}>Postmuseum</Kl>). Hela historien står i <a href="/brevlada/gul-eller-bla">gul eller blå brevlåda</a>.
+          Ta den gula. Den tar emot alla frankerade brev, oavsett om de ska inom Sverige eller utomlands. Den blå lådan sattes upp för
+          lokalpost, brev till mottagare i samma ort och kringliggande postnummer, så att sorteringen skulle gå fortare. Hur PostNord
+          använder blå lådor i dag har vi inte hittat något aktuellt besked om.
         </p>
-
-        <h2>Är din brevlåda borta?</h2>
+      </section>
+      <Ram rubrik="Gul och blå låda jämförda">
+        <thead><tr><th scope="col"></th><th scope="col">Gul låda</th><th scope="col">Blå låda</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Tar emot</th><td>Brev inom Sverige och till utlandet</td><td>Lokalpost: brev inom orten och närliggande postnummer</td></tr>
+          <tr><th scope="row">Infördes</th><td>Gul färg från 1912</td><td>Provades i Stockholm 1988</td></tr>
+          <tr><th scope="row">Skäl</th><td>Postens färg, ersatte svart</td><td>Förhandssorterad post gick fortare</td></tr>
+          <tr><th scope="row">Läget nu</th><td>Den vanliga lådan i hela landet</td><td>Antalet kvar är okänt</td></tr>
+        </tbody>
+      </Ram>
+      <section className="prosa">
+        <h3>Från svart till gul</h3>
         <p>
-          Sedan 2024 har PostNord plockat ner tusentals lådor, eftersom allt färre skickar brev. I guiden <a href="/guider/brevlada-borttagen">brevlådan
-          borttagen</a> står vad du kan göra. Står lådan kvar på kartan här fast den är borta, försvinner den när PostNords lista uppdateras.
+          Sverige fick frimärken och brevlådor 1855. De första lådorna var svarta, i Postverkets färg. År 1912 bytte Postverket till gult och
+          målade om de gamla lådorna (<Kl k={BK.pmBrevlador}>Postmuseum</Kl>). Spårvagnarnas brevlådor, som kom 1906, höll länge kvar egna
+          färger: Stockholms var röda, Malmös bruna, Göteborgs ljusblå och Uppsalas gula. År 1923 blev även de gula. Röda lådor har funnits
+          för särskild post, till exempel luftpost på 1930-talet och julkort under ett försök i Stockholm 1990.
+        </p>
+        <h3>Därför blev vissa lådor blå</h3>
+        <p>
+          Målet var att varje brev skulle nå fram över natten. Var breven redan uppdelade efter område gick sorteringen snabbare, så 1988
+          provades särskilda lokalbrevlådor i Stockholm (<Kl k={BK.pmLokalpost}>Postmuseum, Brevlåda 42</Kl>). Sex år senare, 1994, döptes
+          lokalbrev om till regionalbrev (<Kl k={BK.pmRegional}>Postmuseum, Brevlåda 45</Kl>). Postgirot hade redan blå lådor, och de målades
+          vita för att inte förväxlas med de nya (<Kl k={BK.pmTjuvar}>Postmuseum, Brevlåda 39</Kl>). År 2009 fanns nära 30 000 gula och blå
+          lådor, och Posten beskrev de blå som lådor för brev till samma ort och närliggande postnummer (<Kl k={BK.sr2009}>Sveriges Radio</Kl>).
+        </p>
+        <h3>Står det blå lådor kvar i dag?</h3>
+        <p>
+          Säkert svar saknas. Postmuseum skrev 2021 att lokalpostlådorna hade fått en ljusare blå nyans, så då fanns det åtminstone blå lådor
+          (<Kl k={BK.pmVanliga}>Postmuseum, Brevlåda 47</Kl>). PostNords brevlådelista från januari 2026 anger inte vilken färg lådorna har.
+          Hur ett brev till en annan ort hanteras om det läggs i en blå låda har vi inte fått något aktuellt besked om, så den gula är det
+          säkra valet. Hittar du en blå låda, läs skylten: den talar om vad lådan tar emot och när den töms.
+        </p>
+        <h3>Så känner du igen PostNords låda</h3>
+        <ul>
+          <li>Gul, med PostNords eller Postens logotyp.</li>
+          <li>På luckan står tömningstiden för vardagar och, om lådan töms då, för lördagar.</li>
+          <li>Tejpat eller övertäckt inkast betyder att lådan är ur bruk.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="borttagen" className="prosa">
+        <h2 id="borttagen" className="scroll-mt-4">Är din brevlåda borttagen?</h2>
+        <p>
+          I maj 2024 meddelade PostNord att 2 900 gula lådor skulle tas bort, med beskedet att för få brev postas
+          (<Kl k={BK.srBort2024}>Sveriges Radio</Kl>). PostNords lista från januari 2026 har {tal(n)} lådor. En låda som har tagits bort
+          efter januari kan fortfarande stå på kartan här tills listan uppdateras, och en låda som satts upp senare saknas tills dess.
+        </p>
+        <ol>
+          <li><strong>Sök upp närmaste låda</strong> med <a href="#hitta">knappen högst upp</a>. Du får tio lådor runt dig med tid och nedräkning.</li>
+          <li><strong>Läs skylten innan du går dit.</strong> Den nya lådan kan sitta längs en brevbärarslinga och tömmas tidigare på dagen än den du brukade använda.</li>
+          <li><strong>Välj en strategisk låda</strong> om brevet måste i väg i dag. De {tal(NATIONELL.dagliga)} strategiska lådorna töms varje vardag och listas för sig på varje kommunsida.</li>
+          <li><strong>Gå till ett postombud.</strong> Många <a href="/postombud">postombud</a> tar emot brev som redan har frimärke.</li>
+        </ol>
+        <p>
+          Trasiga lådor och lådor som inte har tömts anmäler du till <a href="https://www.postnord.se/en/contact-us/" rel="noopener">PostNords kundservice</a>. Gäller det lådan där du själv får din post hemma
+          gäller andra regler, som står i guiden <a href="/guider/regler-for-egen-postlada">regler för din egen postlåda</a>.
         </p>
 
         <h2>Brevlåda, postlåda eller postanordning?</h2>
@@ -171,21 +242,17 @@ function Sida() {
         </p>
       </section>
 
-      <LaggTill />
-
       <Fragor rubrik="Korta svar om brevlådor" fragor={[
-        { f: "Var är närmaste brevlåda?", s: <>Öppna <a href="/brevlada/nara-mig">brevlåda nära mig</a> och dela din position eller skriv en gata. Du får tio lådor sorterade efter avstånd, med tid och nedräkning.</> },
+        { f: "Var är närmaste brevlåda?", s: <>Tryck på knappen <a href="#hitta">högst upp på sidan</a> och dela din position, eller skriv en gata. Du får tio lådor sorterade efter avstånd, med tid och nedräkning. Kartan under knappen visar alla lådor i landet.</> },
         { f: "Är brevlåda och postlåda samma sak?", s: <>Ja, om du menar PostNords gula insamlingslåda. Postlåda kan också betyda lådan hemma där du får post, och den har <a href="/guider/regler-for-egen-postlada">egna regler</a>.</> },
         { f: "När töms brevlådan?", s: <>Det står på luckan. På kartan är kl. {vanl?.tid} den vanligaste tiden, och den senaste är kl. {NATIONELL.senaste}. Mer under <a href="/brevlada/tomningstider">tömningstider</a>.</> },
         { f: "Töms brevlådan på helgen?", s: <>Bara om luckan anger en lördagstid. PostNords lista, som kartan bygger på, anger bara vardagstiden. På söndagar töms ingen låda sedan den 1 juli 2019 (<Kl k={BK.svtSondag}>SVT</Kl>).</> },
-        { f: "Var töms lådorna sent?", s: <>{SEN_KOMMUNER.length} kommuner har minst tio lådor som töms kl. 16 eller senare. De finns under <a href="/brevlada/sen-tomning">sen tömning</a>.</> },
-        { f: "Varför är brevlådan gul?", s: <>Postverket gick från svart till gult 1912 (<Kl k={BK.pmBrevlador}>Postmuseum</Kl>). Hela färghistorien finns under <a href="/brevlada/gul-eller-bla">gul eller blå</a>.</> },
-        { f: "Varför försvinner brevlådor?", s: <>Brevvolymerna sjunker. Sedan 2024 töms de flesta lådor bara varannan arbetsdag, och tusentals har tagits bort. Se <a href="/guider/brevlada-borttagen">brevlådan borttagen</a>.</> },
+        { f: "Var töms lådorna sent?", s: <>{SEN_KOMMUNER.length} kommuner har minst tio lådor som töms kl. 16 eller senare. De finns under <a href="/brevlada/tomningstider#sena">sen tömning</a>.</> },
+        { f: "Varför är brevlådan gul?", s: <>Postverket gick från svart till gult 1912 (<Kl k={BK.pmBrevlador}>Postmuseum</Kl>). Färghistorien står <a href="#gul-eller-bla">ovan</a>.</> },
         { f: "Kan jag lämna brevet på annat ställe än i en låda?", s: <>Ja, många <a href="/postombud">postombud</a> tar emot frankerade brev.</> },
       ]} />
 
-      <Metod antal={n} medTid={medTid} datum={DATALAGE} />
-      <Kallor lista={[BK.pts2026, BK.pts2025, BK.trafa2025, BK.postforordningen, BK.pnFastaDagar, BK.sr2009, BK.pmBrevlador, BK.dpsVarannan, BK.svtSondag]} />
+      <Kallor lista={[BK.postforordningen, BK.pnFastaDagar, BK.dpsVarannan, BK.svtSondag, BK.srBort2024, BK.pmBrevlador, BK.pmLokalpost, BK.pmRegional, BK.pmTjuvar, BK.pmVanliga, BK.sr2009]} />
       <Attribution datum={DATALAGE} />
     </div>
   );
@@ -194,8 +261,8 @@ function Sida() {
 export const hubRoute = (): Route => ({
   path: PATH,
   head: {
-    title: "Brevlåda: närmaste postlåda på kartan och tömningstider",
-    description: `Brevlåda nära dig: se närmaste postlåda på kartan, med gata, avstånd och när den töms. ${tal(META?.antalBrevlador ?? ALLA.length)} lådor i 290 kommuner, sorterade per län och ort.`,
+    title: "Brevlåda nära mig – närmaste postlåda och tömningstid",
+    description: `Närmaste brevlåda på ett tryck: se postlådorna närmast dig, med gata, avstånd och nästa tömningstid. Alla ${tal(META?.antalBrevlador ?? ALLA.length)} lådor i PostNords lista, i 290 kommuner.`,
     path: PATH,
     lastmod: DATALAGE,
     jsonld: [

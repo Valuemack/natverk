@@ -1,0 +1,15 @@
+---
+// Faktaavsnitt för testsidorna i våg 1 (src/lib/vag1.js). Varje stycke och listrad får sina källor
+// som länkar direkt efter texten, så att varje påstående går att kontrollera.
+import { KALLOR, HAMTAD } from "../lib/vag1.js";
+const { avsnitt = [], niva = "h2", hamtad = HAMTAD } = Astro.props;
+const H = niva;
+const kallor = (ids) => ids.map((id) => ({ id, namn: KALLOR[id]?.[0], url: KALLOR[id]?.[1] })).filter((k) => k.url);
+const alla = [...new Set(avsnitt.flatMap((a) => [...(a.stycken ?? []), ...(a.lista ?? [])].flatMap((x) => x.at(-1))))];
+---
+{avsnitt.map((a) => <>
+  <H id={a.id}>{a.rubrik}</H>
+  {(a.stycken ?? []).map(([text, ids]) => <p>{text} <small class="kalla-ref">({kallor(ids).map((k, i) => <>{i > 0 && ", "}<a href={k.url} rel="noopener">{k.namn}</a></>)})</small></p>)}
+  {a.lista && <ul>{a.lista.map(([namn, text, ids]) => <li><strong>{namn}:</strong> {text} <small class="kalla-ref">({kallor(ids).map((k, i) => <>{i > 0 && ", "}<a href={k.url} rel="noopener">{k.namn.replace(/^[^–]+– /, "")}</a></>)})</small></li>)}</ul>}
+</>)}
+{alla.length > 0 && <p class="kalla">Källa för avsnitten ovan: {kallor(alla).map((k) => k.namn.split(" – ")[0]).filter((v, i, a) => a.indexOf(v) === i).join(", ")}, lästa {hamtad}.</p>}

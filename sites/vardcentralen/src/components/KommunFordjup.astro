@@ -1,0 +1,89 @@
+---
+// Våg 1, spår B: kommunsidan som huvudsida – jämförelse och ett avsnitt per vårdcentral (lib/vag1-kommun.js).
+import { veckoSammanfattning, kartLank } from "@natverk/core/katalog.js";
+import { info } from "../lib/kommun.js";
+import { telefoner, etjanster, agarText, listningsKo, avgift, regler, NATIONELL, KORT_HAMTAD, VAG1_HAMTAD, AVG_HAMTAD, noter } from "../lib/vag1.js";
+import { JOUR_KOMMUN, ENHET_NOT } from "../lib/vag1-kommun.js";
+
+const { kommun: k } = Astro.props;
+const J = JOUR_KOMMUN[k.slug];
+const A = avgift(k.enheter[0]?.lan);
+const R = regler(k.enheter[0]?.lan);
+const ord = k.slug === "skelleftea" ? { s: "hälsocentral", p: "hälsocentraler", P: "Hälsocentraler" } : { s: "vårdcentral", p: "vårdcentraler", P: "Vårdcentraler" };
+const komma = (x) => x.toFixed(1).replace(".", ",");
+const ext = (u) => ({ href: u, rel: "nofollow noopener", target: "_blank" });
+const min = (t) => { const m = /(\d{2})\.(\d{2})/.exec(t ?? ""); return m ? +m[1] * 60 + +m[2] : null; };
+const kortNamn = (e) => e.namn.replace(/,.*$/, "");
+
+const rader = k.enheter.map((e) => {
+  const tel = telefoner(e);
+  const hu = tel.find((t) => t.titel === "Telefonnummer") ?? tel[0];
+  const x = e.extra ?? {};
+  const dropin = x.dropin === true ? "Ja" : x.dropin === false && x.dropin_endast_provtagning ? "Provtagning" : x.dropin === false ? "Nej" : "–";
+  return { e, tel, hu, dropin, telStart: min(hu?.tider), npe: info(e).npe, etj: etjanster(e).length, vs: e.oppettider ? veckoSammanfattning(e.oppettider) : null };
+});
+const forstTel = rader.filter((r) => r.telStart != null).sort((a, b) => a.telStart - b.telStart)[0];
+const flestEtj = [...rader].sort((a, b) => b.etj - a.etj)[0];
+const bastNpe = rader.filter((r) => r.npe).sort((a, b) => b.npe.till - a.npe.till)[0];
+const aldre = rader.filter((r) => r.tel.some((t) => t.titel === "Äldremottagning"));
+const ko = k.enheter.filter(listningsKo);
+---
+<h2 id="jamfor">Jämför {ord.p}na i {k.namn}</h2>
+<p>
+  Tabellen visar när telefonen öppnar, om det finns drop-in och hur patienterna betygsatte tillgängligheten.
+  {forstTel && <> Tidigast i telefon är <a href={`#${forstTel.e.id}`}>{kortNamn(forstTel.e)}</a>, från {forstTel.hu.tider.match(/\d{2}\.\d{2}/)[0]}.</>}
+  {bastNpe && <> Högst betyg för tillgänglighet har <a href={`#${bastNpe.e.id}`}>{kortNamn(bastNpe.e)}</a> med {komma(bastNpe.npe.till)} av 100.</>}
+  {flestEtj && flestEtj.etj > 0 && <> Flest e-tjänster på 1177 har {kortNamn(flestEtj.e)}, {flestEtj.etj} stycken.</>}
+  {aldre.length > 0 && <> {aldre.length} av {k.enheter.length} har ett eget telefonnummer till äldremottagningen.</>}
+</p>
+<div class="tabell"><table>
+  <thead><tr><th>{ord.P.slice(0, -2)}</th><th>Drivs av</th><th>Telefontid</th><th>Drop-in</th><th class="num">Betyg</th></tr></thead>
+  <tbody>{rader.map((r) => <tr>
+    <td><a href={`#${r.e.id}`}>{kortNamn(r.e)}</a></td>
+    <td>{r.e.extra?.huvudman === "privat" ? "Privat" : r.e.extra?.huvudman === "region" ? "Regionen" : "–"}</td>
+    <td>{r.hu?.tider ?? "–"}</td>
+    <td>{r.dropin}</td>
+    <td class="num">{r.npe ? komma(r.npe.till) : "–"}</td>
+  </tr>)}</tbody>
+</table></div>
+<p class="kalla">Telefontid och drop-in: kontaktkorten på 1177, hämtade {KORT_HAMTAD}. Betyg: tillgänglighet i Nationell patientenkät, 0–100.</p>
+
+<h2 id="mottagningar">{ord.P} i {k.namn} en och en</h2>
+{rader.map((r) => { const e = r.e; const not = ENHET_NOT[e.id] ?? noter(e)?.noter?.[0]; const agare = agarText(e); const ovr = r.tel.filter((t) => t !== r.hu); return <>
+  <h3 id={e.id}>{e.namn}</h3>
+  <p>
+    {e.gatuadress ? <>{e.gatuadress}{e.ort && e.ort !== k.namn && `, ${e.ort}`}. </> : null}
+    {r.vs ? <>Öppet {r.vs}. </> : <>Inga öppettider publicerade. </>}
+    {r.hu && <>Telefon <a href={`tel:${r.hu.nummer.replace(/[^\d+]/g, "").replace(/^0/, "+46")}`}>{r.hu.nummer}</a>{r.hu.tider && <>, {r.hu.tider}</>}. </>}
+    {ovr.map((t) => <>{t.titel}: {t.nummer}{t.tider && ` (${t.tider})`}. </>)}
+    {r.dropin === "Ja" && <>Drop-in{e.extra?.dropin_tider && ` ${veckoSammanfattning(e.extra.dropin_tider)}`}. </>}
+    {r.dropin === "Provtagning" && <>Drop-in bara för provtagning. </>}
+    {agare && <>{agare} </>}
+    {not}
+  </p>
+  <p class="lankar">{e.egenSida && <><a href={e.href}>Mer om {kortNamn(e)}</a> · </>}<a {...ext(kartLank(e))}>Vägbeskrivning</a>{e.extra?.url_1177 && <> · <a {...ext(e.extra.url_1177)}>1177</a></>}</p>
+</>; })}
+
+<h2 id="kvall-helg">Kvällar och helger i {k.namn}</h2>
+<p>Ingen {ord.s} i {k.namn} har öppet på kvällar eller helger. Då är <a {...ext(J.url)}>{J.namn}</a> ({J.adress}) öppen {J.tider}. {J.text}</p>
+{J.region && <p>{J.region}</p>}
+<p>Sjukvårdsrådgivning dygnet runt: ring 1177. Vid livshotande tillstånd: ring 112.</p>
+
+{R && <>
+  <h2 id="lista">Så listar du dig på en {ord.s} i {k.namn}</h2>
+  {R.auto && <p>{R.auto}</p>}
+  <ul>{R.punkter.map((p) => <li>{p}</li>)}</ul>
+  {ko.length > 0 ? <p>När uppgifterna hämtades hade {ko.map(kortNamn).join(" och ")} kö för nya patienter.</p> : <p>Ingen {ord.s} i {k.namn} visade kö för nya patienter på 1177 när uppgifterna hämtades.</p>}
+  <p class="kalla">Källa: <a {...ext(R.url)}>1177 – välja vårdcentral, {R.region}</a>{R.uppd && ` (uppdaterad ${R.uppd})`}, läst {VAG1_HAMTAD}.</p>
+</>}
+
+<h2 id="vilken-som-helst">Kan man gå till vilken {ord.s} som helst i {k.namn}?</h2>
+<p>Du väljer fritt bland alla {ord.p} i {k.namn}, oavsett om de drivs av regionen eller privat, och du får också välja i en annan kommun eller region enligt patientlagen. Utan att byta kan du tillfälligt söka vård på en annan {ord.s} än din egen, men vårdgarantin gäller där du är listad. Du får byta högst två gånger på tolv månader.</p>
+
+{A && <>
+  <h2 id="avgift">Vad kostar det i {A.region}?</h2>
+  <p>Ett läkarbesök på {ord.s} kostar {A.lakare} kronor för vuxna och besök hos sjuksköterska eller annan personal {A.ssk}. Uteblivet besök kostar {A.uteblivet}.{A.fri !== "–" && ` Avgiftsfritt för ${A.fri}.`}{A.akut !== "–" && ` Besök på akutmottagning: ${A.akut}.`}</p>
+  <p class="kalla">Källa: <a {...ext(A.url)}>patientavgifter i {A.region} på 1177</a> (uppdaterad {A.uppd}), hämtad {AVG_HAMTAD}.</p>
+</>}
+
+<p class="kalla">Övriga källor: <a {...ext(NATIONELL.url)}>{NATIONELL.kalla}</a>; kontaktkorten på 1177 Hitta vård ({KORT_HAMTAD}); <a {...ext(J.url)}>{J.namn} på 1177</a> ({VAG1_HAMTAD}).</p>

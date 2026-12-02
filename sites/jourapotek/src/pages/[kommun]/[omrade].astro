@@ -11,6 +11,8 @@ import {
   SITE, UPPDATERAD, OMRADEN, omradenI, HELGDAGAR, DAGAR, DAGNAMN_LITEN, helgStatus, narmasteMed,
   senastVardag, tidigastVardag, oppetDag, efterStangning, efterOppning, kl, klSlut, st, lista, fras, datumText, veckodagIso, dagText, kmText,
 } from "../../site.js";
+import { cta } from "../../lib/cta.js";
+import { TEST_OMRADEN } from "../../lib/vag1.js";
 
 export function getStaticPaths() {
   return OMRADEN.map((o) => ({ params: { kommun: o.kommun.slug, omrade: o.slug }, props: { o } }));
@@ -38,6 +40,12 @@ const helger = HELGDAGAR.slice(0, 3).map((h) => {
 });
 const syskon = omradenI(k).filter((x) => x.slug !== o.slug);
 
+// Våg 1: titel och H1 efter det som söks på sidan (Search Console: "apotek högdalen öppettider", "apotek odenplan").
+const V1 = {
+  "stockholm/bandhagen": { titel: "Apotek Högdalen och Bandhagen – öppettider idag och söndag", h1: "Apotek i Högdalen och Bandhagen" },
+  "stockholm/vasastan": { titel: "Apotek Odenplan och Vasastan – öppettider, kväll och söndag", h1: "Apotek vid Odenplan och i Vasastan" },
+}[`${k.slug}/${o.slug}`];
+const v1 = TEST_OMRADEN.has(`${k.slug}/${o.slug}`) && V1;
 const fragor = [
   { fraga: `Vilket apotek ${po} har öppet längst?`, svar: `${sist.namn} (${sist.adress}) har öppet till ${klSlut(vSen)} på vardagar.${son[0] ? ` På söndagar har ${son[0].namn} öppet längst, ${dagText(son[0].oppettider.sun).toLowerCase()}.` : ""}` },
   { fraga: `Finns det söndagsöppet apotek ${po}?`, svar: son.length ? `Ja, ${st(son.length, "apotek", "apotek")}: ${lista(son.slice(0, 4).map((a) => `${a.namn} (${dagText(a.oppettider.sun).toLowerCase()})`))}${son.length > 4 ? " med flera" : ""}.` : `Nej, inget apotek ${po} har öppet på söndagar.${altSon[0] ? ` Närmast är ${altSon[0].a.namn}, ${kmText(altSon[0].km)} bort.` : ""}` },
@@ -45,10 +53,10 @@ const fragor = [
   { fraga: `Hur många apotek finns det ${po}?`, svar: `Det finns ${st(o.apotek.length, "apotek", "apotek")} ${po} i ${k.namn}: ${lista(o.apotek.map((a) => a.namn))}.` },
 ].filter(Boolean);
 ---
-<Layout site={SITE} titel={valjTitel(`Apotek ${o.namn} – öppet till ${klSlut(vSen)}, söndag och helgdagar`, `Apotek ${o.namn} – öppet till ${klSlut(vSen)} och söndag`, `Apotek ${o.namn} – öppet till ${klSlut(vSen)}`)}
+<Layout site={SITE} cta={cta({ status: `Sist öppet vardagar: ${klSlut(vSen)} · ${sist.namn}` })} titel={v1 ? v1.titel : valjTitel(`Apotek ${o.namn} – öppet till ${klSlut(vSen)}, söndag och helgdagar`, `Apotek ${o.namn} – öppet till ${klSlut(vSen)} och söndag`, `Apotek ${o.namn} – öppet till ${klSlut(vSen)}`)}
   beskrivning={`Apotek ${po} (${o.platser}): ${sist.namn} har öppet till ${klSlut(vSen)}. ✓ ${o.apotek.length} apotek ✓ Söndagsöppet (${son.length}) ✓ Öppet nu ✓ Helgdagar.`}
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: k.namn, href: `/${k.slug}/` }, { namn: o.namn, href: `/${k.slug}/${o.slug}/` }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Apotek {po}</h1>
+  <h1>{v1 ? v1.h1 : `Apotek ${po}`}</h1>
   <p class="svar">{po.charAt(0).toUpperCase() + po.slice(1)} ({o.platser}) finns {st(o.apotek.length, "apotek", "apotek")}. Längst öppet på vardagar har <strong>{sist.namn}</strong>, till <strong>{klSlut(vSen)}</strong>. {son.length
     ? <>På söndagar har {st(son.length, "apotek", "apotek")} öppet, längst {son[0].namn} till {klSlut(son[0].stanger.sun)}.</>
     : <>Inget apotek här har öppet på söndagar.</>}</p>
@@ -100,6 +108,7 @@ const fragor = [
   <p><a href={`/${k.slug}/`}>Alla jourapotek i {k.namn}</a></p>
 
   <Faq fragor={fragor} />
+  {v1 && <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas publicerade öppettider, uppdaterade varje natt.</p>}
   <p class="akut"><strong>Behöver du vård?</strong> Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112.</p>
   <OppetNuJour slot="skript" />
 </Layout>

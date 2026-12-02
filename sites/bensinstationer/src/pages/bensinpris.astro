@@ -1,6 +1,8 @@
 ---
 // Bensinpris idag (en sida för intentionen; dagensbensinpris.se/ och /bensin-95/ 301-omdirigeras hit).
-// Svaret först, sedan alla drivmedel per kedja, veckopris, skatt, Europa och bensinpris per kommun.
+// Svaret först, sedan ett eget avsnitt per drivmedel ur kedjornas listpriser, hur priset byggs upp enligt
+// Skatteverkets skattesatser för listprisdagen, skatteändringarna och hur de syns i den dagliga historiken,
+// historik (dagligen och EU:s veckoserie), Europa och bensinpris per kommun.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
@@ -8,17 +10,20 @@ import { faqLd } from "@natverk/core/seo.js";
 import Kurva from "../components/Kurva.astro";
 import Prisrutor from "../components/Prisrutor.astro";
 import {
-  SITE, UPPDATERAD, AKTUELL, LP_DATUM, DRIVMEDEL, LISTKEDJOR, LP, idagPris, dagsAndring, kedjePris, kr, pris, andring, riktning, procent,
-  datumText, VECKOR, SENASTE_VECKA, FORRA_VECKAN, skattedelar, LANDER, landPris, KEDJOR, AR, kedjaHref, STATIONER,
+  SITE, UPPDATERAD, AKTUELL, LP_DATUM, DRIVMEDEL, LISTKEDJOR, LP, DAGAR, idagPris, dagsAndring, kedjePris, kedjeRad, kr, pris, andring, riktning, procent,
+  datumText, VECKOR, SENASTE_VECKA, FORRA_VECKAN, LANDER, landPris, KEDJOR, AR, kedjaHref, STATIONER, skattIdag, dagarMellan, arSammanfattning,
 } from "../pris.js";
 import { KAT } from "../site.js";
+import { SKATTESATSER, VARMEVARDEN, MOMS, ML_URL, periodFor, nastaPeriod, summa } from "../lib/fakta.js";
 
 const datum = datumText(LP_DATUM);
+const alder = dagarMellan(LP_DATUM, UPPDATERAD);
 const b95 = idagPris("bensin95"), dsl = idagPris("diesel");
 const a95 = dagsAndring("bensin95");
 const v = SENASTE_VECKA, fv = FORRA_VECKAN;
 const ar52 = VECKOR.slice(-53);
-const skatt = skattedelar();
+const period = periodFor(LP_DATUM), nasta = nastaPeriod(LP_DATUM);
+const s95 = skattIdag("bensin95", period), sD = skattIdag("diesel", period);
 const europa = [{ kod: "SE", namn: "Sverige", b95: v.b95, diesel: v.diesel }, ...LANDER.map((l) => ({ kod: l.kod, namn: l.namn, slug: l.slug, ...landPris(l.kod) }))].filter((x) => x.b95);
 const efter95 = [...europa].sort((a, b) => a.b95 - b.b95);
 const plats95 = efter95.findIndex((x) => x.kod === "SE") + 1;
@@ -27,21 +32,49 @@ const lagstKedjor = (k) => LISTKEDJOR.filter((c) => kedjePris(c, k) === lagst(k)
 const utanListpris = KEDJOR.filter((k) => !k.listpris).slice(0, 8);
 const obemannade = STATIONER.filter((s) => s.typ === "obemannad").length;
 const ar1 = VECKOR.filter((x) => x.datum <= `${AR - 1}-${v.datum.slice(5)}`).at(-1);
+const kwh = (p, k) => (p != null && VARMEVARDEN[k] ? p / VARMEVARDEN[k] : null);
+const ore = (v) => `${Math.round(v * 100)} öre`;
+
+// Ett avsnitt per drivmedel: kedjornas rader (produkt, pris, gäller från), dagsändring och ändring sedan första dagen i historiken.
+const DM = ["bensin95", "bensin98", "diesel", "e85", "hvo100"].map((k) => {
+  const d = DRIVMEDEL.find((x) => x.nyckel === k);
+  const rader = LISTKEDJOR.map((c) => ({ c, ...(kedjeRad(c, k) ?? {}) })).filter((r) => r.pris != null).sort((a, b) => a.pris - b.pris);
+  const forsta = DAGAR.find((x) => x.snitt[k] != null && x.datum < LP_DATUM);
+  const senastAndrad = rader.map((r) => r.galler_fran).filter(Boolean).sort().at(-1);
+  return { k, d, p: idagPris(k), rader, dag: dagsAndring(k), forsta, senastAndrad, min: rader[0]?.pris, max: rader.at(-1)?.pris };
+}).filter((x) => x.p != null);
+const dm = (k) => DM.find((x) => x.k === k);
+const premium = (k) => LISTKEDJOR.map((c) => ({ c, r: kedjeRad(c, `${k}_premium`), bas: kedjePris(c, k) })).filter((x) => x.r?.pris != null && x.bas != null);
+
+// Skatteändringar som ligger inom den dagliga historiken: pris dagen före och första dagen med nya satser.
+const PER = SKATTESATSER.perioder;
+const skifte = PER.map((p, i) => {
+  if (i === 0) return null;
+  const fore = DAGAR.filter((x) => x.datum < p.fran).at(-1), efter = DAGAR.find((x) => x.datum >= p.fran);
+  if (!fore || !efter || dagarMellan(fore.datum, efter.datum) > 4) return null;
+  const f = PER[i - 1];
+  const effekt = (typ) => (summa(p[typ]) - summa(f[typ])) * (1 + MOMS);
+  return { p, fore, efter, b: { effekt: effekt("bensin"), obs: efter.snitt.bensin95 - fore.snitt.bensin95 }, d: { effekt: effekt("diesel"), obs: efter.snitt.diesel - fore.snitt.diesel } };
+}).filter(Boolean);
+const dagRader = [...DAGAR].reverse().slice(0, 14);
+const arNu = arSammanfattning(AR), arFg = arSammanfattning(AR - 1);
 
 const fragor = [
   { fraga: "Vad kostar bensin idag?", svar: `Den ${datum} är kedjornas listpris för bensin 95 i snitt ${kr(b95)} per liter. Bensin 98 kostar ${kr(idagPris("bensin98"))} och E85 ${kr(idagPris("e85"))} per liter.` },
   { fraga: "Vilken kedja har billigast bensin idag?", svar: `Bland kedjorna som publicerar listpriser har ${lagstKedjor("bensin95").join(" och ")} lägst pris på 95 idag: ${kr(lagst("bensin95"))} per liter. Ingo, St1, Qstar och flera andra sätter priset per station och publicerar inga listpriser.` },
   { fraga: "Har bensinpriset gått upp eller ner?", svar: `Enligt EU-kommissionens veckostatistik var genomsnittspriset vid pump för 95 i Sverige ${kr(v.b95)} per liter veckan som började ${datumText(v.datum)}, ${v.b95 > fv.b95 ? "en ökning" : v.b95 < fv.b95 ? "en minskning" : "oförändrat"} med ${kr(Math.abs(v.b95 - fv.b95))} mot veckan innan.${ar1 ? ` För ett år sedan var priset ${kr(ar1.b95)}.` : ""}` },
-  skatt && { fraga: "Hur mycket av bensinpriset är skatt?", svar: `Ungefär ${procent(skatt.andelSkatt * 100)} av priset för 95 är skatt (energiskatt, koldioxidskatt och moms): ${kr(skatt.skatt)} av ${kr(skatt.pris)} per liter enligt den senaste veckostatistiken.` },
+  s95 && { fraga: "Hur mycket av bensinpriset är skatt?", svar: `Av dagens listpris för 95 (${kr(s95.pris)}) är ${kr(s95.skatt)} skatt, ${procent(s95.andel * 100)}: energiskatt ${kr(s95.energi)}, koldioxidskatt ${kr(s95.co2)} och moms ${kr(s95.moms)} per liter. Punktskatterna är Skatteverkets satser för ${period.text}.` },
   { fraga: "Varför är priset på min station ett annat?", svar: "Kedjorna sätter pumppriset lokalt på varje station efter konkurrensen i området. Listpriset är kedjans riktpris för företagskunder och visar nivån i landet. Priset på en enskild station kan vara både högre och lägre." },
   { fraga: "Hur ofta uppdateras priserna?", svar: "Kedjornas listpriser hämtas varje natt. EU-kommissionens veckopriser kommer en gång i veckan och avser måndagens pumppris." },
 ].filter(Boolean);
 ---
-<Layout site={SITE} titel={`Bensinpris idag ${datum} – 95 ${pris(b95)} kr, diesel ${pris(dsl)} kr`}
-  beskrivning={`Dagens bensinpris: 95 kostar ${kr(b95)}/l och diesel ${kr(dsl)}/l i snitt (${datum}). ✓ Pris per kedja ✓ E85, HVO100, fordonsgas ✓ Historik och Europa.`}
-  smulor={[{ namn: "Start", href: "/" }, { namn: "Bensinpris idag", href: "/bensinpris/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+<Layout site={SITE} titel={`Bensinpris idag ${datum.replace(/ \d{4}$/, "")}: 95 ${pris(b95)} kr, diesel ${pris(dsl)} kr`}
+  beskrivning={`Dagens bensinpris: 95 kostar ${kr(b95)}/l och diesel ${kr(dsl)}/l i snitt (${datum}). ✓ Pris per kedja ✓ 98, E85, HVO100 ✓ Skatten enligt Skatteverket ✓ Historik.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Bensinpris idag", href: "/bensinpris/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Billigast nära mig", geo: "/billigast-nara.json" }, sekundar: { text: "Dieselpris", href: "/dieselpris/" } }}>
   <h1>Bensinpris idag</h1>
   <p class="svar">{AKTUELL ? "Idag" : "Senast publicerat"}, {datum}, kostar bensin 95 i snitt <strong>{kr(b95)}</strong> per liter och diesel <strong>{kr(dsl)}</strong> enligt kedjornas listpriser.{a95 && Math.abs(a95.varde) > 0.004 && <> Det är <span class={riktning(a95.varde)}>{andring(a95.varde)}</span> för 95 jämfört med {datumText(a95.mot)}.</>} Billigast listpris på 95 har {lagstKedjor("bensin95").join(" och ")} ({kr(lagst("bensin95"))}).</p>
+  {alder >= 1 && <p><strong>Obs:</strong> listpriserna är från {datum}, {alder === 1 ? "en dag" : `${alder} dagar`} före sidans uppdatering ({datumText(UPPDATERAD)}). Kedjornas sidor kunde inte läsas vid den senaste hämtningen, så priserna ovan är de senast publicerade, inte dagens.</p>}
 
   <Prisrutor />
 
@@ -49,35 +82,106 @@ const fragor = [
   <div class="tabell"><table>
     <thead><tr><th>Drivmedel</th>{LISTKEDJOR.map((c) => <th class="num">{kedjaHref(c) ? <a href={kedjaHref(c)}>{c}</a> : c}</th>)}<th class="num">Snitt</th></tr></thead>
     <tbody>{DRIVMEDEL.filter((d) => idagPris(d.nyckel) != null).map((d) => (
-      <tr><td><a href={d.href}>{d.namn}</a></td>{LISTKEDJOR.map((c) => { const p = kedjePris(c, d.nyckel); return <td class="num">{p == null ? "–" : p === lagst(d.nyckel) && new Set(LISTKEDJOR.map((x) => kedjePris(x, d.nyckel)).filter(Boolean)).size > 1 ? <strong>{pris(p)}</strong> : pris(p)}</td>; })}<td class="num">{pris(idagPris(d.nyckel))}</td></tr>
+      <tr><td><a href={dm(d.nyckel) ? `#${d.nyckel}` : d.href}>{d.namn}</a></td>{LISTKEDJOR.map((c) => { const p = kedjePris(c, d.nyckel); return <td class="num">{p == null ? "–" : p === lagst(d.nyckel) && new Set(LISTKEDJOR.map((x) => kedjePris(x, d.nyckel)).filter(Boolean)).size > 1 ? <strong>{pris(p)}</strong> : pris(p)}</td>; })}<td class="num">{pris(idagPris(d.nyckel))}</td></tr>
     ))}</tbody>
   </table></div>
-  <p class="kalla">Kronor per liter (fordonsgas per kilo) inkl. moms. Kedjornas publicerade listpriser för företagskunder, hämtade {LP_DATUM}; lägst pris i fetstil. {LP.kedjor.filter((c) => c.url).map((c, i) => <>{i > 0 && " · "}<a href={c.url} rel="nofollow">{c.kedja}</a></>)}</p>
+  <p class="kalla">Källa: kedjornas publicerade listpriser för företagskunder inkl. moms, hämtade {LP_DATUM}; kronor per liter (fordonsgas per kilo), lägst pris i fetstil. {LP.kedjor.filter((c) => c.url).map((c, i) => <>{i > 0 && " · "}<a href={c.url} rel="nofollow">{c.kedja}</a></>)}</p>
   <p>Kedjor som sätter pris per station och inte publicerar listpriser: {utanListpris.map((k, i) => <>{i > 0 && ", "}<a href={k.href}>{k.namn}</a> ({k.antal})</>)}. {obemannade.toLocaleString("sv-SE")} av stationerna i vårt register är obemannade. Se <a href="/guider/billigaste-bensinen/">så hittar du billigaste bensinen</a>.</p>
+
+  {DM.map((x) => {
+    const { k, d, p, rader, dag, forsta } = x;
+    const p95 = dm("bensin95")?.p;
+    return <>
+      <h2 id={k}>{k === "bensin95" ? "Bensin 95 idag" : k === "bensin98" ? "Bensin 98 idag" : k === "diesel" ? "Diesel idag" : k === "e85" ? "E85 idag" : "HVO100 idag"}</h2>
+      <p><strong>{kr(p)}</strong> per liter i snitt den {datum}{rader.length > 1 && x.min !== x.max ? <>, från {kr(x.min)} hos {rader.filter((r) => r.pris === x.min).map((r) => r.c).join(" och ")} till {kr(x.max)} hos {rader.filter((r) => r.pris === x.max).map((r) => r.c).join(" och ")}</> : rader.length > 1 ? <>, samma pris hos alla {rader.length} kedjor</> : null}.{dag && <> Mot {datumText(dag.mot)}: <span class={riktning(dag.varde)}>{andring(dag.varde)}</span>.</>}{forsta && Math.abs(p - forsta.snitt[k]) > 0.004 && <> Sedan {datumText(forsta.datum)}, första dagen i vår dagliga serie, har snittet ändrats {andring(p - forsta.snitt[k])} (från {kr(forsta.snitt[k])}).</>}</p>
+      <div class="tabell"><table>
+        <thead><tr><th>Kedja</th><th>Produkt</th><th class="num">Kr/l</th><th>Gäller från</th></tr></thead>
+        <tbody>{rader.map((r) => <tr><td>{kedjaHref(r.c) ? <a href={kedjaHref(r.c)}>{r.c}</a> : r.c}</td><td>{r.produkt ?? "–"}</td><td class="num">{pris(r.pris)}</td><td>{r.galler_fran ? datumText(r.galler_fran) : "–"}</td></tr>)}</tbody>
+      </table></div>
+
+      {k === "bensin95" && <>
+        {s95 && <p>Av literpriset är {kr(s95.energi)} energiskatt och {kr(s95.co2)} koldioxidskatt (Skatteverkets satser för {period.text}) och {kr(s95.moms)} moms. Kvar till produkt, frakt och marginal blir {kr(s95.produkt)}, alltså {procent(s95.produkt / s95.pris * 100)} av priset.</p>}
+        <p>Bensin 95 innehåller {String(VARMEVARDEN.bensin95).replace(".", ",")} kWh per liter enligt Energimyndigheten, så dagens snittpris motsvarar {ore(kwh(p, "bensin95"))} per kilowattimme. Det talet används nedan för att jämföra med E85, diesel och HVO100, som innehåller olika mycket energi per liter.</p>
+      </>}
+
+      {k === "bensin98" && p95 && <>
+        <p>98 kostar {kr(p - p95)} mer per liter än 95 i snitt, {kr((p - p95) * 50, 0)} mer för en tank på 50 liter. Energin per liter är densamma enligt Energimyndighetens värmevärden ({String(VARMEVARDEN.bensin98).replace(".", ",")} kWh), så skillnaden ger ingen längre körsträcka; den betalar för högre oktantal. Skatten per liter är också densamma som för 95, eftersom Skatteverket beskattar all motorbensin i miljöklass 1 lika.</p>
+        {premium("bensin98").map((x) => <p>{x.c} säljer också {x.r.produkt} för {kr(x.r.pris)} per liter, {kr(x.r.pris - x.bas)} mer än kedjans vanliga 98.</p>)}
+        <p>Mer om när 98 behövs i guiden <a href="/guider/95-eller-98/">95 eller 98</a> och priset per kedja på sidan om <a href="/drivmedel/bensin-98/">bensin 98</a>.</p>
+      </>}
+
+      {k === "diesel" && <>
+        {p95 && <p>Diesel kostar {p > p95 ? `${kr(p - p95)} mer` : `${kr(p95 - p)} mindre`} per liter än 95. Per kilowattimme är skillnaden {p / VARMEVARDEN.diesel > p95 / VARMEVARDEN.bensin95 ? "också till dieselns nackdel" : "till dieselns fördel"}: {ore(kwh(p, "diesel"))} mot {ore(kwh(p95, "bensin95"))}, eftersom en liter diesel innehåller {String(VARMEVARDEN.diesel).replace(".", ",")} kWh enligt Energimyndigheten.</p>}
+        {sD && <p>Skatten på diesel är {kr(sD.energi)} i energiskatt och {kr(sD.co2)} i koldioxidskatt per liter ({period.text}; Skatteverket anger {Math.round(sD.energi * 1000).toLocaleString("sv-SE")} respektive {Math.round(sD.co2 * 1000).toLocaleString("sv-SE")} kronor per kubikmeter), plus {kr(sD.moms)} moms. Det är {procent(sD.andel * 100)} av dagens dieselpris, mot {s95 ? procent(s95.andel * 100) : "–"} för 95.</p>}
+        {premium("diesel").length > 0 && <p>Premiumdiesel: {premium("diesel").map((x) => `${x.r.produkt} hos ${x.c} kostar ${kr(x.r.pris)}, ${kr(x.r.pris - x.bas)} mer än vanlig diesel`).join("; ")}.</p>}
+        <p>Pris per kedja, utveckling och var diesel och lastbilsdiesel finns per län: <a href="/dieselpris/">dieselpris idag</a>.</p>
+      </>}
+
+      {k === "e85" && p95 && <>
+        <p>E85 innehåller {String(VARMEVARDEN.e85).replace(".", ",")} kWh per liter enligt Energimyndigheten, mot {String(VARMEVARDEN.bensin95).replace(".", ",")} för bensin 95. Per kilowattimme kostar E85 därför {ore(kwh(p, "e85"))} idag, mot {ore(kwh(p95, "bensin95"))} för 95. Med samma energi per mil blir E85 billigare än 95 först när literpriset är under {kr(p95 * VARMEVARDEN.e85 / VARMEVARDEN.bensin95)}, {p < p95 * VARMEVARDEN.e85 / VARMEVARDEN.bensin95 ? `och dagens pris ligger ${kr(p95 * VARMEVARDEN.e85 / VARMEVARDEN.bensin95 - p)} under den gränsen` : `vilket är ${kr(p - p95 * VARMEVARDEN.e85 / VARMEVARDEN.bensin95)} lägre än dagens pris`}.</p>
+        <p>Etanoldelen i E85 får enligt Skatteverket avdrag för energi- och koldioxidskatt när bolaget har hållbarhetsbesked, så punktskatten tas bara ut på bensindelen. Moms betalas på hela priset. Räkna på din egen bil i guiden <a href="/guider/lonar-sig-e85/">lönar sig E85</a>.</p>
+      </>}
+
+      {k === "hvo100" && <>
+        {dm("diesel") && <p>HVO100 kostar {kr(p - dm("diesel").p)} mer per liter än vanlig diesel, {procent((p / dm("diesel").p - 1) * 100)} dyrare. Energin per liter är nästan densamma ({String(VARMEVARDEN.hvo100).replace(".", ",")} kWh mot {String(VARMEVARDEN.diesel).replace(".", ",")} kWh för diesel enligt Energimyndigheten), så per kilowattimme blir det {ore(kwh(p, "hvo100"))} mot {ore(kwh(dm("diesel").p, "diesel"))}.</p>}
+        <p>Enligt Skatteverket får biodrivmedel avdrag för energi- och koldioxidskatten på den del som kommer från biomassa, om bolaget har hållbarhetsbesked från Energimyndigheten. Det högre literpriset kommer därmed inte från punktskatten. Vilka bilar som får tankas med HVO100 står i guiden <a href="/guider/hvo100-vilka-bilar/">HVO100 – vilka bilar</a>.</p>
+      </>}
+    </>;
+  })}
+  <p class="kalla">Källor: kedjornas listpriser ({LP_DATUM}); Energimyndigheten, <a href={VARMEVARDEN.kalla} rel="nofollow">värmevärden och densiteter</a> (kontrollerad {VARMEVARDEN.kontrollerad}); Skatteverket, <a href={SKATTESATSER.energiskatter} rel="nofollow">energiskatter</a>.</p>
 
   <Annons plats="pris-1" />
 
-  <h2>Pumppriset i Sverige vecka för vecka</h2>
+  {s95 && <>
+    <h2 id="skatt">Så byggs bensinpriset upp</h2>
+    <p>Priset vid pumpen består av fyra delar: produktpriset med frakt och marginal, energiskatt, koldioxidskatt och moms. Energiskatten och koldioxidskatten är fasta belopp per liter som riksdagen beslutar och Skatteverket publicerar. Momsen är 25 procent och tas ut på hela priset, även på punktskatterna (mervärdesskattelagen 8 kap. 13 §). Med dagens listpriser och satserna för {period.text} ser det ut så här:</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Del av priset</th><th class="num">95, kr/l</th><th class="num">Andel</th>{sD && <><th class="num">Diesel, kr/l</th><th class="num">Andel</th></>}</tr></thead>
+      <tbody>
+        {[["Produkt, frakt och marginal", "produkt"], ["Energiskatt", "energi"], ["Koldioxidskatt", "co2"], ["Moms (25 %)", "moms"]].map(([n, f]) => <tr><td>{n}</td><td class="num">{pris(s95[f])}</td><td class="num">{procent(s95[f] / s95.pris * 100)}</td>{sD && <><td class="num">{pris(sD[f])}</td><td class="num">{procent(sD[f] / sD.pris * 100)}</td></>}</tr>)}
+        <tr><td><strong>Listpris inkl. moms</strong></td><td class="num"><strong>{pris(s95.pris)}</strong></td><td class="num">100 %</td>{sD && <><td class="num"><strong>{pris(sD.pris)}</strong></td><td class="num">100 %</td></>}</tr>
+      </tbody>
+    </table></div>
+    <p class="kalla">Källa: Skatteverket, <a href={SKATTESATSER.kalla} rel="nofollow">skattesatser och vissa belopp</a> (bensin och diesel i miljöklass 1, kontrollerad {SKATTESATSER.kontrollerad}); <a href={ML_URL} rel="nofollow">mervärdesskattelagen (2023:200)</a>; kedjornas listpriser {LP_DATUM}. Produktdelen är det som blir kvar när skatterna dragits av.</p>
+    <p>Av momsen på {kr(s95.moms)} per liter 95 är {kr(s95.punkt * MOMS)} moms på punktskatterna. Skatten i kronor är densamma vid ett högt och ett lågt produktpris, så skattens andel blir störst när världsmarknadspriset är lågt. En krona upp eller ner i produktpriset ger {kr(1 + MOMS)} vid pumpen.</p>
+
+    <h2 id="skatteandringar">Skatteändringarna 2026 och den 1 december</h2>
+    <p>Riksdagen ändrade skatten på bensin och diesel flera gånger under 2026. Energiskatten sänktes tillfälligt från den 1 maj till och med den 30 september. Koldioxidskatten sänktes med 2,40 kronor per liter från den 1 juli till och med den 30 november, enligt <a href={SKATTESATSER.sankning} rel="nofollow">Skatteverkets besked om den tillfälliga sänkningen</a>. Den 1 december gick koldioxidskatten tillbaka till samma nivå som i början av året.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Period</th><th class="num">Bensin: energi + CO₂</th><th class="num">Inkl. moms</th><th class="num">Diesel: energi + CO₂</th><th class="num">Inkl. moms</th></tr></thead>
+      <tbody>{PER.map((x) => <tr><td>{x === period ? <strong>{x.text}</strong> : x.text}</td><td class="num">{pris(x.bensin.energi)} + {pris(x.bensin.co2)}</td><td class="num">{pris(summa(x.bensin) * (1 + MOMS))}</td><td class="num">{pris(x.diesel.energi, 3)} + {pris(x.diesel.co2, 3)}</td><td class="num">{pris(summa(x.diesel) * (1 + MOMS))}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Kronor per liter. Diesel anges hos Skatteverket i kronor per kubikmeter och är här delat med 1 000. Gällande period i fetstil.</p>
+    {(() => {
+      const dec = PER.find((x) => x.fran === "2026-12-01"), nov = PER.find((x) => x.till === "2026-11-30");
+      return dec && nov && <p>Höjningen den 1 december är {kr(summa(dec.bensin) - summa(nov.bensin))} per liter bensin och {kr(summa(dec.diesel) - summa(nov.diesel))} per liter diesel före moms. Med moms blir det {kr((summa(dec.bensin) - summa(nov.bensin)) * (1 + MOMS))} respektive {kr((summa(dec.diesel) - summa(nov.diesel)) * (1 + MOMS))}, och så mycket steg priset vid pumpen av skatten ensam.</p>;
+    })()}
+    {skifte.map((x) => <p>I kedjornas listpriser syns ändringen den {datumText(x.p.fran)}: snittet för 95 gick från {kr(x.fore.snitt.bensin95)} ({datumText(x.fore.datum)}) till {kr(x.efter.snitt.bensin95)} ({datumText(x.efter.datum)}), {andring(x.b.obs)}, och diesel från {kr(x.fore.snitt.diesel)} till {kr(x.efter.snitt.diesel)}, {andring(x.d.obs)}. Skatteändringen förklarar {andring(x.b.effekt)} för bensin och {andring(x.d.effekt)} för diesel; resten ({andring(x.b.obs - x.b.effekt)} och {andring(x.d.obs - x.d.effekt)}) är förändringar i produktpriset samma dagar.</p>)}
+    {nasta && (() => {
+      const db = (summa(nasta.bensin) - summa(period.bensin)) * (1 + MOMS), dd = (summa(nasta.diesel) - summa(period.diesel)) * (1 + MOMS);
+      return <p>Nästa ändring i Skatteverkets tabell börjar gälla den {datumText(nasta.fran)}: energi- och koldioxidskatten blir tillsammans {kr(summa(nasta.bensin))} per liter bensin ({kr(nasta.bensin.energi)} + {kr(nasta.bensin.co2)}) och {kr(summa(nasta.diesel), 3)} per liter diesel ({kr(nasta.diesel.energi, 3)} + {kr(nasta.diesel.co2, 3)}). Med moms ger det {andring(db)} per liter bensin och {andring(dd)} per liter diesel, allt annat lika. Läs mer i <a href="/guider/bensinpriset-2027/">bensinpriset 2027</a>.</p>;
+    })()}
+  </>}
+
+  <h2 id="historik">Bensinpriset dag för dag</h2>
+  <p>Snittet av kedjornas listpriser varje dag vi har hämtat dem{DAGAR.length ? <>, sedan {datumText(DAGAR[0].datum)}</> : null}. Dagar utan rad saknas för att hämtningen inte lyckades; inget är uppskattat.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Datum</th><th class="num">95</th><th class="num">98</th><th class="num">Diesel</th><th class="num">E85</th><th class="num">HVO100</th></tr></thead>
+    <tbody>{dagRader.map((x) => <tr><td>{datumText(x.datum)}</td>{["bensin95", "bensin98", "diesel", "e85", "hvo100"].map((k) => <td class="num">{pris(x.snitt[k])}</td>)}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: kedjornas listpriser inkl. moms ({LISTKEDJOR.join(", ")}), snitt per dag. Hela serien finns som <a href="/data/dagspriser.json">öppen data (JSON)</a>.</p>
+
+  <h3>Pumppriset vecka för vecka</h3>
   <p>Varje vecka rapporterar Sverige det genomsnittliga pumppriset till EU-kommissionen. Veckan som började {datumText(v.datum)} var snittpriset <strong>{kr(v.b95)}</strong> för 95 och <strong>{kr(v.diesel)}</strong> för diesel. Jämfört med veckan innan är det <span class={riktning(v.b95 - fv.b95)}>{andring(v.b95 - fv.b95)}</span> för 95 och <span class={riktning(v.diesel - fv.diesel)}>{andring(v.diesel - fv.diesel)}</span> för diesel.</p>
   <Kurva titel="Genomsnittligt pumppris i Sverige senaste året" linjer={[
     { namn: "Bensin 95", farg: "#d97706", punkter: ar52.map((x) => ({ x: x.datum, y: x.b95 })) },
     { namn: "Diesel", farg: "#334155", punkter: ar52.map((x) => ({ x: x.datum, y: x.diesel })) },
   ]} />
-  <p>Se hela utvecklingen sedan 2005 i <a href="/historik/">bensinprisets historik</a>, eller år för år: <a href={`/historik/${AR - 1}/`}>{AR - 1}</a> och <a href={`/historik/${AR}/`}>{AR}</a>.</p>
-
-  {skatt && <>
-    <h2>Så mycket av priset är skatt</h2>
-    <div class="tabell"><table>
-      <thead><tr><th>Del av priset för 95</th><th class="num">Kr per liter</th><th class="num">Andel</th></tr></thead>
-      <tbody>
-        <tr><td>Produkt, frakt och marginal</td><td class="num">{pris(skatt.produkt)}</td><td class="num">{procent(skatt.produkt / skatt.pris * 100)}</td></tr>
-        <tr><td>Energi- och koldioxidskatt</td><td class="num">{pris(skatt.punkt)}</td><td class="num">{procent(skatt.punkt / skatt.pris * 100)}</td></tr>
-        <tr><td>Moms (25 %)</td><td class="num">{pris(skatt.moms)}</td><td class="num">{procent(skatt.moms / skatt.pris * 100)}</td></tr>
-        <tr><td><strong>Pris vid pump</strong></td><td class="num"><strong>{pris(skatt.pris)}</strong></td><td class="num">100 %</td></tr>
-      </tbody>
-    </table></div>
-    <p class="kalla">Beräknat från EU-kommissionens priser med och utan skatt veckan som började {datumText(v.datum)}. Läs om skattesatserna och nästa ändring i <a href="/guider/vad-bestar-bensinpriset-av/">bensinskatt – vad består priset av</a> och <a href="/guider/bensinpriset-2027/">bensinpriset 2027</a>.</p>
-  </>}
+  {(arNu || arFg) && <div class="tabell"><table>
+    <thead><tr><th>År</th><th class="num">95, snitt</th><th>95, lägst</th><th>95, högst</th><th class="num">Diesel, snitt</th></tr></thead>
+    <tbody>{[arFg, arNu].filter((x) => x?.b95).map((x) => <tr><td><a href={`/historik/${x.ar}/`}>{x.ar}</a>{!x.komplett && " *"}</td><td class="num">{pris(x.b95.medel)}</td><td>{pris(x.b95.lag)} ({datumText(x.b95.lagDatum)})</td><td>{pris(x.b95.hog)} ({datumText(x.b95.hogDatum)})</td><td class="num">{x.diesel ? pris(x.diesel.medel) : "–"}</td></tr>)}</tbody>
+  </table></div>}
+  <p class="kalla">Källa: European Commission, Weekly Oil Bulletin (CC BY 4.0), omräknat till kronor med veckans kurs. * = hittills i år. Hela utvecklingen sedan 2005 finns i <a href="/historik/">bensinprisets historik</a>.</p>
 
   <h2>Bensinpriset i Europa</h2>
   <p>Sverige har plats {plats95} av {europa.length} bland EU-länderna räknat från det billigaste priset på 95. Billigast är {efter95[0].slug ? <a href={`/europa/${efter95[0].slug}/`}>{efter95[0].namn}</a> : efter95[0].namn} ({kr(efter95[0].b95)}/l omräknat till kronor) och dyrast {efter95.at(-1).slug ? <a href={`/europa/${efter95.at(-1).slug}/`}>{efter95.at(-1).namn}</a> : efter95.at(-1).namn} ({kr(efter95.at(-1).b95)}/l). <a href="/europa/">Se alla länder</a> eller läs <a href="/guider/tanka-utomlands/">tanka utomlands</a>.</p>
@@ -101,5 +205,5 @@ const fragor = [
   </ul>
 
   <Faq fragor={fragor} />
-  <p class="kalla">Källor: kedjornas publicerade listpriser ({LISTKEDJOR.join(", ")}) och European Commission, Weekly Oil Bulletin (CC BY 4.0). Sajten är oberoende och inte ansluten till någon kedja.</p>
+  <p class="kalla">Källor: kedjornas publicerade listpriser ({LISTKEDJOR.join(", ")}), Skatteverket, Energimyndigheten och European Commission, Weekly Oil Bulletin (CC BY 4.0). Sajten är oberoende och inte ansluten till någon kedja.</p>
 </Layout>

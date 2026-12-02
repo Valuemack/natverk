@@ -55,7 +55,7 @@ export default function HinnerIdag({ lador, plats, senHref }: { lador: Lada[]; p
     <section data-mall="gemensam" aria-labelledby="hinner-rubrik" className="mt-6 rounded-xl border border-border bg-card p-5">
       <h2 id="hinner-rubrik" className="mt-0! text-lg">Hinner du posta i dag?</h2>
       <div aria-live="polite" className="mt-2">
-        {r === undefined && <p className="text-muted-foreground">Svaret räknas fram efter svensk tid när sidan har laddats klart.</p>}
+        {r === undefined && <p className="text-muted-foreground">Räknas efter svensk tid.</p>}
         {r === null && <p className="text-muted-foreground">Lådorna i {plats} saknar kända tider, så nästa tömning går inte att räkna fram.</p>}
         {r?.typ === "idag" && (
           <>
@@ -74,9 +74,6 @@ export default function HinnerIdag({ lador, plats, senHref }: { lador: Lada[]; p
           </p>
         )}
       </div>
-      <p className="mt-2 text-sm text-muted-foreground">
-        Uträkningen utgår från tiderna i PostNords lista. Söndagar och helgdagar räknas utan tömning, och på aftnar kan tiden avvika. Lådor som töms varannan vardag eller två fasta dagar räknas bara på sina dagar. Det som står på skylten gäller.
-      </p>
     </section>
   );
 }

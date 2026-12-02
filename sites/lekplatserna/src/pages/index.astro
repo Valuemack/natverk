@@ -1,4 +1,7 @@
 ---
+// Startsidan (våg 3, 2026-12-03): svaret och verktyget "närmaste lekplats" först, sedan fördjupning ur
+// sajtens egen data (län, storstäder, temalekplatser, storlek, tillgänglighet) och källbelagda avsnitt
+// om säkerhet (src/lib/start.js). Varje siffra räknas ur KAT vid bygget.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
@@ -6,9 +9,13 @@ import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
 import { VERKTYG } from "../verktyg.js";
 import { faqLd, websiteLd } from "@natverk/core/seo.js";
 import { talText, rakna } from "@natverk/core/katalog.js";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA, UTRUSTNING, utrustning, LEKLAND } from "../site.js";
+import { SITE, KAT, ORD, UPPDATERAD, KALLA, UTRUSTNING, utrustning, LEKLAND, CTA } from "../site.js";
 import { URVAL } from "../urval.js";
 import { GUIDER } from "../lib/guider.js";
+import { kommunFakta } from "../lib/kommunfakta.js";
+import { KALLOR } from "../lib/vag1.js";
+import { SAKERHET, SKOTSEL, TILLGANG, START_HAMTAD } from "../lib/start.js";
+import Fakta from "../components/Fakta.astro";
 
 const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
 const E = KAT.enheter;
@@ -18,6 +25,10 @@ const medRedskap = E.filter((e) => utrustning(e).length);
 const urval = Object.entries(URVAL).map(([s, u]) => [s, u, E.filter(u.filter).length]).filter(([, , c]) => c >= 5);
 const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
 const pct = (a, b) => Math.round((100 * a) / Math.max(1, b));
+const dec = (x, d = 1) => (x == null ? "–" : x.toFixed(d).replace(".", ","));
+const meter = (km) => (km < 1 ? `${Math.round(km * 100) * 10} meter` : `${dec(km)} km`);
+const lista = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
+const kallor = (ids) => ids.map((id) => KALLOR[id]).filter(Boolean);
 
 // Redskapen bland lekplatserna där utrustningen är känd: de vanligaste och några ovanliga utflyktsmål.
 const harR = (u) => medRedskap.filter((e) => e.extra.utrustning.includes(u)).length;
@@ -33,18 +44,104 @@ const inomhus = rakna(LEKLAND, (x) => x.typ);
 const inomhusText = { lekland: ["lekland", "lekland"], trampolinpark: ["trampolinpark", "trampolinparker"], inomhuslekplats: ["inomhuslekplats", "inomhuslekplatser"], parkourhall: ["parkourhall", "parkourhallar"] };
 const inomhusOrd = (t, c) => (inomhusText[t] ? inomhusText[t][c === 1 ? 0 : 1] : t);
 
+// Närhet: avstånd mellan lekplatserna i hela landet (samma beräkning som kommunsidorna).
+const fk = KAT.kommuner.map((k) => [k, kommunFakta(k)]);
+const riketNn = fk[0]?.[1].riketNn ?? null;
+const geoSum = fk.reduce((s, [, f]) => s + f.geo, 0);
+const inom300 = fk.reduce((s, [, f]) => s + f.inom300, 0);
+
+// Län: antal, täthet, temalekplatser.
+const isTema = URVAL.temalekplatser.filter;
+const lanRader = KAT.lan.map((l) => {
+  const en = l.kommuner.flatMap((k) => k.enheter);
+  return { l, n: l.antal, kommuner: l.kommuner.length, per: l.folk ? (10000 * l.antal) / l.folk : null, tema: en.filter(isTema).length, storst: [...l.kommuner].sort((a, b) => b.enheter.length - a.enheter.length)[0] };
+}).sort((a, b) => b.n - a.n);
+const lanPer = lanRader.filter((x) => x.per).sort((a, b) => b.per - a.per);
+const riketPer = fk[0]?.[1].riketPer ?? null;
+
+// Storstäderna och städerna som söks mest tillsammans med "lekplats".
+const STADER = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Helsingborg", "Linköping", "Västerås", "Örebro", "Norrköping", "Jönköping", "Lund", "Umeå", "Halmstad", "Växjö", "Trollhättan", "Varberg"];
+const stader = STADER.map((s) => fk.find(([k]) => k.namn === s)).filter(Boolean)
+  .map(([k, f]) => ({ k, f, tema: k.enheter.filter(isTema).length, red: f.red })).sort((a, b) => b.f.n - a.f.n);
+const [s1, s2, s3] = stader;
+const nnStad = stader.filter((x) => x.f.nnMedian != null && x.f.geo >= 50).sort((a, b) => a.f.nnMedian - b.f.nnMedian);
+
+// Temalekplatser och storlek.
+const temaLista = E.filter(isTema);
+const temaKommun = rakna(temaLista, (e) => e.kommun).slice(0, 5);
+const teman = new Set(temaLista.map((e) => e.extra?.tema).filter(Boolean)).size;
+const natur = E.filter((e) => e.typ === "naturlekplats").length;
+const STORLEK = { "närlekplats": "Närlekplats", "områdeslekplats": "Områdeslekplats", "stadsdelslekplats": "Stadsdelslekplats", "stadsdels-/tätortslekplats": "Stadsdels- eller tätortslekplats" };
+const medStorlek = E.filter((e) => STORLEK[e.extra?.storlek]);
+const storlekar = rakna(medStorlek, (e) => e.extra.storlek);
+const storlekKommuner = new Set(medStorlek.map((e) => e.kommun)).size;
+const stora = E.filter((e) => /stadsdels/.test(e.extra?.storlek ?? ""));
+const storaKommun = rakna(stora, (e) => e.kommun).slice(0, 4);
+const flestRedskap = [...medRedskap].sort((a, b) => utrustning(b).length - utrustning(a).length || a.namn.localeCompare(b.namn, "sv")).slice(0, 10);
+
+// Tillgänglighet: kommunernas egna bedömningar och öppna kartdata.
+const tg = { a: E.filter((e) => e.extra?.tillganglighet === "tillgänglighetsanpassad"), d: E.filter((e) => e.extra?.tillganglighet === "delvis tillgänglighetsanpassad"), e: E.filter((e) => e.extra?.tillganglighet === "ej tillgänglighetsanpassad") };
+const tgSum = tg.a.length + tg.d.length + tg.e.length;
+const tgKommuner = new Set([...tg.a, ...tg.d, ...tg.e].map((e) => e.kommun)).size;
+const tgFlest = rakna(tg.a, (e) => e.kommun).slice(0, 4);
+const rull = E.filter((e) => e.extra?.wheelchair === "yes" || e.extra?.wheelchair === "limited").length;
+const kompis = harR("kompisgunga");
+
 const fragor = [
   vanliga.length >= 3 && { fraga: "Vilka redskap finns oftast på en lekplats?", svar: `${UTRUSTNING[vanliga[0][0]]} finns på ${pct(vanliga[0][1], medRedskap.length)} procent av lekplatserna där vi vet vad som står, ${UTRUSTNING[vanliga[1][0]].toLowerCase()} på ${pct(vanliga[1][1], medRedskap.length)} procent och ${UTRUSTNING[vanliga[2][0]].toLowerCase()} på ${pct(vanliga[2][1], medRedskap.length)} procent.` },
   linbanaFlest && { fraga: "Var hittar jag lekplatser med linbana?", svar: `${harR("linbana")} lekplatser har linbana. Flest finns i ${linbanaFlest[0]}, med ${linbanaFlest[1]} stycken. Alla står samlade på sidan Lekplatser med linbana.` },
   egnaData.length > 0 && { fraga: "Varför saknas lekplatsen nära mig?", svar: `Listan bygger på uppgifter som är öppet tillgängliga, och bara ${egnaData.length} kommuner publicerar egna register över sina lekplatser. Där har vi i snitt ${per10k(egnaData)} lekplatser per 10 000 invånare, mot ${per10k(ovrigaK)} i övriga kommuner. Saknas en lekplats är den troligen inte registrerad ännu.` },
 ].filter(Boolean);
+const CTA_START = { ...CTA, huvud: { text: "Närmaste lekplats", geo: true } };
 ---
-<Layout site={SITE} titel="Lekplatser nära dig – temalekplatser och utrustning"
-  beskrivning={`Hitta lekplatser nära dig – ${n.toLocaleString("sv-SE")} i hela Sverige. ✓ ${tema} temalekplatser ✓ Linbana, vattenlek och kompisgunga ✓ Närmaste lekplats.`}
-  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Hitta en lekplats nära dig</h1>
-  <p class="svar">Listan omfattar <strong>{talText(n)} {ORD.plur}</strong> i {KAT.kommuner.length} kommuner. På {talText(medRedskap.length)} av dem vet vi vilka redskap som står där, och <strong>{tema}</strong> är byggda kring ett tema eller i naturmiljö. Bocka i ett filter i sökrutan om barnen vill ha något särskilt, till exempel linbana eller kompisgunga.</p>
+<Layout site={SITE} titel={`Lekplats nära mig – ${talText(n)} lekplatser i hela Sverige`}
+  beskrivning={`Hitta närmaste lekplats från din position bland ${talText(n)} lekplatser i ${KAT.kommuner.length} kommuner. ✓ ${tema} temalekplatser ✓ Tillgängliga lekplatser ✓ Stockholm, Göteborg, Malmö.`}
+  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={CTA_START}>
+  <h1>Lekplatser i hela Sverige – hitta närmaste lekplats</h1>
+  <p class="svar">Listan omfattar <strong>{talText(n)} {ORD.plur}</strong> i {KAT.kommuner.length} kommuner. Tryck på <strong>Närmaste lekplats</strong> så visas lekplatserna närmast dig, eller skriv en kommun eller ort i sökrutan. På {talText(medRedskap.length)} av lekplatserna vet vi vilka redskap som står där, och <strong>{tema}</strong> är <a href="/temalekplatser/">temalekplatser eller naturlekplatser</a>. Bocka i ett filter om barnen vill ha något särskilt, till exempel linbana eller kompisgunga.</p>
   <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
+
+  {riketNn != null && geoSum > 0 && <>
+    <h2 id="nara-mig">Lekplats nära mig: hur långt är det till nästa?</h2>
+    <p>Positionen används bara i din webbläsare för att räkna ut avståndet; den skickas inte till oss. Räknat fågelvägen är det i mitten av fördelningen {meter(riketNn)} från en lekplats till den närmaste andra, och {pct(inom300, geoSum)} procent av alla lekplatser med känt läge har en annan lekplats inom 300 meter. I glest befolkade kommuner kan avståndet vara flera kilometer, och då visar kommunsidan också de närmaste lekplatserna i grannkommunerna.</p>
+  </>}
+
+  <h2 id="storstader">Lekplats i Stockholm, Göteborg, Malmö och andra städer</h2>
+  {s1 && s2 && s3 && <p>Flest lekplatser bland de stora städerna har {s1.k.namn} med {talText(s1.f.n)}, följt av {s2.k.namn} ({talText(s2.f.n)}) och {s3.k.namn} ({talText(s3.f.n)}).{nnStad.length >= 2 && <> Kortast typiska avstånd mellan två lekplatser har {nnStad[0].k.namn}, {meter(nnStad[0].f.nnMedian)}, och längst {nnStad.at(-1).k.namn}, {meter(nnStad.at(-1).f.nnMedian)}.</>} Tabellen visar också hur många lekplatser det blir per 10 000 invånare; skillnaderna beror delvis på om kommunen publicerar ett eget lekplatsregister.</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>Stad</th><th class="num">Lekplatser</th><th class="num">Per 10 000 inv.</th><th class="num">Typiskt avstånd till nästa</th><th class="num">Med kända redskap</th><th class="num">Tema/natur i listan</th></tr></thead>
+    <tbody>{stader.map((x) => <tr><td><a href={x.k.href}>Lekplatser i {x.k.namn}</a></td><td class="num">{talText(x.f.n)}</td><td class="num">{dec(x.f.per)}</td><td class="num">{x.f.nnMedian != null ? meter(x.f.nnMedian) : "–"}</td><td class="num">{talText(x.red)}</td><td class="num">{x.tema}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: sajtens lekplatslista (kommunernas öppna data och öppna kartdata) och SCB:s folkmängd. Avståndet är medianen fågelvägen från varje lekplats till den närmaste andra.</p>
+
+  <h2 id="lan-tabell">Antal lekplatser per län</h2>
+  {lanRader.length > 2 && lanPer.length > 2 && <p>{lanRader[0].l.namn} har flest lekplatser i listan, {talText(lanRader[0].n)}, före {lanRader[1].l.namn} ({talText(lanRader[1].n)}) och {lanRader[2].l.namn} ({talText(lanRader[2].n)}). Räknat per invånare ligger {lanPer[0].l.namn} högst med {dec(lanPer[0].per)} lekplatser per 10 000 invånare och {lanPer.at(-1).l.namn} lägst med {dec(lanPer.at(-1).per)}{riketPer != null && <>, mot {dec(riketPer)} i hela landet</>}. Klicka på ett län för att se alla dess kommuner.</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Lekplatser</th><th class="num">Kommuner</th><th class="num">Per 10 000 inv.</th><th class="num">Tema/natur</th><th>Flest i</th></tr></thead>
+    <tbody>{lanRader.map((x) => <tr><td><a href={x.l.href}>{x.l.namn}</a></td><td class="num">{talText(x.n)}</td><td class="num">{x.kommuner}</td><td class="num">{dec(x.per)}</td><td class="num">{x.tema}</td><td><a href={x.storst.href}>{x.storst.namn}</a> ({x.storst.enheter.length})</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="temalekplatser">Temalekplatser och de största lekplatserna</h2>
+  <p>{tema} lekplatser i listan är <a href="/temalekplatser/">temalekplatser eller naturlekplatser</a>, varav {natur} uttryckligen naturlekplatser, och kommunerna har angett {teman} olika teman.{temaKommun.length >= 3 && <> Flest finns i {lista(temaKommun.slice(0, 3).map(([k, c]) => `${k} (${c})`))}.</>}{storlekar.length >= 2 && <> {storlekKommuner} kommuner delar i sina egna register in lekplatserna efter storlek: {lista(storlekar.map(([s, c]) => `${talText(c)} är ${STORLEK[s].toLowerCase()}er`))}. Stadsdelslekplatserna är de största i den indelningen{storaKommun.length >= 2 && <>, och flest av dem har {lista(storaKommun.map(([k, c]) => `${k} (${c})`))}</>}.</>}</p>
+  {flestRedskap.length >= 5 && <>
+    <h3>Lekplatserna med flest sorters redskap</h3>
+    <div class="tabell"><table>
+      <thead><tr><th>Lekplats</th><th>Kommun</th><th class="num">Redskapstyper</th><th>Bland annat</th></tr></thead>
+      <tbody>{flestRedskap.map((e) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td><a href={`/${e.kommunSlug}/`}>{e.kommun}</a></td><td class="num">{utrustning(e).length}</td><td>{utrustning(e).filter((u) => ["linbana", "vattenlek", "studsmatta", "kompisgunga", "klättervägg", "hinderbana", "skatepark", "grillplats"].includes(u)).map((u) => UTRUSTNING[u].toLowerCase()).join(", ") || "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Antalet räknar de olika sorters redskap som är registrerade, inte hur många som står på platsen.</p>
+  </>}
+
+  <h2 id="tillganglighet">Tillgänglighetsanpassade lekplatser</h2>
+  <p>{tgKommuner} kommuner har i sina öppna data bedömt tillgängligheten för sammanlagt {talText(tgSum)} lekplatser. Av dem är {tg.a.length} <a href="/tillgangliga-lekplatser/">tillgänglighetsanpassade</a>, {tg.d.length} delvis anpassade och {tg.e.length} inte anpassade.{tgFlest.length >= 3 && <> Flest anpassade lekplatser har {lista(tgFlest.map(([k, c]) => `${k} (${c})`))}.</>} I öppna kartdata är ytterligare {rull} lekplatser markerade som helt eller delvis framkomliga med rullstol, och {kompis} lekplatser har <a href="/kompisgunga/">kompisgunga</a>.</p>
+  {TILLGANG.map(([text, ids]) => <p>{text} <small class="kalla-ref">({kallor(ids).map((k, i) => <>{i > 0 && ", "}<a href={k[1]} rel="noopener">{k[0]}</a></>)})</small></p>)}
+
+  <Fakta avsnitt={SAKERHET} hamtad={START_HAMTAD} />
+  <h3>Så sköter några kommuner sina lekplatser</h3>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Egna lekplatser</th><th>Enligt kommunen</th></tr></thead>
+    <tbody>{SKOTSEL.map(([k, s, a, t, ids]) => <tr><td><a href={`/${s}/`}>{k}</a></td><td class="num">{a}</td><td>{t} <small class="kalla-ref">({kallor(ids).map((x, i) => <>{i > 0 && ", "}<a href={x[1]} rel="noopener">{x[0].replace(/ – .*/, "")}</a></>)})</small></td></tr>)}</tbody>
+  </table></div>
 
   {medRedskap.length > 0 && <>
     <h2>Det här står på lekplatserna</h2>
@@ -80,5 +177,5 @@ const fragor = [
 
   <Annons plats="start-2" />
   <Faq fragor={fragor} />
-  <p class="kalla">{KALLA}</p>
+  <p class="kalla">{KALLA} Folkmängd från SCB.</p>
 </Layout>

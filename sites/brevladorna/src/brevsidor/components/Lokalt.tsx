@@ -93,7 +93,7 @@ export function Lokalt({ k, sida }: { k: Kommun; sida: "brevlada" | "postombud" 
   if (!fakta.length) return null;
   return (
     <section aria-labelledby="lokalt" className="mt-10 rounded-2xl border border-border bg-card p-5 sm:p-6">
-      <h2 id="lokalt" className="mt-0!">{sida === "brevlada" ? `Lokalt om post i ${k.namn}` : `Ombud och postkontor i ${k.namn} – lokalt`}</h2>
+      <h2 id="lokalt" className="mt-0!">{sida === "brevlada" ? `${k.namn} lokalt` : `Lokalt, ${k.namn}`}</h2>
       <p className="mt-2 text-sm text-muted-foreground">{fakta.length === 1 ? "En uppgift" : `${tal(fakta.length)} uppgifter`} ur {lista([...new Set(fakta.map((f) => f.kalla.namn))].sort((a, b) => a.localeCompare(b, "sv")))}.</p>
       <ul className="mt-4 space-y-5">
         {fakta.map((f) => (
@@ -101,7 +101,7 @@ export function Lokalt({ k, sida }: { k: Kommun; sida: "brevlada" | "postombud" 
             <h3 className="mt-0! text-base font-semibold text-foreground">{f.rubrik}</h3>
             <p className="mt-1 leading-relaxed text-muted-foreground">{f.text}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Ur{" "}
+              Källa:{" "}
               <a className="text-primary underline underline-offset-2" href={f.kalla.url} rel="noopener" target="_blank">{f.kalla.namn}</a>
               {f.kalla.datum ? `, ${kallDatum(f.kalla.datum)}` : ""}
             </p>
@@ -112,8 +112,10 @@ export function Lokalt({ k, sida }: { k: Kommun; sida: "brevlada" | "postombud" 
         <div className="mt-5 rounded-lg border border-border bg-secondary/40 px-4 py-3 text-sm">
           <p className="font-semibold text-foreground">{postnummer(adress.text) ? `Kommunens postnummer: ${postnummer(adress.text)}` : "Kommunens postadress"}</p>
           <p className="mt-1 text-muted-foreground">
-            {adress.text.split(/(?<=\.)\s/)[0]}{" "}
-            (<a className="text-primary underline underline-offset-2" href={adress.kalla.url} rel="noopener" target="_blank">{adress.kalla.namn}</a>{adress.kalla.datum ? `, ${kallDatum(adress.kalla.datum)}` : ""})
+            {adress.text.split(/(?<=\.)\s/)[0]}
+          </p>
+          <p className="mt-1 text-muted-foreground">
+            Källa: <a className="text-primary underline underline-offset-2" href={adress.kalla.url} rel="noopener" target="_blank">{adress.kalla.namn}</a>{adress.kalla.datum ? `, ${kallDatum(adress.kalla.datum)}` : ""}
           </p>
         </div>
       )}
@@ -170,7 +172,7 @@ export function RegionaltLan({ lan, koder, sida }: { lan: string; koder: string[
             <h3 className="mt-0! text-base font-semibold text-foreground">{f.rubrik}</h3>
             <p className="mt-1 leading-relaxed text-muted-foreground">{f.text}</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Ur{" "}
+              Källa:{" "}
               <a className="text-primary underline underline-offset-2" href={f.kalla.url} rel="noopener" target="_blank">{f.kalla.namn}</a>
               {f.kalla.datum ? `, ${kallDatum(f.kalla.datum)}` : ""}
             </p>

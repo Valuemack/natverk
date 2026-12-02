@@ -1,4 +1,6 @@
 // apoteken.nu:s egen röst för katalogmallarna (se packages/core/src/rost.js).
+// Sedan 2026-12-02 använder enhets-, kommun- och länssidorna egna komponenter (src/components/*Sida.astro)
+// utan mallmeningar. Rösten finns kvar för core-komponenter som fortfarande läser SITE.rost.
 // Vinkel (likhetsgranskningen 2026-11-30): apoteken.nu är registret – vem som driver apoteket, tillstånd, kedja
 // och kontakt. Allt tidsbaserat (öppet sent, söndag, helgdagar) är jourapotek.se:s uppgift och tas inte upp här.
 
@@ -53,7 +55,7 @@ export const ROST = {
       e.gatuadress && { fraga: `Vilken adress har ${e.namn}?`, svar: `${e.gatuadress}${e.postnummer ? `, ${e.postnummer}` : ""}${e.ort ? ` ${e.ort}` : ""}.` },
       nara.length > 1 && { fraga: `Vilka apotek ligger närmast ${e.namn}?`, svar: nara.slice(0, 3).map((x) => `${x.enhet.namn}${x.enhet.kedja ? ` (${x.enhet.kedja})` : ""}, ${km2(x.km)}`).join("; ") + "." },
       (e.kedja || e.tillstandshavare) && { fraga: `Vem driver ${e.namn}?`, svar: `${e.namn} drivs av ${e.tillstandshavare ?? e.kedja}${e.tillstand_fran ? `, som fick Läkemedelsverkets tillstånd ${String(e.tillstand_fran).slice(0, 4)}` : ""}.` },
-      e.telefon && { fraga: `Hur kontaktar jag ${e.namn}?`, svar: e.telefon_typ === "kundservice" ? `Apoteket har inget eget nummer i registret. Ring ${e.kedja ?? "kedjans"} kundtjänst på ${e.telefon}.` : `Ring apoteket direkt på ${e.telefon}.` },
+      e.telefon && { fraga: `Hur kontaktar jag ${e.namn}?`, svar: e.telefon_typ === "kundservice" ? `${e.kedja ?? "Kedjans"} kundtjänst: ${e.telefon}.` : `Ring apoteket direkt på ${e.telefon}.` },
       { fraga: `Hur många apotek finns i ${kommun.namn}?`, svar: kommun.enheter.length === 1 ? `${e.namn} är det enda.` : `${kommun.enheter.length} st. Övriga: ${kommun.enheter.filter((x) => x !== e).slice(0, 4).map((x) => x.namn).join(", ")}${kommun.enheter.length > 5 ? " med flera" : ""}.` },
     ],
     kommun: ({ k, kedjor, n }) => [

@@ -1,0 +1,285 @@
+---
+// Kommunsida, våg 1 (SEO-plan 10.1 spår A/B): svaret först, varje apotek med hela veckan och helgdagar,
+// vart man vänder sig när det har stängt (apotek, vård och rådgivning), grannkommuner och – för Stockholm –
+// samlingssidan "Jourapotek i Stockholm". Bara avsnitt som har data för just den här kommunen visas.
+import SasongLank from "./SasongLank.astro";
+import Layout from "@natverk/core/Layout.astro";
+import Annons from "@natverk/core/Annons.astro";
+import { valjTitel } from "@natverk/core/seo.js";
+import { veckoSammanfattning, slug, telLank, kartLank, enhetLd, avstandKm } from "@natverk/core/katalog.js";
+import OppetNuJour from "./OppetNuJour.astro";
+import {
+  SITE, UPPDATERAD, APOTEKEN_URL, LAN, DAGAR, DAGNAMN_LITEN, MED_TIDER, kl, klSlut, st, datumText, veckodagIso, senastVardag, tidigastVardag,
+  oppetDag, efterStangning, omradenI, dagText, kmText, avvikandeFram, tidPaDatum,
+} from "../site.js";
+import { jamforelse, grupperadeDagar, nApotek } from "../lib/kommuntext.js";
+import { PLATS, kortNamn, narAndraStanger, helgdagarFram, grannarMedTider, lista, gen, altMening } from "../lib/ortsida.js";
+import { vardcentralerI, jourNara, akutNara, VARD_HAMTAT, VARDCENTRALEN_URL } from "../lib/vard.js";
+import { TEST_STHLM_GRANNAR } from "../lib/vag1.js";
+import { cta } from "../lib/cta.js";
+
+const { k } = Astro.props;
+const ap = k.medTider;
+const utanTider = k.apotek.filter((a) => !a.harTider);
+const sthlm = k.slug === "stockholm";
+const sthlmGranne = TEST_STHLM_GRANNAR.includes(k.slug);
+const plats = PLATS[k.slug] ?? k.namn;
+const ensam = ap.length === 1 ? ap[0] : null;
+const fa = ap.length <= 6;
+const Stor = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+const sist = [...ap].sort((x, y) => senastVardag(y) - senastVardag(x))[0];
+const vSen = sist ? senastVardag(sist) : 0;
+const son = ap.filter((a) => oppetDag(a, "sun")).sort(efterStangning("sun"));
+const lor = ap.filter((a) => oppetDag(a, "sat")).sort(efterStangning("sat"));
+const tidig = [...ap].sort((x, y) => tidigastVardag(x) - tidigastVardag(y))[0];
+const sent22 = ap.filter((a) => senastVardag(a) >= 22 * 60).sort((x, y) => senastVardag(y) - senastVardag(x));
+const sent21 = ap.filter((a) => senastVardag(a) >= 21 * 60);
+const dygnet = ap.filter((a) => a.dygnet);
+const sjukhus = k.apotek.filter((a) => a.sjukhus);
+const { rader: stangt } = narAndraStanger(k);
+const kvall = stangt.find((r) => r.behov === "Närmaste kvällsöppna");
+const helger = helgdagarFram(k, 5);
+const grannar = grannarMedTider(k, 8);
+const vc = vardcentralerI(k);
+const jour = jourNara(k), akut = akutNara(k);
+const omr = omradenI(k);
+const jamf = dygnet.length ? [] : jamforelse(k, { ap, vardagSist: sist, vSen, son });
+const dagRader = ap.length > 1 && !dygnet.length ? grupperadeDagar(ap) : [];
+const id = (a) => slug(a.namn);
+const scheele = sthlm ? dygnet[0] : null;
+// Utan dygnet runt-apoteket, så att "sist" och "tidigast" säger något.
+const ejDygnet = ap.filter((a) => !a.dygnet);
+const sistEj = [...ejDygnet].sort((x, y) => senastVardag(y) - senastVardag(x))[0];
+const sonEj = son.filter((a) => !a.dygnet);
+const tidigEj = [...ejDygnet].filter((a) => tidigastVardag(a) < Infinity).sort((x, y) => tidigastVardag(x) - tidigastVardag(y))[0];
+
+// Titel: frågan först ("apotek svenljunga", "apotek öppet nu", "jourapotek stockholm"), sedan det unika värdet.
+const titel = sthlm
+  ? "Jourapotek Stockholm – öppet dygnet runt, kväll och söndag"
+  : sthlmGranne
+    ? valjTitel(`Apotek ${k.namn} – öppet nu, ${vSen >= 21 * 60 ? `till ${klSlut(vSen)}` : "kväll"} och söndag`, `Apotek ${k.namn} – öppet nu och söndag`)
+    : ensam
+      ? valjTitel(`Apotek ${plats} – ${kortNamn(ensam, plats)}: öppettider idag och söndag`, `Apotek ${plats} – ${kortNamn(ensam, plats)}, öppettider idag`, `Apotek ${plats} – öppettider idag och söndag`, `Apotek ${plats} – öppettider`)
+      : valjTitel(`Apotek ${plats} – öppettider idag, kväll och söndag`, `Apotek ${plats} – öppettider idag och söndag`, `Apotek ${plats} – öppettider`);
+const h1 = sthlm ? "Jourapotek i Stockholm" : plats.includes(k.namn) ? `Apotek i ${plats}` : `Apotek i ${plats} (${k.namn} kommun)`;
+const sonAlt = stangt.find((r) => r.behov === "Närmaste söndagsöppna");
+// Länets senaste apotek på vardagar, om det inte ligger i kommunen (ersätter jämförelsemeningarna med en tabellrad).
+const lanSist = MED_TIDER.filter((a) => a.lan === k.lan && !a.dygnet).sort((x, y) => senastVardag(y) - senastVardag(x))[0];
+const stangtRader = [...stangt, ...(!sthlm && lanSist && lanSist.kommun !== k.namn && k.lat != null && lanSist.lat != null && avstandKm(k, lanSist) <= 120
+  ? [{ behov: `Senast öppet i ${LAN.find((l) => l.namn === k.lan)?.kortnamn ?? k.lan}`, a: lanSist, km: avstandKm(k, lanSist), tid: `vardagar till ${klSlut(senastVardag(lanSist))}` }] : [])];
+
+const beskrivning = sthlm
+  ? `Jourapotek i Stockholm: ${scheele ? `${scheele.namn}, ${scheele.gatuadress}, har öppet dygnet runt` : "apotek med öppet sent"}. ${sent22.length} apotek öppna till 22, ${son.length} på söndagar – per stadsdel, helgdagar och vård på natten.`
+  : ensam
+    ? `${ensam.namn}, ${ensam.gatuadress}: ${veckoSammanfattning(ensam.oppettider)}. Helgdagar, närmaste kvällsöppna och söndagsöppna apotek, vårdcentral och 1177.`
+    : `${st(k.apotek.length, "apotek", "apotek")} i ${plats}: öppettider för varje apotek, längst öppet ${sist ? `${sist.namn} till ${klSlut(vSen)}` : ""}, söndag: ${son.length ? `${son.length} öppna` : "stängt"}, helgdagar och närmaste alternativ.`;
+
+const status = ensam ? `${kortNamn(ensam, plats)}: ${veckoSammanfattning(ensam.oppettider)}`
+  : sist ? `Sist öppet vardagar: ${klSlut(vSen)} · ${sist.namn}` : null;
+
+const ld = fa ? ap.filter((a) => a.gatuadress).map((a) => enhetLd({ ...a, href: `/${k.slug}/#${id(a)}`, postnummer: null }, SITE, "Pharmacy")) : [];
+const vagbeskrivning = (a) => a.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lon}` : kartLank(a);
+---
+<Layout site={SITE} titel={titel} beskrivning={beskrivning}
+  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Kommuner", href: "/kommuner/" }, { namn: k.namn, href: `/${k.slug}/` }]}
+  jsonld={ld} uppdaterad={UPPDATERAD} cta={cta({ status })}>
+  <h1>{h1}</h1>
+
+  <div class="svar">
+    {sthlm && scheele && <p>Jourapoteket i Stockholm är <strong>{scheele.namn}</strong> på {scheele.gatuadress}, mellan Centralstationen och Drottninggatan. Det har öppet dygnet runt alla dagar och är enligt Apoteket Sveriges enda apotek med öppet dygnet runt. Vill du ha ett apotek närmare hemmet har {st(sent22.length, "apotek", "apotek")} i staden öppet till 22 på vardagskvällar, och {son.length} av {ap.length} apotek med kända tider har öppet på söndagar.</p>}
+    {!sthlm && ensam && <>
+      <dl class="fakta">
+        <dt>Apotek</dt><dd><strong>{ensam.namn}</strong>{utanTider.length ? "" : <> – {gen(k.namn)} enda</>}</dd>
+        <dt>Adress</dt><dd>{ensam.adress}</dd>
+        <dt>Vardagar</dt><dd>{veckoSammanfattning(Object.fromEntries(DAGAR.slice(0, 5).map((d) => [d, ensam.oppettider[d]])))}</dd>
+        <dt>Lördag</dt><dd>{dagText(ensam.oppettider.sat)}</dd>
+        <dt>Söndag</dt><dd>{dagText(ensam.oppettider.sun)}</dd>
+        {ensam.telefon && <><dt>Telefon</dt><dd><a href={telLank(ensam.telefon)}>{ensam.telefon}</a></dd></>}
+        <dt>Just nu</dt><dd><span class="oppet-nu" data-tider={JSON.stringify(ensam.oppettider)} data-avv={JSON.stringify(avvikandeFram(ensam))} hidden></span><noscript>se tiderna ovan</noscript></dd>
+      </dl>
+      {altMening(ensam, kvall, sonAlt) && <p>{altMening(ensam, kvall, sonAlt)}</p>}
+    </>}
+    {!sthlm && !ensam && ap.length > 0 && <p>{Stor(nApotek(k.apotek.length))} finns i {k.namn}{fa ? <>: {lista(k.apotek.map((a) => a.ort && a.ort.toLowerCase() !== k.namn.toLowerCase() && !a.namn.toLowerCase().includes(a.ort.toLowerCase()) ? `${a.namn} (${a.ort})` : a.namn))}</> : ""}. Längst öppet på vardagar har <strong>{sist.namn}</strong>, till {klSlut(vSen)}{son[0] ? <>, och på söndagar {son[0] === sist ? "samma apotek" : son[0].namn}, till {klSlut(son[0].stanger.sun)}</> : <>; på söndagar har alla stängt</>}.</p>}
+    {fa && !ensam && ap.length > 0 && <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Mån–fre</th><th>Lör</th><th>Sön</th><th>Just nu</th></tr></thead>
+      <tbody>{ap.map((a) => <tr><td><a href={`#${id(a)}`}>{a.namn}</a></td><td>{dagText(a.oppettider.mon)}</td><td>{dagText(a.oppettider.sat)}</td><td>{dagText(a.oppettider.sun)}</td><td><span class="oppet-nu" data-tider={JSON.stringify(a.oppettider)} data-avv={JSON.stringify(avvikandeFram(a))} hidden></span></td></tr>)}</tbody>
+    </table></div>}
+    {!fa && <dl class="fakta">
+      {scheele && <><dt>Dygnet runt</dt><dd>{scheele.namn}, {scheele.gatuadress}</dd></>}
+      {sistEj && <><dt>Sist på vardagar{scheele ? " (utöver Scheele)" : ""}</dt><dd>{sistEj.namn}, {klSlut(senastVardag(sistEj))}</dd></>}
+      {sonEj[0] && <><dt>Söndag</dt><dd>{son.length} av {ap.length} öppna, längst {sonEj[0].namn} {klSlut(sonEj[0].stanger.sun)}</dd></>}
+      {tidigEj && <><dt>Tidigast på vardagar</dt><dd>{tidigEj.namn}, {kl(tidigastVardag(tidigEj))}</dd></>}
+    </dl>}
+  </div>
+
+  {sthlm && scheele && <>
+    <h2 id="dygnet-runt">Apoteket C W Scheele – öppet dygnet runt</h2>
+    <p>Scheele ligger på {scheele.adress}, mellan Centralstationen och Drottninggatan. Apoteket anger öppettiden 00–24 för varje dag i veckan. I vår data är det också det enda av {st(MED_TIDER.length, "apotek", "apotek")} med kända öppettider som aldrig stänger. Apoteket erbjuder att beställa på nätet och hämta i butiken. Hur Scheele håller öppet på helgdagarna står i tabellen längre ned så snart kedjan har publicerat tiderna.</p>
+    <p class="kalla">Källa: <a href="https://www.apoteket.se/apotek/apoteket-c-w-scheele-stockholm/" rel="nofollow noopener">Apoteket, butikssidan för C W Scheele</a> och Apotekets platsannonser för Scheele (jobb.apoteket.se), lästa 2026-12-02.</p>
+  </>}
+
+  {sthlm && sent22.length > 0 && <>
+    <h2 id="kvallsoppet">Kvällsöppet till 22 eller senare</h2>
+    <p>Utöver Scheele är det här apoteken i Stockholms stad som håller öppet till klockan 22 eller längre en vanlig vardag. {sent22.filter((a) => /ica maxi/i.test(a.namn)).length > 0 && <>{st(sent22.filter((a) => /ica maxi/i.test(a.namn)).length, "av dem ligger", "av dem ligger")} i en ICA Maxi-butik.</>}</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Adress</th><th class="num">Vardagar</th><th class="num">Lördag</th><th class="num">Söndag</th></tr></thead>
+      <tbody>{sent22.filter((a) => !a.dygnet).map((a) => <tr><td>{a.namn}</td><td>{a.adress}</td><td class="num">{dagText(a.oppettider.mon)}</td><td class="num">{dagText(a.oppettider.sat)}</td><td class="num">{dagText(a.oppettider.sun)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {sthlm && omr.length > 0 && <>
+    <h2 id="stadsdelar">Stadsdel för stadsdel</h2>
+    <p>Stadsdelarna är avgränsade efter postnummer och postort. Varje stadsdel med minst tre apotek har en egen sida med veckans tider dag för dag.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Stadsdel</th><th class="num">Apotek</th><th>Sist öppet vardagar</th><th>Sist öppet söndag</th></tr></thead>
+      <tbody>{omr.map((o) => { const s = [...o.medTider].sort((x, y) => senastVardag(y) - senastVardag(x))[0]; const so = o.medTider.filter((a) => oppetDag(a, "sun")).sort(efterStangning("sun"))[0]; return (
+        <tr><td><a href={`/${k.slug}/${o.slug}/`}>Apotek {o.namn}</a><br /><small>{o.platser}</small></td><td class="num">{o.apotek.length}</td><td>{s ? `${klSlut(senastVardag(s))} ${s.namn}` : "–"}</td><td>{so ? `${klSlut(so.stanger.sun)} ${so.namn}` : "stängt"}</td></tr>); })}</tbody>
+    </table></div>
+  </>}
+
+  {fa && ap.length > 0 && <>
+    <h2 id="oppettider">Öppettider vecka för vecka</h2>
+    {ap.map((a) => (
+      <section id={id(a)}>
+        <h3>{a.namn}</h3>
+        <p>{a.adress}{a.kedja && a.kedja !== "Fristående" ? ` · ${a.kedja}` : ""}{a.telefon && <> · <a href={telLank(a.telefon)}>{a.telefon}</a></>} · <a href={vagbeskrivning(a)} rel="nofollow noopener">Vägbeskrivning</a></p>
+        <div class="tabell"><table>
+          <tbody>
+            {DAGAR.map((d) => <tr data-dag={d}><td>{Stor(DAGNAMN_LITEN[d])}</td><td>{dagText(a.oppettider[d])}</td></tr>)}
+            {helger.map(({ h }) => { const t = tidPaDatum(a, h.nasta); return t && <tr><td>{h.namn} {datumText(h.nasta)}</td><td>{dagText(t.tid)}</td></tr>; })}
+          </tbody>
+        </table></div>
+      </section>
+    ))}
+  </>}
+  {!fa && !sthlm && <>
+    <h2 id="oppettider">Alla apotek i {k.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Adress</th><th>Veckan</th></tr></thead>
+      <tbody>{[...ap].sort((x, y) => senastVardag(y) - senastVardag(x) || x.namn.localeCompare(y.namn, "sv")).map((a) => <tr><td>{a.namn}</td><td>{a.adress}</td><td>{veckoSammanfattning(a.oppettider)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+  {sthlm && <>
+    <h2 id="alla">Alla {ap.length} apotek i Stockholms stad</h2>
+    <p>Sorterade efter hur sent de stänger på vardagar. {utanTider.length > 0 && <>{st(utanTider.length, "apotek", "apotek")} i registret har inte publicerat öppettider och saknas i tabellen.</>}</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Adress</th><th>Veckan</th></tr></thead>
+      <tbody>{[...ap].sort((x, y) => senastVardag(y) - senastVardag(x) || x.namn.localeCompare(y.namn, "sv")).map((a) => <tr><td>{a.namn}</td><td>{a.adress}</td><td>{veckoSammanfattning(a.oppettider)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+  {!sthlm && utanTider.length > 0 && <p>Öppettider saknas för {lista(utanTider.map((a) => a.namn))}. Ring innan du åker dit.</p>}
+
+  {dagRader.length > 0 && <>
+    <h2>Först och sist, dag för dag</h2>
+    <div class="tabell"><table class="jour-dagar">
+      <thead><tr><th>Dag</th><th>Sist att stänga</th><th>Först att öppna</th></tr></thead>
+      <tbody>{dagRader.map((r) => (
+        <tr data-dag={r.dagar.join(" ")}><td>{r.etikett}</td>
+          {r.sist ? <><td><strong>{klSlut(r.stanger)}</strong> {r.sist.namn}</td><td><strong>{kl(r.oppnar)}</strong> {r.forst.namn}</td></> : <td colspan="2">stängt</td>}
+        </tr>
+      ))}</tbody>
+    </table></div>
+  </>}
+
+  <SasongLank />
+  <Annons plats="kommun-1" />
+
+  <h2 id="helgdagar">Helgdagarna framåt</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Helgdag</th><th>{sthlm ? "Öppna apotek i Stockholm" : `I ${k.namn}`}</th>{!sthlm && <th>Närmaste med publicerat öppet</th>}</tr></thead>
+    <tbody>{helger.map(({ h, egna, oppnaHar, narmast }) => (
+      <tr><td><a href={`/helgdagar/${h.slug}/`}>{h.namn}</a><br /><small>{veckodagIso(h.nasta)} {datumText(h.nasta)}</small></td>
+        <td>{!egna.length ? "ej publicerat" : !oppnaHar.length ? "stängt" : sthlm ? `${oppnaHar.length} av ${egna.length} kända${scheele && oppnaHar.some((x) => x.a === scheele) ? ", bl.a. Scheele" : ""}` : oppnaHar.map((x) => `${x.a.namn} ${x.tid.toLowerCase()}`).join("; ")}</td>
+        {!sthlm && <td>{narmast ? `${narmast.a.namn} (${narmast.a.kommun}), ${kmText(narmast.km)}, ${narmast.tid.toLowerCase()}` : "–"}</td>}
+      </tr>
+    ))}</tbody>
+  </table></div>
+  <p class="kalla">Källa: kedjornas publicerade avvikande öppettider, sparade varje natt (ej publicerat = kedjan har inte lagt ut tiderna ännu).</p>
+
+  {!sthlm && stangtRader.length > 0 && <>
+    <h2 id="nar-det-ar-stangt">Stängt i {plats}?</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Behov</th><th>Apotek</th><th class="num">Avstånd</th><th>Tider</th></tr></thead>
+      <tbody>{stangtRader.map((r) => <tr><td>{r.behov}</td><td><a href={`/${r.a.kommunSlug}/`}>{r.a.namn}</a><br /><small>{r.a.adress}</small></td><td class="num">{r.km != null ? kmText(r.km) : "–"}</td><td>{r.tid}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Avstånd fågelvägen från kommunens mitt. Vägen är längre.</p>
+  </>}
+
+  <h2 id="vard">Vård när apoteket har stängt</h2>
+  <ul>
+    <li><strong>1177</strong> – sjukvårdsrådgivning, dygnet runt</li>
+    <li><strong>112</strong> – akut fara för liv</li>
+    <li><strong>010-456 67 00</strong> – Giftinformation</li>
+  </ul>
+  {vc.length > 0 && <>
+    <h3>Vårdcentraler i {k.namn}</h3>
+    <div class="tabell"><table>
+      <thead><tr><th>Mottagning</th><th>Ort</th><th>Lördag</th><th>Söndag</th></tr></thead>
+      <tbody>{vc.slice(0, 15).map((v) => <tr><td>{v.url ? <a href={v.url} rel="nofollow noopener">{v.namn}</a> : v.namn}{v.jour && <small> · närakut/jour</small>}</td><td>{v.ort}</td><td>{v.lordag ? dagText(v.oppettider.sat) : "stängt"}</td><td>{v.sondag ? dagText(v.oppettider.sun) : "stängt"}</td></tr>)}</tbody>
+    </table></div>
+    {vc.length > 15 && <p>Ytterligare {vc.length - 15} mottagningar finns i kommunen.</p>}
+    <p><a href={`${VARDCENTRALEN_URL}/${k.slug}/`}>Vårdcentraler i {k.namn} med öppettider</a></p>
+  </>}
+  {(jour.egna.length > 0 || jour.andra.length > 0 || akut.egna.length > 0 || akut.andra.length > 0) && <>
+    <h3>Närakut, jour och akutmottagning</h3>
+    <div class="tabell"><table>
+      <thead><tr><th>Typ</th><th>Mottagning</th><th>Kommun</th><th class="num">Avstånd</th></tr></thead>
+      <tbody>
+        {jour.egna.map((x) => <tr><td>Närakut/jour</td><td>{x.namn}</td><td>{x.kommun}</td><td class="num">–</td></tr>)}
+        {jour.andra.map((g) => g.xs.map((x) => <tr><td>Närakut/jour</td><td>{x.namn}</td><td>{x.kommun}</td><td class="num">{kmText(g.km)}</td></tr>))}
+        {akut.egna.map((x) => <tr><td>Akutmottagning</td><td>{x.namn}</td><td>{x.kommun}</td><td class="num">–</td></tr>)}
+        {akut.andra.map((g) => g.xs.map((x) => <tr><td>Akutmottagning</td><td>{x.namn}</td><td>{x.kommun}</td><td class="num">{kmText(g.km)}</td></tr>))}
+      </tbody>
+    </table></div>
+  </>}
+  <p class="kalla">Källa: <a href="https://www.1177.se/om-1177/nar-du-ringer-1177/" rel="nofollow noopener">1177</a> (rådgivning dygnet runt), <a href="https://giftinformation.se/" rel="nofollow noopener">Giftinformationscentralen</a> (112 vid livshotande tillstånd) och 1177 Hitta vård, uppgifter ur HSA-katalogen hämtade {VARD_HAMTAT}; listan kan sakna mottagningar, så kontrollera på 1177.se, och avstånden är räknade mellan kommunernas mittpunkter.</p>
+
+  {sthlm && <>
+    <h2 id="receptfritt">Receptfria läkemedel när apoteken har stängt</h2>
+    <p>Vissa receptfria läkemedel får säljas i matbutiker, kiosker och på bensinstationer. Det styrs av lagen (2009:730) om handel med vissa receptfria läkemedel, som trädde i kraft den 1 november 2009. Butiken måste anmäla handeln till Läkemedelsverket innan den börjar sälja, och läkemedlen får inte säljas till den som är under 18 år. Det är kommunen där butiken ligger som kontrollerar att reglerna följs. Läkemedelsverket har en söktjänst där du ser vilka försäljningsställen som är anmälda.</p>
+    <p>Paracetamol i vanliga tabletter som sväljs hela får sedan den 1 november 2015 bara säljas på apotek. Behöver du tabletterna mitt i natten är Scheele det apotek i Stockholm som har öppet.</p>
+    <p class="kalla">Källor: <a href="https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2009730-om-handel-med-vissa-receptfria_sfs-2009-730/" rel="nofollow noopener">Lag (2009:730), 9, 12 och 20 §§</a>, <a href="https://www.lakemedelsverket.se/sv/handel-med-lakemedel/receptfri-handel-utanfor-apotek/forsaljningsstallen-for-receptfria-lakemedel/sok-forsaljningsstallen" rel="nofollow noopener">Läkemedelsverket: sök försäljningsställen</a> och Region Västerbotten, Mediacin 16-15 (Läkemedelsverkets beslut om paracetamol). Läs också <a href="/guider/receptfria-lakemedel-i-butik/">receptfria läkemedel i butik</a>.</p>
+  </>}
+
+  {sjukhus.length > 0 && <>
+    <h2 id="sjukhus">Apotek vid sjukhus i {k.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Veckan</th></tr></thead>
+      <tbody>{sjukhus.map((a) => <tr><td>{a.namn}</td><td>{a.harTider ? veckoSammanfattning(a.oppettider) : "tider ej publicerade"}</td></tr>)}</tbody>
+    </table></div>
+    <p><a href="/sjukhusapotek/">Alla apotek vid sjukhus i Sverige</a></p>
+  </>}
+
+  {sthlmGranne && jamf.length > 0 && <>
+    <h2>Jämfört med länet och riket</h2>
+    <p>{jamf.join(" ")}</p>
+  </>}
+
+  {sthlm && <>
+    <h2 id="fragor">Frågor om jourapotek i Stockholm</h2>
+    <h3>Finns det nattöppet apotek i Stockholm?</h3>
+    <p>{scheele ? <>Ja. {scheele.namn} på {scheele.gatuadress} har öppet hela natten, alla dagar. Inget annat apotek i Stockholm håller öppet efter {klSlut(Math.max(0, ...ap.filter((a) => !a.dygnet).flatMap((a) => DAGAR.map((d) => a.stanger[d] ?? 0))))} någon dag i veckan.</> : "Inget apotek i Stockholm har öppet hela natten enligt kedjornas tider."}</p>
+    <h3>Vilka har öppet sent på söndag?</h3>
+    <p>{son.filter((a) => !a.dygnet).slice(0, 4).map((a) => `${a.namn} (till ${klSlut(a.stanger.sun)})`).join(", ")}{scheele ? `, utöver ${scheele.namn}` : ""}.</p>
+    <h3>Vilket öppnar tidigast på morgonen?</h3>
+    <p>{(() => { const t = [...ap].filter((a) => !a.dygnet).sort((x, y) => tidigastVardag(x) - tidigastVardag(y)).slice(0, 3); return t.map((a) => `${a.namn} ${kl(tidigastVardag(a))}`).join(", "); })()} – räknat på vardagar och utan Scheele.</p>
+    <h3>Kan jag hämta ut ett recept på natten?</h3>
+    <p>Ett e-recept kan hämtas ut på vilket öppenvårdsapotek som helst i landet, alltså även på Scheele mitt i natten. Apoteket skriver att receptsystemen ibland stängs för uppdatering under natten, och då kan bara receptfria varor köpas. Läs mer om att <a href="/guider/hamta-ut-recept/">hämta ut recept</a>.</p>
+    <p><a href="/lan/stockholm/">Apotek i Stockholms län, kommun för kommun</a> · <a href="/dygnet-runt/">Nattöppet apotek i hela Sverige</a></p>
+  </>}
+
+  {sthlmGranne && <p>Längst öppet i regionen har <a href="/stockholm/">jourapoteket i Stockholm</a>, C W Scheele vid Centralen, som har öppet dygnet runt.</p>}
+
+  {grannar.length > 0 && <>
+    <h2 id="grannkommuner">Apotek i grannkommunerna</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Avstånd</th><th class="num">Apotek</th><th class="num">Vardagar till</th><th>Längst öppet</th><th>Söndag</th></tr></thead>
+      <tbody>{grannar.map((x) => <tr><td><a href={`/${x.g.slug}/`}>Apotek {x.g.namn}</a></td><td class="num">{kmText(x.km)}</td><td class="num">{x.antal}</td><td class="num">{x.sist ? klSlut(senastVardag(x.sist)) : "–"}</td><td>{x.sist?.namn ?? "–"}</td><td>{x.son ? `till ${klSlut(x.son.stanger.sun)}` : "stängt"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  <Annons plats="kommun-2" />
+  <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas publicerade öppettider, uppdaterade varje natt (fler uppgifter om varje apotek på <a href={`${APOTEKEN_URL}/${k.slug}/`}>apoteken.nu</a>).</p>
+  <OppetNuJour slot="skript" />
+</Layout>

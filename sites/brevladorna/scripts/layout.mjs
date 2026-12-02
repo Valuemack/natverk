@@ -13,7 +13,7 @@ export const LOGGA = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2
 
 const MENY = [
   ["/", "Brevlådor"],
-  ["/nara-mig", "Nära mig"],
+  ["/#hitta", "Nära mig"],
   ["/tomningstider", "Tömningstider"],
   ["/postombud", "Postombud"],
   ["/om", "Om sajten"],

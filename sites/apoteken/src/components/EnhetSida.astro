@@ -1,0 +1,180 @@
+---
+// Enhetssida för ett apotek (SEO-plan spår A): svaret först, ordinarie vecka, avvikande dagar, jämförelse med
+// kommunens övriga apotek, vart man vänder sig när apoteket har stängt, närmaste apotek och registeruppgifter.
+// Inga mallmeningar: fakta står i tabeller och faktalistor, och den löpande texten byggs bara av det som
+// utmärker just det här apoteket (apotek.js → utmarker). Saknas en uppgift visas ingenting.
+import Layout from "@natverk/core/Layout.astro";
+import Oppettider from "@natverk/core/katalog/Oppettider.astro";
+import OppetNu from "@natverk/core/katalog/OppetNu.astro";
+import OppetNuSkript from "@natverk/core/katalog/OppetNuSkript.astro";
+import { enhetLd, telLank, kartLank, adressRad, veckoSammanfattning, titelNamn as kortNamn } from "@natverk/core/katalog.js";
+import { besk } from "@natverk/core/seo.js";
+import { valjTitel60 } from "@natverk/core/rost.js";
+import { helgTider, specialLd } from "@natverk/core/helgtider.js";
+import { SITE, KAT, UPPDATERAD } from "../site.js";
+import { KEDJOR } from "../grupper.js";
+import { matt, kommunFakta, avvikelser, omStangt, narmast, utmarkerText, tidKalla, telEtikett, lage, kl, kmText, talText, dagText, manadAr, datumText, RIKET, thAntal, lageSida } from "../apotek.js";
+import { sokPlats } from "../efterfragan.js";
+
+const { enhet: e } = Astro.props;
+const k = KAT.kommuner.find((x) => x.slug === e.kommunSlug);
+const f = kommunFakta(k);
+const lan = f.lan;
+const m = matt(e);
+const vs = veckoSammanfattning(e.oppettider);
+const plats = e.ort ?? e.kommun;
+const namn = e.titelNamn ?? kortNamn(e.namn);
+const harOrt = plats && e.namn.toLowerCase().includes(plats.toLowerCase());
+// Platsordet folk sökte på (ur adressen) går före orten i titeln: "Apoteket Tigern, Rotebro".
+const sokt = sokPlats(e);
+const platsDel = e.skilj ? `, ${e.skilj}` : sokt ? `, ${sokt}` : harOrt ? "" : `, ${plats}`;
+const titel = valjTitel60([
+  `${namn}${platsDel} – öppettider, adress och telefon`,
+  `${namn}${platsDel} – öppettider och adress`,
+  `${namn}${platsDel} – öppettider`,
+  `${namn}${platsDel}`,
+  `${namn}${harOrt ? "" : `, ${plats}`} – öppettider`,
+  `${namn}${harOrt ? "" : `, ${plats}`}`,
+]);
+const h1 = `${e.namn}${e.skilj ? `, ${e.skilj}` : harOrt ? "" : `, ${plats}`}`;
+const beskrivning = besk(
+  `${e.namn}, ${adressRad(e) || plats}.`,
+  vs && `Öppet ${vs}.`,
+  e.telefon && `${telEtikett(e)} ${e.telefon}.`,
+  e.kedja && e.kedja !== "Fristående" && `${e.kedja}.`,
+  "Närmaste apotek och tider vid helgdagar.",
+);
+
+const kedjaLank = KEDJOR.find((x) => x.namn === e.kedja)?.href ?? null;
+const avv = avvikelser(e);
+const htRa = helgTider(e, UPPDATERAD);
+const ht = htRa?.harData ? htRa : null;
+const kalla = tidKalla(e);
+const utm = utmarkerText(e);
+const stangt = omStangt(e);
+const nara = narmast(e, () => true, 100, 6);
+const L = lage(e);
+const ovriga = k.enheter.filter((x) => x !== e && !nara.some((y) => y.e === x)).slice(0, 12);
+const VARDAG = ["mon", "tue", "wed", "thu", "fri"];
+const vardagar = (() => { const t = VARDAG.map((d) => dagText(e.oppettider?.[d])); return t.every((x) => x === t[0]) ? t[0] : `${t[0]} (måndag, övriga dagar varierar)`; })();
+
+// Jämförelse med kommunens övriga apotek (bara när minst två har kända tider).
+const jmf = m.kand && f.med.length >= 2 ? (() => {
+  const plats = (lista, x) => lista.indexOf(x) + 1;
+  const rad = (namn, varde, lista, f2, text, riket = null) => varde == null ? null : { namn, varde: text(varde), plats: plats(lista, e), av: lista.length, bast: lista[0] && lista[0] !== e ? lista[0] : null, bastVarde: lista[0] ? text(f2(lista[0])) : "–", riket: riket != null ? text(riket) : "–" };
+  const sondagLista = [...f.med].filter((x) => matt(x).sondagStanger != null).sort((a, b) => matt(b).sondagStanger - matt(a).sondagStanger);
+  const lordagLista = [...f.med].filter((x) => matt(x).lordagStanger != null).sort((a, b) => matt(b).lordagStanger - matt(a).lordagStanger);
+  return [
+    rad("Stänger vardagar", m.sentVardag, f.senast, (x) => matt(x).sentVardag, kl, RIKET.sentMedian),
+    rad("Öppnar vardagar", m.tidigVardag, f.tidigast, (x) => matt(x).tidigVardag, kl),
+    rad("Stänger lördag", m.lordagStanger, lordagLista, (x) => matt(x).lordagStanger, (v) => (v ? kl(v) : "stängt")),
+    rad("Stänger söndag", m.sondagStanger, sondagLista, (x) => matt(x).sondagStanger, (v) => (v ? kl(v) : "stängt")),
+    rad("Timmar per vecka", m.timmar, f.timmar, (x) => matt(x).timmar, (v) => String(v).replace(".", ","), RIKET.timmarMedian),
+  ].filter(Boolean);
+})() : [];
+
+const cta = {
+  huvud: { text: "Vägbeskrivning", href: kartLank(e) },
+  sekundar: e.telefon ? { text: e.telefon_typ === "kundservice" ? "Ring kundtjänst" : "Ring", href: telLank(e.telefon) } : null,
+  tider: m.kand ? e.oppettider : null,
+};
+const smulor = [
+  { namn: "Start", href: "/" },
+  ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []),
+  { namn: k.namn, href: k.href },
+  { namn: e.namn, href: e.href },
+];
+const ld = { ...enhetLd(e, SITE, "Pharmacy"), ...(specialLd(ht) && { specialOpeningHoursSpecification: specialLd(ht) }) };
+---
+<Layout site={SITE} titel={titel} beskrivning={beskrivning} smulor={smulor} jsonld={[ld]} uppdaterad={UPPDATERAD} cta={cta}>
+  <h1>{h1}</h1>
+  <dl class="fakta svar">
+    <dt>Adress</dt><dd><strong>{e.gatuadress ?? plats}</strong>{(e.postnummer || e.ort) && <>, {[e.postnummer, e.ort].filter(Boolean).join(" ")}</>}</dd>
+    {m.kand && <><dt>Just nu</dt><dd><OppetNu enhet={e} /><noscript>{vs}</noscript></dd></>}
+    {m.kand && <><dt>Vardagar</dt><dd>{vardagar}</dd><dt>Lördag</dt><dd>{dagText(e.oppettider.sat)}</dd><dt>Söndag</dt><dd>{dagText(e.oppettider.sun)}</dd></>}
+    {e.telefon && <><dt>{telEtikett(e)}</dt><dd><a href={telLank(e.telefon)}>{e.telefon}</a></dd></>}
+    {e.kedja && <><dt>Kedja</dt><dd>{kedjaLank ? <a href={kedjaLank}>{e.kedja}</a> : e.kedja}</dd></>}
+  </dl>
+  {utm && <p>{utm}</p>}
+  <div class="knappar">
+    <a class="knapp" href={kartLank(e)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a>
+    {e.webb && <a class="knapp sekundar" href={e.webb} rel="nofollow noopener" target="_blank">Kedjans sida</a>}
+  </div>
+
+  {m.kand && <>
+    <h2 id="oppettider">Öppettider</h2>
+    <Oppettider oppettider={e.oppettider} />
+    {kalla && <p class="kalla">Källa: {kalla.url ? <a href={kalla.url} rel="nofollow noopener" target="_blank">{kalla.text}</a> : kalla.text}, hämtat {datumText(e.uppdaterad)}.</p>}
+  </>}
+
+  {avv.length > 0 && <>
+    <h2 id="avvikande">Avvikande dagar</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Datum</th><th>Anledning</th><th>Tider</th></tr></thead>
+      <tbody>{avv.map((a) => <tr><td>{a.veckodag} {a.datumText}</td><td>{a.orsak ?? "–"}</td><td><strong>{a.text}</strong></td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: {kalla?.text ?? e.kedja}.</p>
+  </>}
+  {ht && !avv.length && <>
+    <h2 id="helgdagar">{ht.rubrik}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Dag</th><th>Datum</th><th>Tider</th></tr></thead>
+      <tbody>{ht.rader.filter((r) => r.tid).map((r) => <tr><td>{r.namn}</td><td>{r.veckodag} {r.datumText}</td><td><strong>{r.text}</strong></td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {jmf.length > 0 && <>
+    <h2 id="jamfort">Jämfört i {k.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th></th><th>Här</th><th class="num">Plats</th><th>Bäst i kommunen</th><th>Där</th><th>Landet, mittvärde</th></tr></thead>
+      <tbody>{jmf.map((r) => <tr><td>{r.namn}</td><td><strong>{r.varde}</strong></td><td class="num">{r.plats} av {r.av}</td><td>{r.bast ? <a href={r.bast.href}>{r.bast.namn}</a> : "Det här apoteket"}</td><td>{r.bastVarde}</td><td>{r.riket}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {stangt.length > 0 && <>
+    <h2 id="om-stangt">Om apoteket har stängt</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Behov</th><th>Närmaste apotek</th><th class="num">Avstånd</th><th>Tider</th></tr></thead>
+      <tbody>{stangt.map((r) => <tr><td>{r.behov}</td><td><a href={r.e.href}>{r.e.namn}</a>{r.e.kommun !== e.kommun && <small> ({r.e.kommun})</small>}</td><td class="num">{kmText(r.km)}</td><td>{r.tid}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Avstånd fågelvägen. Sjukvårdsrådgivning dygnet runt: <a href="https://www.1177.se/">1177</a>.</p>
+  </>}
+
+  {nara.length > 0 && <>
+    <h2 id="narmaste">Närmaste apotek</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th class="num">Avstånd</th><th>Vardagar</th><th>Lör</th><th>Sön</th></tr></thead>
+      <tbody>{nara.map(({ e: x, km }) => <tr>
+        <td><a href={x.href}>{x.namn}</a></td><td class="num">{kmText(km)}</td>
+        <td>{matt(x).sentVardag != null ? `${kl(matt(x).tidigVardag)}–${kl(matt(x).sentVardag)}` : "–"}</td>
+        <td>{dagText(x.oppettider?.sat)}</td><td>{dagText(x.oppettider?.sun)}</td>
+      </tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {ovriga.length > 0 && <>
+    <h2 id="fler">Fler apotek i {k.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Vardagar</th><th>Lör</th><th>Sön</th></tr></thead>
+      <tbody>{ovriga.map((x) => <tr><td><a href={x.href}>{x.namn}</a></td><td>{matt(x).sentVardag != null ? `${kl(matt(x).tidigVardag)}–${kl(matt(x).sentVardag)}` : "–"}</td><td>{dagText(x.oppettider?.sat)}</td><td>{dagText(x.oppettider?.sun)}</td></tr>)}</tbody>
+    </table></div>
+    {k.enheter.length - 1 > nara.length + ovriga.length && <p><a href={k.href}>Alla {k.enheter.length} apotek i {k.namn}</a></p>}
+  </>}
+
+  <h2 id="register">Registeruppgifter</h2>
+  <dl class="fakta">
+    <dt>Namn i registret</dt><dd>{e.namn_lv ?? e.namn}</dd>
+    <dt>Typ</dt><dd>Öppenvårdsapotek</dd>
+    {e.tillstandshavare && <><dt>Tillståndshavare</dt><dd>{e.tillstandshavare}</dd></>}
+    {thAntal(e.tillstandshavare) > 1 && <><dt>Tillståndshavarens apotek</dt><dd>{talText(thAntal(e.tillstandshavare))} i landet</dd></>}
+    {e.org_nr && <><dt>Organisationsnummer</dt><dd>{e.org_nr}</dd></>}
+    {e.tillstand_fran && <><dt>Tillstånd sedan</dt><dd>{datumText(e.tillstand_fran)}</dd></>}
+    {e.gln && <><dt>GLN</dt><dd>{e.gln}</dd></>}
+    {L && <><dt>Läge</dt><dd>{lageSida(e) ? <a href={lageSida(e).href}>{lageSida(e).rubrik}</a> : L.namn[0].toUpperCase() + L.namn.slice(1)}</dd></>}
+    {e.epost && <><dt>E-post</dt><dd><a href={`mailto:${e.epost}`}>{e.epost}</a></dd></>}
+    <dt>Kommun</dt><dd><a href={k.href}>Apotek i {k.namn}</a></dd>
+    {lan && <><dt>Län</dt><dd><a href={lan.href}>{lan.namn}</a></dd></>}
+  </dl>
+  <p class="kalla">Källa: Läkemedelsverkets register över apotek med tillstånd, hämtat {datumText(e.uppdaterad)}. Fel i uppgifterna? <a href="/om/#kontakt">Kontakta oss</a>.</p>
+  <OppetNuSkript slot="skript" />
+</Layout>

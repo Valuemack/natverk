@@ -1,0 +1,43 @@
+---
+// Fördjupning för en sida (src/data/fordjupning/*.json): avsnitt med verkliga fakta, svar på frågor som söks i
+// Search Console och källor med hämtdatum. Visas bara när sidan har en fördjupning. Frågorna är vanlig text
+// (H3), inget FAQPage-schema.
+import { fordjupning, ankare } from "../lib/fordjupning.js";
+
+const { href, namn } = Astro.props;
+const fd = fordjupning(href);
+const kalla = (i) => fd.kallor[i];
+const datum = (d) => { const [y, m, dd] = d.split("-").map(Number); return `${dd} ${["januari","februari","mars","april","maj","juni","juli","augusti","september","oktober","november","december"][m - 1]} ${y}`; };
+const kallRad = (idx) => idx.map(kalla).filter(Boolean);
+---
+{fd && (
+  <div class="bib-fd">
+    {fd.avsnitt.map((a) => (
+      <section>
+        <h2 id={ankare(a.rubrik)}>{a.rubrik}</h2>
+        {(a.stycken ?? []).map((s) => <p>{s}</p>)}
+        {a.punkter?.length > 0 && <ul>{a.punkter.map((p) => <li>{p}</li>)}</ul>}
+        <p class="bib-fd-kalla">Källa: {kallRad(a.kallor).map((k, i) => <>{i > 0 && "; "}<a href={k.url} rel="nofollow noopener" target="_blank">{k.namn}</a></>)}, hämtad {datum(kallRad(a.kallor)[0].hamtad)}.</p>
+      </section>
+    ))}
+    {fd.fragor?.length > 0 && (
+      <section>
+        <h2 id="fragor">Frågor om {namn}</h2>
+        {fd.fragor.map((f) => <>
+          <h3>{f.fraga}</h3>
+          <p>{f.svar}</p>
+        </>)}
+      </section>
+    )}
+    <details class="bib-fd-kallor">
+      <summary>Källor för uppgifterna om {namn} ({fd.kallor.length})</summary>
+      <ul>{fd.kallor.map((k) => <li><a href={k.url} rel="nofollow noopener" target="_blank">{k.namn}</a>, hämtad {datum(k.hamtad)}</li>)}</ul>
+    </details>
+  </div>
+)}
+
+<style>
+  .bib-fd-kalla { font-size: 0.85rem; opacity: 0.8; }
+  .bib-fd-kallor { margin: 1rem 0; font-size: 0.9rem; }
+  .bib-fd-kallor summary { cursor: pointer; }
+</style>

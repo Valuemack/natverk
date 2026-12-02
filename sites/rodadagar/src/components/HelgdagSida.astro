@@ -1,4 +1,5 @@
 ---
+import { ctaAr, cta, icsHref } from "../lib/cta.js";
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
@@ -15,8 +16,10 @@ const Y = nasta.getUTCFullYear();
 const f = fras(h);
 const rad = TABELL_AR.map((y) => ({ y, d: h.berakna(y) }));
 const efter = h.berakna(Y + 1);
-const relaterade = HELGDAGAR.filter((x) => x.id !== h.id).map((x) => ({ x, d: nastaForekomst(x, IDAG) }))
-  .sort((a, b) => a.d - b.d).slice(0, 6);
+// Helgdagarna närmast före och efter i kalendern (inte samma "kommande" lista på alla sidor).
+const idx = HELGDAGAR.findIndex((x) => x.id === h.id);
+const relaterade = [HELGDAGAR[(idx - 1 + HELGDAGAR.length) % HELGDAGAR.length], HELGDAGAR[(idx + 1) % HELGDAGAR.length]]
+  .map((x) => ({ x, d: nastaForekomst(x, IDAG) }));
 const rod = h.typ === "rod";
 const arHref = (y) => helgArHref(h.slug, y, HELG_AR);
 const lankText = (href) => { const [, slug, y] = href.split("/"); return `${gruppBySlug(slug).namn} ${y}`; };
@@ -31,10 +34,10 @@ const fragor = [
   { fraga: `Hur räknas datumet för ${h.namn.toLowerCase()} ut?`, svar: h.regel },
 ];
 ---
-<Layout site={SITE} titel={`När är ${f} ${Y}? Datum ${TABELL_AR[0]}–${TABELL_AR.at(-1)}`}
+<Layout site={SITE} cta={ctaAr(Y, `${h.namn} ${Y}: ${veckodag(nasta)} ${kort(nasta)}`)} titel={`När är ${f} ${Y}? Datum ${TABELL_AR[0]}–${TABELL_AR.at(-1)}`}
   beskrivning={besk(`${h.namn} ${Y} infaller ${lang(nasta)}. ✓ Datum och veckodag för ${f} ${TABELL_AR[0]}–${TABELL_AR.at(-1)} ✓ ${rod ? "Röd dag" : "Helgafton"} ✓ Så räknas datumet ut`, `✓ ${h.namn} ${Y + 1}: ${kort(efter)}.`)}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Helgdagar", href: "/helgdagar/" }, { namn: h.namn, href: `/${h.slug}/` }]}
-  jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+  uppdaterad={UPPDATERAD}>
   <h1>När är {f} {Y}?</h1>
   <p class="svar">{h.namn} {Y} infaller <strong>{lang(nasta)}</strong> (vecka {isoVecka(nasta).vecka}) – {omDagar(IDAG, nasta)}.</p>
   <p>{h.regel} {rod ? `${h.namn} är en röd dag.` : ""}</p>
@@ -54,7 +57,7 @@ const fragor = [
     ))}</tbody>
   </table></div>
 
-  <h2>Kommande helgdagar</h2>
+  <h2>Före och efter {h.namn.toLowerCase()}</h2>
   <div class="kort">
     {relaterade.map(({ x, d }) => (
       <a href={`/${x.slug}/`}><strong>{x.namn}</strong><small>{versal(veckodag(d))} {kort(d)} {d.getUTCFullYear()}</small></a>
@@ -62,5 +65,5 @@ const fragor = [
   </div>
 
   <Annons plats="helgdag-2" />
-  <Faq fragor={fragor} />
+  <p class="kalla">Källa: lag (1989:253) om allmänna helgdagar.</p>
 </Layout>

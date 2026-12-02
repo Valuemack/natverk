@@ -1,4 +1,5 @@
 ---
+import { ctaAr, cta, icsHref } from "../lib/cta.js";
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
@@ -53,8 +54,8 @@ const ovrigaText = ovriga.length
   ? ` ${versal(lista(ovriga.map((d, i) => `${smaNamn(d.namn)}${i === 0 ? " är" : ""} ${veckodag(d.datum)} ${kort(d.datum)}${d.datum.getUTCFullYear() !== ar ? " " + d.datum.getUTCFullYear() : ""}`)))}.`
   : "";
 const ledigText = langst
-  ? langst.dagar >= 3 ? `Ledigheten blir ${langst.dagar} dagar i rad, ${period(langst.fran, langst.till)}.`
-    : vardagar.length ? (langst.dagar === 1 ? `${versal(veckodag(langst.fran))} ${kort(langst.fran)} är ledig, men dagarna runt omkring är vanliga arbetsdagar.` : `Det blir ${langst.dagar} lediga dagar i rad utan semester.`) : `Eftersom dagen infaller på en ${veckodag(H)} ger den ingen extra ledig vardag.`
+  ? langst.dagar >= 3 ? `${versal(fras)} ${ar} ger ${langst.dagar} lediga dagar i rad, ${period(langst.fran, langst.till)}.`
+    : vardagar.length ? (langst.dagar === 1 ? `${versal(veckodag(langst.fran))} ${kort(langst.fran)} är ledig för ${fras}, men dagarna runt omkring är vanliga arbetsdagar.` : `${versal(fras)} ${ar} ger ${langst.dagar} lediga dagar i rad utan semester.`) : `Eftersom ${fras} ${ar} infaller på en ${veckodag(H)} blir det ingen extra ledig vardag.`
   : "";
 const rodText = (d) => d.typ === "rod"
   ? `Ja. ${d.namn} är en allmän helgdag (röd dag) enligt lag (1989:253). ${d.datum.getUTCFullYear()} infaller den ${lang(d.datum)}${arHelg(d.datum) ? ", på en helg, så den ger ingen extra ledig vardag" : ", en vardag som blir ledig"}.`
@@ -74,31 +75,30 @@ const beskrivning = besk(
 );
 const lankAr = HELG_AR.filter((y) => y !== ar);
 ---
-<Layout site={SITE} titel={titlar[g.slug]} beskrivning={beskrivning}
+<Layout site={SITE} cta={ctaAr(ar, `${huvud.namn} ${ar}: ${veckodag(H)} ${kort(H)}`)} titel={titlar[g.slug]} beskrivning={beskrivning}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Helgdagar", href: "/helgdagar/" },
     { namn: helgdagBySlug(g.slug).namn, href: `/${g.slug}/` }, { namn: `${g.namn} ${ar}`, href: `/${g.slug}/${ar}/` }]}
-  jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+  uppdaterad={UPPDATERAD}>
   <h1>{g.namn} {ar}</h1>
   <p class="svar">{huvud.namn} {ar} infaller <strong>{lang(H)}</strong> (vecka {v}).{ovrigaText} {ledigText}</p>
   <div class="lank-rad">{HELG_AR.map((y) => <a href={`/${g.slug}/${y}/`} aria-current={y === ar ? "page" : undefined}>{g.namn} {y}</a>)}</div>
 
   <h2>Datum för {fras} {ar}</h2>
   <HelgTabell dagar={dagar} idag={IDAG} ledig visaAr={!!g.nastaAr} />
-  {dagar.some((d) => d.typ === "afton") && <p>* Helgafton: ingen röd dag enligt lag, men ledig för de flesta.</p>}
+  {dagar.some((d) => d.typ === "afton") && <p>* Helgafton – ingen röd dag.</p>}
 
   <h2>Ledighet {fras} {ar}</h2>
   {perioder.length > 0 && (
-    <p>{perioder.map((p) => <>Utan semester är du ledig <strong>{p.dagar} {p.dagar === 1 ? "dag" : "dagar"}</strong> ({p.dagar === 1 ? `${veckodag(p.fran)} ${kort(p.fran)}` : period(p.fran, p.till)}). </>)}
+    <p>{perioder.map((p) => <>Utan semester, {fras} {ar}: <strong>{p.dagar} {p.dagar === 1 ? "dag" : "dagar"}</strong> ({p.dagar === 1 ? `${veckodag(p.fran)} ${kort(p.fran)}` : period(p.fran, p.till)}). </>)}
       {dagar.some((d) => d.typ === "afton" && !arHelg(d.datum)) && "Helgaftnar räknas som lediga."}</p>
   )}
   {klam.length > 0 && (
-    <p>{klam.length === 1 ? "Klämdag" : "Klämdagar"}: {lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)}`))}.
-      Tar du ledigt {klam.length === 1 ? "den dagen" : "en av dem"} blir du ledig {Math.max(...klam.map((k) => k.ledigaDagar))} dagar i rad.</p>
+    <p>{klam.length === 1 ? "Klämdag" : "Klämdagar"} vid {fras} {ar}: {lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)}`))}, som ger {Math.max(...klam.map((k) => k.ledigaDagar))} lediga dagar i rad.</p>
   )}
   {tips.length ? (
     <>
       <p>Semestertips räknade ur kalendern {ar}:</p>
-      <ul>{tips.map((t) => <li>{tipsText(t)}</li>)}</ul>
+      <ul>{tips.map((t) => <li>{versal(fras)}: {tipsText(t)}</li>)}</ul>
     </>
   ) : <p>{vardagar.length ? `Det finns inget sätt att förlänga ${fras} ${ar} med få semesterdagar utöver vanliga helgen.` : `${versal(fras)} ${ar} infaller helt på en helg, så det finns inga lediga vardagar att bygga en längre ledighet kring.`}</p>}
 
@@ -132,5 +132,5 @@ const lankAr = HELG_AR.filter((y) => y !== ar);
   </div>
 
   <Annons plats="helgar-2" />
-  <Faq fragor={fragor} />
+
 </Layout>

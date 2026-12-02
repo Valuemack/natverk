@@ -1,0 +1,144 @@
+---
+// /nyarsafton/ – svarar på "Är nyårsafton en röd dag?". Skräddarsydd sida (ersätter den generella helgdagsmallen
+// för nyårsafton). Juridik ur lag (1989:253), semesterlagen 3 a §, lag (1930:173) och flaggdagsförordningen;
+// bankdagar enligt Bankgirot; Systembolagets tider bara för år där de är publicerade.
+import Guide from "@natverk/core/Guide.astro";
+import { datum, kort, lang, veckodag, versal, isoVecka, iso, dagarMellan, veckorIAr, mandagIVecka } from "@natverk/core/datum.js";
+import { HELGDAGAR, nastaForekomst, helgdagarAr, klamdagarAr, flaggdagarAr } from "../lib/helgdagar.js";
+import { plusDagar, arHelg } from "@natverk/core/datum.js";
+import { gruppBySlug, gruppDagar, semestertips, arbetsdagarDetalj } from "../lib/ledighet.js";
+import { KALLOR, KONTROLLERAD, SYSTEMBOLAGET, nastaVardag, bankdagFore, veckansSemesterdagar, ledigRunt, barnbidrag, pension } from "../lib/julnyar.js";
+import { period, st, lista, datumIntervall } from "../lib/text.js";
+import { cta, icsHref } from "../lib/cta.js";
+import JulNyarPerioden from "./JulNyarPerioden.astro";
+import { HAMTAD as SKOL_HAMTAD } from "../lib/skollov.js";
+import { SITE, IDAG, AR_LISTA, HELG_AR } from "../site.js";
+
+const PUBLICERAD = "2026-12-02";
+const h = HELGDAGAR.find((x) => x.id === "nyarsafton");
+const afton = nastaForekomst(h, IDAG);
+const Y = afton.getUTCFullYear();
+const nyarsdag = datum(Y + 1, 1, 1), trettondag = datum(Y + 1, 1, 6), trettondagsafton = datum(Y + 1, 1, 5);
+const vd = (d) => veckodag(d);
+const forstaBank = nastaVardag(afton);
+const sistaBank = bankdagFore(afton);
+const vecka = veckansSemesterdagar(afton);
+const ledig = ledigRunt(afton);
+const tips = semestertips(gruppDagar(gruppBySlug("nyarsafton"), Y)).slice(0, 3);
+const dec = arbetsdagarDetalj(Y).manader[11];
+const sb = SYSTEMBOLAGET[Y];
+const bbJan = barnbidrag(Y + 1, 1), penJan18 = pension(Y + 1, 1, 18), penJan19 = pension(Y + 1, 1, 19);
+const lonDec = bankdagFore(datum(Y, 12, 25)), lonJan = bankdagFore(datum(Y + 1, 1, 25));
+const vAfton = isoVecka(afton), vNyar = isoVecka(nyarsdag);
+// Januari året efter: röda dagar (inklusive söndagar), arbetsdagar, klämdagar och flaggdagar.
+const janHelg = helgdagarAr(Y + 1).filter((x) => x.datum.getUTCMonth() === 0 && x.typ === "rod");
+const janRoda = [];
+for (let d = datum(Y + 1, 1, 1); d.getUTCMonth() === 0; d = plusDagar(d, 1)) {
+  const hh = janHelg.find((x) => iso(x.datum) === iso(d));
+  if (hh || d.getUTCDay() === 0) janRoda.push({ datum: d, namn: hh?.namn });
+}
+const janVardag = janRoda.filter((d) => d.namn && !arHelg(d.datum));
+const jan = arbetsdagarDetalj(Y + 1).manader[0];
+const janKlam = klamdagarAr(Y + 1).filter((k) => k.datum.getUTCMonth() === 0);
+const janFlagg = flaggdagarAr(Y + 1).filter((f) => f.datum.getUTCMonth() === 0 && f.datum.getUTCDate() !== 1);
+const sbNyar = sb ? [[Y, 12, 29], [Y, 12, 30], [Y, 12, 31], [Y + 1, 1, 1], [Y + 1, 1, 2], [Y + 1, 1, 5], [Y + 1, 1, 6]]
+  .map(([y, m, d]) => ({ d: datum(y, m, d), t: sb[iso(datum(y, m, d))] })).filter((x) => x.t) : [];
+
+const rader = Array.from({ length: 10 }, (_, i) => Y - 1 + i).map((y) => {
+  const a = datum(y, 12, 31);
+  const l = ledigRunt(a);
+  return { y, a, n: datum(y + 1, 1, 1), ledigt: l ? l.dagar : 0, sista: bankdagFore(a), forsta: nastaVardag(a) };
+});
+const langst = Math.max(...rader.map((r) => r.ledigt));
+const arMed = (n) => lista(rader.filter((r) => r.ledigt === n).map((r) => `${r.y}/${String(r.y + 1).slice(2)}`));
+
+const avsnitt = [
+  { id: "lagen", rubrik: "Röda dagar runt nyår enligt lag" },
+  { id: "semester", rubrik: "Nyårsafton i semesterlagen" },
+  { id: "arbetsdag", rubrik: "Är nyårsafton en arbetsdag?" },
+  { id: "bank", rubrik: "Årets sista bankdag och frister" },
+  { id: "veckor", rubrik: "Nyårsafton och veckonumren" },
+  ...(sbNyar.length ? [{ id: "oppet", rubrik: `Systembolaget nyår ${Y}/${Y + 1}` }] : []),
+  { id: "ar", rubrik: "Nyårsafton år för år" },
+  { id: "januari", rubrik: `Röda dagar i januari ${Y + 1}` },
+  { id: "dag-for-dag", rubrik: `Röda dagar i jul och nyår ${Y}/${String(Y + 1).slice(2)}, dag för dag` },
+  { id: "december", rubrik: `Röda dagar i december ${Y}` },
+  { id: "mellandagarna", rubrik: `Mellandagarna ${Y}` },
+  { id: "semester-tips", rubrik: "Så blir du ledig längst över jul och nyår" },
+  ...(Y === 2026 ? [{ id: "jullov", rubrik: `Jullov ${Y}/${String(Y + 1).slice(2)}` }] : []),
+  { id: "jamfor", rubrik: "Jul och nyår olika år" },
+];
+
+const titel = `Är nyårsafton en röd dag? Röda dagar jul & nyår ${Y}/${String(Y + 1).slice(2)}`;
+const beskrivning = `Nej, nyårsafton är ingen röd dag – men den jämställs med söndag i semesterlagen och är ingen bankdag. Nyårsafton ${Y} är en ${vd(afton)}, nyårsdagen ${Y + 1} en ${vd(nyarsdag)}.`;
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Är nyårsafton en röd dag?"
+  svar={`<strong>Nej.</strong> Nyårsafton den 31 december är ingen röd dag, för den finns inte bland de allmänna helgdagarna i lag (1989:253). Den röda dagen är <strong>nyårsdagen</strong> den 1 januari. Nyårsafton jämställs ändå med söndag i semesterlagen, så den drar ingen semesterdag, och den är ingen bankdag. Nyårsafton ${Y} är en <strong>${vd(afton)}</strong> och nyårsdagen ${Y + 1} en <strong>${vd(nyarsdag)}</strong>.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Helgdagar", href: "/helgdagar/" }, { namn: "Nyårsafton", href: "/nyarsafton/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={KONTROLLERAD} avsnitt={avsnitt}
+  cta={cta(AR_LISTA.includes(Y + 1) ? `Se alla röda dagar ${Y + 1}` : `Se alla röda dagar ${Y}`, AR_LISTA.includes(Y + 1) ? `/${Y + 1}/` : `/${Y}/`, ["Lägg till i kalendern", icsHref(AR_LISTA.includes(Y + 1) ? Y + 1 : Y)], `Nyårsafton ${Y}: ${vd(afton)} · ingen röd dag`)}
+  relaterat={[
+    { namn: "Lönedagar", href: "/lonedag/", text: "December- och januarilönen" },
+    { namn: "Är julafton en röd dag?", href: "/julafton/", text: "Lagen, avtalen och julen" },
+    ...(HELG_AR.includes(Y) ? [{ namn: `Nyår ${Y}`, href: `/nyarsafton/${Y}/`, text: "Nyårsafton och nyårsdagen" }] : []),
+    { namn: "Trettondedag jul", href: "/trettondedag-jul/", text: "6 januari, röd dag" },
+    ...(AR_LISTA.includes(Y + 1) ? [{ namn: `Klämdagar ${Y + 1}`, href: `/klamdagar/${Y + 1}/`, text: "Nästa års smarta ledigheter" }] : []),
+  ]}
+  kallor={[KALLOR.helgdagslagen, KALLOR.semesterlagen, KALLOR.fristlagen, KALLOR.flaggdagar, KALLOR.bankgirot, KALLOR.forsakringskassan, KALLOR.pensionsmyndigheten, KALLOR.handels, ...(sb ? [KALLOR.systembolaget] : []), ...(Y === 2026 ? [{ namn: "Kommunernas egna sidor om läsårstider (länkade i tabellen)", text: "sista skoldag före jullovet och vårterminens start", datum: SKOL_HAMTAD }] : [])]}>
+
+  <h2 id="lagen">Röda dagar runt nyår enligt lag</h2>
+  <p>Två av de allmänna helgdagar som lag (1989:253) räknar upp ligger i början av januari: nyårsdagen den 1 januari och trettondedag jul den 6 januari. Nyårsafton finns inte med i uppräkningen och är därför ingen röd dag. {Y + 1} är nyårsdagen en {vd(nyarsdag)} och trettondedag jul en {vd(trettondag)}{isoVecka(trettondag).vecka ? ` i vecka ${isoVecka(trettondag).vecka}` : ""}.</p>
+  <p>Nyårsdagen är dessutom allmän flaggdag enligt förordning (1982:270) om allmänna flaggdagar, liksom juldagen. Nyårsafton är varken röd dag eller flaggdag.</p>
+  <p>Även trettondagsafton den 5 januari förväxlas ibland med en helgdag. Den står varken i helgdagslagen eller bland de tre aftnar som semesterlagen nämner, och är alltså en helt vanlig dag. {sb && sb[iso(trettondagsafton)] ? `Systembolaget har till exempel ordinarie öppettider ${vd(trettondagsafton)} ${kort(trettondagsafton)} ${Y + 1}.` : ""}</p>
+
+  <h2 id="semester">Nyårsafton i semesterlagen</h2>
+  <p>Det som gör nyårsafton speciell i lagen är semesterlagens 3 a §. Där står att lördagar och söndagar inte räknas som semesterdagar och att allmänna helgdagar samt midsommarafton, julafton och nyårsafton jämställs med söndag. Den som tar semester över nyår förbrukar därför ingen semesterdag den 31 december.</p>
+  <p>Mellan jul och nyår {Y} betyder det att veckan {kort(vecka.man)}–{kort(vecka.fre)} (vecka {isoVecka(afton).vecka}) kostar <strong>{st(vecka.semesterdagar, "semesterdag", "semesterdagar")}</strong> om man vill vara ledig måndag till fredag. Nyårsafton{vecka.fre.getUTCDate() === 1 || iso(vecka.fre) === iso(nyarsdag) ? " och nyårsdagen" : ""} räknas inte.</p>
+
+  <h2 id="arbetsdag">Är nyårsafton en arbetsdag?</h2>
+  <p>Juridiskt kan den vara det. Arbetstidslagen nämner inte nyårsafton, och om du arbetar eller är ledig styrs av ditt kollektivavtal eller anställningsavtal. I Handels avtal räknas nyårsafton i butik som en lördag med 100 procent OB efter klockan 12, och på lager och i e-handel ger den 100 procent OB hela dagen.</p>
+  <p>Därför redovisar vi arbetsdagar på två sätt. December {Y} har <strong>{dec.arbetsdagar} arbetsdagar</strong> om julafton och nyårsafton räknas som lediga, och {dec.inklAftnar} om aftnar som infaller på en vardag räknas som arbetsdagar. {dec.aftnarVardag.length ? `${versal(lista(dec.aftnarVardag.map((a) => a.namn.toLowerCase())))} ligger ${Y} på en vardag.` : `${Y} ligger båda aftnarna på en helg, så räknesätten ger samma resultat.`} Se <a href={`/arbetsdagar/${Y}/`}>arbetsdagar {Y}</a> för hela året.</p>
+
+  <h2 id="bank">Årets sista bankdag och frister</h2>
+  <p>Bankgirot räknar inte nyårsafton som bankdag. Därmed blir <strong>{lang(sistaBank)}</strong> årets sista bankdag {Y}, och första bankdagen {Y + 1} blir <strong>{lang(forstaBank)}</strong>. Betalningar som ska vara bokförda före årsskiftet behöver alltså vara genomförda senast {kort(sistaBank)}.</p>
+  <p>Samma tidsgräns gäller för lagstadgade frister. Enligt 2 § i lagen (1930:173) om beräkning av lagstadgad tid får en åtgärd vars sista dag infaller på nyårsafton göras nästa vardag, vilket för nyårsafton {Y} blir {vd(forstaBank)} {kort(forstaBank)} {forstaBank.getUTCFullYear()}. Vissa lagar har egna fristregler.</p>
+
+  <h3>Utbetalningar i januari {Y + 1}</h3>
+  <p>Efter nyår återgår myndigheternas utbetalningar till de vanliga datumen. Barnbidraget från Försäkringskassan kommer senast den 20:e, i januari {Y + 1} {lang(bbJan)}. Pensionen från Pensionsmyndigheten kommer den 18:e eller 19:e beroende på födelsedag, {iso(penJan18) === iso(penJan19) ? `i januari ${Y + 1} för alla ${lang(penJan18)}` : `i januari ${Y + 1} ${lang(penJan18)} respektive ${lang(penJan19)}`}. Har du lön senast den 25:e kommer januarilönen {lang(lonJan)}, {dagarMellan(lonDec, lonJan)} dagar efter decemberlönen den {kort(lonDec)}.</p>
+
+  <h2 id="veckor">Nyårsafton och veckonumren</h2>
+  <p>Nyårsafton {Y} ligger i vecka {vAfton.vecka}{vAfton.ar !== Y ? ` ${vAfton.ar}` : ""} och nyårsdagen {Y + 1} i vecka {vNyar.vecka}{vNyar.ar !== Y + 1 ? ` ${vNyar.ar}` : ""}. {veckorIAr(Y) === 53
+    ? `${Y} är ett av de ovanliga åren med 53 veckor, och därför hör nyårsdagen och de närmaste dagarna efter till vecka 53 ${Y}. Vecka 1 ${Y + 1} börjar först ${lang(mandagIVecka(Y + 1, 1))}.`
+    : vNyar.ar === Y + 1 && vNyar.vecka === 1 ? `Nyårsdagen hamnar alltså direkt i vecka 1 ${Y + 1}.` : `Nyårsdagen hör alltså till sista veckan ${vNyar.ar}, och vecka 1 ${Y + 1} börjar ${lang(mandagIVecka(Y + 1, 1))}.`} Hela kalendern finns på <a href={`/vecka/${Y + 1}/`}>kalender {Y + 1} med veckonummer</a>.</p>
+
+  {sbNyar.length > 0 && (
+    <>
+      <h2 id="oppet">Systembolaget nyår {Y}/{Y + 1}</h2>
+      <p>Systembolaget har publicerat följande tider runt nyår (lokala avvikelser kan förekomma):</p>
+      <div class="tabell"><table>
+        <thead><tr><th>Dag</th><th>Systembolaget</th></tr></thead>
+        <tbody>{sbNyar.map(({ d, t }) => <tr><td>{versal(vd(d))} {kort(d)} {d.getUTCFullYear()}</td><td>{t}</td></tr>)}</tbody>
+      </table></div>
+      <p>Nyårsafton skiljer sig alltså från julafton: butikerna har öppet på förmiddagen och stänger klockan 15, medan de är stängda hela julafton. Nyårsdagen och trettondagen är stängt.</p>
+    </>
+  )}
+
+  <h2 id="ar">Nyårsafton år för år</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Nyår</th><th>Nyårsafton</th><th>Nyårsdagen</th><th class="num">Lediga dagar i rad</th><th>Sista bankdag</th><th>Första bankdag</th></tr></thead>
+    <tbody>{rader.map((r) => (
+      <tr class:list={{ markerad: r.y === Y }}>
+        <td>{HELG_AR.includes(r.y) ? <a href={`/nyarsafton/${r.y}/`}>{r.y}/{String(r.y + 1).slice(2)}</a> : `${r.y}/${String(r.y + 1).slice(2)}`}</td>
+        <td>{versal(vd(r.a))}</td><td>{versal(vd(r.n))}</td><td class="num">{r.ledigt}</td>
+        <td>{r.sista.getUTCDate()}/{r.sista.getUTCMonth() + 1}</td><td>{r.forsta.getUTCDate()}/{r.forsta.getUTCMonth() + 1}</td>
+      </tr>
+    ))}</tbody>
+  </table></div>
+  <p>Lediga dagar i rad gäller den som är ledig på nyårsafton och röda dagar. Längst blir nyårsledigheten ({langst} dagar) {arMed(langst)}. När nyårsafton infaller på en lördag ligger både aftonen och nyårsdagen på helgen, och då ger nyår ingen ledig vardag alls.</p>
+
+  <h2 id="januari">Röda dagar i januari {Y + 1}</h2>
+  <p>Januari {Y + 1} har {janRoda.length} röda dagar: {lista(janRoda.map((d) => `${d.namn ? d.namn.toLowerCase() + " " : "söndag "}${kort(d.datum)}`))}. Av dem ligger {janVardag.length ? lista(janVardag.map((d) => `${d.namn.toLowerCase()} (${vd(d.datum)})`)) : "ingen"} på en vardag. Månaden har {jan.arbetsdagar} arbetsdagar, {jan.arbetsdagar * 8} timmar på heltid. {janKlam.length ? `${versal(lista(janKlam.map((k) => `${vd(k.datum)} ${kort(k.datum)}`)))} är ${janKlam.length === 1 ? "en klämdag" : "klämdagar"}: tar du ledigt ${janKlam.length === 1 ? "den" : "dem"} blir det ${Math.max(...janKlam.map((k) => k.ledigaDagar))} lediga dagar i rad.` : `Januari ${Y + 1} har ingen klämdag.`}</p>
+  <p>Utöver nyårsdagen är {lista(janFlagg.map((f) => `${f.namn.charAt(0).toLowerCase() + f.namn.slice(1)} ${kort(f.datum)}`))} allmän flaggdag i januari enligt flaggdagsförordningen, men {janFlagg.length === 1 ? "den är" : "de är"} ingen röd dag. När skolornas vårtermin börjar varierar mellan kommuner; se <a href="#jullov">jullovet längre ned</a>.</p>
+
+  <JulNyarPerioden Y={Y} />
+</Guide>

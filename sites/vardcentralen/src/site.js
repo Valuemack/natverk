@@ -9,7 +9,8 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"vårdcentral","plur":"vårdcentraler","art":"en"};
 export const SCHEMA_TYP = "MedicalClinic";
 export const TITEL_ORD = "öppettider";
-export const KALLA = "Uppgifterna sammanställs från öppna källor och kontrolleras varje natt. Vid akut sjukdom: ring 112. Sjukvårdsrådgivning dygnet runt: 1177.";
+// Källraden under varje katalogsida. Börjar med "Källor" så att den läses som källhänvisning, inte som brödtext.
+export const KALLA = "Källor: 1177 Hitta vård (Inera), regionernas öppna data, Vårdbetyg och SCB, kontrollerade varje natt. Akut: 112. Rådgivning: 1177.";
 
 const lank = (href, text) => ({ __html: `<a href="${href}" rel="nofollow noopener" target="_blank">${text}</a>` });
 export const KAT = laddaKatalog("data/enheter.json", {
@@ -25,7 +26,7 @@ export const KAT = laddaKatalog("data/enheter.json", {
         x.dropin === false && x.dropin_endast_provtagning && { namn: "Drop-in", varde: "Endast provtagning" },
         x.dropin === false && !x.dropin_endast_provtagning && { namn: "Drop-in", varde: "Nej, boka tid" },
         x.narakut && { namn: "Närakut", varde: "Ja" },
-        x.listning === true && { namn: "Lista dig", varde: "Ja, går att välja som vårdcentral" },
+        x.listning === true && { namn: "Lista dig", varde: "Ja, via 1177" },
         x.url_1177 && { namn: "1177", varde: lank(x.url_1177, "Kontaktkort och e-tjänster på 1177.se") },
       ].filter(Boolean),
     };

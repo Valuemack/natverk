@@ -1,4 +1,5 @@
 ---
+import { ctaAr, cta, icsHref } from "../../lib/cta.js";
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
@@ -16,6 +17,7 @@ const max = Math.max(0, ...klam.map((k) => k.ledigaDagar));
 const tips = semestertipsAr(ar);
 const basta = bastaTips(tips, 5);
 const langst = tips.reduce((b, t) => (t.semesterdagar <= 5 && (!b || t.dagar > b.dagar) ? t : b), null);
+const kp = (a, b) => `${veckodag(a).slice(0, 3)} ${a.getUTCDate()}/${a.getUTCMonth() + 1}–${veckodag(b).slice(0, 3)} ${b.getUTCDate()}/${b.getUTCMonth() + 1}`;
 const fragor = [
   { fraga: `Vilka klämdagar finns det ${ar}?`,
     svar: klam.length ? `${ar} finns det ${st(klam.length, "klämdag", "klämdagar")}: ${lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)}`))}.` : `${ar} finns det inga klämdagar.` },
@@ -24,20 +26,20 @@ const fragor = [
   { fraga: "Är klämdagar lediga?", svar: "Nej, klämdagar är vanliga arbetsdagar enligt lag. Vissa kollektivavtal och arbetsgivare ger ändå ledigt eller kortare arbetstid – kontrollera med din arbetsgivare." },
 ];
 ---
-<Layout site={SITE} titel={klam.length ? `Klämdagar ${ar} – ta ledigt 1 dag, få upp till ${max} dagar ledigt` : `Klämdagar ${ar} – inga klämdagar, men smarta semestertips`}
+<Layout site={SITE} cta={ctaAr(ar)} titel={klam.length ? `Klämdagar ${ar} – ta ledigt 1 dag, få upp till ${max} dagar ledigt` : `Klämdagar ${ar} – inga klämdagar, men smarta semestertips`}
   beskrivning={besk(`Alla klämdagar ${ar} i Sverige: ${st(klam.length, "klämdag", "klämdagar")}${klam.length ? ` (${lista(klam.map((k) => kort(k.datum)))})` : ""}.`, langst ? `Bästa semestertipset: ta ${langst.semesterdagar} dagar och bli ledig ${langst.dagar} i rad.` : null, "Med datum, vecka och alla semestertips.")}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Klämdagar", href: "/klamdagar/" }, { namn: `${ar}`, href: `/klamdagar/${ar}/` }]}
-  jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+  uppdaterad={UPPDATERAD}>
   <h1>Klämdagar {ar}</h1>
-  <p class="svar">{klam.length ? <>{ar} finns det <strong>{st(klam.length, "klämdag", "klämdagar")}</strong>. Ta ledigt {klam.length === 1 ? "den" : "en av dem"} och bli ledig upp till <strong>{max} dagar i rad</strong>.</> : <>{ar} finns det inga klämdagar.</>}</p>
+  <p class="svar">{klam.length ? <>{ar} finns det <strong>{st(klam.length, "klämdag", "klämdagar")}</strong> – {lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)}`))} – och den bästa ger <strong>{max} lediga dagar i rad</strong>.</> : <>{ar} finns det inga klämdagar.</>}</p>
   <div class="lank-rad">{AR_LISTA.map((y) => <a href={`/klamdagar/${y}/`} aria-current={y === ar ? "page" : undefined}>{y}</a>)}</div>
   {klam.length > 0 && (
     <div class="tabell"><table>
-      <thead><tr><th>Klämdag</th><th class="num">Vecka</th><th>Kläms av</th><th>Ledig period om du tar ledigt</th><th class="num">Dagar</th></tr></thead>
+      <thead><tr><th>Klämdag</th><th class="num">Vecka</th><th>Kläms av</th><th>Ledig period</th><th class="num">Dagar</th></tr></thead>
       <tbody>{klam.map((k) => (
         <tr><td>{versal(veckodag(k.datum))} {kort(k.datum)}</td><td class="num">{isoVecka(k.datum).vecka}</td>
           <td><a href={`/${k.orsak.slug}/`}>{k.orsak.namn}</a></td>
-          <td>{versal(veckodag(k.ledigFran))} {kort(k.ledigFran)} – {veckodag(k.ledigTill)} {kort(k.ledigTill)}</td>
+          <td>{kp(k.ledigFran, k.ledigTill)}</td>
           <td class="num">{k.ledigaDagar}</td></tr>
       ))}</tbody>
     </table></div>
@@ -45,16 +47,17 @@ const fragor = [
   {klam.length === 0 && <p>Inga vardagar {ar} hamnar mellan en helgdag och en helg. Det betyder inte att det saknas smarta ledigheter: se semestertipsen nedan.</p>}
 
   <h2>Semestertips {ar}</h2>
-  <p>Klämdagar är bara en sorts lönsam ledighet. Här är alla tillfällen {ar} då några få semesterdagar binder ihop helgdagar och helger, räknat ur kalendern. Helgaftnar räknas som lediga.</p>
-  {basta.length > 0 && <ul>{basta.map((t) => <li><strong>{gruppLista(t.grupper)}:</strong> {tipsText(t)}</li>)}</ul>}
+
   <div class="tabell"><table>
     <thead><tr><th>Helg</th><th class="num">Semesterdagar</th><th>Ledig period</th><th class="num">Lediga dagar</th><th class="num">Dagar per semesterdag</th></tr></thead>
     <tbody>{tips.map((t) => (
-      <tr><td>{gruppLista(t.grupper)}</td><td class="num">{t.semesterdagar}</td><td>{period(t.fran, t.till)}</td>
+      <tr><td>{gruppLista(t.grupper)}</td><td class="num">{t.semesterdagar}</td><td>{kp(t.fran, t.till)}</td>
         <td class="num">{t.dagar}</td><td class="num">{(t.dagar / t.semesterdagar).toFixed(1).replace(".", ",")}</td></tr>
     ))}</tbody>
   </table></div>
-  <p><a href={`/${ar}/`}>Alla röda dagar {ar} →</a> · <a href={`/arbetsdagar/${ar}/`}>Arbetsdagar {ar} →</a></p>
+  <p><a href={`/${ar}/`}>Röda dagar {ar} →</a></p>
+  <p><a href={`/arbetsdagar/${ar}/`}>Arbetsdagar {ar} →</a></p>
+  <p class="kalla">Källa: lag (1989:253) om allmänna helgdagar; aftnarna räknas som lediga.</p>
   <Annons plats="klam-1" />
-  <Faq fragor={fragor} />
+
 </Layout>

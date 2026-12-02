@@ -8,6 +8,7 @@ import { faqLd } from "@natverk/core/seo.js";
 import LanGrupper from "../components/LanGrupper.astro";
 import OppetNuJour from "../components/OppetNuJour.astro";
 import { SITE, UPPDATERAD, MED_TIDER, KOMMUNER, LAN, oppetDag, efterStangning, klSlut, kl, st, dagText, lista } from "../site.js";
+import { cta } from "../lib/cta.js";
 
 const son = MED_TIDER.filter((a) => oppetDag(a, "sun")).sort(efterStangning("sun"));
 const lor = MED_TIDER.filter((a) => oppetDag(a, "sat"));
@@ -54,6 +55,9 @@ const kedjor = [...new Set(MED_TIDER.map((a) => a.kedja ?? "Fristående"))].map(
 
 // Lördag mot söndag
 const lorEjSon = lor.filter((a) => !oppetDag(a, "sun")).length;
+// Helgöppet: öppet både lördag och söndag ("helgöppet apotek").
+const helg = son.filter((a) => oppetDag(a, "sat"));
+
 const snittLor = snittTimmar(lor, "sat"), snittSon = snittTimmar(son, "sun");
 const ica = son.filter((a) => /ica|kvantum|maxi|coop|stormarknad|willys|city gross|hemköp/i.test(a.namn)).length;
 
@@ -61,7 +65,13 @@ const ica = son.filter((a) => /ica|kvantum|maxi|coop|stormarknad|willys|city gro
 const utanPerLan = LAN.map((l) => ({ l, k: utan.filter((k) => k.lan === l.namn) })).filter((x) => x.k.length).sort((a, b) => b.k.length - a.k.length);
 const storstUtan = [...utan].sort((a, b) => b.medTider.length - a.medTider.length).slice(0, 8);
 
+// De största städerna: antal söndagsöppna och vem som stänger sist (frågan "söndagsöppet apotek [stad]").
+const stader = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Linköping", "Örebro", "Västerås", "Helsingborg", "Norrköping", "Jönköping", "Umeå", "Lund"]
+  .map((n) => KOMMUNER.find((k) => k.namn === n)).filter(Boolean)
+  .map((k) => { const s = k.medTider.filter((a) => oppetDag(a, "sun")).sort(efterStangning("sun")); return { k, n: s.length, av: k.medTider.length, helg: s.filter((a) => oppetDag(a, "sat")).length, sist: s.find((a) => !a.dygnet), dygnet: s.some((a) => a.dygnet) }; });
+const kommunerHelg = KOMMUNER.filter((k) => k.medTider.some((a) => oppetDag(a, "sat") && oppetDag(a, "sun"))).length;
 const fragor = [
+  { fraga: "Finns det helgöppna apotek?", svar: `Ja. ${st(helg.length, "apotek", "apotek")} har öppet både lördag och söndag, i ${kommunerHelg} av ${KOMMUNER.length} kommuner. Ytterligare ${lorEjSon} har öppet bara på lördagen.` },
   { fraga: "Har apoteken öppet på söndagar?", svar: `${st(son.length, "apotek", "apotek")} av ${MED_TIDER.length.toLocaleString("sv-SE")} (${andel} procent) har öppet på söndagar. Vanligast är att de stänger ${vanligast.namn}, och ett söndagsöppet apotek har i snitt öppet ${komma(snittSon)} timmar.` },
   { fraga: "Vilket apotek har öppet längst på söndag?", svar: `${son[0].namn} i ${son[0].kommun} har öppet till ${klSlut(son[0].stanger.sun)}. ${sent.length} apotek har öppet till 20 eller senare på söndagar.` },
   { fraga: "Hur tidigt öppnar apoteken på söndag?", svar: `Tidigast öppnar ${tidig.namn} i ${tidig.kommun}, klockan ${kl(tidig.oppnar.sun)}. ${oppHinkar[1].n + oppHinkar[2].n} av de söndagsöppna öppnar mellan 10 och 12.` },
@@ -70,8 +80,8 @@ const fragor = [
   { fraga: "Gäller söndagstiderna också på röda dagar?", svar: "Inte alltid. På helgdagar som juldagen, påskdagen och midsommardagen publicerar kedjorna egna tider, som kan skilja sig från en vanlig söndag. Se våra sidor om apotek på helgdagar." },
 ];
 ---
-<Layout site={SITE} titel={`Söndagsöppet apotek – ${son.length} apotek har öppet på söndag`}
-  beskrivning={`Söndagsöppna apotek i hela Sverige: ${son.length} apotek har öppet på söndagar, ${sent.length} till 20 eller senare. ✓ Län för län ✓ Stängningstider ✓ Kedjor ✓ Öppet nu.`}
+<Layout site={SITE} titel={`Söndagsöppet och helgöppet apotek – ${son.length} öppna på söndag`} cta={cta({ status: `${son.length} apotek har öppet på söndagar` })}
+  beskrivning={`Söndagsöppna och helgöppna apotek i hela Sverige: ${son.length} apotek har öppet på söndagar, ${helg.length} hela helgen, ${sent.length} till 20 eller senare. ✓ Län för län ✓ Stängningstider ✓ Kedjor ✓ Öppet nu.`}
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Söndagsöppet", href: "/sondagsoppet/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <style>
     .jour-tabell { width: 100%; border-collapse: collapse; font-size: .95rem; margin: .5rem 0 1rem; }
@@ -81,9 +91,15 @@ const fragor = [
     .jour-rull { overflow-x: auto; }
     .jour-stapel { display: inline-block; height: .7rem; background: #0f6b5a; border-radius: 2px; vertical-align: middle; }
   </style>
-  <h1>Söndagsöppna apotek</h1>
-  <p class="svar"><strong>{st(son.length, "apotek", "apotek")}</strong> har öppet på söndagar, {andel} procent av alla apotek med publicerade tider. Längst öppet har {son[0].namn} i {son[0].kommun}, till {klSlut(son[0].stanger.sun)}. {utan.length} kommuner saknar söndagsöppet apotek.</p>
-  <p>Söndagstiderna gäller vanliga söndagar. På helgdagar som påskdagen och juldagen har många apotek andra tider – se <a href="/helgdagar/">apotek på helgdagar</a>.</p>
+  <h1>Söndagsöppna och helgöppna apotek</h1>
+  <p class="svar">Ja, många apotek har öppet på söndagar: <strong>{st(son.length, "apotek", "apotek")}</strong>, {andel} procent av alla apotek med publicerade tider. Längst öppet har {son[0].namn} i {son[0].kommun}, till {klSlut(son[0].stanger.sun)}. <strong>{helg.length}</strong> har öppet hela helgen, både lördag och söndag. {utan.length} kommuner saknar söndagsöppet apotek.</p>
+  <p>Söndagstiderna gäller vanliga söndagar. På helgdagar som påskdagen och juldagen har många apotek andra tider – se <a href="/helgdagar/">apotek på helgdagar</a> och <a href="/jul-och-nyar/">apotek öppet i jul och nyår</a>.</p>
+
+  <h2 id="stader">Söndagsöppet i de största städerna</h2>
+  <div class="jour-rull"><table class="jour-tabell">
+    <thead><tr><th>Stad</th><th class="jour-tal">Öppet söndag</th><th class="jour-tal">Hela helgen</th><th>Stänger sist</th></tr></thead>
+    <tbody>{stader.map((x) => <tr><td><a href={`/${x.k.slug}/`}>Söndagsöppet apotek {x.k.namn}</a></td><td class="jour-tal">{x.n} av {x.av}</td><td class="jour-tal">{x.helg}</td><td>{x.sist ? `${x.sist.namn}, ${klSlut(x.sist.stanger.sun)}` : "–"}{x.dygnet ? " (plus dygnet runt-apoteket)" : ""}</td></tr>)}</tbody>
+  </table></div>
 
   <h2 id="lan-for-lan">Söndag län för län</h2>
   <p>Chansen att hitta ett öppet apotek på söndagen beror mycket på var du bor. I {basta.l.namn} har {basta.andel} procent av apoteken söndagsöppet, i {samsta.l.namn} {samsta.andel} procent. Kolumnen längst till höger visar hur många av länets kommuner som saknar söndagsöppet apotek helt.</p>
@@ -102,8 +118,8 @@ const fragor = [
   </table>
   <p>På morgonen är det tvärtom glest: {oppHinkar[0].n} apotek öppnar före 10, {oppHinkar[1].n} öppnar mellan 10 och 11 och {oppHinkar[2].n} mellan 11 och 12. Tidigast är {tidig.namn} i {tidig.kommun}, klockan {kl(tidig.oppnar.sun)}.</p>
 
-  <h2 id="lordag">Lördag mot söndag</h2>
-  <p>{st(lor.length, "apotek", "apotek")} har öppet på lördagar, mot {son.length} på söndagar. Det betyder att {lorEjSon} apotek är öppna på lördagen men håller stängt dagen efter. Behöver du något till helgen är lördagen därför den säkrare dagen. Ett lördagsöppet apotek har i snitt öppet {komma(snittLor)} timmar, ett söndagsöppet {komma(snittSon)} timmar. Alla lördagstider finns på <a href="/lordagsoppet/">lördagsöppna apotek</a>.</p>
+  <h2 id="lordag">Helgöppet: lördag mot söndag</h2>
+  <p>{st(lor.length, "apotek", "apotek")} har öppet på lördagar, mot {son.length} på söndagar. Det betyder att {lorEjSon} apotek är öppna på lördagen men håller stängt dagen efter. Behöver du något till helgen är lördagen därför den säkrare dagen. Helgöppna, alltså med öppet båda dagarna, är {helg.length} apotek i {kommunerHelg} kommuner. Ett lördagsöppet apotek har i snitt öppet {komma(snittLor)} timmar, ett söndagsöppet {komma(snittSon)} timmar. Alla lördagstider finns på <a href="/lordagsoppet/">lördagsöppna apotek</a>.</p>
   {ica > 0 && <p>Många av de söndagsöppna apoteken ligger i stormarknader och livsmedelsbutiker – {ica} av dem har ett butiksnamn som ICA, Kvantum, Maxi, Coop, Willys, Hemköp eller City Gross i apotekets namn. De följer ofta butikens öppettider.</p>}
 
   <h2 id="kedjor">Kedjornas söndagar</h2>
@@ -122,6 +138,6 @@ const fragor = [
   <h2 id="alla">Alla söndagsöppna apotek</h2>
   <LanGrupper rader={son.map((a) => ({ a, info: `söndag ${dagText(a.oppettider.sun).toLowerCase()}` }))} />
   <Faq fragor={fragor} />
-  <p class="kalla">Underlag: ordinarie veckotider från apotekskedjornas apotekssök och Läkemedelsverkets register, avstämda varje natt. Avvikande tider på helgdagar ingår inte här.</p>
+  <p class="kalla">Källa: ordinarie veckotider från apotekskedjornas apotekssök och Läkemedelsverkets register, avstämda varje natt. Avvikande tider på helgdagar ingår inte här.</p>
   <OppetNuJour slot="skript" />
 </Layout>

@@ -1,28 +1,57 @@
 ---
-// Apotek på eller vid sjukhus, med öppettider.
+// Apotek på eller vid sjukhus, med öppettider. Våg 1: titeln efter det som söks ("apoteket sjukhuset",
+// "sjukhusapoteket öppettider"), svaret först, söndagsöppna sjukhusapotek och länstabell.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
 import LanGrupper from "../components/LanGrupper.astro";
 import OppetNuJour from "../components/OppetNuJour.astro";
-import { SITE, UPPDATERAD, APOTEK, oppetDag, st } from "../site.js";
+import { SITE, UPPDATERAD, APOTEK, LAN, oppetDag, senastVardag, efterStangning, klSlut, st, dagText } from "../site.js";
 import { veckoSammanfattning } from "@natverk/core/katalog.js";
+import { cta } from "../lib/cta.js";
 
 const sjh = APOTEK.filter((a) => a.sjukhus).sort((x, y) => x.namn.localeCompare(y.namn, "sv"));
+const medTider = sjh.filter((a) => a.harTider);
 const helg = sjh.filter((a) => oppetDag(a, "sat") || oppetDag(a, "sun"));
+const son = medTider.filter((a) => oppetDag(a, "sun")).sort(efterStangning("sun"));
+const sent = [...medTider].sort((x, y) => senastVardag(y) - senastVardag(x));
+const bara = medTider.filter((a) => !oppetDag(a, "sat") && !oppetDag(a, "sun"));
+const perLan = LAN.map((l) => {
+  const x = sjh.filter((a) => a.lan === l.namn);
+  return { l, n: x.length, son: x.filter((a) => oppetDag(a, "sun")).length, sist: [...x.filter((a) => a.harTider)].sort((p, q) => senastVardag(q) - senastVardag(p))[0] };
+}).filter((x) => x.n);
 const fragor = [
   { fraga: "Har sjukhusapoteken öppet på helgen?", svar: `${helg.length} av ${sjh.length} apotek vid sjukhus har öppet på lördag eller söndag. Många har bara öppet vardagar, eftersom de framför allt betjänar patienter som besöker mottagningar eller skrivs ut.` },
   { fraga: "Kan vem som helst handla på ett sjukhusapotek?", svar: "Ja. Apoteken vid sjukhusens entréer är vanliga öppenvårdsapotek där alla kan hämta ut recept och köpa receptfria varor. Sjukhusens egna, interna läkemedelsförråd är något annat och inte öppna för allmänheten." },
 ];
 ---
-<Layout site={SITE} titel={`Sjukhusapotek – ${sjh.length} apotek vid sjukhus och öppettider`}
-  beskrivning={`Apotek vid Sveriges sjukhus och lasarett: ${sjh.length} apotek med öppettider. ✓ Helgöppet (${helg.length}) ✓ Per län ✓ Öppet nu.`}
-  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Sjukhusapotek", href: "/sjukhusapotek/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Apotek vid sjukhus</h1>
-  <p class="svar">Det finns <strong>{st(sjh.length, "apotek", "apotek")}</strong> vid sjukhus och lasarett i Sverige. <strong>{helg.length}</strong> av dem har öppet på helgen. Apoteken ligger oftast vid huvudentrén och är öppna för alla.</p>
+<Layout site={SITE} titel={`Apotek på sjukhuset – öppettider för ${sjh.length} sjukhusapotek`}
+  beskrivning={`Apotek på sjukhus och lasarett: ${sjh.length} apotek, ${son.length} med öppet på söndagar. Längst öppet ${sent[0] ? `${sent[0].namn} till ${klSlut(senastVardag(sent[0]))}` : ""}. Öppettider per län.`}
+  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Sjukhusapotek", href: "/sjukhusapotek/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}
+  cta={cta({ status: `${son.length} sjukhusapotek har öppet på söndag` })}>
+  <h1>Apotek på sjukhus och lasarett</h1>
+  <p class="svar">Det finns <strong>{st(sjh.length, "apotek", "apotek")}</strong> vid sjukhus och lasarett i Sverige. Längst öppet på vardagar har <strong>{sent[0]?.namn}</strong>, till {klSlut(senastVardag(sent[0]))}. <strong>{helg.length}</strong> har öppet på helgen och {son.length} på söndagar, medan {bara.length} bara har öppet måndag till fredag. Apoteken ligger oftast vid huvudentrén och är öppna för alla, inte bara för patienter.</p>
+
+  {son.length > 0 && <>
+    <h2 id="sondag">Sjukhusapotek med öppet på söndag</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Kommun</th><th class="num">Söndag</th><th class="num">Vardagar till</th></tr></thead>
+      <tbody>{son.map((a) => <tr><td>{a.namn}</td><td><a href={`/${a.kommunSlug}/`}>{a.kommun}</a></td><td class="num">{dagText(a.oppettider.sun)}</td><td class="num">{klSlut(senastVardag(a))}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  <h2 id="lan">Sjukhusapotek län för län</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Apotek</th><th class="num">Söndagsöppna</th><th>Längst öppet vardagar</th></tr></thead>
+    <tbody>{perLan.map((x) => <tr><td><a href={`/lan/${x.l.slug}/`}>{x.l.namn}</a></td><td class="num">{x.n}</td><td class="num">{x.son}</td><td>{x.sist ? `${x.sist.namn}, ${klSlut(senastVardag(x.sist))}` : "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Läkemedelsverkets register och kedjornas öppettider. Vi räknar ett apotek som sjukhusapotek när namnet eller adressen nämner sjukhuset eller lasarettet, så ett apotek på ett sjukhus med annat namn kan saknas.</p>
+
   <Annons plats="sjukhus-1" />
+  <h2 id="alla">Alla sjukhusapotek med öppettider</h2>
   <LanGrupper rader={sjh.map((a) => ({ a, info: a.harTider ? veckoSammanfattning(a.oppettider) : "öppettider ej publicerade" }))} />
+  <p>Behöver du vård när apoteket har stängt? Ring 1177 för sjukvårdsrådgivning dygnet runt, eller 112 vid akut fara. Se också <a href="/dygnet-runt/">nattöppet apotek</a>.</p>
   <Faq fragor={fragor} />
   <OppetNuJour slot="skript" />
 </Layout>

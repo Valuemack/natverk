@@ -32,7 +32,7 @@ export const SITE = {
   meny: [
     { namn: "Öppet nu", href: "/oppet-nu/" },
     { namn: "Öppet sent", href: "/oppet-sent/" },
-    { namn: "Söndag", href: "/sondagsoppet/" },
+    { namn: "Helgöppet", href: "/sondagsoppet/" },
     { namn: "Helgdagar", href: "/helgdagar/" },
     { namn: "Dygnet runt", href: "/dygnet-runt/" },
     { namn: "Kommuner", href: "/kommuner/" },

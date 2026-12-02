@@ -10,8 +10,11 @@ import { SITE, ORG, articleLd, url } from "../lib/seo";
 import { routes as brevlada } from "../pages/brevlada/routes";
 import { routes as postombud } from "../pages/postombud/routes";
 import { routes as guider } from "../pages/guider/routes";
-import { OmUppgifterna } from "./OmUppgifterna";
-import { arPublicerad } from "../fas";
+import { O } from "../components/O";
+import { arPublicerad, SAMMANSLAGNA } from "../fas";
+import { kommunPerSlug, NATIONELL, KOMMUNER as BL_KOMMUNER, DATALAGE as BL_DATALAGE } from "../components/brevlada/data";
+import { RAKNING_ALLA, DATALAGE as PO_DATALAGE } from "../components/postombud/data";
+import { PTS } from "../components/postombud/ui";
 
 export type Brevsida = {
   /** Sökväg på brevladorna.se, t.ex. "/stockholm". */
@@ -29,6 +32,8 @@ export type Brevsida = {
   /** Ord i sidans innehåll. */
   ord: number;
   sektion: string;
+  /** Kommun- eller länssida som bygget får slå ihop om den hamnar under 1 500 ord. */
+  niva?: "kommun" | "lan";
 };
 
 export function raknaOrd(html: string): number {
@@ -91,9 +96,9 @@ function rendera(r: Route): Brevsida {
   const antalH1 = (html.match(/<h1[\s>]/g) ?? []).length;
   if (antalH1 !== 1) throw new Error(`${r.path}: ${antalH1} H1`);
 
-  if (!html.includes('id="om-uppgifterna"') && !html.includes('id="metod"')) {
-    html += renderToStaticMarkup(<OmUppgifterna sektion={sektion(r.path)} datum={r.head.lastmod} />);
-  }
+  // Ingen metodruta på sidorna: allt om källor, metod och rättelser står en gång, på /om (ägarens beslut 2026-12-02).
+  // Klistrad snabbknapp på varje sida (SEO-plan avsnitt 4). Sidor om en bestämd plats skickar in lådan via head.cta.
+  html += renderToStaticMarkup(<O namn="StickyCta" props={{ lada: r.head.cta?.lada ?? null, status: r.head.cta?.status ?? null }} />);
 
   // JSON-LD: listor med platser ligger i sidan, resten i <head>. Article på alla sidor som inte har en egen.
   const egna = r.head.jsonld ?? [];
@@ -116,6 +121,7 @@ function rendera(r: Route): Brevsida {
     html,
     ord: 0,
     sektion: sektion(r.path),
+    niva: r.niva,
   };
 }
 
@@ -141,6 +147,38 @@ export function generera(): Brevsida[] {
   }
   return ut;
 }
+
+/**
+ * 301-regler för sidor som inte längre finns: sammanslagna sidor (SAMMANSLAGNA i fas.ts) och kommun- eller länssidor
+ * som bygget slog ihop för att de hade under 1 500 ord (`underGrans`, mallsökvägar). Målet är alltid en publicerad
+ * sida; finns inte länssidan går regeln till navet. Returnerar sajtens egna sökvägar.
+ */
+export function omdirigeringar(underGrans: string[]): { fran: string; till: string }[] {
+  const mal = (p: string): string => {
+    const k = /^\/(brevlada|postombud)\/([a-z-]+)$/.exec(p);
+    if (k && kommunPerSlug.has(k[2])) {
+      const lan = `/${k[1]}/lan/${kommunPerSlug.get(k[2])!.lanSlug}`;
+      return arPublicerad(lan) ? lan : `/${k[1]}`;
+    }
+    if (/^\/(brevlada|postombud)\/lan\//.test(p)) return "/" + p.split("/")[1];
+    return SAMMANSLAGNA[p] ?? "/";
+  };
+  const ut = [...Object.keys(SAMMANSLAGNA), ...underGrans].map((p) => ({ fran: url(p), till: url(mal(p)) }));
+  return ut.filter((x, i) => x.fran !== x.till && ut.findIndex((y) => y.fran === x.fran) === i);
+}
+
+/** Siffror till /om (scripts/om.mjs), räknade ur samma data som sidorna. */
+export const omData = () => ({
+  lador: NATIONELL,
+  kommunerMedLador: BL_KOMMUNER.filter((k) => k.antalBrevlador > 0).length,
+  ladDatum: BL_DATALAGE,
+  ombud: RAKNING_ALLA,
+  ombudDatum: PO_DATALAGE,
+  pts: PTS,
+});
+
+/** Snabbknappen utan bestämd låda, för sidor som bygget lägger till utanför mallarna (/om). */
+export const ctaHtml = () => renderToStaticMarkup(<O namn="StickyCta" props={{ lada: null, status: null }} />);
 
 export { SITE };
 export { KARTOR } from "../components/KartaRuta";

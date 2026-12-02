@@ -1,0 +1,82 @@
+---
+// Länssida: länets kommuner jämförda (antal, söndagsöppet, längst öppet, invånare per apotek), länets
+// sjukhusapotek, de apotek som har öppet längst och kedjornas fördelning. Bara tabeller och faktalistor.
+import Layout from "@natverk/core/Layout.astro";
+import OppetNuSkript from "@natverk/core/katalog/OppetNuSkript.astro";
+import { besk } from "@natverk/core/seo.js";
+import { valjTitel60 } from "@natverk/core/rost.js";
+import { invanarePer } from "@natverk/core/katalog.js";
+import { SITE, KAT, UPPDATERAD } from "../site.js";
+import { KEDJOR } from "../grupper.js";
+import { matt, kommunFakta, arSjukhus, kl, talText, dagText, RIKET, FOLKMANGD_AR } from "../apotek.js";
+
+const { lan: l } = Astro.props;
+const enheter = l.kommuner.flatMap((k) => k.enheter);
+const med = enheter.filter((e) => matt(e).kand);
+const sondag = med.filter((e) => matt(e).sondag);
+const sent = [...med].filter((e) => matt(e).sentVardag != null).sort((a, b) => matt(b).sentVardag - matt(a).sentVardag || a.namn.localeCompare(b.namn, "sv")).slice(0, 10);
+const sondagSent = [...sondag].sort((a, b) => matt(b).sondagStanger - matt(a).sondagStanger).slice(0, 10);
+const sjukhus = enheter.filter(arSjukhus);
+const per = invanarePer(l.folk, l.antal);
+const lanRang = [...KAT.lan].filter((x) => x.folk).sort((a, b) => b.antal / b.folk - a.antal / a.folk);
+const rang = lanRang.indexOf(l) + 1;
+const kedjor = [...enheter.reduce((m, e) => m.set(e.kedja ?? "Fristående", (m.get(e.kedja ?? "Fristående") ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
+const kedjaHref = (namn) => KEDJOR.find((x) => x.namn === namn)?.href;
+const storst = [...l.kommuner].sort((a, b) => b.enheter.length - a.enheter.length)[0];
+const titel = valjTitel60([`Apotek i ${l.namn} – ${l.antal} apotek i ${l.kommuner.length} kommuner`, `Apotek i ${l.namn} – öppettider per kommun`, `Apotek i ${l.kortnamn}`]);
+const beskrivning = besk(`${l.antal} apotek i ${l.namn}, kommun för kommun.`, sent[0] && `Längst öppet: ${sent[0].namn} (till ${kl(matt(sent[0]).sentVardag)}).`, `Söndagsöppet: ${sondag.length}.`, sjukhus.length > 0 && `${sjukhus.length} sjukhusapotek.`);
+const cta = { huvud: { text: "Närmaste apotek", geo: true }, sekundar: { text: "Kommunerna", href: "#kommuner" }, status: `${l.antal} apotek i ${l.kortnamn}` };
+---
+<Layout site={SITE} titel={titel} beskrivning={beskrivning} smulor={[{ namn: "Start", href: "/" }, { namn: l.kortnamn, href: l.href }]} uppdaterad={UPPDATERAD} cta={cta}>
+  <h1>Apotek i {l.namn}</h1>
+  <dl class="fakta svar">
+    <dt>Apotek</dt><dd><strong>{l.antal}</strong> i {l.kommuner.length} kommuner</dd>
+    <dt>Flest</dt><dd><a href={storst.href}>{storst.namn}</a> ({storst.enheter.length})</dd>
+    {sent[0] && <><dt>Längst öppet vardagar</dt><dd><a href={sent[0].href}>{sent[0].namn}</a></dd><dt>Stänger</dt><dd>{kl(matt(sent[0]).sentVardag)}</dd></>}
+    <dt>Söndagsöppna</dt><dd>{sondag.length} av {med.length}</dd>
+    {sjukhus.length > 0 && <><dt>På sjukhus</dt><dd>{sjukhus.length}</dd></>}
+    {per && <><dt>Invånare per apotek</dt><dd>{talText(per)} (landet: {talText(RIKET.per)}; plats {rang} av {lanRang.length} län)</dd></>}
+  </dl>
+
+  <h2 id="kommuner">Kommunerna</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Apotek</th><th class="num">Söndag</th><th>Längst öppet</th><th class="num">Inv. per apotek</th></tr></thead>
+    <tbody>{l.kommuner.map((k) => { const f = kommunFakta(k); return <tr>
+      <td><a href={k.href}>Apotek i {k.namn}</a></td><td class="num">{k.enheter.length}</td><td class="num">{f.sondag.length}</td>
+      <td>{f.senast[0] ? `${kl(matt(f.senast[0]).sentVardag)}` : "–"}</td><td class="num">{f.per ? talText(f.per) : "–"}</td>
+    </tr>; })}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Läkemedelsverkets register; folkmängd SCB 31 december {FOLKMANGD_AR}; öppettider från kedjorna och OpenStreetMap.</p>
+
+  {sent.length > 0 && <>
+    <h2 id="langst-oppet">Längst öppet i länet</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Kommun</th><th>Vardagar till</th><th>Söndag</th></tr></thead>
+      <tbody>{sent.map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.kommun}</td><td>{kl(matt(e).sentVardag)}</td><td>{dagText(e.oppettider?.sun)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {sondagSent.length > 0 && <>
+    <h2 id="sondag">Söndagsöppet</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Kommun</th><th>Söndag</th></tr></thead>
+      <tbody>{sondagSent.map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.kommun}</td><td>{dagText(e.oppettider.sun)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {sjukhus.length > 0 && <>
+    <h2 id="sjukhus">Apotek på sjukhus</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Adress</th><th>Vardagar</th><th>Helg</th></tr></thead>
+      <tbody>{sjukhus.map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.gatuadress}</td><td>{matt(e).sentVardag != null ? `${kl(matt(e).tidigVardag)}–${kl(matt(e).sentVardag)}` : "–"}</td><td>{matt(e).lordag || matt(e).sondag ? "öppet" : matt(e).kand ? "stängt" : "–"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  <h2 id="kedjor">Kedjor i länet</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Kedja</th><th class="num">Apotek</th><th class="num">Andel</th></tr></thead>
+    <tbody>{kedjor.map(([x, c]) => <tr><td>{kedjaHref(x) ? <a href={kedjaHref(x)}>{x}</a> : x}</td><td class="num">{c}</td><td class="num">{Math.round((100 * c) / l.antal)} %</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Läkemedelsverkets register över apotek med tillstånd.</p>
+  <OppetNuSkript slot="skript" />
+</Layout>

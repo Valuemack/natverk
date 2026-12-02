@@ -1,20 +1,28 @@
 ---
+// Startsidan: vinner "vårdcentral", "vårdcentralen" och de breda frågorna (nära mig, öppet, lista sig, byta,
+// vilken vårdcentral tillhör jag). Svaret först (närmaste + öppet nu i verktyget), sedan fördjupning där varje
+// avsnitt bygger på källa (1177, HSL, patientlagen) eller sajtens egen data per region.
+// Fakta granskade 2026-12-03 mot källorna längst ned. Inga medicinska råd utöver 1177:s egna formuleringar.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
 import { VERKTYG } from "../verktyg.js";
 import { faqLd, websiteLd } from "@natverk/core/seo.js";
-import { talText } from "@natverk/core/katalog.js";
+import { talText, invanarePer, FOLKMANGD_AR } from "@natverk/core/katalog.js";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
-import { RIKET, lanStat, NPE_PERIOD } from "../lib/kommun.js";
-import { AVGIFTER } from "../lib/avgifter.js";
+import { RIKET, lanStat, NPE_PERIOD, forstaOppning, minText } from "../lib/kommun.js";
+import { AVGIFTER, AVG_HAMTAD } from "../lib/avgifter.js";
+import { G, V } from "../lib/guide.js";
+import { ctaStart } from "../lib/cta.js";
 
+const GRANSKAD = "2026-12-03";
 const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
 const n = KAT.enheter.length;
 const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
 const komma = (v) => v.toFixed(1).replace(".", ",");
 const lista = (xs) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
+const kort = (lan) => lan.replace(/ län$/, "");
 const R = RIKET;
 
 // Andel privata vårdcentraler per län, högst och lägst.
@@ -24,46 +32,186 @@ const avgMin = Math.min(...AVGIFTER.map((a) => a.lakare)), avgMax = Math.max(...
 const billigaRegioner = AVGIFTER.filter((a) => a.lakare === avgMin).map((a) => a.region);
 const dyraRegioner = AVGIFTER.filter((a) => a.lakare === avgMax).map((a) => a.region);
 const gratisUnder20 = AVGIFTER.filter((a) => a.fri === "under 20 år").length;
+const gratisUnder18 = AVGIFTER.filter((a) => a.fri === "under 18 år").map((a) => a.region);
+
+// Regionernas startsida på 1177.se: samma regionsegment som i avgiftssidornas adresser.
+const REGION_1177 = { "Gotlands län": "https://www.1177.se/Gotland/", "Norrbottens län": "https://www.1177.se/Norrbotten/" };
+const region1177 = (lan) => {
+  if (REGION_1177[lan]) return REGION_1177[lan];
+  const u = AVGIFTER.find((a) => a.lan === lan)?.url ?? "";
+  const m = u.match(/^https:\/\/www\.1177\.se\/([^/]+)\//);
+  return m ? `https://www.1177.se/${m[1]}/` : null;
+};
+const avgNot = AVGIFTER.filter((a) => a.not).map((a) => `${a.region}: ${a.not}.`);
+const avgiftPer = Object.fromEntries(AVGIFTER.map((a) => [a.lan, a]));
+const regioner = KAT.lan.map((l) => ({
+  l, namn: l.kortnamn ?? kort(l.namn), n: l.antal, inv: invanarePer(l.folk, l.antal),
+  jour: G.narakutEllerJour.perLan?.[l.namn] ?? 0, akut: G.akutSjukhus.perLan?.[l.namn] ?? 0,
+  avg: avgiftPer[l.namn]?.lakare ?? null, u1177: region1177(l.namn),
+})).sort((a, b) => b.n - a.n);
+const flestInv = [...regioner].filter((r) => r.inv).sort((a, b) => b.inv - a.inv)[0];
+const fargstInv = [...regioner].filter((r) => r.inv).sort((a, b) => a.inv - b.inv)[0];
+
+// Listningskö enligt vårdcentralernas kontaktkort på 1177.
+const koPerLan = Object.entries(G.kort).filter(([, v]) => v.listningsko > 0).sort((a, b) => b[1].listningsko - a[1].listningsko);
+const totKo = koPerLan.reduce((s, [, v]) => s + v.listningsko, 0);
+const totKort = Object.values(G.kort).reduce((s, v) => s + v.kort, 0);
+
+// Öppettider: tidigaste öppning en vardag.
+// Öppning före 05.00 tolkas som dygnet runt-tider i källan och räknas inte som tidig morgon.
+const tidig = KAT.enheter.map((e) => forstaOppning(e)).filter((m) => m != null && m >= 5 * 60);
+const fore8 = tidig.filter((m) => m < 8 * 60).length;
+const tidigast = tidig.length ? Math.min(...tidig) : null;
+
+const typ = (t) => V.typer[t]?.antal ?? 0;
 
 const fragor = [
   AVGIFTER.length > 0 && { fraga: "Vad kostar ett läkarbesök på vårdcentralen?", svar: `Det beror på regionen. Lägst avgift, ${avgMin} kr, har ${lista(billigaRegioner.slice(0, 3))}${billigaRegioner.length > 3 ? " med flera" : ""}, och högst har ${lista(dyraRegioner)} med ${avgMax} kr. I ${gratisUnder20} av ${AVGIFTER.length} regioner är besöket gratis för den som är under 20 år.` },
   { fraga: "Hur många vårdcentraler drivs privat?", svar: `${talText(R.privat)} av ${talText(n)}, alltså ${R.privatAndel} procent. Övriga ${talText(R.region)} drivs av regionen. Båda sorterna ingår i vårdvalet, och du väljer själv var du vill vara listad.` },
   R.nTider > 0 && { fraga: "Har någon vårdcentral öppet på helgen?", svar: `Enligt öppettiderna vi har för ${talText(R.nTider)} vårdcentraler är ${R.lordag.length} öppna på lördagar och ${R.sondag.length} på söndagar. När din vårdcentral har stängt kan du ringa 1177 för råd om vart du ska vända dig.` },
 ].filter(Boolean);
----
-<Layout site={SITE} titel="Vårdcentral nära dig – alla vårdcentraler i Sverige"
-  beskrivning={`Hitta ${ORD.plur} nära dig – alla ${n} i Sverige med adress och öppettider. ✓ Öppet nu ✓ Närmaste ${ORD.sing} ✓ Drop-in och patientenkät.`}
-  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Hitta vårdcentral nära dig</h1>
-  <p class="svar">Här hittar du <strong>{talText(n)} {ORD.plur}</strong> fördelade på {KAT.kommuner.length} kommuner. {R.privatAndel} procent drivs av privata vårdgivare och resten av regionerna. Varje mottagning visas med öppettider och drop-in, och där det finns även hur patienterna betygsatte den.</p>
-  <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
 
-  <h2>Primärvården i siffror</h2>
+const kallor = [
+  { namn: "1177 – Välja vårdmottagning", url: "https://www.1177.se/sa-fungerar-varden/att-valja-vardmottagning/valja-vardmottagning/", text: "listning i hela landet, automatisk listning, Välj/ändra vårdval, två byten per år, fast läkare, journal och avgifter i annan region (sidan uppdaterad 2024-11-15)" },
+  { namn: "1177 – Sök vård på rätt mottagning", url: "https://www.1177.se/sa-fungerar-varden/att-valja-vardmottagning/sok-vard-pa-ratt-mottagning/", text: "vad vårdcentralen gör, jouröppen mottagning, akutmottagning, 112 och 1177 (uppdaterad 2024-02-20)" },
+  { namn: "1177 – Ring 1177", url: "https://www.1177.se/om-1177/nar-du-ringer-1177/ring-1177--fa-sjukvardsradgivning-dygnet-runt/", text: "rådgivning dygnet runt, nummer från utlandet, tolk och kostnad (uppdaterad 2026-11-04)" },
+  { namn: "1177 – Vårdgaranti", url: "https://www.1177.se/sa-fungerar-varden/lagar-och-bestammelser/vardgaranti/", text: "kontakt samma dag och bedömning inom tre dagar där du är listad (uppdaterad 2025-07-31)" },
+  { namn: "Hälso- och sjukvårdslag (2017:30)", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/halso-och-sjukvardslag-201730_sfs-2017-30/", text: "2 kap. 6 § (primärvård), 7 kap. 3–3 b §§ (vårdval, listning, byten), 9 kap. 1 § (vårdgaranti), ändrad t.o.m. SFS 2026:1990" },
+  { namn: "Patientlag (2014:821), 9 kap. 1 §", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/patientlag-2014821_sfs-2014-821/", text: "val av öppen vård i hela landet" },
+  { namn: "1177 Hitta vård (Inera)", url: "https://www.1177.se/hitta-vard/", text: `vårdcentraler, listningskö och jour/närakut per region (${G.hamtat.vardtyper}), övriga vårdtyper (${V.hamtad ?? G.hamtat.vardtyper})` },
+  { namn: "Regionernas avgiftssidor på 1177.se", url: "https://www.1177.se/sa-fungerar-varden/kostnader-och-ersattningar/", text: `patientavgift för läkarbesök i alla ${AVGIFTER.length} regioner (hämtade ${AVG_HAMTAD})` },
+  { namn: "SCB, folkmängd per kommun", url: "https://www.statistikdatabasen.scb.se/", text: `31 december ${FOLKMANGD_AR}, för invånare per vårdcentral` },
+];
+---
+<Layout site={SITE} titel="Vårdcentral nära dig – öppet nu, lista dig och byt"
+  beskrivning={`Närmaste vårdcentral från din position och vilka som har öppet nu, bland ${talText(n)} vårdcentraler. Så listar du dig, byter och når 1177.`}
+  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={ctaStart(talText(n))}>
+  <h1>Vårdcentral nära dig – öppet nu, listning och byte</h1>
+  <p class="svar">Tryck på <strong>Närmaste vårdcentral</strong> eller sök på din ort, så visas de närmaste av Sveriges <strong>{talText(n)} {ORD.plur}</strong> och vilka som har <strong>öppet nu</strong>. Du väljer själv vilken vårdcentral du listar dig på, i hela landet, och byter enklast genom att logga in på 1177.se. Osäker på vart du ska vända dig? Ring <a href="tel:1177"><strong>1177</strong></a> dygnet runt. Vid livshotande tillstånd: ring <strong>112</strong>.</p>
+  <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} rubrik="Närmaste vårdcentral och öppet nu" />
+
+  <nav class="toc" aria-label="Innehåll">
+    <strong>På sidan</strong>
+    <ol>
+      <li><a href="#vad-gor">Vad gör en vårdcentral?</a></li>
+      <li><a href="#vart">Vårdcentral, jour eller akuten?</a></li>
+      <li><a href="#ring-1177">Ring 1177</a></li>
+      <li><a href="#lista">Lista sig på vårdcentral</a></li>
+      <li><a href="#byta">Byta vårdcentral</a></li>
+      <li><a href="#oppet">Vårdcentralens öppettider</a></li>
+      <li><a href="#region">Vårdcentraler per region</a></li>
+      <li><a href="#lan">Vårdcentral i ditt län och din kommun</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="vad-gor">Vad gör en vårdcentral?</h2>
+  <p>Vårdcentralen är primärvården, alltså den öppna vård som enligt hälso- och sjukvårdslagen (2 kap. 6 §) inte är avgränsad efter sjukdom, ålder eller patientgrupp. Den står för bedömning, behandling, omvårdnad, förebyggande arbete och rehabilitering som inte kräver sjukhusets särskilda resurser. 1177 skriver att det nästan alltid är vårdcentralen du ska kontakta först när du blir sjuk eller har besvär.</p>
+  <p>Enligt 1177 kan du vända dig till vårdcentralen med:</p>
+  <ul>
+    <li><strong>Akuta sjukdomar och skador</strong> som inte är livshotande.</li>
+    <li><strong>Psykisk ohälsa</strong>, med samtal och stöd.</li>
+    <li><strong>Kontroller vid långvariga sjukdomar.</strong></li>
+    <li><strong><a href="/provtagning/">Provtagning</a></strong>, fysioterapi och rehabilitering.</li>
+    <li><strong>Förebyggande hjälp</strong>: vaccinationer, råd om mat och vikt, fysisk aktivitet på recept och stöd för att sluta röka eller dricka mindre alkohol.</li>
+    <li><strong>Remiss</strong> till specialistvård när det behövs. Vissa vårdcentraler gör också hembesök.</li>
+  </ul>
+  <p>Kring vårdcentralerna finns fler mottagningar i primärvården. I 1177 Hitta vård finns {talText(typ("Barnavårdscentral"))} <a href="/bvc/">barnavårdscentraler (BVC)</a>, {talText(typ("Barnmorskemottagning"))} <a href="/barnmorskemottagning/">barnmorskemottagningar</a>, {talText(typ("Distriktssköterskemottagning"))} <a href="/distriktsskoterska/">distriktssköterskemottagningar</a> och {talText(typ("Ungdomsmottagning"))} <a href="/ungdomsmottagning/">ungdomsmottagningar</a>. Många av dem ligger i samma hus som en vårdcentral.</p>
+
+  <h2 id="vart">Vårdcentral, närakut, jour eller akutmottagning?</h2>
+  <p>1177 delar in vården efter hur bråttom det är. Tabellen sammanfattar vart du ska vända dig och hur många mottagningar av varje sort som finns i 1177 Hitta vård.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Vart?</th><th>När, enligt 1177</th><th class="num">Antal</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Vårdcentral</strong></td><td>Det mesta som inte är livshotande. Öppet oftast vardagar dagtid.</td><td class="num">{talText(n)}</td></tr>
+      <tr><td><strong>Närakut eller jouröppen mottagning</strong></td><td>Besvär som inte kan vänta till vårdcentralen öppnar, kvällar och helger. Ring oftast först.</td><td class="num">{talText(G.narakutEllerJour.antal)}</td></tr>
+      <tr><td><strong>Akutmottagning på sjukhus</strong></td><td>Allvarliga olyckor och plötslig svår sjukdom. Öppet dygnet runt.</td><td class="num">{talText(G.akutSjukhus.antal)}</td></tr>
+      <tr><td><strong>112</strong></td><td>När någon plötsligt blir allvarligt sjuk eller har varit med om en allvarlig olycka.</td><td class="num">–</td></tr>
+    </tbody>
+  </table></div>
+  <p>1177 påpekar att den som söker akuten för lindrigare besvär kan få vänta länge och bli hänvisad till en jourmottagning eller vårdcentral. Känner du dig allvarligt sjuk ska du inte köra själv. I vissa områden finns den jouröppna mottagningen på sjukhusets akutmottagning i stället för i en egen byggnad. Mer om skillnaderna och jourmottagningarna i varje län finns i guiden <a href="/akut-narakut-jourcentral/">akuten, närakut eller jourcentral</a>.</p>
+  <p class="kalla">Antal: vårdcentraler i vår katalog; jour- och närakutmottagningar samt akutmottagningar på sjukhus enligt 1177 Hitta vård ({G.hamtat.jour}).</p>
+
+  <h2 id="ring-1177">Ring 1177 – sjukvårdsrådgivning dygnet runt</h2>
+  <p>Numret <a href="tel:1177">1177</a> går att ringa alla dagar, dygnet runt. En sjuksköterska bedömer ditt vårdbehov, ger råd om vad du kan göra själv och hjälper dig att hitta rätt mottagning. Så fungerar samtalet enligt 1177:</p>
+  <ul>
+    <li><strong>Innan du kopplas fram</strong> kan du knappa in personnumret på den som behöver hjälp, eller legitimera dig med BankID eller Freja eID+ om samtalet gäller dig. Du kan också vänta utan att knappa in något.</li>
+    <li><strong>Förbered dig</strong> genom att sitta tyst och ha en lista över dina läkemedel. Ringer du för en annan vuxen bör den personen sitta bredvid.</li>
+    <li><strong>Samtalet spelas in</strong>, och uppgifterna går till den region som ansvarar för rådgivningen.</li>
+    <li><strong>Från utlandet</strong> ringer du +46 771-11 77 00.</li>
+    <li><strong>Kostnad:</strong> som ett vanligt samtal enligt ditt abonnemang. Samtal från länder utanför EU kan kosta mer.</li>
+    <li><strong>Tolk:</strong> den som använder bildtelefon kan få en teckenspråkstolk som ringer 1177, och Teletal kan hjälpa till med svåra ord under samtalet.</li>
+  </ul>
+  <p>Vid livshotande tillstånd ringer du 112, inte 1177. Läs mer om e-tjänsterna och appen i guiden om <a href="/1177/">1177</a>.</p>
+
+  <h2 id="lista">Lista sig på vårdcentral – så fungerar vårdvalet</h2>
+  <p>Att lista sig betyder att du väljer vilken vårdcentral som har huvudansvaret för din primärvård. Rätten bygger på hälso- och sjukvårdslagen:</p>
+  <ul>
+    <li><strong>Alla får välja</strong> (7 kap. 3 §). Regionen ska organisera primärvården så att du kan välja utförare och en fast läkarkontakt. Regionen får inte begränsa valet till ett visst område inom regionen, och ersättningen till vårdcentralen följer ditt val.</li>
+    <li><strong>En vårdcentral i taget</strong> (7 kap. 3 a §). Du listas i en enda vårdcentrals patientförteckning. Regionen ska ha en elektronisk listningstjänst.</li>
+    <li><strong>Högst två byten på ett år</strong> (7 kap. 3 b §), om inte regionen medger fler av särskilda skäl.</li>
+    <li><strong>Hela landet</strong>. Enligt patientlagen (9 kap. 1 §) får du välja öppen vård även i en annan region, och 1177 skriver att du kan lista dig på en vårdcentral var som helst i Sverige.</li>
+  </ul>
+  <h3>Så listar du dig</h3>
+  <p>Rutinerna skiljer sig mellan regionerna. Ofta loggar du in på 1177.se, går till dina vårdval på startsidan och väljer <strong>Välj/ändra vårdval</strong>. Ibland behöver du i stället kontakta den vårdcentral du vill lista dig på. I vissa regioner blir du automatiskt listad på närmaste vårdcentral om du inte själv väljer en annan.</p>
+  <h3>Vad listningen ger dig</h3>
+  <ul>
+    <li><strong>Fast läkare.</strong> På vårdcentralen där du är listad ska du erbjudas en fast läkare som du i första hand träffar (1177).</li>
+    <li><strong>Vårdgaranti.</strong> Du ska få kontakt med vårdcentralen samma dag som du söker och en medicinsk bedömning av läkare eller annan legitimerad personal inom högst tre dagar. Garantin gäller där du är listad och i den region där du är folkbokförd. Läs mer om <a href="/vardgaranti/">vårdgarantin</a>.</li>
+    <li><strong>Frihet att söka annanstans.</strong> Du kan tillfälligt söka vård på en annan vårdcentral, till exempel på resa.</li>
+  </ul>
+  <h3>Lista dig i en annan region</h3>
+  <p>Enligt 1177 betalar du patientavgiften i den region där du söker vård, och resekostnader ersätts inte när du väljer vård utanför din egen region. Remissreglerna för specialistvård skiljer sig också mellan regionerna. En ny mottagning ser inte alltid dina äldre journalanteckningar; du behöver samtycka innan personalen får läsa dem.</p>
+  {totKo > 0 && <h3>Kö för att lista sig</h3>}
+  {totKo > 0 && <p>Av {talText(totKort)} kontaktkort för vårdcentraler på 1177 visade {totKo} att vårdcentralen hade kö för nya patienter när vi hämtade dem ({G.hamtat.vardtyper}): {lista(koPerLan.map(([lan, v]) => `${v.listningsko} i ${KAT.lan.find((l) => l.namn === lan)?.kortnamn ?? kort(lan)}`))}. I övriga regioner fanns ingen listningskö angiven.</p>}
+
+  <h2 id="byta">Byta vårdcentral</h2>
+  <p>Du byter på samma sätt som du listar dig: logga in på 1177.se och välj en ny vårdcentral under dina vårdval. Du behöver inte säga upp den gamla, eftersom det nya valet ersätter det gamla. Räkna med att du får byta högst två gånger på ett år. Steg för steg, vad som händer med journalen och hur många vårdcentraler som har listningskö i varje region finns i guiden <a href="/byta-vardcentral/">byta vårdcentral</a>.</p>
+  <h3>Vilken vårdcentral tillhör jag?</h3>
+  <p>Logga in på 1177.se. På startsidan efter inloggningen ser du dina vårdval och därmed vilken vårdcentral du är listad på. Har du aldrig valt kan du ändå vara listad, eftersom vissa regioner listar automatiskt. Du kan också fråga din region.</p>
+
+  <h2 id="oppet">Vårdcentralens öppettider – kväll, helg och drop-in</h2>
+  <p>De flesta vårdcentraler har öppet vardagar dagtid, och 1177 skriver att många kräver bokad tid medan vissa tar emot på drop-in vissa tider. Så här ser det ut i öppettiderna vi har för {talText(R.nTider)} vårdcentraler:</p>
   <div class="tabell"><table>
     <tbody>
-      <tr><th>Har drop-in</th><td class="num">{R.dropin.length}</td></tr>
+      {tidigast != null && <tr><th>Öppnar före kl. 08.00 en vardag (tidigast {minText(tidigast)})</th><td class="num">{talText(fore8)}</td></tr>}
+      <tr><th>Öppet till kl. 20.00 eller senare någon vardag</th><td class="num">{talText(R.kvall.length)}</td></tr>
+      <tr><th>Öppet på lördagar</th><td class="num">{R.lordag.length}</td></tr>
+      <tr><th>Öppet på söndagar</th><td class="num">{R.sondag.length}</td></tr>
+      <tr><th>Har <a href="/drop-in/">drop-in</a></th><td class="num">{R.dropin.length}</td></tr>
       {R.dropinProv.length > 0 && <tr><th>Drop-in bara för provtagning</th><td class="num">{R.dropinProv.length}</td></tr>}
       <tr><th>Går att boka tid på 1177.se</th><td class="num">{talText(R.boka.length)} ({R.bokaAndel} %)</td></tr>
       <tr><th>Har en digital vårdentré</th><td class="num">{talText(R.digital.length)}</td></tr>
-      <tr><th>Öppet på lördagar</th><td class="num">{R.lordag.length}</td></tr>
-      <tr><th>Öppet på söndagar</th><td class="num">{R.sondag.length}</td></tr>
       {R.nNpe > 0 && <tr><th>Tillgänglighet i patientenkäten {NPE_PERIOD}, snitt av 100</th><td class="num">{komma(R.till)}</td></tr>}
-      {AVGIFTER.length > 0 && <tr><th>Avgift för läkarbesök, beroende på region</th><td class="num">{avgMin}–{avgMax} kr</td></tr>}
     </tbody>
   </table></div>
-  {lanPrivat.length > 1 && <p>Andelen privata vårdcentraler skiljer sig mycket över landet. I {lanPrivat[0].l.namn} är {lanPrivat[0].p} procent privata, i {lanPrivat.at(-1).l.namn} {lanPrivat.at(-1).p} procent.{R.nNpe > 0 && <> Patientenkäten omfattar {talText(R.nNpe)} av vårdcentralerna.</>}</p>}
+  <p>Filtret <strong>Öppet nu</strong> i sökrutan ovan räknar fram vilka som har öppet just nu efter svensk tid. Behöver du vård när din vårdcentral har stängt tar en <a href="/akut-narakut-jourcentral/">närakut eller jourmottagning</a> emot, och 1177 kan säga vilken som gäller där du är.</p>
+
+  <h2 id="region">Vårdcentraler per region</h2>
+  <p>Varje region bestämmer själv sina patientavgifter och hur listningen går till. Tabellen visar antalet vårdcentraler i vår katalog, hur många invånare det går på varje, avgiften för ett läkarbesök och regionens egen startsida på 1177.se, där du hittar regionens regler för vårdval.{flestInv && fargstInv && <> Flest invånare per vårdcentral har {flestInv.namn} ({talText(flestInv.inv)}), färst har {fargstInv.namn} ({talText(fargstInv.inv)}).</>}</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Region</th><th class="num">Vårdcentraler</th><th class="num">Invånare per vårdcentral</th><th class="num">Läkarbesök</th><th class="num">Jour/närakut</th><th>Regionen på 1177</th></tr></thead>
+    <tbody>{regioner.map((r) => <tr>
+      <td><a href={r.l.href}>{r.namn}</a></td>
+      <td class="num">{r.n}</td>
+      <td class="num">{r.inv ? talText(r.inv) : "–"}</td>
+      <td class="num">{r.avg ? `${r.avg} kr` : "–"}</td>
+      <td class="num">{r.jour || "–"}</td>
+      <td>{r.u1177 ? <a href={r.u1177} rel="noopener">1177 {r.namn}</a> : "–"}</td>
+    </tr>)}</tbody>
+  </table></div>
+  {AVGIFTER.length > 0 && <p>Ett läkarbesök kostar mellan {avgMin} och {avgMax} kr beroende på region. Lägst är avgiften i {lista(billigaRegioner)}, högst i {lista(dyraRegioner)}. I {gratisUnder20} regioner är besöket gratis för den som är under 20 år{gratisUnder18.length > 0 && <>, i {lista(gratisUnder18)} gäller det under 18 år</>}. Besöken räknas in i <a href="/hogkostnadsskydd-frikort/">högkostnadsskyddet</a>.</p>}
+  {lanPrivat.length > 1 && <p>Andelen privata vårdcentraler skiljer sig mycket över landet. I {lanPrivat[0].l.namn} är {lanPrivat[0].p} procent privata, i {lanPrivat.at(-1).l.namn} {lanPrivat.at(-1).p} procent.</p>}
+  <p class="kalla">Avgifter från regionernas sidor på 1177.se, hämtade {AVG_HAMTAD}. Invånare: SCB, folkmängd 31 december {FOLKMANGD_AR}. Jour/närakut: mottagningar registrerade som jourmottagning eller närakut i 1177 Hitta vård ({G.hamtat.jour}); – betyder att ingen var registrerad så, vilket inte utesluter att regionen har jour på annat sätt.{avgNot.length > 0 && <> {avgNot.join(" ")}</>}</p>
 
   <h2>Störst antal vårdcentraler</h2>
   <div class="kort">{storst.map((k) => <a href={k.href}><strong>{Plur} i {k.namn}</strong><small>{k.enheter.length} st</small></a>)}</div>
 
   <h2 id="guider">Guider om vården</h2>
   <div class="kort">
-    <a href="/1177/"><strong>1177</strong><small>Ring, logga in och e-tjänster</small></a>
-    <a href="/akut-narakut-jourcentral/"><strong>Akuten, närakut eller jourcentral</strong><small>Vart du ska vända dig</small></a>
-    <a href="/byta-vardcentral/"><strong>Byta vårdcentral</strong><small>Lista dig där du vill</small></a>
+    <a href="/byta-vardcentral/"><strong>Byta vårdcentral</strong><small>Steg för steg på 1177.se</small></a>
+    <a href="/akut-narakut-jourcentral/"><strong>Akuten, närakut eller jourcentral</strong><small>Jourmottagningar per län</small></a>
     <a href="/hogkostnadsskydd-frikort/"><strong>Högkostnadsskydd och frikort</strong><small>Med kalkylator</small></a>
-    <a href="/vardgaranti/"><strong>Vårdgaranti</strong><small>0–3–90–90 och väntetider</small></a>
-    <a href="/bvc/"><strong>BVC</strong><small>Besök och vaccinationer</small></a>
+    <a href="/vardcentral-betyg/"><strong>Vårdcentraler med bäst betyg</strong><small>Nationell patientenkät</small></a>
     <a href="/influensavaccin/"><strong>Influensavaccin 2026</strong><small>Gratis för vem?</small></a>
   </div>
   <p><a href="/guider/">Alla guider →</a></p>
@@ -80,5 +228,11 @@ const fragor = [
 
   <Annons plats="start-2" />
   <Faq fragor={fragor} />
+
+  <section class="kallor">
+    <h2>Källor</h2>
+    <ul>{kallor.map((k) => <li><a href={k.url} rel="noopener">{k.namn}</a> – {k.text}</li>)}</ul>
+    <p class="kalla">Faktagranskad mot källorna {GRANSKAD}. Sidan är en oberoende guide och ersätter inte regionens eller 1177:s information.</p>
+  </section>
   <p class="kalla">{KALLA}</p>
 </Layout>

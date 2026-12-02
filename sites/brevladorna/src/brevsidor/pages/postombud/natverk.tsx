@@ -1,14 +1,10 @@
-// Nätverkssidor: /postombud/postnord-paketbox, /dhl, /schenker, /budbee, /instabox.
-// Bara verifierade fakta från fraktbolagens egna hjälpsidor och PTS. Inga logotyper, och sidan säger tydligt att vi är fristående.
+// Fraktbolagens avsnitt på /postombud (förr egna sidor: /postombud/postnord-paketbox, /dhl, /schenker, /budbee, /instabox; 301 till /postombud).
+// Bara verifierade fakta från fraktbolagens egna hjälpsidor och PTS. Inga logotyper.
 import type { ReactNode } from "react";
-import type { Route } from "../../routes";
 import type { Ombud } from "../../data/types";
-import { Brodsmulor } from "../../components/Brodsmulor";
-import { breadcrumbLd, articleLd } from "../../lib/seo";
-import { ALLA, DATALAGE, KOMMUNER, kommunUrl, ombudI } from "../../components/postombud/data";
-import { LiggetidTabell } from "../../components/postombud/fakta";
+import { ALLA, KOMMUNER, kommunUrl, ombudI } from "../../components/postombud/data";
 import type { KallNyckel } from "../../components/postombud/kallor";
-import { K, Kallista, Lankar, NATVERKSSIDOR, Oberoende, POSTOMBUD, PTS, SOKSIDOR, START, Sidhuvud, Uppdaterad, Svar, tal } from "../../components/postombud/ui";
+import { K, PTS, tal } from "../../components/postombud/ui";
 
 const PUBLICERAD = "2026-11-27";
 const UPPDATERAD = "2026-11-27";
@@ -218,67 +214,35 @@ function IVarData({ s }: { s: Sida }) {
   const per = KOMMUNER.map((k) => ({ k, n: ombudI(k.kommunkod).filter(s.filter).length })).filter((x) => x.n).sort((a, b) => b.n - a.n);
   const tider = l.filter((o) => o.oppettider).length;
   return (
-    <section aria-labelledby="i-var-data" className="prosa">
-      <h2 id="i-var-data">Var finns {s.dataNamn}? {tal(l.length)} på kartan</h2>
+    <>
+      <h3 id={`${s.slug}-karta`} className="scroll-mt-4">{s.dataNamn} på kartan: {tal(l.length)}</h3>
       <p>
-        Kartan har {tal(l.length)} {s.dataNamn} fördelade på {per.length} kommuner{tider ? `, och ${tal(tider)} av dem har inlagda öppettider` : ""}. Det är långt ifrån alla, så se dem som
-        en fingervisning och stäm av i fraktbolagets app. Kommunerna med flest:
+        I {tal(per.length)} kommuner{tider ? `, ${tal(tider)} med öppettider` : ""}. Flest: {per.slice(0, 8).map(({ k, n }, i) => <span key={k.slug}>{i ? ", " : ""}<a href={kommunUrl(k)}>{k.namn}</a> ({n})</span>)}.
       </p>
-      <ul className="sm:columns-2">
-        {per.slice(0, 16).map(({ k, n }) => <li key={k.slug}><a href={kommunUrl(k)}>{k.namn}</a> ({n})</li>)}
-      </ul>
-      <p><a href="/postombud/nara-mig">Se vilka som ligger närmast dig</a>.</p>
-    </section>
+    </>
   );
 }
 
-function SidaVy({ s }: { s: Sida }) {
-  const path = `/postombud/${s.slug}`;
-  const smulor = [START, POSTOMBUD, { namn: s.smula, href: path }];
+/** Fraktbolagens avsnitt på /postombud. De tidigare egna sidorna /postombud/<slug> är sammanslagna hit (301, SAMMANSLAGNA i fas.ts). */
+export function NatverkAvsnitt() {
   return (
-    <article className="max-w-3xl">
-      <Brodsmulor smulor={smulor} />
-      <Sidhuvud h1={s.h1} />
-      <Svar>{s.svar}</Svar>
-      <Uppdaterad datum={UPPDATERAD} />
-      <nav aria-label="Innehåll" className="mt-6 rounded-xl border border-border bg-secondary/40 p-5">
-        <p className="font-semibold">På den här sidan</p>
-        <ol className="mt-2 list-decimal space-y-1 pl-6">
-          {s.avsnitt.map((a) => <li key={a.id}><a className="inline-block py-1 underline-offset-2 hover:underline" href={`#${a.id}`}>{a.rubrik}</a></li>)}
-          <li><a className="inline-block py-1 underline-offset-2 hover:underline" href="#jamfor">Liggetid hos övriga fraktbolag</a></li>
-        </ol>
-      </nav>
-      {s.avsnitt.map((a) => (
-        <div key={a.id}>
-          <section aria-labelledby={a.id} className="prosa">
-            <h2 id={a.id} className="scroll-mt-4">{a.rubrik}</h2>
-            {a.innehall}
-          </section>
-        </div>
+    <>
+      {SIDOR.map((s) => (
+        <section key={s.slug} aria-labelledby={s.slug} className="prosa">
+          <h2 id={s.slug} className="scroll-mt-4">{s.h1}</h2>
+          {s.svar}
+          {s.avsnitt.map((a) => (
+            <div key={a.id}>
+              <h3 id={`${s.slug}-${a.id}`} className="scroll-mt-4">{a.rubrik}</h3>
+              {a.innehall}
+            </div>
+          ))}
+          <IVarData s={s} />
+        </section>
       ))}
-      <IVarData s={s} />
-      <section aria-labelledby="jamfor" className="prosa">
-        <h2 id="jamfor" className="scroll-mt-4">Liggetid hos övriga fraktbolag</h2>
-        <LiggetidTabell />
-      </section>
-      <Lankar lankar={[...NATVERKSSIDOR.filter((n) => n.href !== path), ...SOKSIDOR, { href: "/postombud", namn: "Postombud i hela Sverige" }]} />
-      <Oberoende />
-      <Kallista nycklar={s.kallor} datalage={DATALAGE} />
-    </article>
+    </>
   );
 }
 
-export function natverkRoutes(): Route[] {
-  return SIDOR.map((s) => {
-    const path = `/postombud/${s.slug}`;
-    const smulor = [START, POSTOMBUD, { namn: s.smula, href: path }];
-    return {
-      path,
-      head: {
-        title: s.title, description: s.description, path, lastmod: UPPDATERAD,
-        jsonld: [breadcrumbLd(smulor), articleLd({ rubrik: s.h1, beskrivning: s.description, path, publicerad: PUBLICERAD, uppdaterad: UPPDATERAD })],
-      },
-      render: () => <SidaVy s={s} />,
-    };
-  });
-}
+/** Källorna som de sammanslagna avsnitten använder. */
+export const NATVERK_KALLOR: KallNyckel[] = [...new Set(SIDOR.flatMap((s) => s.kallor))];

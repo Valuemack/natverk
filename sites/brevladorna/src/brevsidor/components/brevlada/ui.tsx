@@ -49,18 +49,12 @@ export function Svar({ children, datum, kalla = "PostNords brevlådelista" }: { 
       <div className="mt-6 rounded-xl border-l-4 border-accent bg-card p-5 shadow-sm" role="note" aria-label="Sammanfattning">
         <div className="leading-relaxed">{children}</div>
       </div>
-      {datum && (kalla == null || /brevlådelista/.test(kalla) ? (
-        // Sidor byggda på lådlistan: dataläge och påminnelse om skylten.
+      {/* Bara en kort källrad. Hur uppgifterna tas fram står på /om (ägarens beslut 2026-12-02). */}
+      {datum && (
         <p data-mall="gemensam" className="mt-2 text-sm text-muted-foreground">
-          Dataläge <time dateTime={datum}>{datumSv(datum)}</time>
-          {kalla ? <> · Data: {kalla}</> : null} · Ingen av tiderna är avstämd på plats av oss, så skylten på luckan gäller
+          Källa: {kalla ?? "PostNords brevlådelista"}, <time dateTime={datum}>{datumSv(datum)}</time> · <a className="underline underline-offset-2" href="/om">Om uppgifterna</a>
         </p>
-      ) : (
-        // Artikelsidor (t.ex. gul eller blå): när texten senast gicks igenom och var fakta kommer ifrån.
-        <p data-mall="gemensam" className="mt-2 text-sm text-muted-foreground">
-          Genomgången <time dateTime={datum}>{datumSv(datum)}</time> · Bygger på {kalla}
-        </p>
-      ))}
+      )}
     </>
   );
 }
@@ -80,45 +74,22 @@ export function Fragor({ rubrik, fragor }: { rubrik: string; fragor: { f: string
   );
 }
 
-/** Om uppgifterna och metod (E-E-A-T): vem sammanställer, hur ofta, täckning och rättelser. */
-export function Metod({ antal, medTid, datum, ptsAntal = "drygt 15 500" }: { antal: number; medTid: number; datum: string; ptsAntal?: string }) {
+/**
+ * Faktarader (dt/dd) i stället för mallmeningar: etiketten är kort och värdet kommer ur sidans egen data, så att
+ * ingen mening står likadant på många sidor. Rader utan värde visas inte.
+ */
+export function Fakta({ rader, rubrik }: { rader: ([string, ReactNode] | null | false | undefined)[]; rubrik?: string }) {
+  const r = rader.filter((x): x is [string, ReactNode] => !!x && x[1] !== null && x[1] !== undefined && x[1] !== "");
+  if (!r.length) return null;
   return (
-    <section aria-labelledby="metod" className="mt-10 rounded-xl border border-border bg-card p-5 sm:p-6">
-      <h2 id="metod" className="mt-0!">Så tas kartan fram</h2>
-      <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-        <div><dt className="font-semibold">Avsändare</dt><dd className="mt-1 text-muted-foreground">Brevlådorna (brevladorna.se), en fristående karta. Sajten tillhör inte PostNord och talar inte för PostNord.</dd></div>
-        <div><dt className="font-semibold">Data</dt><dd className="mt-1 text-muted-foreground">PostNords brevlådelista: varje låda med postnummer, tömningstid och vilka dagar den töms.</dd></div>
-        <div><dt className="font-semibold">Uppdatering</dt><dd className="mt-1 text-muted-foreground">Alla sidor byggs om när en ny lista kommer. Dataläge: {datumSv(datum)}.</dd></div>
-        <div><dt className="font-semibold">Hur mycket som finns med</dt><dd className="mt-1 text-muted-foreground">{tal(antal)} lådor, och {tal(medTid)} av dem har en känd tömningstid. Enligt PTS fanns {ptsAntal} lådor 2026, alltså lika många som i listan.</dd></div>
-        <div><dt className="font-semibold">Rättelser</dt><dd className="mt-1 text-muted-foreground">Fel på en låda, eller en låda som inte töms, anmäls till PostNords kundservice. <a className="text-accent underline underline-offset-2" href="/om#ratta">Mer om rättelser</a>.</dd></div>
-        <div><dt className="font-semibold">Regler och fakta</dt><dd className="mt-1 text-muted-foreground">Hämtade från PTS, Trafikanalys, lagtext, PostNord, Postmuseum och nyhetsmedier. Länk och datum står i källistan.</dd></div>
-      </dl>
-    </section>
-  );
-}
-
-/** När en låda saknas eller är fel: listan kommer från PostNord, och fel anmäls till PostNord. */
-export function LaggTill({ kort }: { kort?: boolean }) {
-  if (kort) {
-    return (
-      <p className="mt-3 text-sm text-muted-foreground">
-        Står det en låda på gatan som inte finns här? Då är den troligen nyare än PostNords lista från januari 2026 och kommer med när listan uppdateras.{" "}
-        <a className="underline underline-offset-2" href="/brevlada#saknas">Läs mer</a>.
-      </p>
-    );
-  }
-  return (
-    <section aria-labelledby="saknas" className="prosa">
-      <h2 id="saknas" className="scroll-mt-4">En låda saknas på kartan</h2>
-      <p>
-        Lådorna kommer från PostNords brevlådelista från januari 2026. En låda som satts upp senare saknas tills listan uppdateras, och en låda
-        som tagits bort efter januari kan fortfarande stå kvar här. Skylten på luckan visar alltid vad som gäller.
-      </p>
-      <p>
-        Gäller det en trasig låda, eller en som inte har tömts? Det anmäler du till PostNords kundservice, som hanterar fel och
-        klagomål på brevlådor (<a href="https://www.postnord.se/en/contact-us/" rel="noopener">PostNord</a>).
-      </p>
-    </section>
+    <dl className="mt-4 grid gap-x-6 gap-y-2 rounded-lg border border-border bg-card p-4 text-sm sm:grid-cols-[minmax(10rem,auto)_1fr]" aria-label={rubrik}>
+      {r.map(([e, v]) => (
+        <div key={e} className="contents">
+          <dt className="font-semibold">{e}</dt>
+          <dd className="text-muted-foreground sm:mt-0">{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -145,7 +116,7 @@ export function Ram({ rubrik, children }: { rubrik: string; children: ReactNode 
   return (
     <div className="mt-4 overflow-x-auto rounded-lg border border-border bg-card" role="region" aria-label={rubrik} tabIndex={0}>
       <table>
-        <caption className="px-2 py-2 text-left text-sm font-semibold">{rubrik}</caption>
+        <caption className="px-2 py-2 text-left text-sm font-semibold"><div>{rubrik}</div></caption>
         {children}
       </table>
     </div>
@@ -179,19 +150,20 @@ export function LadTabell({ lador, rubrik, visaOrt, visaKommun, rapport }: { lad
           return (
             <tr key={b.id} data-lat={b.lat} data-lon={b.lon}>
               <td>
-                <span className="font-medium">{ladNamn(b)}</span>
-                {b.adress && b.plats && <span className="text-muted-foreground">, {b.plats}</span>}
-                {(visaOrt || vk) && (b.ort || vk) && (
-                  <span className="text-muted-foreground">
-                    {" "}· {b.ort}{vk && <>{b.ort ? ", " : ""}<a className="underline underline-offset-2" href={vk.href}>{vk.namn}</a></>}
-                  </span>
-                )}
-                <span className="mt-1 block text-xs text-muted-foreground">
-                  {b.kontrollerad ? <>Skylten avläst {datumSv(b.kontrollerad)} · </> : null}
-                  <a className="inline-block py-1 underline underline-offset-2" href={geoLank(b.lat, b.lon)} data-karta="">Visa på kartan</a>
-                  {" "}· <a className="inline-block py-1 underline underline-offset-2" href={`https://www.openstreetmap.org/directions?to=${b.lat}%2C${b.lon}`} rel="noopener nofollow" target="_blank">Hitta hit</a>
-                  
-                </span>
+                <div>
+                  <span className="font-medium">{ladNamn(b)}</span>
+                  {b.adress && b.plats && <span className="text-muted-foreground">, {b.plats}</span>}
+                  {(visaOrt || vk) && (b.ort || vk) && (
+                    <span className="text-muted-foreground">
+                      {" "}· {b.ort}{vk && <>{b.ort ? ", " : ""}<a className="underline underline-offset-2" href={vk.href}>{vk.namn}</a></>}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  {b.kontrollerad ? <><span>Avläst {datumSv(b.kontrollerad)}</span> · </> : null}
+                  <a className="inline-block py-1 underline underline-offset-2" href={geoLank(b.lat, b.lon)} data-karta="">Karta</a>
+                  {" "}· <a className="inline-block py-1 underline underline-offset-2" href={`https://www.openstreetmap.org/directions?to=${b.lat}%2C${b.lon}`} rel="noopener nofollow" target="_blank">Vägen dit</a>
+                </div>
               </td>
               <td className="whitespace-nowrap tabular-nums">
                 {b.tomning.vardag ? <>{tidText(b.tomning.vardag)}{b.varannan && <span className="block text-xs text-muted-foreground">{dagarText(b.varannan).toLowerCase()}</span>}</> : varierar ? <span className="whitespace-normal text-sm">{raSv(b.tomningRa!)}</span> : <span className="text-muted-foreground">saknas</span>}
@@ -232,8 +204,8 @@ export function Staplar({ rader, rubrik }: { rader: { etikett: string; antal: nu
   const summa = rader.reduce((s, r) => s + r.antal, 0);
   return (
     <figure className="mt-4 rounded-lg border border-border bg-card p-4">
-      <figcaption className="text-sm font-semibold">{rubrik}</figcaption>
-      <ul className="mt-3 space-y-1.5">
+      <figcaption className="text-sm font-semibold"><div>{rubrik}</div></figcaption>
+      <ul data-lista="platser" className="mt-3 space-y-1.5">
         {rader.map((r) => (
           <li key={r.etikett} className="grid grid-cols-[4.5rem_1fr_5.5rem] items-center gap-2 text-sm">
             <span className="tabular-nums">{r.etikett}</span>
@@ -251,7 +223,7 @@ export function Staplar({ rader, rubrik }: { rader: { etikett: string; antal: nu
 export function Attribution({ datum }: { datum: string }) {
   return (
     <p data-mall="gemensam" className="mt-6 text-sm text-muted-foreground">
-      Källa: PostNords brevlådelista, dataläge {datumSv(datum)}. En tid kan ha ändrats sedan dess, så skylten på luckan går före. Kartor, listor, siffror och nedräkningen räknas fram automatiskt ur listan. Lokala uppgifter anges med källa och datum.
+      Källa: PostNords brevlådelista, dataläge {datumSv(datum)}. <a className="underline underline-offset-2" href="/om">Om uppgifterna</a>
     </p>
   );
 }
@@ -263,12 +235,12 @@ export function Kl({ k, children }: { k: Kalla; children?: ReactNode }) {
 
 export function Kallor({ lista }: { lista: Kalla[] }) {
   return (
-    <section aria-labelledby="kallor" className="prosa text-sm">
+    <section data-mall="gemensam" aria-labelledby="kallor" className="prosa text-sm">
       <h2 id="kallor">Källor och datum</h2>
       <ol>
         {lista.map((k) => (
           <li key={k.url}>
-            {k.utgivare}: <a href={k.url} rel="noopener">{k.namn}</a> ({k.datum.charAt(0).toLowerCase() + k.datum.slice(1)})
+            Källa: {k.utgivare}, <a href={k.url} rel="noopener">{k.namn}</a> ({k.datum.charAt(0).toLowerCase() + k.datum.slice(1)})
           </li>
         ))}
       </ol>
@@ -281,13 +253,9 @@ export const OSM_KALLA = BK.osm;
 /** Länkar vidare inom sektionen. */
 export function MerOmBrevlador({ utan = [] as string[] }) {
   const l = [
-    { href: "/brevlada", namn: "Alla län och kommuner" },
-    { href: "/brevlada/nara-mig", namn: "Brevlåda nära mig" },
-    { href: "/brevlada/tomningstider", namn: "Så läser du tömningstiden" },
-    { href: "/brevlada/sen-tomning", namn: "Lådor som töms från kl. 16" },
-    { href: "/brevlada/gul-eller-bla", namn: "Gul eller blå låda – skillnaden" },
-    { href: "/guider/brevlada-borttagen", namn: "När en brevlåda har tagits bort" },
-    { href: "/postombud", namn: "Postombud på kartan" },
+    { href: "/brevlada", namn: "Brevlåda nära mig" },
+    { href: "/brevlada/tomningstider", namn: "Tömningstider" },
+    { href: "/postombud", namn: "Postombud" },
   ].filter((x) => !utan.includes(x.href));
   return (
     <section data-mall="gemensam" aria-labelledby="mer" className="prosa">

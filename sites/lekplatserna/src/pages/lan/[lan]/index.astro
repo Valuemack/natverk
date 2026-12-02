@@ -1,8 +1,58 @@
 ---
-import KatalogLan from "@natverk/core/katalog/KatalogLan.astro";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../../../site.js";
+// Länssida. Samma innehåll som @natverk/core/katalog/KatalogLan.astro (som saknar cta-prop), plus klistrad CTA.
+// Testsidorna i våg 1 (src/lib/vag1.js, LAN) får ny titel, en extra svarsmening och faktaavsnitt med källor.
+import Layout from "@natverk/core/Layout.astro";
+import Annons from "@natverk/core/Annons.astro";
+import Faq from "@natverk/core/Faq.astro";
+import { faqLd, besk } from "@natverk/core/seo.js";
+import { invanarePer, talText, FOLK_SVERIGE, FOLKMANGD_AR } from "@natverk/core/katalog.js";
+import { rost, valjTitel60 } from "@natverk/core/rost.js";
+import Fakta from "../../../components/Fakta.astro";
+import { SITE, KAT, ORD, UPPDATERAD, KALLA, CTA } from "../../../site.js";
+import { LAN } from "../../../lib/vag1.js";
 
 export const getStaticPaths = () => KAT.lan.map((l) => ({ params: { lan: l.slug }, props: { lan: l } }));
-const { lan } = Astro.props;
+const { lan: l } = Astro.props;
+const ord = ORD, site = SITE, kat = KAT;
+const R = rost(site, ord);
+const T = LAN[l.slug] ?? null;
+const Plur = ord.plur[0].toUpperCase() + ord.plur.slice(1);
+const storst = [...l.kommuner].sort((a, b) => b.enheter.length - a.enheter.length);
+const allaN = kat.kommuner.reduce((s, x) => s + x.enheter.length, 0);
+const perLan = invanarePer(l.folk, l.antal), perRiket = invanarePer(FOLK_SVERIGE, allaN);
+const tathet = l.kommuner.filter((k) => k.folk).map((k) => ({ k, per: invanarePer(k.folk, k.enheter.length) })).sort((a, b) => a.per - b.per);
+const tatast = tathet[0], glesast = tathet.length > 2 ? tathet.at(-1) : null;
+const enhetText = (x) => (x === 1 ? `${ord.art} ${ord.sing}` : `${x} ${ord.plur}`);
+const lanRang = [...kat.lan].filter((x) => x.folk).sort((a, b) => b.antal / b.folk - a.antal / a.folk);
+const rang = lanRang.indexOf(l) + 1;
+const c = { l, ord, storst, sondag: [], visaTider: false, perLan, perRiket, tatast, glesast, rang, antalLan: lanRang.length, enhetText, talText, ar: FOLKMANGD_AR };
+const fragor = R.faq.lan(c).filter(Boolean);
+const titel = T ? T.titel(talText(l.antal)) : valjTitel60([...(R.lanTitel ? R.lanTitel(c) : []), `${Plur} i ${l.namn}`, `${Plur} i ${l.kortnamn}`]);
+const beskrivning = besk(`${l.antal} ${l.antal === 1 ? ord.sing : ord.plur} i ${l.namn}, ${l.kommuner.length} kommuner.`, ...(R.lanBesk ? R.lanBesk(c) : []));
+const kommunHref = (slug) => KAT.kommuner.find((k) => k.slug === slug)?.href;
 ---
-<KatalogLan site={SITE} kat={KAT} lan={lan} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} />
+<Layout site={site} titel={titel} beskrivning={beskrivning}
+  smulor={[{ namn: "Start", href: "/" }, { namn: l.kortnamn, href: l.href }]} jsonld={fragor.length ? [faqLd(fragor)] : []} uppdaterad={UPPDATERAD} cta={CTA}>
+  <h1>{Plur} i {l.namn}</h1>
+  <p class="svar">{R.lanSvar(c)}{T && <> {T.ingress}</>}</p>
+  {T?.lankar && <p>{T.lankar.map(([slug, text], i) => kommunHref(slug) && <>{i > 0 && " · "}<a href={kommunHref(slug)}>{text}</a></>)}</p>}
+
+  <h2>{R.rubrik.lanStorst(l)}</h2>
+  <div class="kort">{storst.slice(0, 6).map((k) => <a href={k.href}><strong>{k.namn}</strong><small>{enhetText(k.enheter.length)}</small></a>)}</div>
+
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">{Plur}</th>{perLan && <th class="num">Invånare per {ord.sing}</th>}</tr></thead>
+    <tbody>{l.kommuner.map((k) => <tr>
+      <td><a href={k.href}>{k.namn}</a></td>
+      <td class="num">{k.enheter.length}</td>
+      {perLan && <td class="num">{k.folk ? talText(invanarePer(k.folk, k.enheter.length)) : "–"}</td>}
+    </tr>)}</tbody>
+  </table></div>
+  {perLan && <p class="kalla">Folkmängd 31 december {FOLKMANGD_AR}: SCB.</p>}
+  <Annons plats="lan-1" />
+
+  {T && <Fakta avsnitt={T.avsnitt} />}
+
+  {fragor.length > 0 && <Faq fragor={fragor} />}
+  <p class="kalla">{KALLA}</p>
+</Layout>

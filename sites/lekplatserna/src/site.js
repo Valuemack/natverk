@@ -1,6 +1,6 @@
 import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
-import { byggKatalog } from "@natverk/core/katalog.js";
+import { byggKatalog, kartLank } from "@natverk/core/katalog.js";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -12,6 +12,10 @@ export const ORD = {"sing":"lekplats","plur":"lekplatser","art":"en"};
 export const SCHEMA_TYP = "Playground";
 export const TITEL_ORD = "utrustning";
 export const KALLA = "Källor: kommunernas öppna data och öppna kartdata.";
+
+/** Klistrad CTA (SEO-plan 4.2): "Lekplatser nära mig" med position → /narmaste.json. Enhetssidor får också Vägbeskrivning. */
+export const CTA = { huvud: { text: "Lekplatser nära mig", geo: true } };
+export const ctaEnhet = (e, status) => ({ ...CTA, sekundar: e.lat != null ? { text: "Vägbeskrivning", href: kartLank(e) } : undefined, status });
 
 /** Utrustning med svensk visningsform, i den ordning den visas. */
 export const UTRUSTNING = {

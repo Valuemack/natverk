@@ -48,6 +48,20 @@ export function dagsAndring(nyckel) {
   return f ? { mot: f.datum, varde: idagPris(nyckel) - f.snitt[nyckel] } : null;
 }
 export const kedjePris = (kedja, nyckel) => LP.kedjor.find((c) => c.kedja === kedja)?.priser?.[nyckel]?.pris ?? null;
+/** Kedjans hela prisrad (pris, produktnamn, gäller från) för ett drivmedel, eller null. */
+export const kedjeRad = (kedja, nyckel) => LP.kedjor.find((c) => c.kedja === kedja)?.priser?.[nyckel] ?? null;
+/** Antal hela dagar mellan två ISO-datum. */
+export const dagarMellan = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 864e5);
+/** Dagens listpris delat på Skatteverkets punktskatter för listprisdagen och moms (bensin/diesel MK1). */
+export function skattIdag(nyckel, period) {
+  const p = idagPris(nyckel);
+  const typ = nyckel === "diesel" ? "diesel" : nyckel.startsWith("bensin") ? "bensin" : null;
+  if (p == null || !typ || !period) return null;
+  const s = period[typ];
+  const moms = p - p / 1.25;
+  const punkt = s.energi + s.co2;
+  return { pris: p, energi: s.energi, co2: s.co2, punkt, moms, produkt: p - moms - punkt, skatt: punkt + moms, andel: (punkt + moms) / p };
+}
 export const LISTKEDJOR = LP.kedjor.map((c) => c.kedja);
 /** Lägsta listpris bland de angivna kedjorna: { kedjor: [...], pris } eller null. */
 export function billigastBland(kedjor, nyckel) {

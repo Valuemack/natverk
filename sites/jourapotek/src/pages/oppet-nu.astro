@@ -5,19 +5,26 @@ import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
 import OppetNuJour from "../components/OppetNuJour.astro";
-import { SITE, UPPDATERAD, MED_TIDER, KOMMUNER, senastVardag, klSlut, st } from "../site.js";
+import { SITE, UPPDATERAD, MED_TIDER, KOMMUNER, senastVardag, klSlut, st, lista } from "../site.js";
+import { cta } from "../lib/cta.js";
 
 const sent = MED_TIDER.filter((a) => senastVardag(a) >= 22 * 60).length;
+// Hur många apotek som har öppet vid olika klockslag en vanlig vecka (ordinarie tider, utan helgdagar).
+const oppetKl = (d, m) => MED_TIDER.filter((a) => (a.iv[d] ?? []).some(([x, y]) => m >= x && m < y)).length;
+const KLOCK = [7, 8, 10, 18, 19, 20, 21, 22, 23];
+const klockRader = [["Måndag–fredag", "wed"], ["Lördag", "sat"], ["Söndag", "sun"]].map(([namn, d]) => ({ namn, n: KLOCK.map((h) => oppetKl(d, h * 60)) }));
+const natt = oppetKl("wed", 3 * 60);
+const dygnet = MED_TIDER.filter((a) => a.dygnet);
 const fragor = [
   { fraga: "Vilket apotek har öppet nu?", svar: "Klicka på \"Visa närmaste\" så räknar sidan ut vilka apotek nära dig som har öppet just nu, efter svensk tid och med hänsyn till helgdagar. Du kan också skriva in din ort." },
   { fraga: "Hur vet ni att apoteket har öppet?", svar: "Vi använder apotekskedjornas publicerade öppettider, inklusive avvikande tider för helgdagar, och uppdaterar dem varje natt. Tider kan ändras med kort varsel, så ring gärna apoteket om du ska åka långt." },
   { fraga: "Vad gör jag om inget apotek har öppet?", svar: "Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112. Vissa receptfria läkemedel säljs i matbutiker och på bensinstationer." },
 ];
 ---
-<Layout site={SITE} titel="Apotek öppet nu – närmaste öppna apotek"
+<Layout site={SITE} titel="Apotek öppet nu nära mig – närmaste öppna apotek just nu" cta={cta({ huvud: { text: "Apotek öppet nu nära mig", href: "#nu-knapp" } })}
   beskrivning={`Se vilka apotek som har öppet just nu nära dig. ✓ Närmaste öppna apotek ✓ Hänsyn till helgdagar ✓ ${st(MED_TIDER.length, "apotek", "apotek")} i hela Sverige.`}
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Öppet nu", href: "/oppet-nu/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Apotek öppet nu</h1>
+  <h1>Apotek öppet nu nära dig</h1>
   <p class="svar" id="nu-sammanfattning">Se vilka apotek som har öppet just nu. Tryck på knappen för att visa de närmaste, eller skriv din ort.</p>
   <div class="berakning">
     <button class="knapp" type="button" id="nu-knapp">📍 Visa närmaste öppna apotek</button>
@@ -30,11 +37,20 @@ const fragor = [
 
   <Annons plats="nu-1" />
 
+  <h2>Hur många apotek har öppet vid olika tider?</h2>
+  <p>En vanlig onsdag klockan 18 har {klockRader[0].n[3].toLocaleString("sv-SE")} apotek öppet, klockan 21 är det {klockRader[0].n[6]} och klockan 23 {klockRader[0].n[8]}. Klockan tre på natten har {natt === 1 ? "ett enda apotek" : `${natt} apotek`} öppet{dygnet.length ? <>: {lista(dygnet.map((a) => `${a.namn} i ${a.kommun}`))}</> : ""}. Söndagar är det färre öppna under hela dagen.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Dag</th>{KLOCK.map((h) => <th class="num">{String(h).padStart(2, "0")}</th>)}</tr></thead>
+    <tbody>{klockRader.map((r) => <tr><td>{r.namn}</td>{r.n.map((x) => <td class="num">{x}</td>)}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: apotekskedjornas ordinarie öppettider för {st(MED_TIDER.length, "apotek", "apotek")}, uppdaterade varje natt. Helgdagar har andra tider och räknas med i listan ovan, men inte i tabellen.</p>
+
   <h2>Om du inte hittar ett öppet apotek</h2>
   <ul>
     <li><a href="/dygnet-runt/">Apotek öppna dygnet runt</a></li>
     <li><a href="/oppet-till/22/">Apotek öppna till 22</a> ({sent} apotek)</li>
-    <li><a href="/sondagsoppet/">Söndagsöppna apotek</a></li>
+    <li><a href="/sondagsoppet/">Helgöppet apotek</a></li>
+    <li><a href="/jul-och-nyar/">Apotek öppet i jul och nyår</a></li>
     <li><a href="/guider/apoteket-har-stangt/">Apoteket har stängt – vad gör jag?</a></li>
   </ul>
   <p class="akut"><strong>Behöver du vård?</strong> Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112.</p>
@@ -62,6 +78,7 @@ const fragor = [
     const status_ = (e) => ({ ...e, st: window.jourStatus(e.t, e.x || {}) || { oppet: false, text: "Okända tider" } });
     const sortera = (a, b) => (b.st.oppet - a.st.oppet) || ((a.st.oppnar ?? 1e9) - (b.st.oppnar ?? 1e9));
     hamta().then((d) => { const n = d.filter((e) => window.jourStatus(e.t, e.x || {})?.oppet).length; summa.innerHTML = `Just nu har <strong>${n.toLocaleString("sv-SE")}</strong> av ${d.length.toLocaleString("sv-SE")} apotek i Sverige öppet. Tryck på knappen för att se de närmaste, eller skriv din ort.`; }).catch(() => {});
+    document.querySelector('#sticky-cta a[href="#nu-knapp"]')?.addEventListener("click", (e) => { e.preventDefault(); knapp.scrollIntoView({ block: "center" }); knapp.click(); });
     knapp.addEventListener("click", () => {
       if (!("geolocation" in navigator)) { status.textContent = "Din webbläsare kan inte dela position. Sök på ort i stället."; return; }
       status.textContent = "Hämtar din position …";

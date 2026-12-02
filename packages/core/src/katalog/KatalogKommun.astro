@@ -8,11 +8,11 @@ import Faq from "../Faq.astro";
 import { faqLd, besk } from "../seo.js";
 import EnhetLista from "./EnhetLista.astro";
 import OppetNuSkript from "./OppetNuSkript.astro";
-import { harOppettider, oppetHelg, sentOppet, grannkommuner, rakna, dagText, DAGAR, kommunTathet } from "../katalog.js";
+import { harOppettider, oppetHelg, sentOppet, grannkommuner, rakna, dagText, DAGAR, kommunTathet, kartLank, telLank } from "../katalog.js";
 import KommunTathet from "./KommunTathet.astro";
 import { rost, valjTitel60 } from "../rost.js";
 
-const { site, kat, kommun: k, ord, uppdaterad, kallaText, extraFragor = [], titelOrd = "öppettider", kommunTitlar = null } = Astro.props;
+const { site, kat, kommun: k, ord, uppdaterad, kallaText, extraFragor = [], titelOrd = "öppettider", kommunTitlar = null, cta: ctaProp = null } = Astro.props;
 const R = rost(site, ord);
 const Plur = ord.plur[0].toUpperCase() + ord.plur.slice(1);
 const lan = kat.lan.find((l) => l.slug === k.lanSlug);
@@ -29,6 +29,11 @@ const grannar = grannkommuner(k, kat.kommuner, 6);
 const ingen = ord.art === "ett" ? "inget" : "ingen";
 const antalText = (x) => (x === 1 ? `1 ${ord.sing}` : `${x} ${ord.plur}`);
 const tt = kommunTathet(kat, k, ord);
+// Klistrad CTA: en enhet ⇒ vägbeskrivning dit + öppet nu; flera ⇒ närmaste från besökarens position.
+const ensam = n === 1 ? k.enheter[0] : null;
+const cta = ctaProp ?? (ensam
+  ? { huvud: { text: "Vägbeskrivning", href: kartLank(ensam) }, sekundar: ensam.telefon ? { text: "Ring", href: telLank(ensam.telefon) } : null, tider: harOppettider(ensam) ? ensam.oppettider : null }
+  : { huvud: { text: `Närmaste ${ord.sing}`, geo: true }, sekundar: { text: `Alla ${n} i listan`, href: "#alla" }, status: `${n} ${ord.plur} i ${k.namn}` });
 const c = { k, n, lan, ord, visaTider, sondag, lordag, kvall, kedjor, orter, grannar, t: tt, titelOrd };
 
 const titel = valjTitel60([...(kommunTitlar ? kommunTitlar(k, n) : []), ...(R.kommunTitel ? R.kommunTitel(c) : []), `${Plur} i ${k.namn}`]);
@@ -45,8 +50,8 @@ const varierar = visaTidtabell && medTider.some((e) => vardag(e).endsWith("*"));
 const fragor = [...R.faq.kommun(c), ...extraFragor].filter(Boolean);
 const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: k.namn, href: k.href }];
 ---
-<Layout site={site} titel={titel} beskrivning={beskrivning} smulor={smulor} jsonld={fragor.length ? [faqLd(fragor)] : []} uppdaterad={uppdaterad}>
-  <h1>{Plur} i {k.namn}</h1>
+<Layout site={site} titel={titel} beskrivning={beskrivning} smulor={smulor} jsonld={fragor.length ? [faqLd(fragor)] : []} uppdaterad={uppdaterad} cta={cta}>
+  <h1 id="alla">{Plur} i {k.namn}</h1>
   {R.kommunSvar ? <p class="svar">{R.kommunSvar(c)}</p> : <p class="svar">
     I {k.namn} finns <strong>{antalText(n)}</strong>{orter.length > 1 && <> på {orter.length} orter</>}.
     {visaTider && <> {sondag.length ? <><strong>{sondag.length}</strong> har öppet på söndagar</> : <>{ingen[0].toUpperCase() + ingen.slice(1)} har öppet på söndagar</>}{lordag.length > 0 && <> och {lordag.length} på lördagar</>}.</>}

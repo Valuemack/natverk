@@ -22,6 +22,31 @@ export const KOMMUNER_PER_DAG = 8;
  */
 export const HALLS_TILLBAKA = new Set(["/postombud/lan/gotlands-lan"]);
 
+/**
+ * Sidor som har slagits ihop med en tjockare sida om samma sökavsikt (ägarens beslut 2026-12-02: ingen sida under
+ * 1 500 ord, inget innehåll som upprepas på flera sidor). Mallsökväg -> sidan som tar över. scripts/bygg.mjs skriver
+ * 301 för varje rad i dist/_redirects.
+ */
+export const SAMMANSLAGNA: Record<string, string> = {
+  "/brevlada/nara-mig": "/brevlada",
+  "/brevlada/gul-eller-bla": "/brevlada",
+  "/guider/brevlada-borttagen": "/brevlada",
+  "/brevlada/sen-tomning": "/brevlada/tomningstider",
+  "/postombud/nara-mig": "/postombud",
+  "/postombud/postnord-paketbox": "/postombud",
+  "/postombud/dhl": "/postombud",
+  "/postombud/schenker": "/postombud",
+  "/postombud/budbee": "/postombud",
+  "/postombud/instabox": "/postombud",
+};
+
+/**
+ * Kommun- och länssidor som bygget har slagit ihop för att de hamnade under 1 500 ord (sätts av scripts/bygg.mjs,
+ * som bygger om tills inga sådana sidor finns kvar). De visas då som avsnitt på länssidan eller navet, med 301 dit.
+ * Samma regel gäller sidor som släpps senare enligt lanseringstakten nedan.
+ */
+export const UNDER_GRANS = new Set((process.env.BL_UNDER_GRANS ?? "").split(",").filter(Boolean));
+
 const kommunFil = import.meta.glob<Kommun[]>("/src/content/brevsidor/data/kommuner.json", { eager: true, import: "default" });
 const KOMMUNER: Kommun[] = Object.values(kommunFil)[0] ?? [];
 
@@ -50,7 +75,7 @@ export function kommunPlats(path: string): number | null {
 }
 
 export const arPublicerad = (path: string) => {
-  if (HALLS_TILLBAKA.has(path)) return false;
+  if (HALLS_TILLBAKA.has(path) || path in SAMMANSLAGNA || UNDER_GRANS.has(path)) return false;
   const plats = kommunPlats(path);
   return plats === null || plats < antalKommunerIdag();
 };

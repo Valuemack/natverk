@@ -1,5 +1,38 @@
 import { Faktaruta, Tabell, type Guide } from "../../components/guider/GuideMall";
 import { KALLOR } from "../../components/guider/kallor";
+import { BK } from "../../components/brevlada/kallor";
+import { arbetsdag, dagText, helgdagar, idagISverige, plusDagar } from "../../components/postutdelning/helgdagar";
+
+/** Fem arbetsdagar bakåt från en dag (postförordningen 6 §: 97 procent av inrikesbreven framme inom fem arbetsdagar). */
+function femArbetsdagarFore(iso: string): string {
+  let d = iso, n = 0;
+  while (n < 5) { d = plusDagar(d, -1); if (arbetsdag(d)) n++; }
+  return d;
+}
+const dagarMellan = (a: string, b: string) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400000);
+
+/** Helgdagarna det närmaste året: fristen som flyttas till nästa arbetsdag, och när brevet då bör postas. */
+function HelgdagsTabell() {
+  const idag = idagISverige();
+  const ar = Number(idag.slice(0, 4));
+  const rader = [...helgdagar(ar), ...helgdagar(ar + 1)]
+    .filter((h) => h.typ === "helgdag" && new Date(h.iso + "T12:00:00Z").getUTCDay() % 6 !== 0 && h.iso >= idag && h.iso <= plusDagar(idag, 365))
+    .map((h) => {
+      let frist = plusDagar(h.iso, 1);
+      while (!arbetsdag(frist)) frist = plusDagar(frist, 1);
+      const posta = femArbetsdagarFore(frist);
+      return { h, frist, posta, dagar: dagarMellan(posta, frist) };
+    })
+    .filter((r, i, a) => a.findIndex((x) => x.frist === r.frist) === i);
+  return (
+    <Tabell rubrik="Fristen flyttas, posta tidigare">
+      <thead><tr><th scope="col">Helgdag</th><th scope="col">Frist flyttas till</th><th scope="col">Posta senast</th><th scope="col">Kalenderdagar</th></tr></thead>
+      <tbody>
+        {rader.map((r) => <tr key={r.h.iso}><td>{r.h.namn} {dagText(r.h.iso)}</td><td>{dagText(r.frist)}</td><td>{dagText(r.posta)}</td><td>{r.dagar}</td></tr>)}
+      </tbody>
+    </Tabell>
+  );
+}
 
 export const myndighetITid: Guide = {
   path: "/guider/skicka-brev-till-myndighet-i-tid",
@@ -84,6 +117,13 @@ export const myndighetITid: Guide = {
             Fristen flyttas, men posten går inte fortare för det. Runt jul, nyår och påsk är utdelningsdagarna färre, så då behöver du större
             marginal.
           </p>
+          <p>
+            Tabellen visar varje allmän helgdag det närmaste året som faller på en vardag, vilken dag en frist som går ut på helgdagen flyttas
+            till, och när brevet bör ligga i lådan för att hinna fram. Vi räknar med postförordningens krav att 97 procent av inrikesbreven
+            ska vara framme inom fem arbetsdagar, och med att lådan töms samma dag som du postar. Aftnar och helger räknas inte som
+            arbetsdagar. Regeln om föregående arbetsdag ger i bästa fall en dag till, men den räknar tabellen inte med.
+          </p>
+          <HelgdagsTabell />
         </>
       ),
     },
@@ -159,20 +199,20 @@ export const myndighetITid: Guide = {
           <p>
             Exakt när ett brev kommer fram kan ingen lova, men några siffror hjälper dig att räkna. Enligt PTS rapport Svensk postmarknad 2026
             delar PostNord numera ut varannan dag för de flesta tjänster. Under 2025 kom 94,4 procent av inrikesbreven fram inom två
-            arbetsdagar, vilket är under kravet på 95 procent. Regeringen har också föreslagit ett nytt krav: inom tre arbetsdagar ska 85
-            procent vara framme och inom fem 97 procent.
+            arbetsdagar, vilket är under det dåvarande kravet på 95 procent. Sedan 16 juni 2026 gäller ett nytt krav i postförordningen 6 §:
+            inom tre arbetsdagar ska 85 procent vara framme och inom fem 97 procent.
           </p>
           <ul>
             <li>Räkna med flera arbetsdagar, och lägg till helger och helgdagar.</li>
             <li>Inför deklarationen rådde Skatteverket själv att posta tolv dagar före sista dagen.</li>
             <li>
               Hinn före lådans sista tömning. Ett brev som läggs i efter tömningen blir liggande till nästa tömningsdag. Tiden står på skylten;
-              se <a href="/brevlada/tomningstider">tömningstider</a> eller leta upp en <a href="/brevlada/sen-tomning">brevlåda med sen
+              se <a href="/brevlada/tomningstider">tömningstider</a> eller leta upp en <a href="/brevlada/tomningstider#sena">brevlåda med sen
               tömning</a>.
             </li>
             <li>
               Är lådan redan tömd kan du lämna brevet hos ett postombud. Många tar emot frimärkta brev, se{" "}
-              <a href="/postombud/nara-mig">postombud nära mig</a>.
+              <a href="/postombud#nara-mig">postombud nära mig</a>.
             </li>
           </ul>
         </>
@@ -229,10 +269,10 @@ export const myndighetITid: Guide = {
   ],
   relaterat: [
     { href: "/brevlada/tomningstider", namn: "Tömningstider", text: "när lådan töms och hur du läser skylten" },
-    { href: "/brevlada/sen-tomning", namn: "Brevlådor med sen tömning" },
-    { href: "/brevlada/nara-mig", namn: "Brevlådor nära mig" },
-    { href: "/postombud/nara-mig", namn: "Postombud nära mig" },
-    { href: "/guider/brevlada-borttagen", namn: "Brevlådan är borttagen" },
+    { href: "/brevlada/tomningstider#sena", namn: "Brevlådor med sen tömning" },
+    { href: "/brevlada#hitta", namn: "Brevlådor nära mig" },
+    { href: "/postombud#nara-mig", namn: "Postombud nära mig" },
+    { href: "/brevlada#borttagen", namn: "Brevlådan är borttagen" },
   ],
-  kallor: [KALLOR.forvaltningslagen, KALLOR.lagTid, KALLOR.skvPostaDekl, KALLOR.skvDeklDatum, KALLOR.fkInteNojd, KALLOR.ptsMarknad2026],
+  kallor: [KALLOR.forvaltningslagen, KALLOR.lagTid, KALLOR.skvPostaDekl, KALLOR.skvDeklDatum, KALLOR.fkInteNojd, KALLOR.ptsMarknad2026, BK.postforordningen],
 };

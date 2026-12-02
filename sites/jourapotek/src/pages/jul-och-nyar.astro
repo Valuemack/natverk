@@ -1,81 +1,208 @@
 ---
-// Apotekens öppettider i jul och nyår: alla röda dagar och aftnar från julafton till trettondedag jul i en tabell.
+// Apotek öppet i jul och nyår: julafton till trettondedag jul, dag för dag. Bara tider som kedjorna själva
+// publicerat (avvikande öppettider i apotekssöken, hämtade varje natt). Ingen dag fylls i med ordinarie tider.
+import { cta } from "../lib/cta.js";
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
 import OppetNuJour from "../components/OppetNuJour.astro";
-import { SITE, UPPDATERAD, HELGDAGAR, LAN, KOMMUNER, MED_TIDER, tidPaDatum, helgStatus, dagText, st, lista, datumText, veckodagIso, fras } from "../site.js";
+import {
+  SITE, UPPDATERAD, HELGDAGAR, LAN, KOMMUNER, MED_TIDER, APOTEK, tidPaDatum, helgStatus, dagText, klSlut, kl, st, lista, datumText, veckodagIso,
+} from "../site.js";
 
 // Säsongen räknas från nästa julafton.
 const jul = HELGDAGAR.find((h) => h.slug === "julafton");
 const Y = Number(jul.nasta.slice(0, 4));
+const typvarde = (arr) => {
+  const m = new Map();
+  for (const x of arr) m.set(x, (m.get(x) ?? 0) + 1);
+  const [tid, n] = [...m].sort((a, b) => b[1] - a[1])[0] ?? [];
+  return tid ? { tid, n } : null;
+};
 const DAGAR_JUL = [
-  { iso: `${Y}-12-24`, namn: "Julafton", slug: "julafton" },
-  { iso: `${Y}-12-25`, namn: "Juldagen", slug: "juldagen" },
-  { iso: `${Y}-12-26`, namn: "Annandag jul", slug: "annandag-jul" },
-  { iso: `${Y}-12-31`, namn: "Nyårsafton", slug: "nyarsafton" },
-  { iso: `${Y + 1}-01-01`, namn: "Nyårsdagen", slug: "nyarsdagen" },
-  { iso: `${Y + 1}-01-06`, namn: "Trettondedag jul", slug: "trettondedag-jul" },
+  { iso: `${Y}-12-24`, namn: "Julafton", kort: "julafton", slug: "julafton" },
+  { iso: `${Y}-12-25`, namn: "Juldagen", kort: "juldagen", slug: "juldagen" },
+  { iso: `${Y}-12-26`, namn: "Annandag jul", kort: "annandag jul", slug: "annandag-jul" },
+  { iso: `${Y}-12-31`, namn: "Nyårsafton", kort: "nyårsafton", slug: "nyarsafton" },
+  { iso: `${Y + 1}-01-01`, namn: "Nyårsdagen", kort: "nyårsdagen", slug: "nyarsdagen" },
+  { iso: `${Y + 1}-01-05`, namn: "Trettondagsafton", kort: "trettondagsafton", slug: null },
+  { iso: `${Y + 1}-01-06`, namn: "Trettondedag jul", kort: "trettondedag jul", slug: "trettondedag-jul" },
 ].map((d) => {
   const s = helgStatus(d.iso);
-  return { ...d, kanda: s.length, oppna: s.filter((x) => x.oppet).length };
+  const oppna = s.filter((x) => x.oppet).sort((x, y) => y.stanger - x.stanger || x.a.namn.localeCompare(y.a.namn, "sv"));
+  return {
+    ...d, s, oppna, kanda: s.length, stangda: s.length - oppna.length,
+    vd: veckodagIso(d.iso), datum: datumText(d.iso),
+    vanlig: typvarde(oppna.map((x) => x.tid)),
+    forst: [...oppna].sort((x, y) => x.oppnar - y.oppnar)[0],
+  };
 });
+const [JULAFTON, JULDAGEN, , NYARSAFTON, NYARSDAGEN] = DAGAR_JUL;
+const kortRubrik = (n) => n.replace("Trettondedag jul", "Trettondag").replace("Trettondagsafton", "Tr.afton").replace("Annandag jul", "Annandag");
+
 // Apotek som publicerat minst en av dagarna, med en cell per dag.
 const rader = MED_TIDER.map((a) => ({ a, celler: DAGAR_JUL.map((d) => tidPaDatum(a, d.iso)) }))
   .filter((r) => r.celler.some(Boolean))
   .sort((x, y) => x.a.kommun.localeCompare(y.a.kommun, "sv") || x.a.namn.localeCompare(y.a.namn, "sv"));
 const cell = (c) => (c ? dagText(c.tid) : "–");
 const perLan = LAN.map((l) => ({ l, rader: rader.filter((r) => r.a.lan === l.namn) })).filter((x) => x.rader.length);
-const juldagenOppna = DAGAR_JUL[1].oppna;
-const fragor = [
-  { fraga: `Har apoteken öppet på julafton ${Y}?`, svar: DAGAR_JUL[0].kanda ? `${st(DAGAR_JUL[0].oppna, "apotek", "apotek")} av ${DAGAR_JUL[0].kanda} som publicerat tider har öppet på julafton, oftast några timmar mitt på dagen.` : "Apoteken har inte publicerat sina jultider ännu. De flesta har kortare tider på julafton, ofta några timmar mitt på dagen." },
-  { fraga: "Har apoteken öppet på juldagen?", svar: DAGAR_JUL[1].kanda ? `Få. ${st(juldagenOppna, "apotek", "apotek")} av ${DAGAR_JUL[1].kanda} med publicerade tider har öppet på juldagen.` : "Juldagen är den dag då flest apotek har stängt. Tiderna är inte publicerade ännu." },
-  { fraga: "När publicerar apoteken sina jultider?", svar: "Kronans Apotek publicerar oftast sina jul- och nyårstider flera veckor innan. Apoteket och Apotek Hjärtat visar dem bara några dagar framåt i sina apotekssök. Vi hämtar alla kedjornas tider varje natt och sparar dem här." },
-  { fraga: "Vad gör jag om jag behöver medicin när apoteken har stängt i jul?", svar: "Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112. Tänk på att hämta ut recept och fylla på receptfria läkemedel före jul." },
-];
----
-<Layout site={SITE} titel={`Apotekens öppettider jul och nyår ${Y}–${Y + 1} – alla röda dagar`}
-  beskrivning={`Vilka apotek har öppet i jul och nyår ${Y}? Julafton, juldagen, annandag jul, nyårsafton, nyårsdagen och trettondagen i en tabell. ✓ ${rader.length} apotek med publicerade tider ✓ Uppdateras varje natt.`}
-  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Helgdagar", href: "/helgdagar/" }, { namn: "Jul och nyår", href: "/jul-och-nyar/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Apotekens öppettider i jul och nyår {Y}</h1>
-  <p class="svar">Hittills har <strong>{st(rader.length, "apotek", "apotek")}</strong> publicerat sina tider för jul och nyår. På julafton har {DAGAR_JUL[0].oppna} av dem öppet och på juldagen {juldagenOppna}. Vi uppdaterar varje natt när fler apotek lägger ut sina tider.</p>
 
+// Vilka kedjor har publicerat något alls för perioden?
+const KEDJOR = [...new Set(MED_TIDER.map((a) => a.kedja ?? "Fristående"))]
+  .map((k) => {
+    const alla = MED_TIDER.filter((a) => (a.kedja ?? "Fristående") === k);
+    return { k, alla: alla.length, publ: rader.filter((r) => (r.a.kedja ?? "Fristående") === k).length };
+  })
+  .filter((x) => x.alla >= 10).sort((a, b) => b.alla - a.alla);
+const harPubl = KEDJOR.filter((x) => x.publ > 0), ejPubl = KEDJOR.filter((x) => x.publ === 0 && x.k !== "Fristående");
+
+// Städer och län: publicerat och öppet per dag.
+const STADER = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Linköping", "Örebro", "Västerås", "Helsingborg", "Norrköping", "Jönköping", "Umeå", "Lund"]
+  .map((n) => KOMMUNER.find((k) => k.namn === n)).filter(Boolean);
+const iUrval = (urval) => (d) => { const s = d.s.filter((x) => urval.has(x.a)); return { p: s.length, o: s.filter((x) => x.oppet).length }; };
+const stadRader = STADER.map((k) => ({ k, n: k.medTider.length, dagar: DAGAR_JUL.map(iUrval(new Set(k.medTider))) }));
+const lanRader = LAN.map((l) => { const ap = l.kommuner.flatMap((k) => k.medTider); return { l, n: ap.length, dagar: DAGAR_JUL.map(iUrval(new Set(ap))) }; });
+const tal = (x) => (x.p ? `${x.o} av ${x.p}` : "–");
+
+// Dygnet runt och sjukhus.
+const dygnet = MED_TIDER.filter((a) => a.dygnet);
+const sjh = APOTEK.filter((a) => a.sjukhus && a.harTider);
+const sjhRader = sjh.map((a) => ({ a, celler: DAGAR_JUL.map((d) => tidPaDatum(a, d.iso)) })).filter((r) => r.celler.some(Boolean))
+  .sort((x, y) => x.a.namn.localeCompare(y.a.namn, "sv"));
+const sjhJulafton = sjhRader.filter((r) => r.celler[0] && JULAFTON.oppna.some((x) => x.a === r.a)).length;
+
+// Mellandagarna: hur många har publicerat avvikande tider 27–30 december?
+const mellan = [27, 28, 29, 30].map((d) => `${Y}-12-${d}`);
+const mellanPubl = MED_TIDER.filter((a) => mellan.some((d) => tidPaDatum(a, d))).length;
+
+const jullen = APOTEK.find((a) => /jullen/i.test(a.namn));
+const kedjeNamn = (arr) => lista(arr.map((x) => x.k));
+const om = (d, text) => (d.kanda ? text : `Ingen kedja har publicerat tider för ${d.kort} ännu.`);
+
+const fragor = [
+  { fraga: `Har apoteken öppet på julafton ${Y}?`, svar: om(JULAFTON, `Ja, en del. ${st(JULAFTON.oppna.length, "apotek", "apotek")} av ${JULAFTON.kanda} som publicerat tider har öppet på julafton${JULAFTON.vanlig ? `, oftast ${JULAFTON.vanlig.tid}` : ""}. Övriga har meddelat att de har stängt.`) },
+  { fraga: "Har apoteken öppet på juldagen?", svar: om(JULDAGEN, `Mycket få. ${st(JULDAGEN.oppna.length, "apotek", "apotek")} av ${JULDAGEN.kanda} med publicerade tider har öppet på juldagen.`) },
+  { fraga: "Har apoteken öppet på nyårsafton och nyårsdagen?", svar: om(NYARSAFTON, `På nyårsafton har ${NYARSAFTON.oppna.length} av ${NYARSAFTON.kanda} öppet, på nyårsdagen ${NYARSDAGEN.oppna.length} av ${NYARSDAGEN.kanda}.`) },
+  { fraga: "Varför saknas vissa apotek?", svar: ejPubl.length ? `${kedjeNamn(ejPubl)} hade inte publicerat några tider för jul och nyår när sidan uppdaterades ${UPPDATERAD}. Vi hämtar kedjornas tider varje natt och lägger in dem så fort de finns.` : "Alla stora kedjor har publicerat tider, men enskilda apotek kan saknas. Vi hämtar tiderna varje natt." },
+  { fraga: "Vad gör jag om jag behöver hjälp när apoteken har stängt i jul?", svar: "Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112. Vid misstänkt förgiftning som inte är livshotande svarar Giftinformationscentralen på 010-456 67 00." },
+];
+const titel = `Apotek öppet i jul och nyår ${Y} – öppettider dag för dag`;
+---
+<Layout site={SITE} titel={titel}
+  cta={cta({ huvud: { text: "Apotek öppet i dag nära mig", geo: true }, status: JULAFTON.kanda ? `Julafton: ${JULAFTON.oppna.length} av ${JULAFTON.kanda} publicerade har öppet` : "Jultiderna läggs in så fort de publiceras" })}
+  beskrivning={`Apotek öppet i jul och nyår ${Y}: julafton, juldagen, annandag jul, nyårsafton, nyårsdagen och trettondagen. ${rader.length} apotek har publicerat tider – per stad, län och apotek. Uppdateras varje natt.`}
+  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Helgdagar", href: "/helgdagar/" }, { namn: "Jul och nyår", href: "/jul-och-nyar/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+  <h1>Apotek öppet i jul och nyår {Y}</h1>
+  <p class="svar">{rader.length
+    ? <>Hittills har <strong>{st(rader.length, "apotek", "apotek")}</strong> publicerat tider för jul och nyår. På julafton har <strong>{JULAFTON.oppna.length}</strong> av dem öppet{JULAFTON.vanlig && <>, oftast {JULAFTON.vanlig.tid}</>}, på juldagen <strong>{JULDAGEN.oppna.length}</strong> och på nyårsdagen <strong>{NYARSDAGEN.oppna.length}</strong>.{ejPubl.length > 0 && <> {kedjeNamn(ejPubl)} har ännu inte lagt ut sina jultider.</>} Sidan uppdateras varje natt.</>
+    : <>Inga apotek har publicerat sina tider för jul och nyår ännu. Sidan uppdateras varje natt och visar tiderna så fort kedjorna lägger ut dem.</>}</p>
+
+  <h2>Jul och nyår {Y} i siffror</h2>
+  <p>Tabellen räknar bara apotek som själva publicerat en tid för dagen – antingen öppettider eller att de har stängt. Ett apotek som inte publicerat något för en dag finns inte med, och dess vanliga veckotider behöver inte gälla.</p>
   <div class="tabell"><table>
-    <thead><tr><th>Dag</th><th>Datum</th><th class="num">Publicerat</th><th class="num">Öppna</th></tr></thead>
+    <thead><tr><th>Dag</th><th>Datum</th><th class="num">Publicerat</th><th class="num">Öppna</th><th>Vanligast</th><th>Längst öppet</th></tr></thead>
     <tbody>{DAGAR_JUL.map((d) => (
-      <tr><td><a href={`/helgdagar/${d.slug}/`}>{d.namn}</a></td><td>{veckodagIso(d.iso)} {datumText(d.iso)}</td><td class="num">{d.kanda || "–"}</td><td class="num">{d.kanda ? d.oppna : "–"}</td></tr>
+      <tr><td>{d.slug ? <a href={`/helgdagar/${d.slug}/`}>{d.namn}</a> : d.namn}</td><td>{d.vd} {d.datum}</td><td class="num">{d.kanda || "–"}</td><td class="num">{d.kanda ? d.oppna.length : "–"}</td><td>{d.vanlig && d.vanlig.n > 1 ? d.vanlig.tid : "–"}</td><td>{d.oppna[0] ? `till ${klSlut(d.oppna[0].stanger)}` : "–"}</td></tr>
     ))}</tbody>
   </table></div>
-  <p class="kalla">Mellandagarna (27–30 december) har de flesta apotek ordinarie eller något kortare tider. Ring gärna innan.</p>
 
-  <h2>Tänk på det här inför jul</h2>
-  <ul>
-    <li>Hämta ut recept i god tid – på juldagen och nyårsdagen har de flesta apotek stängt.</li>
-    <li>Apotek i stormarknader och köpcentrum har oftast öppet längst under helgerna.</li>
-    <li>Ett e-recept kan hämtas ut på vilket apotek som helst. Se <a href="/guider/hamta-ut-recept/">hämta ut recept</a>.</li>
-  </ul>
+  <h2 id="kedjor">Vilka kedjor har publicerat?</h2>
+  <p>Apotekskedjorna lägger ut avvikande öppettider i sina apotekssök vid olika tidpunkter. Läget när sidan uppdaterades {UPPDATERAD}:</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Kedja</th><th class="num">Apotek</th><th class="num">Med jul- eller nyårstider</th></tr></thead>
+    <tbody>{KEDJOR.map((x) => <tr><td>{x.k}</td><td class="num">{x.alla}</td><td class="num">{x.publ || "inga ännu"}</td></tr>)}</tbody>
+  </table></div>
+  {ejPubl.length > 0 && <p>Har ditt apotek inga jultider här betyder det att kedjan inte publicerat dem än – inte att apoteket har stängt. Kontrollera apotekets egen sida närmare jul, eller kom tillbaka hit: vi hämtar tiderna varje natt.</p>}
+  <p class="kalla">Källa: apotekskedjornas apotekssök (avvikande öppettider per apotek), hämtade nattligen.</p>
 
   <Annons plats="jul-1" />
 
+  {DAGAR_JUL.map((d) => (
+    <>
+      <h2 id={d.slug ?? "trettondagsafton"}>{d.namn}, {d.vd} {d.datum}</h2>
+      {d.kanda
+        ? <p>{st(d.kanda, "apotek", "apotek")} har publicerat tider för {d.kort}: <strong>{d.oppna.length} har öppet</strong> och {d.stangda} har stängt.{d.vanlig && d.vanlig.n > 1 && <> Vanligast är {d.vanlig.tid} ({d.vanlig.n} apotek).</>}{d.oppna[0] && <> Längst öppet har {d.oppna[0].a.namn} i {d.oppna[0].a.kommun}, till {klSlut(d.oppna[0].stanger)}{d.forst && d.forst !== d.oppna[0] ? <>, och tidigast öppnar {d.forst.a.namn} klockan {kl(d.forst.oppnar)}</> : ""}.</>}</p>
+        : <p>Ingen kedja har publicerat tider för {d.kort} ännu.</p>}
+      {d.oppna.length > 0 && d.oppna.length <= 20 && <div class="tabell"><table>
+        <thead><tr><th>Apotek med öppet {d.kort}</th><th>Kommun</th><th class="num">Tid</th></tr></thead>
+        <tbody>{d.oppna.map((x) => <tr><td>{x.a.namn}</td><td><a href={`/${x.a.kommunSlug}/`}>{x.a.kommun}</a></td><td class="num">{x.tid}</td></tr>)}</tbody>
+      </table></div>}
+      {d.oppna.length > 20 && <div class="tabell"><table>
+        <thead><tr><th>Öppet längst {d.kort}</th><th>Kommun</th><th class="num">Tid</th></tr></thead>
+        <tbody>{d.oppna.slice(0, 10).map((x) => <tr><td>{x.a.namn}</td><td><a href={`/${x.a.kommunSlug}/`}>{x.a.kommun}</a></td><td class="num">{x.tid}</td></tr>)}</tbody>
+      </table></div>}
+    </>
+  ))}
+  <p>Mellandagarna 27–30 december har {mellanPubl ? st(mellanPubl, "apotek", "apotek") : "inga apotek"} publicerat avvikande tider för. Övriga har inte lagt ut något särskilt för de dagarna ännu.</p>
+
+  <h2 id="stader">Jul och nyår i de största städerna</h2>
+  <p>Antal apotek med öppet av dem som publicerat tider för dagen. "–" betyder att inget apotek i staden publicerat något för dagen ännu.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Stad</th><th class="num">Apotek</th>{DAGAR_JUL.map((d) => <th class="num">{kortRubrik(d.namn)}</th>)}</tr></thead>
+    <tbody>{stadRader.map((r) => <tr><td><a href={`/${r.k.slug}/`}>{r.k.namn}</a></td><td class="num">{r.n}</td>{r.dagar.map((x) => <td class="num">{tal(x)}</td>)}</tr>)}</tbody>
+  </table></div>
+
+  <h2 id="lan">Län för län</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Apotek</th>{DAGAR_JUL.map((d) => <th class="num">{kortRubrik(d.namn)}</th>)}</tr></thead>
+    <tbody>{lanRader.map((r) => <tr><td><a href={`/lan/${r.l.slug}/`}>{r.l.kortnamn}</a></td><td class="num">{r.n}</td>{r.dagar.map((x) => <td class="num">{tal(x)}</td>)}</tr>)}</tbody>
+  </table></div>
+
+  {dygnet.length > 0 && <>
+    <h2 id="dygnet-runt">Dygnet runt-apotek i jul</h2>
+    {dygnet.map((a) => {
+      const c = DAGAR_JUL.map((d) => tidPaDatum(a, d.iso));
+      return <>
+        <p>{a.namn} på {a.gatuadress} i {a.kommun} har ordinarie öppettid dygnet runt, alla veckans dagar. {c.some(Boolean)
+          ? <>För jul och nyår har apoteket publicerat egna tider, se tabellen.</>
+          : <>Några avvikande tider för jul och nyår har apoteket inte publicerat ännu. Kontrollera {/scheele/i.test(a.namn) ? <a href="https://www.apoteket.se/apotek/apoteket-c-w-scheele-stockholm/" rel="nofollow noopener">apotekets egen sida</a> : "apotekets egen sida"} innan du åker dit mitt i natten.</>}</p>
+        {c.some(Boolean) && <div class="tabell"><table>
+          <thead><tr>{DAGAR_JUL.map((d) => <th class="num">{kortRubrik(d.namn)}</th>)}</tr></thead>
+          <tbody><tr>{c.map((x) => <td class="num">{cell(x)}</td>)}</tr></tbody>
+        </table></div>}
+      </>;
+    })}
+    <p>Mer om nattöppet finns på sidan <a href="/dygnet-runt/">nattöppet apotek</a>.</p>
+  </>}
+
+  <h2 id="sjukhus">Sjukhusapotek i jul</h2>
+  <p>{sjhRader.length
+    ? <>{sjhRader.length} av {sjh.length} sjukhusapotek har publicerat jul- och nyårstider, och {sjhJulafton} av dem har öppet på julafton. Sjukhusapoteken är vanliga apotek som alla kan handla på.</>
+    : <>Inget av de {sjh.length} sjukhusapoteken har publicerat jul- och nyårstider ännu.</>} Vi känner igen ett sjukhusapotek på att namnet eller adressen nämner sjukhuset, så något kan saknas. Alla finns på sidan <a href="/sjukhusapotek/">apotek på sjukhuset</a>.</p>
+  {sjhRader.length > 0 && <div class="tabell"><table>
+    <thead><tr><th>Apotek</th>{DAGAR_JUL.map((d) => <th class="num">{kortRubrik(d.namn)}</th>)}</tr></thead>
+    <tbody>{sjhRader.map(({ a, celler }) => <tr><td>{a.namn}<br /><small><a href={`/${a.kommunSlug}/`}>{a.kommun}</a></small></td>{celler.map((c) => <td class="num">{cell(c)}</td>)}</tr>)}</tbody>
+  </table></div>}
+
+  <h2 id="stangt">Om alla apotek har stängt</h2>
+  <ul>
+    <li><strong>1177</strong> – sjukvårdsrådgivning dygnet runt, också på juldagen och nyårsdagen. Sjuksköterskan kan bedöma om det kan vänta eller var du ska söka vård.</li>
+    <li><strong>112</strong> – vid akut sjukdom, skada eller livshotande förgiftning.</li>
+    <li><strong>010-456 67 00</strong> – Giftinformationscentralen, vid misstänkt förgiftning som inte är livshotande.</li>
+  </ul>
+  <p class="kalla">Källa: <a href="https://www.1177.se/om-1177/nar-du-ringer-1177/" rel="nofollow noopener">1177</a> och <a href="https://giftinformation.se/" rel="nofollow noopener">Giftinformationscentralen</a>.</p>
+  <p>Ett e-recept kan hämtas ut på andra apotek än det du brukar gå till, så det går att välja ett som har öppet under helgerna. Se <a href="/guider/hamta-ut-recept/">hämta ut recept</a>.</p>
+
   {perLan.length > 0
     ? <>
-      <h2>Alla apotek med publicerade jul- och nyårstider</h2>
-      <div class="lank-rad">{perLan.map((x) => <a href={`#${x.l.slug}`}>{x.l.kortnamn} ({x.rader.length})</a>)}</div>
+      <h2 id="alla">Alla apotek med publicerade jul- och nyårstider</h2>
+      <div class="lank-rad">{perLan.map((x) => <a href={`#lan-${x.l.slug}`}>{x.l.kortnamn} ({x.rader.length})</a>)}</div>
       {perLan.map(({ l, rader: r }) => (
         <>
-          <h3 id={l.slug}>{l.namn}</h3>
+          <h3 id={`lan-${l.slug}`}>{l.namn}</h3>
           <div class="tabell"><table>
-            <thead><tr><th>Apotek</th>{DAGAR_JUL.map((d) => <th class="num">{d.namn.replace("Trettondedag jul", "Trettondag").replace("Annandag jul", "Annandag")}</th>)}</tr></thead>
-            <tbody>{r.map(({ a, celler }) => <tr><td>{a.namn}<br /><small><a href={`/${a.kommunSlug}/`}>{a.kommun}</a></small></td>{celler.map((c) => <td class="num">{cell(c)}</td>)}</tr>)}</tbody>
+            <thead><tr><th>Apotek</th>{DAGAR_JUL.map((d) => <th class="num">{kortRubrik(d.namn)}</th>)}</tr></thead>
+            <tbody>{r.map(({ a, celler }) => <tr><td>{a.lank ? <a href={a.lank} rel="nofollow noopener">{a.namn}</a> : a.namn}<br /><small><a href={`/${a.kommunSlug}/`}>{a.kommun}</a></small></td>{celler.map((c) => <td class="num">{cell(c)}</td>)}</tr>)}</tbody>
           </table></div>
         </>
       ))}
-      <p class="kalla">"–" betyder att apoteket inte publicerat tider för dagen ännu.</p>
+      <p class="kalla">"–" betyder att apoteket inte publicerat någon tid för dagen ännu. Apotekets namn länkar till dess sida på apoteken.nu med alla öppettider.</p>
     </>
     : <p>Inga apotek har publicerat sina jul- och nyårstider ännu.</p>}
 
+  {jullen && <p>Söker du Apoteket Jullen? Det ligger i {jullen.kommun} – se <a href={`/${jullen.kommunSlug}/`}>apotek i {jullen.kommun}</a>.</p>}
+  <p>Vanliga helger: <a href="/sondagsoppet/">helgöppet apotek</a>, stad för stad.</p>
   <Faq fragor={fragor} />
-  <p class="akut"><strong>Behöver du vård i jul?</strong> Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112.</p>
   <OppetNuJour slot="skript" />
 </Layout>

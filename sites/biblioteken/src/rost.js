@@ -1,113 +1,135 @@
 // biblioteken.nu:s egen röst för katalogmallarna (se packages/core/src/rost.js).
 // Vinkel: folkbiblioteken som en del av kommunen – huvudbibliotek, filialer och hur tätt biblioteken ligger.
+//
+// Våg 1 (SEO-plan avsnitt 10, 2026-12-02): meningar som stod på hundratals sidor med samma byggnad är borta.
+// Siffror som är likadana för alla kommuner visas i tabeller; i löptext står bara det som faktiskt sticker ut för
+// just den kommunen (topp eller botten tio procent i landet). Sidor med en fördjupning (src/data/fordjupning)
+// får egen titel, eget svar och egen beskrivning därifrån.
 
-import { talText, veckoSammanfattning, kmText as km2, talText as tt2, tolkaIntervall } from "@natverk/core/katalog.js";
-const sonText = (e) => veckoSammanfattning({ sun: e.oppettider.sun }).replace(/^sön /, "");
-const tolkSon = (x) => (tolkaIntervall(x.oppettider?.sun) ?? []).length > 0;
+import { talText as tt2 } from "@natverk/core/katalog.js";
+import { fordjupning, meningarAv } from "./lib/fordjupning.js";
 
-// KB-statistiken på kommunsidorna (components/KbKommun.astro). Meningarna väljs efter vad siffrorna visar:
-// samma mening dyker bara upp när kommunens tal hamnar i samma läge mot riket, inte som fast mall.
 const tal1 = (x) => (x == null ? "–" : x.toFixed(1).replace(".", ","));
 const tal0 = (x) => (x == null ? "–" : String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " "));
-const lage = (v, ref) => {
-  if (v == null || !ref) return null;
-  const q = v / ref;
-  return q >= 1.3 ? "långt över" : q >= 1.08 ? "över" : q > 0.92 ? "ungefär som" : q > 0.7 ? "under" : "långt under";
+
+// Ett mått per rad: hur det formateras, och en egen mening för när kommunen hör till de högsta respektive lägsta
+// tio procenten i landet. Varje mening kan alltså bara stå på ungefär var tionde kommunsida.
+const MATT = {
+  besok: {
+    hog: ({ K, v, p, N, AR }) => `${K} hör till kommunerna med flest biblioteksbesök per invånare: ${tal1(v)} under ${AR}, plats ${p} av ${N}.`,
+    lag: ({ v, p, N, AR }) => `Besöken per invånare är få jämfört med andra kommuner – ${tal1(v)} under ${AR}, plats ${p} av ${N}.`,
+  },
+  lan: {
+    hog: ({ K, v, R }) => `Invånarna i ${K} lånar mer än nästan alla andra, ${tal1(v)} fysiska lån per person mot ${tal1(R)} i riket.`,
+    lag: ({ v, R }) => `Utlåningen är låg: ${tal1(v)} fysiska lån per invånare, att jämföra med ${tal1(R)} i landet.`,
+  },
+  aktiva: {
+    hog: ({ v, p, N }) => `Andelen aktiva låntagare, ${tal0(v)} procent av befolkningen, är bland de högsta i landet (plats ${p} av ${N}).`,
+    lag: ({ v }) => `Bara ${tal0(v)} procent av invånarna lånade något under året, en av de lägsta andelarna i Sverige.`,
+  },
+  barnLan: {
+    hog: ({ K, v, p }) => `Barn och unga i ${K} lånar flitigt: ${tal1(v)} tryckta barn- och ungdomsböcker per invånare under 18 år, plats ${p} i landet.`,
+    lag: ({ v, p, N }) => `Utlåningen av barn- och ungdomsböcker ligger lågt, ${tal1(v)} per invånare under 18 år (plats ${p} av ${N}).`,
+  },
+  eLan: {
+    hog: ({ v, R }) => `E-böcker och e-ljudböcker används ovanligt mycket – ${tal0(v)} lån per 1 000 invånare, ${tal1(v / R)} gånger rikets nivå. Så höga tal kan också bero på att kommunen räknat annorlunda än andra.`,
+    lag: ({ v, R }) => `E-boksutlåningen är liten, ${tal0(v)} lån per 1 000 invånare där riket har ${tal0(R)}.`,
+  },
+  fjarr: {
+    hog: ({ v, p, N }) => `Fjärrlånen från andra bibliotek är många: ${tal1(v)} per 1 000 invånare ger plats ${p} av ${N}.`,
+    lag: ({ v, R }) => `Få böcker beställs som fjärrlån, ${tal1(v)} per 1 000 invånare mot ${tal1(R)} i riket.`,
+  },
+  kostnad: {
+    hog: ({ v, p, N }) => `Kommunen lägger mer på biblioteken än de flesta: ${tal0(v)} kronor per invånare, plats ${p} av ${N}.`,
+    lag: ({ v, p, N }) => `Biblioteken drivs med små medel jämfört med andra kommuner, ${tal0(v)} kronor per invånare och plats ${p} av ${N}.`,
+  },
+  arsverken: {
+    hog: ({ v, R }) => `Personaltätheten är hög med ${tal1(v)} årsverken per 10 000 invånare; snittet i riket är ${tal1(R)}.`,
+    lag: ({ v, R }) => `Personalen är liten i förhållande till befolkningen, ${tal1(v)} årsverken per 10 000 invånare mot ${tal1(R)} i riket.`,
+  },
+  stallen: {
+    hog: ({ K, v }) => `Med ${tal1(v)} bemannade serviceställen per 10 000 invånare har ${K} ett av landets tätaste biblioteksnät.`,
+    lag: ({ v, R }) => `Nätet av bemannade bibliotek är glest – ${tal1(v)} serviceställen per 10 000 invånare, där riket har ${tal1(R)}.`,
+  },
+  aktiviteter: {
+    hog: ({ v, p, N }) => `Programutbudet är stort: ${tal1(v)} programtillfällen per 1 000 invånare, plats ${p} av ${N}.`,
+    lag: ({ v }) => `Programverksamheten är liten med ${tal1(v)} tillfällen per 1 000 invånare.`,
+  },
+  timmar: {
+    hog: ({ v }) => `Huvudbiblioteket har en av de längsta öppettiderna i landet, ${tal0(v)} timmar i veckan enligt KB.`,
+    lag: ({ v, R }) => `Huvudbibliotekets öppettid är kort jämfört med andra kommuner: ${tal0(v)} timmar i veckan, där mittenkommunen har ${tal0(R)}.`,
+  },
 };
-const platsText = (p) => (p ? (p.plats <= 10 ? `bland de tio högsta i landet (plats ${p.plats} av ${p.av})` : p.plats > p.av - 10 ? `bland de tio lägsta (plats ${p.plats} av ${p.av})` : `plats ${p.plats} av ${p.av}`) : "");
-const lista = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
-const miljoner = (kr) => (kr >= 1e7 ? tal0(kr / 1e6) : tal1(kr / 1e6));
 
 const KB_TEXT = {
   rubrik: {
-    anvandning: (k) => `Besök och lån i ${k.namn}`,
-    nat: (k) => `Huvudbibliotek, filialer och bokbuss i ${k.namn}`,
-    tider: () => "Kvällar, helger och meröppet",
-    digitalt: () => "E-böcker och fjärrlån",
-    pengar: () => "Kostnad, personal och program",
+    siffror: (k) => `Biblioteken i ${k.namn} i siffror`,
+    utmarker: (k) => `Utmärkande för ${k.namn}`,
     tabell: (k) => `${k.namn} bredvid grannarna`,
+    enhet: (k) => `${k.namn} i KB:s statistik`,
   },
-  anvandning: ({ k, r, t, R, AR, p, grannar }) => {
-    const s = [];
-    if (t.besok != null) s.push(`Under ${AR} registrerade kommunens bemannade bibliotek ${tal0(r.besok)} besök. Det blir ${tal1(t.besok)} per invånare, ${lage(t.besok, R.besok)} rikets ${tal1(R.besok)}${p.besok ? ` och ${platsText(p.besok)}` : ""}.`);
-    else s.push(`${k.namn} lämnade inga besökssiffror till KB för ${AR}, så besöken kan inte jämföras.`);
-    if (t.lan != null) {
-      const fler = t.besok != null && t.lan > t.besok * 1.15, farre = t.besok != null && t.lan < t.besok * 0.85;
-      s.push(fler
-        ? `Utlånen är fler än besöken: ${tal0(r.lan_fysiska)} fysiska lån, eller ${tal1(t.lan)} per invånare. Många lånar alltså flera saker per gång eller lånar om hemifrån.`
-        : farre
-          ? `Lånen är färre än besöken – ${tal1(t.lan)} fysiska lån per invånare – så många kommer för att sitta, studera, använda datorer eller gå på program snarare än för att låna.`
-          : `Fysiska lån: ${tal0(r.lan_fysiska)} under året, ${tal1(t.lan)} per invånare mot ${tal1(R.lan)} i landet som helhet.`);
+  // Högst tre meningar: de mått där kommunen ligger längst ut i landets fördelning (topp/botten 10 %).
+  utmarker: ({ k, t, R, AR, plats }) => {
+    const kand = [];
+    for (const [falt, m] of Object.entries(MATT)) {
+      const p = plats(falt);
+      const v = t[falt];
+      if (!p || v == null) continue;
+      const ref = falt === "timmar" ? R.medianTimmar : R[falt];
+      const andel = p.plats / p.av;
+      if (andel <= 0.1) kand.push({ hur: andel, text: m.hog({ K: k.namn, v, R: ref, p: p.plats, N: p.av, AR }) });
+      else if (andel > 0.9) kand.push({ hur: 1 - andel + 1 / p.av, text: m.lag({ K: k.namn, v, R: ref, p: p.plats, N: p.av, AR }) });
     }
-    if (t.aktiva != null && t.aktiva < 90) s.push(`${tal0(r.aktiva_lantagare)} personer räknades som aktiva låntagare, alltså ${tal0(t.aktiva)} procent av befolkningen (riket: ${tal0(R.aktiva)} procent).`);
-    if (t.barnLan != null) s.push(`Tryckta barn- och ungdomsböcker lånades ut ${tal1(t.barnLan)} gånger per invånare under 18 år.`);
-    const g = grannar.filter((x) => x.t?.lan != null);
-    if (g.length >= 2) {
-      const hog = [...g].sort((a, b) => b.t.lan - a.t.lan)[0], lag = [...g].sort((a, b) => a.t.lan - b.t.lan)[0];
-      s.push(t.lan != null && t.lan > hog.t.lan
-        ? `Ingen av grannkommunerna lånar lika mycket per invånare – närmast kommer ${hog.namn} med ${tal1(hog.t.lan)}.`
-        : t.lan != null && t.lan < lag.t.lan
-          ? `Alla grannkommuner lånar mer per invånare, från ${tal1(lag.t.lan)} i ${lag.namn} till ${tal1(hog.t.lan)} i ${hog.namn}.`
-          : `Bland grannarna lånar ${hog.namn} mest (${tal1(hog.t.lan)} per invånare) och ${lag.namn} minst (${tal1(lag.t.lan)}).`);
-    }
-    return s;
+    return kand.sort((a, b) => a.hur - b.hur).slice(0, 3).map((x) => x.text);
   },
-  nat: ({ k, t, R, huvud, filialer, ovriga }) => {
-    const s = [];
-    if (huvud) s.push(`Huvudbiblioteket är <a href="${huvud.href}">${huvud.namn}</a>${filialer.length ? `, och i vår katalog finns ${filialer.length === 1 ? "en filial" : `${filialer.length} filialer`} till: ${lista(filialer.slice(0, 8).map((e) => e.namn))}${filialer.length > 8 ? " med flera" : ""}` : ". Kommunen har inga filialer i vår katalog"}.`);
-    else if (ovriga.length) s.push(`Vår katalog har ${ovriga.length === 1 ? "ett bibliotek" : `${ovriga.length} bibliotek`} i ${k.namn} men inget som är märkt som huvudbibliotek.`);
-    if (t.bemannade) s.push(`Till KB redovisade kommunen ${t.bemannade === 1 ? "ett bemannat serviceställe" : `${t.bemannade} bemannade serviceställen`}${t.integrerade ? `, varav ${t.integrerade} ${t.integrerade === 1 ? "är ett integrerat folk- och skolbibliotek" : "är integrerade folk- och skolbibliotek"}` : ""}. Det är ${tal1(t.stallen)} per 10 000 invånare, ${lage(t.stallen, R.stallen)} rikets ${tal1(R.stallen)}.`);
-    if (t.bokbussar) s.push(`${t.bokbussar === 1 ? "En bokbuss" : `${t.bokbussar} bokbussar`} ${t.hallplatser ? `stannar vid ${tal0(t.hallplatser)} fasta hållplatser` : "kör ut i kommunen"} – ${R.medBokbuss} av landets ${R.antal} kommuner har bokbuss, bokbåt eller liknande.`);
-    if (t.obemannade) s.push(`Dessutom finns ${tal0(t.obemannade)} obemannade utlåningsställen, till exempel bokdepåer på äldreboenden eller i föreningslokaler.`);
-    return s;
-  },
-  tider: ({ k, r, t, R, sondag, medTider }) => {
-    const s = [];
-    const merH = r.meroppet_huvud ?? 0;
-    if (t.timmar != null) {
-      s.push(`Enligt KB har biblioteket med längst öppettid i ${k.namn} öppet ${tal0(t.timmar)} timmar i veckan${merH ? `, varav ${tal0(merH)} som meröppet utan personal` : ""}. Mitten bland landets kommuner ligger på ${tal0(R.medianTimmar)} timmar.`);
-      s.push(t.kvallHelg ? `${tal0(t.kvallHelg)} av timmarna ligger efter klockan 18 eller på lördag och söndag.` : `Inga av de timmarna ligger efter klockan 18 eller på helger, enligt kommunens svar till KB.`);
-    }
-    if (t.meroppet > 0) s.push(`Räknat över alla serviceställen har kommunen ${tal0(t.meroppet)} meröppna timmar i veckan – ${R.medMeroppet} kommuner har meröppet någonstans. <a href="/guider/meroppet-bibliotek/">Så fungerar meröppet</a>.`);
-    else if (t.timmar != null) s.push(`Meröppet, där låntagare själva låser upp med kort och pinkod, fanns inte i kommunen enligt KB. ${R.medMeroppet} av landets kommuner har det.`);
-    if (medTider > 0) s.push(sondag.length ? `I våra öppettider har ${lista(sondag.slice(0, 5).map((e) => e.namn))} öppet på söndagar.` : `Inget av kommunens bibliotek har söndagsöppet enligt de tider vi har.`);
-    return s;
-  },
-  digitalt: ({ r, t, R, AR }) => {
-    const s = [];
-    if (t.eLan != null) s.push(`Invånarna lånade ${tal0(r.e_nedladdningar)} e-böcker och e-ljudböcker under ${AR}, ${tal0(t.eLan)} per 1 000 invånare. Snittet i landet är ${tal0(R.eLan)}, så kommunen ligger ${lage(t.eLan, R.eLan)} riket.${t.eLan > 3 * R.eLan ? " Så höga tal beror ofta på att kommunen räknat nedladdningar eller sökningar på ett annat sätt än andra, så jämför med försiktighet." : ""}${t.emedia != null && t.media != null ? ` Biblioteket lade ${tal1(t.emedia)} kronor per invånare på e-medier och ${tal1(t.media)} kronor på fysiska medier.` : ""} <a href="/guider/e-bocker-och-ljudbocker/">Låna e-böcker och ljudböcker</a>.`);
-    if (t.fjarr != null) s.push(`Fjärrinlånen – böcker som biblioteket beställt från andra bibliotek åt sina låntagare – var ${tal0(r.fjarrinlan)}, eller ${tal1(t.fjarr)} per 1 000 invånare (riket ${tal1(R.fjarr)}). <a href="/guider/fjarrlan/">Om fjärrlån</a>.`);
-    return s;
-  },
-  pengar: ({ r, t, R, p }) => {
-    const s = [];
-    if (t.kostnad != null) s.push(`Driften kostade ${miljoner(r.driftskostnad)} miljoner kronor, ${tal0(t.kostnad)} kronor per invånare – ${lage(t.kostnad, R.kostnad)} rikets ${tal0(R.kostnad)} kronor${p.kostnad ? ` och ${platsText(p.kostnad)}` : ""}.`);
-    if (t.arsverken != null) s.push(`Personalen motsvarade ${tal1(r.arsverken)} årsverken, ${tal1(t.arsverken)} per 10 000 invånare.`);
-    if (r.aktiviteter) {
-      const delar = [r.sagostunder && `${tal0(r.sagostunder)} sagostunder`, r.forfattarbesok && `${tal0(r.forfattarbesok)} författarbesök`, r.datakurser && `${tal0(r.datakurser)} tillfällen med it-hjälp`].filter(Boolean);
-      s.push(`Programmet bestod av ${tal0(r.aktiviteter)} tillfällen${r.aktiviteter_barn ? `, ${tal0((100 * r.aktiviteter_barn) / r.aktiviteter)} procent för barn och unga` : ""}${delar.length ? `, bland annat ${lista(delar)}` : ""}.`);
-    }
-    return s;
-  },
-  tabellNot: ({ AR }) => `Siffrorna gäller ${AR} och kommer från Kungliga bibliotekets officiella biblioteksstatistik. Länet och riket är summor delade med invånarna i de kommuner som redovisat uppgiften.`,
-  faq: ({ k, r, t, R, AR }) => [
-    t.besok != null && { fraga: `Hur många besöker biblioteken i ${k.namn}?`, svar: `${tal0(r.besok)} besök under ${AR}, enligt KB. Det är ${tal1(t.besok)} per invånare; snittet i Sverige är ${tal1(R.besok)}.` },
-    t.timmar != null && { fraga: `Har biblioteket i ${k.namn} meröppet?`, svar: t.meroppet > 0 ? `Ja. Kommunen redovisade ${tal0(t.meroppet)} timmar meröppet i veckan till KB för ${AR}. Då kommer du in med lånekort och pinkod när personalen inte är där.` : `Nej, inte enligt kommunens svar till KB för ${AR}.` },
-  ].filter(Boolean),
+  tabellNot: ({ AR }) => `Källa: Kungliga biblioteket, Bibliotek ${AR}; länet och riket är summor delade med invånarna i de kommuner som redovisat uppgiften, och platsen räknas bland kommuner med uppgift.`,
+  faq: () => [],
+};
+
+// Våg 2: i städer där sökningarna på stadsbiblioteket är många samlas de på EN sida (stadsbibliotekets enhetssida).
+// Kommunsidan länkar dit med texten "Stadsbiblioteket i X" och har en egen titel om alla bibliotek i kommunen.
+// Uppsala, Lund och Halmstad saknas med avsikt: deras kommunsidor är kontrollsidor i test biblioteken-v1.
+export const STADSBIBLIOTEK = {
+  "/umea/": { href: "/umea/umea-stadsbibliotek/", stad: "Umeå", not: "ligger på plan 2–4 i kulturhuset Väven vid Umeälven" },
+  "/karlstad/": { href: "/karlstad/karlstads-stadsbibliotek/", stad: "Karlstad", not: "finns tillfälligt i Arkaden på Östra Torggatan 9 medan Bibliotekshuset byggs om" },
+  "/jonkoping/": { href: "/jonkoping/jonkopings-stadsbibliotek/", stad: "Jönköping", not: "ligger på Dag Hammarskjölds plats 1 i centrala Jönköping" },
+  "/stockholm/": { href: "/stockholm/stockholms-stadsbibliotek/", stad: "Stockholm", not: "är stängt för renovering och planeras öppna för besökare i början av 2028" },
+  "/malmo/": { href: "/malmo/malmo-stadsbibliotek/", stad: "Malmö", not: "ligger på Kung Oscars väg 11 vid Slottsparken" },
+  "/goteborg/": { href: "/goteborg/goteborgs-stadsbibliotek/", stad: "Göteborg", not: "ligger på Götaplatsen 3" },
+  "/vaxjo/": { href: "/vaxjo/vaxjo-stadsbibliotek/", stad: "Växjö", not: "ligger på Västra Esplanaden 7" },
+  "/orebro/": { href: "/orebro/orebro-bibliotek/", stad: "Örebro", not: "ligger i Kulturkvarteret, med besöksadress Fabriksgatan 4" },
+  "/helsingborg/": { href: "/helsingborg/helsingborgs-stadsbibliotek/", stad: "Helsingborg", not: "finns på Carl Krooks gata 24" },
 };
 
 export const ROST = {
   kb: KB_TEXT,
-  enhetTitel: ({ titelNamn: n, plats, harOrt, vs }) => [
+  enhetTitel: ({ e, titelNamn: n, plats, harOrt, vs }) => [
+    fordjupning(e.href)?.titel,
     `${n}${harOrt ? "" : `, ${plats}`}: ${vs ? "öppettider veckan" : "adress"}`,
     `${n}: ${vs ? "öppettider" : "adress"}`,
   ],
   enhetSvar: ({ e, adress, plats, kommun }) =>
+    fordjupning(e.href)?.svar ??
     `${e.namn} är ett av folkbiblioteken i ${kommun.namn}${kommun.enheter.length > 1 ? ` (${kommun.enheter.length} totalt)` : ""} och finns på ${adress || plats}.`,
-  enhetBesk: ({ kommun }) => ["Veckans öppettider och kontaktuppgifter.", `Alla bibliotek i ${kommun.namn}.`, "Från KB:s biblioteksdatabas."],
-  kommunTitel: ({ k, n }) => [`Bibliotek i ${k.namn}: ${n} st och deras öppettider`, `Bibliotek i ${k.namn}: ${n} st`],
-  kommunSvar: ({ k, n, orter }) => `${k.namn} kommun driver ${n === 1 ? "ett folkbibliotek" : `${n} folkbibliotek`}${orter.length > 1 ? ` på ${orter.length} orter` : ""}.`,
-  kommunBesk: ({ k }) => ["Huvudbibliotek och filialer med öppettider.", `Så tätt ligger biblioteken i ${k.namn} jämfört med landet.`, "Källa: KB:s biblioteksdatabas."],
+  enhetBesk: ({ e, kommun }) => {
+    const fd = fordjupning(e.href);
+    // Core inleder redan beskrivningen med namn och adress; upprepa dem inte.
+    const utanUpprepning = (s) => (s.startsWith(e.namn) ? "Biblioteket" + s.slice(e.namn.length) : s)
+      .replace(e.gatuadress ? ` på ${e.gatuadress}` : /^$/, "").replace(/^Biblioteket,? /, "Biblioteket ");
+    return fd ? meningarAv(fd.beskrivning).map(utanUpprepning) : ["Veckans öppettider och kontaktuppgifter.", `Alla bibliotek i ${kommun.namn}.`, "Från KB:s biblioteksdatabas."];
+  },
+  kommunTitel: ({ k, n }) => [
+    fordjupning(k.href)?.titel,
+    STADSBIBLIOTEK[k.href] && `Bibliotek i ${k.namn} – alla ${n} med öppettider`,
+    `Bibliotek i ${k.namn}: ${n} st och deras öppettider`, `Bibliotek i ${k.namn}: ${n} st`,
+  ],
+  kommunSvar: ({ k, n, orter }) =>
+    fordjupning(k.href)?.svar ??
+    `${k.namn} kommun driver ${n === 1 ? "ett folkbibliotek" : `${n} folkbibliotek`}${orter.length > 1 ? ` på ${orter.length} orter` : ""}.`,
+  kommunBesk: ({ k }) => {
+    const fd = fordjupning(k.href);
+    return fd ? meningarAv(fd.beskrivning) : ["Huvudbibliotek och filialer med öppettider.", `Så tätt ligger biblioteken i ${k.namn} jämfört med landet.`, "Källa: KB:s biblioteksdatabas."];
+  },
   lanTitel: ({ l }) => [`Folkbibliotek i ${l.namn}: alla ${l.antal}`, `Bibliotek i ${l.kortnamn}`],
   lanSvar: ({ l, storst }) => `Länets ${l.kommuner.length} kommuner har tillsammans ${l.antal} folkbibliotek. Störst nät har ${storst[0].namn} med ${storst[0].enheter.length}.`,
   lanBesk: () => ["Antal bibliotek och invånare per bibliotek i varje kommun.", "Vilken kommun har tätast biblioteksnät?", "Källa: Kungliga biblioteket."],
@@ -122,23 +144,26 @@ export const ROST = {
     utanfor: () => "Bibliotek i grannkommunerna",
     grannar: (k) => `Bibliotek runt ${k.namn}`,
     lanTathet: () => "Täthet",
-    nara: () => "Kortast väg till ett annat bibliotek",
+    nara: () => "Bibliotek i närheten",
   },
   ordning: {
     enhet: ["tider", "slot", "kontakt", "nara", "fler"],
     kommun: ["lista", "tathet", "tidtabell", "slot"],
     lan: ["tathet", "tabell"],
   },
-  tathet: ({ t, k }) => `Ett bibliotek per ${talText(t.per)} invånare gör ${k.namn} till nummer ${t.plats} av ${t.antal} kommuner. För hela Sverige är talet ${talText(t.perRiket)}.`,
-  utanforIntro: () => "Lånekortet gäller ofta i hela regionen. De här biblioteken ligger närmast utanför kommungränsen.",
+  // Tätheten (bibliotek per invånare) står i siffertabellen. Som löptext bara när kommunen ligger i landets ytterkant.
+  tathet: ({ t, k }) => (t.plats <= 25
+    ? `${t.plats === 1 ? "Ingen kommun" : t.plats === 2 ? "Bara en kommun" : `Bara ${t.plats - 1} kommuner`} har fler bibliotek per invånare än ${k.namn}, där det går ett bibliotek på ${tt2(t.per)} invånare. I hela landet är det ett på ${tt2(t.perRiket)}.`
+    : t.plats > t.antal - 25
+      ? `Biblioteken i ${k.namn} får dela på många invånare – ${tt2(t.per)} per bibliotek, plats ${t.plats} av ${t.antal}, mot ${tt2(t.perRiket)} i landet som helhet.`
+      : null),
+  utanforIntro: () => null,
   lanTathet: ({ l, perLan, perRiket, tatast, glesast, talText: tt }) => `Ett folkbibliotek per ${tt(perLan)} invånare i ${l.namn}, jämfört med ${tt(perRiket)} i riket.${tatast && glesast ? ` ${tatast.k.namn} har tätast nät och ${glesast.k.namn} glesast.` : ""}`,
+  // Frågorna upprepade förut det som redan står i tabellerna ovanför (öppettider, närmaste bibliotek, övriga i
+  // kommunen) på hundratals sidor. Kvar är bara det som är unikt per sida.
   faq: {
-    enhet: ({ e, vs, kommun, sondag, nara }) => [
-      vs && { fraga: `När är ${e.namn} öppet?`, svar: `Biblioteket har öppet ${vs}.` },
-      sondag && { fraga: `Kan jag låna böcker på ${e.namn} en söndag?`, svar: sondag.length ? `Ja, biblioteket håller öppet ${sonText(e)} på söndagar.` : `Nej, söndagar är biblioteket stängt.${nara.find((x) => tolkSon(x.enhet)) ? ` ${nara.find((x) => tolkSon(x.enhet)).enhet.namn} har söndagsöppet.` : ""}` },
-      nara[0] && { fraga: `Hur långt är det till närmaste andra bibliotek?`, svar: `${nara[0].enhet.namn}${nara[0].enhet.kommun && nara[0].enhet.kommun !== e.kommun ? ` i ${nara[0].enhet.kommun}` : ""} ligger ${km2(nara[0].km)} från ${e.namn}.` },
+    enhet: ({ e }) => [
       e.gatuadress && { fraga: `Vilken adress har ${e.namn}?`, svar: `${e.gatuadress}${e.ort ? `, ${e.ort}` : ""}.` },
-      kommun.enheter.length > 1 && { fraga: `Vilka andra bibliotek finns i ${kommun.namn}?`, svar: kommun.enheter.filter((x) => x !== e).slice(0, 6).map((x) => x.namn).join(", ") + "." },
     ],
     kommun: ({ k, n, orter }) => [
       { fraga: `Hur många bibliotek har ${k.namn}?`, svar: `${n === 1 ? "Ett" : n} folkbibliotek${orter.length > 1 ? ` på ${orter.length} orter` : ""}.` },

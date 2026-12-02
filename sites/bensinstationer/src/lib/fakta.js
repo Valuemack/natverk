@@ -4,7 +4,9 @@
 /** Skatteverket: energiskatt och koldioxidskatt i kr per liter, bensin MK1 och diesel MK1 (diesel anges i kr/m³ hos Skatteverket). Kontrollerad 2026-11-25. */
 export const SKATTESATSER = {
   kalla: "https://www.skatteverket.se/foretag/skatterochavdrag/punktskatter/energiskatter/skattesatserochvissabelopp.4.15532c7b1442f256bae5e56.html",
-  kontrollerad: "2026-11-25",
+  kontrollerad: "2026-12-03", // alla perioder nedan stämda mot sidan igen 2026-12-03
+  energiskatter: "https://www.skatteverket.se/foretag/skatterochavdrag/punktskatter/energiskatter.4.18e1b10334ebe8bc8000843.html",
+  sankning: "https://www.skatteverket.se/foretag/skatterochavdrag/punktskatter/nyheterinompunktskatter/2026/nyheterinompunktskatter/tillfalligtsanktkoldioxidskattpabensinochdiesel.5.3129d65419ef1497c06893.html",
   perioder: [
     { fran: "2026-01-01", till: "2026-04-30", text: "1 jan–30 apr 2026", bensin: { energi: 1.52, co2: 3.27 }, diesel: { energi: 1.15, co2: 2.811 } },
     { fran: "2026-05-01", till: "2026-06-30", text: "1 maj–30 jun 2026", bensin: { energi: 0.70, co2: 3.27 }, diesel: { energi: 0.831, co2: 2.811 } },

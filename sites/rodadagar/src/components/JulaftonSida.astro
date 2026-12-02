@@ -1,0 +1,153 @@
+---
+// /julafton/ – svarar på "Är julafton en röd dag?". Skräddarsydd sida (ersätter den generella helgdagsmallen
+// för julafton). Juridiken från lag (1989:253), semesterlagen 3 a §, lag (1930:173) och arbetstidslagen;
+// avtal bara med källa (Handels). Systembolagets tider bara för år där de är publicerade.
+import Guide from "@natverk/core/Guide.astro";
+import { datum, kort, lang, veckodag, versal, isoVecka, iso, arHelg } from "@natverk/core/datum.js";
+import { HELGDAGAR, nastaForekomst } from "../lib/helgdagar.js";
+import { gruppBySlug, gruppDagar, semestertips } from "../lib/ledighet.js";
+import { KALLOR, KONTROLLERAD, SYSTEMBOLAGET, nastaVardag, bankdagFore, veckansSemesterdagar, ledigRunt, bankdag, barnbidrag, pension } from "../lib/julnyar.js";
+import { plusDagar } from "@natverk/core/datum.js";
+import { period, st, lista, datumIntervall } from "../lib/text.js";
+import { cta, icsHref } from "../lib/cta.js";
+import { SITE, IDAG, AR_LISTA, HELG_AR } from "../site.js";
+
+const PUBLICERAD = "2026-12-02";
+const h = HELGDAGAR.find((x) => x.id === "julafton");
+const jul = nastaForekomst(h, IDAG);
+const Y = jul.getUTCFullYear();
+const juldag = datum(Y, 12, 25), annandag = datum(Y, 12, 26);
+const vd = (d) => veckodag(d);
+const frist = nastaVardag(jul);
+const lon = bankdagFore(datum(Y, 12, 25));
+const vecka = veckansSemesterdagar(juldag);
+const ledig = ledigRunt(jul);
+const tips = semestertips(gruppDagar(gruppBySlug("julafton"), Y)).slice(0, 3);
+const sb = SYSTEMBOLAGET[Y];
+const bb = barnbidrag(Y, 12), pen18 = pension(Y, 12, 18), pen19 = pension(Y, 12, 19);
+const hdY = (id, y = Y) => HELGDAGAR.find((x) => x.id === id).berakna(y);
+const allhelgona = plusDagar(hdY("alla-helgons-dag"), -1);
+const andraAftnar = [
+  { id: "paskafton", namn: "Påskafton", d: hdY("paskafton"), semester: false },
+  { id: "valborg", namn: "Valborgsmässoafton", d: datum(Y, 4, 30), semester: false },
+  { id: "midsommarafton", namn: "Midsommarafton", d: hdY("midsommarafton"), semester: true },
+  { id: "allhelgona", namn: "Allhelgonaafton", d: allhelgona, semester: false },
+  { id: "julafton", namn: "Julafton", d: jul, semester: true },
+  { id: "nyarsafton", namn: "Nyårsafton", d: datum(Y, 12, 31), semester: true },
+  { id: "trettondagsafton", namn: "Trettondagsafton", d: datum(Y + 1, 1, 5), semester: false },
+];
+const sbJul = sb ? [22, 23, 24, 25, 26].map((n) => ({ d: datum(Y, 12, n), t: sb[iso(datum(Y, 12, n))] })).filter((x) => x.t) : [];
+
+// Julafton år för år: veckodag, sammanhängande ledighet och vad hela julveckan kostar i semesterdagar.
+const rader = Array.from({ length: 10 }, (_, i) => Y - 1 + i).map((y) => {
+  const d = datum(y, 12, 24);
+  const l = ledigRunt(d);
+  return { y, d, v: isoVecka(d).vecka, ledigt: l ? l.dagar : 0, sem: veckansSemesterdagar(datum(y, 12, 25)).semesterdagar };
+});
+const langst = Math.max(...rader.map((r) => r.ledigt));
+const kortast = Math.min(...rader.map((r) => r.ledigt));
+const arMed = (n) => lista(rader.filter((r) => r.ledigt === n).map((r) => String(r.y)));
+
+const avsnitt = [
+  { id: "lagen", rubrik: "Vad lagen säger om julafton" },
+  { id: "semester", rubrik: "Semesterlagen: julafton räknas som söndag" },
+  { id: "arbete", rubrik: "Har man rätt att vara ledig på julafton?" },
+  { id: "bank", rubrik: `Bankdag, lön och frister runt julafton ${Y}` },
+  ...(sbJul.length ? [{ id: "oppet", rubrik: `Systembolaget runt julafton ${Y}` }] : []),
+  { id: "aftnar", rubrik: "Julafton jämfört med andra aftnar" },
+  { id: "ar", rubrik: "Julafton år för år" },
+  { id: "historia", rubrik: "Från fyra juldagar till två" },
+  { id: "ledighet", rubrik: `Julledigheten ${Y}` },
+];
+
+const titel = "Är julafton en röd dag? Lagen, avtalen och jul " + Y;
+const beskrivning = `Nej, julafton är ingen röd dag enligt lag (1989:253). Men semesterlagen jämställer den med söndag. Julafton ${Y} är en ${vd(jul)} – så påverkar den semester, lön och bankdagar.`;
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Är julafton en röd dag?"
+  svar={`<strong>Nej.</strong> Julafton den 24 december är inte en röd dag, eftersom den saknas bland de allmänna helgdagarna i lag (1989:253). Däremot säger semesterlagen att julafton ska <strong>jämställas med söndag</strong>, så den kostar aldrig någon semesterdag, och den är varken bankdag eller sista dag för en lagstadgad frist. Julafton ${Y} är en <strong>${vd(jul)}</strong>. Juldagen (${vd(juldag)}) och annandag jul (${vd(annandag)}) är röda dagar.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Helgdagar", href: "/helgdagar/" }, { namn: "Julafton", href: "/julafton/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={KONTROLLERAD} avsnitt={avsnitt}
+  cta={cta("Röda dagar i jul och nyår", "/nyarsafton/#dag-for-dag", ["Lägg till i kalendern", icsHref(Y)], `Julafton ${Y}: ${vd(jul)} ${kort(jul)} · ingen röd dag`)}
+  relaterat={[
+    { namn: "Röda dagar i jul och nyår", href: "/nyarsafton/#dag-for-dag", text: "Dag för dag från julveckan till trettondagen" },
+    { namn: "Är nyårsafton en röd dag?", href: "/nyarsafton/", text: "Nyår, mellandagar och jullov" },
+    ...(HELG_AR.includes(Y) ? [{ namn: `Jul ${Y}`, href: `/julafton/${Y}/`, text: "Julafton, juldagen och annandag jul" }] : []),
+    ...(AR_LISTA.includes(Y + 1) ? [{ namn: `Röda dagar ${Y + 1}`, href: `/${Y + 1}/`, text: "Hela nästa år" }] : []),
+    { namn: "Lönedagar", href: "/lonedag/", text: "När kommer decemberlönen?" },
+  ]}
+  kallor={[KALLOR.helgdagslagen, KALLOR.prop1989, KALLOR.semesterlagen, KALLOR.arbetstidslagen, KALLOR.fristlagen, KALLOR.bankgirot, KALLOR.forsakringskassan, KALLOR.pensionsmyndigheten, KALLOR.handels, ...(sbJul.length ? [KALLOR.systembolaget] : []), KALLOR.wikipedia]}>
+
+  <h2 id="lagen">Vad lagen säger om julafton</h2>
+  <p>Vilka dagar som är röda bestäms av lag (1989:253) om allmänna helgdagar. Lagens första paragraf räknar upp dem: alla söndagar (däribland påskdagen och pingstdagen), nyårsdagen, trettondedag jul, första maj, juldagen, annandag jul, långfredagen, annandag påsk, Kristi himmelsfärdsdag, Sveriges nationaldag, midsommardagen och alla helgons dag. Julafton står inte med. Det är hela förklaringen till att den 24 december är svart i almanackan medan den 25 och 26 december är röda.</p>
+  <p>Lagen trädde i kraft den 1 januari 1990. Enligt regeringens proposition 1988/89:114 ersatte den tre äldre regelverk: en förordning från den 4 november 1772, lagen (1938:107) om första maj och lagen (1952:48), som bland annat flyttade midsommardagen till en lördag. Sedan dess har uppräkningen ändrats en gång: från 2005 blev nationaldagen helgdag och annandag pingst ströks (SFS 2004:1320). Julafton berördes inte då heller.</p>
+  <p>Att julafton inte är en allmän helgdag betyder inte att den saknas i lagstiftningen. Den dyker upp på andra ställen, och det är där förklaringen finns till varför så många ändå är lediga. De viktigaste är semesterlagen och lagen om beräkning av lagstadgad tid, som beskrivs nedan.</p>
+
+  <h2 id="semester">Semesterlagen: julafton räknas som söndag</h2>
+  <p>Semesterlagens 3 a § säger att lördagar och söndagar inte räknas som semesterdagar, och fortsätter: "Med söndag jämställs allmän helgdag samt midsommarafton, julafton och nyårsafton." Julafton kan alltså aldrig dras som semesterdag, oavsett vilken veckodag den infaller på.</p>
+  <p>Effekten syns tydligast när man tar ledigt hela julveckan. {Y} ligger juldagen i vecka {isoVecka(juldag).vecka}, och måndag–fredag den veckan ({kort(vecka.man)}–{kort(vecka.fre)}) kostar bara <strong>{st(vecka.semesterdagar, "semesterdag", "semesterdagar")}</strong>, eftersom julafton räknas som söndag{arHelg(juldag) ? "" : " och juldagen är röd dag"}.</p>
+  <p>Semesterlagen säger däremot ingenting om att arbetsgivaren måste ge ledigt på julafton. Jämställandet med söndag gäller bara för hur semesterdagar räknas.</p>
+
+  <h2 id="arbete">Har man rätt att vara ledig på julafton?</h2>
+  <p>Inte enligt lag. Arbetstidslagen (1982:673) nämner inte julafton alls. Den kräver att du får minst 36 timmars sammanhängande veckovila under varje period om sju dagar och att veckovilan så långt det är möjligt läggs på veckoslut, men den pekar inte ut några helgdagar eller aftnar. Om du är ledig på julafton avgörs därför av ditt kollektivavtal eller anställningsavtal och av hur arbetsgivaren lägger schemat.</p>
+  <p>Hur avtalen behandlar julafton varierar. Handelsanställdas förbund Handels beskriver sina avtal så här: i butik räknas julafton som en lördag fram till klockan 12, och därefter betalas 100 procent OB-tillägg. På lager och i e-handel ger julafton 100 procent OB hela dagen. Samma regler gäller där för nyårsafton och midsommarafton, medan påskafton på lager räknas som en vanlig lördag. Handels skriver också att OB-ersättningen inte kommer automatiskt, utan att man själv ska kontrollera att den betalas.</p>
+  <p>Andra branscher har egna avtal med andra regler. Står inget om julafton i ditt avtal är den en vanlig arbetsdag i juridisk mening, även om arbetsplatsen i praktiken håller stängt.</p>
+
+  <h2 id="bank">Bankdag, lön och frister runt julafton {Y}</h2>
+  <p>Bankgirot listar julafton bland de dagar som inte är bankdagar, tillsammans med midsommarafton och nyårsafton. Ingen betalning genomförs då, och eftersom juldagen och annandag jul är röda dagar blir det ett uppehåll på flera dagar. {Y} är nästa bankdag efter julafton <strong>{lang(frist)}</strong>.</p>
+  <p>Det påverkar decemberlönen. Den som har lön senast den 25:e får den {Y} redan <strong>{lang(lon)}</strong>, eftersom den 25:e är juldagen och julafton inte är bankdag. Fler exempel finns på sidan om <a href="/lonedag/">lönedagar</a>.</p>
+  <p>Lagen (1930:173) om beräkning av lagstadgad tid nämner julafton uttryckligen. Infaller sista dagen för en åtgärd på en söndag, annan allmän helgdag, lördag, midsommarafton, julafton eller nyårsafton får åtgärden göras nästa vardag. En frist som går ut på julafton {Y} kan därför klaras ända till {lang(frist)}. Vissa lagar har egna fristregler, så kontrollera alltid vad som gäller i ditt ärende.</p>
+
+  <h3>Utbetalningar från myndigheter före jul {Y}</h3>
+  <ul>
+    <li><strong>Barnbidraget</strong> betalas av Försäkringskassan senast den 20:e och kommer på fredagen när den 20:e är en lördag eller söndag. I december {Y} kommer det {lang(bb)}.</li>
+    <li><strong>Pensionen</strong> från Pensionsmyndigheten kommer den 18:e eller 19:e beroende på födelsedag. Lördag flyttas till fredagen före och söndag till måndagen efter. I december {Y} blir det {iso(pen18) === iso(pen19) ? `${lang(pen18)} för alla` : `${lang(pen18)} respektive ${lang(pen19)}`}.</li>
+    <li><strong>Föräldrapenning och underhållsstöd</strong> betalas den 25:e. När den 25:e är juldagen kommer pengarna tidigare: Försäkringskassan betalade 2025 ut dem redan den 23 december.</li>
+  </ul>
+
+  <h2 id="aftnar">Julafton jämfört med andra aftnar</h2>
+  <p>Svenska almanackor har flera aftnar, men bara tre av dem nämns i semesterlagen och i Bankgirots lista över dagar som inte är bankdagar. Så här ser det ut för aftnarna mellan påsk {Y} och trettondagen {Y + 1}:</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Afton</th><th>Datum</th><th>Röd dag</th><th>Som söndag i semesterlagen</th><th>Bankdag</th></tr></thead>
+    <tbody>{andraAftnar.map((a) => (
+      <tr class:list={{ markerad: a.id === "julafton" }}><td>{a.namn}</td><td>{vd(a.d)} {kort(a.d)}{a.d.getUTCFullYear() !== Y ? ` ${a.d.getUTCFullYear()}` : ""}</td><td>Nej</td>
+        <td>{a.semester ? "Ja" : "Nej"}</td><td>{bankdag(a.d) ? "Ja" : "Nej"}</td></tr>
+    ))}</tbody>
+  </table></div>
+  <p>Påskafton infaller alltid på en lördag och är därför aldrig bankdag, men den står inte i semesterlagen. Valborgsmässoafton, allhelgonaafton och trettondagsafton är helt vanliga dagar i lagens mening{andraAftnar.filter((a) => !a.semester && bankdag(a.d)).length ? `, och ${Y} är ${lista(andraAftnar.filter((a) => !a.semester && bankdag(a.d)).map((a) => a.namn.toLowerCase()))} bankdagar` : ""}. Julafton hör till samma grupp som midsommarafton och nyårsafton: ingen röd dag, men i praktiken behandlad som en söndag i semesterlagen, fristlagen och betalsystemet.</p>
+
+  {sbJul.length > 0 && (
+    <>
+      <h2 id="oppet">Systembolaget runt julafton {Y}</h2>
+      <p>Systembolaget publicerar sina tider för helgerna i förväg. Så här står det på deras sida för dagarna runt julafton (lokala avvikelser kan förekomma):</p>
+      <div class="tabell"><table>
+        <thead><tr><th>Dag</th><th>Systembolaget</th></tr></thead>
+        <tbody>{sbJul.map(({ d, t }) => <tr><td>{versal(vd(d))} {kort(d)}</td><td>{t}</td></tr>)}</tbody>
+      </table></div>
+      <p>Tre dagar i rad är alltså butikerna stängda, och sista dagen att handla före julhelgen är den 23 december. Tiderna för mellandagarna och nyår finns på sidan om <a href="/nyarsafton/#dag-for-dag">jul och nyår</a>.</p>
+    </>
+  )}
+
+  <h2 id="ar">Julafton år för år</h2>
+  <p>Eftersom julafton har fast datum vandrar den genom veckodagarna. Tabellen visar hur lång den sammanhängande ledigheten blir för den som är ledig på julafton och röda dagar, och hur många semesterdagar det kostar att vara ledig måndag–fredag den vecka som juldagen ligger i.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>År</th><th>Julafton</th><th class="num">Vecka</th><th class="num">Lediga dagar i rad</th><th class="num">Semesterdagar, veckan med juldagen</th></tr></thead>
+    <tbody>{rader.map((r) => (
+      <tr class:list={{ markerad: r.y === Y }}>
+        <td>{HELG_AR.includes(r.y) ? <a href={`/julafton/${r.y}/`}>{r.y}</a> : r.y}</td><td>{versal(vd(r.d))}</td>
+        <td class="num">{r.v}</td><td class="num">{r.ledigt}</td><td class="num">{r.sem}</td>
+      </tr>
+    ))}</tbody>
+  </table></div>
+  <p>Under perioden {rader[0].y}–{rader.at(-1).y} blir julledigheten längst ({langst} dagar) {arMed(langst)}. Kortast ({kortast} dagar) blir den {arMed(kortast)}. Röda dagar som infaller på en lördag eller söndag flyttas inte till en vardag i Sverige, så då ger de ingen extra ledighet.</p>
+
+  <h2 id="historia">Från fyra juldagar till två</h2>
+  <p>Före 1772 var julen betydligt längre i almanackan. Enligt Wikipedias genomgång av helgdagar i Sverige drog förordningen den 4 november 1772 in 23 helgdagar, bland dem tredjedag och fjärdedag jul. Kvar blev juldagen och annandag jul, och det är samma två juldagar som står i dagens lag.</p>
+  <p>I Sverige är det ändå julafton som är den stora firardagen, trots att den inte står bland helgdagarna i 1989 års lag. Lagstiftaren har i stället löst det praktiska genom att nämna julafton särskilt där det spelar roll: i semesterlagen och i fristlagen.</p>
+
+  <h2 id="ledighet">Julledigheten {Y}</h2>
+  {ledig && <p>Är du ledig på julafton blir du {Y} ledig <strong>{ledig.dagar} dagar i rad</strong> utan semester, {period(ledig.fran, ledig.till)}.</p>}
+  {tips.length > 0 && (
+    <ul>{tips.map((t) => <li>Med {st(t.semesterdagar, "semesterdag", "semesterdagar")} ({datumIntervall(t.ta)}) blir julledigheten {t.dagar} dagar, {period(t.fran, t.till)}.</li>)}</ul>
+  )}
+  <p>Hela perioden fram till trettondagen, med nyårsafton och mellandagarna, finns i översikten <a href="/nyarsafton/#dag-for-dag">röda dagar i jul och nyår</a>.</p>
+</Guide>

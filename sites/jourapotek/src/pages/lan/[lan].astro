@@ -6,6 +6,8 @@ import Faq from "@natverk/core/Faq.astro";
 import { faqLd, valjTitel } from "@natverk/core/seo.js";
 import ApotekLista from "../../components/ApotekLista.astro";
 import OppetNuJour from "../../components/OppetNuJour.astro";
+import { cta } from "../../lib/cta.js";
+import { TEST_LAN } from "../../lib/vag1.js";
 import { SITE, UPPDATERAD, LAN, HELGDAGAR, senastVardag, oppetDag, efterStangning, helgStatus, klSlut, st, lista, dagText, datumText , fras } from "../../site.js";
 
 export function getStaticPaths() {
@@ -23,19 +25,26 @@ const rader = l.kommuner.map((k) => {
   const s = k.medTider.filter((a) => oppetDag(a, "sun")).sort(efterStangning("sun"))[0];
   return { k, sist, s };
 });
+// Våg 1: Stockholms län får en titel som skiljer länet från staden (/stockholm/ äger "jourapotek stockholm").
+const v1 = TEST_LAN.has(l.slug);
+const stadSida = v1 ? l.kommuner.find((k) => k.slug === l.slug) : null;
+const titel = v1
+  ? valjTitel(`Apotek i ${l.namn} – öppet sent och söndag, kommun för kommun`, `Apotek i ${l.namn} – kvällsöppet per kommun`)
+  : valjTitel(`Jourapotek ${l.kortnamn} – apotek öppet sent och söndag i ${l.namn}`, `Jourapotek ${l.kortnamn} – apotek öppet sent och söndag`, `Jourapotek ${l.kortnamn} – öppet sent och söndag`);
 const fragor = [
   { fraga: `Finns det jourapotek i ${l.namn}?`, svar: sent.length ? `${st(sent.length, "apotek", "apotek")} i ${l.namn} har öppet till klockan 21 eller senare på vardagar. Längst öppet har ${sent[0].namn} i ${sent[0].kommun}, till ${klSlut(senastVardag(sent[0]))}.` : `Inget apotek i ${l.namn} har öppet efter klockan 21. Se tabellen för vilket apotek som har öppet längst i varje kommun.` },
   { fraga: `Vilka apotek har öppet på söndag i ${l.namn}?`, svar: son.length ? `${st(son.length, "apotek", "apotek")} i ${l.namn} har öppet på söndagar, längst ${son[0].namn} i ${son[0].kommun} till ${klSlut(son[0].stanger.sun)}.` : `Inget apotek i ${l.namn} har öppet på söndagar.` },
 ];
 ---
-<Layout site={SITE} titel={valjTitel(`Jourapotek ${l.kortnamn} – apotek öppet sent och söndag i ${l.namn}`, `Jourapotek ${l.kortnamn} – apotek öppet sent och söndag`, `Jourapotek ${l.kortnamn} – öppet sent och söndag`)}
-  beskrivning={`Jourapotek i ${l.namn}: ${sent.length} apotek öppna till 21 eller senare, ${son.length} söndagsöppna. ✓ Per kommun ✓ ${h.namn} ✓ Öppet nu.`}
+<Layout site={SITE} titel={titel} cta={cta({ status: sent[0] ? `Längst öppet i länet: ${sent[0].namn}` : null })}
+  beskrivning={`${v1 ? "Apotek" : "Jourapotek"} i ${l.namn}: ${sent.length} apotek öppna till 21 eller senare, ${son.length} söndagsöppna. ✓ Per kommun ✓ ${h.namn} ✓ Öppet nu.`}
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Kommuner", href: "/kommuner/" }, { namn: l.namn, href: `/lan/${l.slug}/` }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Jourapotek i {l.namn}</h1>
+  <h1>{v1 ? `Apotek öppet sent i ${l.namn}, kommun för kommun` : `Jourapotek i ${l.namn}`}</h1>
   <p class="svar">{sent.length
     ? <><strong>{st(sent.length, "apotek", "apotek")}</strong> i {l.namn} har öppet till 21 eller senare på vardagar, längst <strong>{sent[0].namn}</strong> i {sent[0].kommun} till {klSlut(senastVardag(sent[0]))}.</>
     : <>Inget apotek i {l.namn} har öppet efter 21 på vardagar.</>} {st(son.length, "apotek", "apotek")} har öppet på söndagar.{dygnet.length > 0 && <> {lista(dygnet.map((a) => a.namn))} har öppet dygnet runt.</>}</p>
 
+  {stadSida && <p>Söker du apotek i själva staden? Se <a href={`/${stadSida.slug}/`}>jourapotek i {stadSida.namn}</a> med alla stadsdelar. Här nedan står länets {l.kommuner.length} kommuner.</p>}
   <h2>Längst öppet i varje kommun</h2>
   <div class="tabell"><table>
     <thead><tr><th>Kommun</th><th>Vardagar</th><th>Söndag</th></tr></thead>
@@ -62,5 +71,6 @@ const fragor = [
     : <p>Inga apotek i {l.namn} har publicerat öppna tider för {fras(h.namn)} ännu.</p>}
 
   <Faq fragor={fragor} />
+  {v1 && <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas publicerade öppettider, uppdaterade varje natt.</p>}
   <OppetNuJour slot="skript" />
 </Layout>

@@ -5,7 +5,9 @@ export const SITE = "https://brevladorna.se";
 export const NAMN = "Brevlådorna";
 export const ORG = { "@type": "Organization", "@id": `${SITE}/#org`, name: NAMN, url: `${SITE}/` };
 
-export type Head = { title: string; description: string; path: string; jsonld?: object[]; noindex?: boolean; ogImage?: string; lastmod?: string };
+/** Klistrad snabbknapp (islands/StickyCta.tsx): en bestämd låda som sidan handlar om och en kort status att visa direkt. */
+export type Cta = { lada?: [number, number, string, string | null, string | null, ("X" | "Y" | "1" | "2" | "3" | "4" | "5" | "U" | null)?] | null; status?: string | null };
+export type Head = { title: string; description: string; path: string; jsonld?: object[]; noindex?: boolean; ogImage?: string; lastmod?: string; cta?: Cta };
 
 /** Mallens sökväg -> brevladorna.se:s sökväg. "/brevlada" -> "/", "/brevlada/lan/x" -> "/lan/x", "/brevlada/x" -> "/x". */
 export function url(p: string): string {

@@ -229,10 +229,10 @@ export const reglerEgenPostlada: Guide = {
     },
   ],
   relaterat: [
-    { href: "/guider/brevlada-borttagen", namn: "Brevlådan är borttagen", text: "när den gula lådan på gatan försvinner" },
-    { href: "/brevlada/nara-mig", namn: "Brevlådor nära mig" },
+    { href: "/brevlada#borttagen", namn: "Brevlådan är borttagen", text: "när den gula lådan på gatan försvinner" },
+    { href: "/brevlada#hitta", namn: "Brevlådor nära mig" },
     { href: "/brevlada", namn: "Alla brevlådor i Sverige" },
-    { href: "/postombud/nara-mig", namn: "Postombud nära mig", text: "om posten hänvisas till ett ombud" },
+    { href: "/postombud#nara-mig", namn: "Postombud nära mig", text: "om posten hänvisas till ett ombud" },
     { href: "/guider/skicka-brev-till-myndighet-i-tid", namn: "Skicka brev till myndighet i tid" },
   ],
   kallor: [KALLOR.ptsfs, KALLOR.ptsRegler, KALLOR.skvPostRattAdress, KALLOR.skvLagenhetsnummer, KALLOR.ystadPostlada],

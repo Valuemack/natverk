@@ -13,6 +13,10 @@ import {
 } from "../../site.js";
 import { veckoSammanfattning, grannkommuner } from "@natverk/core/katalog.js";
 import { ingress, jamforelse, grupperadeDagar, rubrikSent, rubrikSon, rubrikAlla, helgSammanfattning, fragorFor, nApotek } from "../../lib/kommuntext.js";
+import KommunV1 from "../../components/KommunV1.astro";
+import SasongLank from "../../components/SasongLank.astro";
+import { TEST_KOMMUNER } from "../../lib/vag1.js";
+import { cta } from "../../lib/cta.js";
 
 export function getStaticPaths() {
   return KOMMUNER.map((k) => ({ params: { kommun: k.slug }, props: { k } }));
@@ -59,8 +63,10 @@ const enda = ap.length === 1 ? ap[0] : null;
 const titel = vSen >= 21 * 60
   ? valjTitel(`Jourapotek ${k.namn} – öppet till ${klSlut(vSen)}, söndag och helgdagar`, `Jourapotek ${k.namn} – öppet till ${klSlut(vSen)} och söndag`, `Jourapotek ${k.namn} – öppet till ${klSlut(vSen)}`)
   : valjTitel(`Jourapotek ${k.namn} – apotek öppet nu, sent och söndag`, `Jourapotek ${k.namn} – öppet nu och söndag`, `Jourapotek ${k.namn}`);
+// Våg 1: testkommunerna får den skräddarsydda sidan; övriga (bl.a. kontrollsidorna) behåller mallen nedan.
+const v1 = TEST_KOMMUNER.has(k.slug);
 ---
-<Layout site={SITE} titel={titel}
+{v1 ? <KommunV1 k={k} /> : <Layout site={SITE} titel={titel} cta={cta({ status: vardagSist ? `Sist öppet vardagar: ${klSlut(vSen)} · ${vardagSist.namn}` : null })}
   beskrivning={`Jourapotek i ${k.namn}: ${vardagSist ? `${vardagSist.namn} har öppet till ${klSlut(vSen)}` : `${k.apotek.length} apotek`}. ✓ Öppet nu ✓ Söndagsöppet (${son.length}) ✓ Helgdagar ✓ Närmaste alternativ. Uppdateras varje natt.`}
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Kommuner", href: "/kommuner/" }, { namn: k.namn, href: `/${k.slug}/` }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Jourapotek i {k.namn}</h1>
@@ -103,6 +109,7 @@ const titel = vSen >= 21 * 60
     <ApotekLista rader={altSent.slice(0, 2).map(({ a, km }) => ({ a, km, info: `vardagar till ${klSlut(senastVardag(a))}` }))} visaKommun />
   </>}
 
+  <SasongLank />
   <Annons plats="kommun-1" />
 
   {(son.length > 0 || altSon.length > 0) && <h2>{rSon}</h2>}
@@ -137,4 +144,4 @@ const titel = vSen >= 21 * 60
   <Faq fragor={fragor} />
   <p class="akut"><strong>1177</strong> – vårdråd<br /><strong>112</strong> – akut</p>
   <OppetNuJour slot="skript" />
-</Layout>
+</Layout>}

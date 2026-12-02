@@ -1,6 +1,8 @@
 import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
-import { laddaKatalog, veckoSammanfattning } from "@natverk/core/katalog.js";
+import { laddaKatalog, veckoSammanfattning, harOppettider } from "@natverk/core/katalog.js";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -13,19 +15,37 @@ export const KALLA = "Källor: Kungliga bibliotekets biblioteksdatabas och öppn
 
 const MAN = ["januari","februari","mars","april","maj","juni","juli","augusti","september","oktober","november","december"];
 const fran = (f) => (!f ? null : /^v\d+/.test(f) ? `vecka ${+f.slice(1)}` : `${+f.slice(3)} ${MAN[+f.slice(0, 2) - 1]}`);
+
+// Rättelser som kontrollerats mot bibliotekets egen webbplats (src/data/rattelser.json). Felaktig adress eller
+// fel öppettider är värre än saknade, så de verifierade uppgifterna går före nattens data.
+const RATTELSER = JSON.parse(readFileSync(resolve(process.cwd(), "src/data/rattelser.json"), "utf8"));
+const STANGT = { mon: "stängt", tue: "stängt", wed: "stängt", thu: "stängt", fri: "stängt", sat: "stängt", sun: "stängt" };
+const rattad = (e) => {
+  const r = RATTELSER[e.id];
+  if (!r || (r.fran && UPPDATERAD < r.fran)) return e;
+  const extra = { ...(e.extra ?? {}) };
+  if ("meroppet" in r) { extra.meroppet = r.meroppet; extra.meroppet_tider = r.meroppet_tider ?? null; }
+  if (r.stangt) extra.tillfalligt_stangt = r.stangt;
+  return { ...e, ...(r.falt ?? {}), oppettider: r.stangt ? STANGT : { ...e.oppettider, ...(r.tider ?? {}) }, extra };
+};
+
 export const KAT = laddaKatalog("data/bibliotek.json", {
-  forbered: (e) => {
+  forbered: (ra) => {
+    const e = rattad(ra);
     const x = e.extra ?? {};
     const sommar = x.oppettider_sommar, vinter = x.oppettider_vinter;
     const annan = x.oppettider_sasong === "vinter" ? sommar && { namn: "Sommartider", s: sommar } : vinter && { namn: "Vintertider", s: vinter };
-    return {
+    // Vilka enheter som får egen sida avgörs av grunddatan före rättelserna, så att rättelserna inte skapar nya URL:er.
+    return Object.defineProperty({
       ...e,
       fakta: [
+        x.tillfalligt_stangt && { namn: "Tillfälligt stängt", varde: x.tillfalligt_stangt },
         x.meroppet === true && { namn: "Meröppet", varde: x.meroppet_tider ? `Ja, ${typeof x.meroppet_tider === "string" ? x.meroppet_tider : veckoSammanfattning(x.meroppet_tider) ?? "med lånekort och PIN-kod"}` : "Ja, med lånekort och PIN-kod utanför ordinarie tider" },
         annan && annan.s.tider && { namn: annan.namn, varde: `${veckoSammanfattning(annan.s.tider) ?? ""}${annan.s.fran ? ` (${fran(annan.s.fran)}–${fran(annan.s.till)})` : ""}` },
       ].filter(Boolean),
-    };
+    }, "_ra", { value: ra, enumerable: false });
   },
+  harEgenSida: (e) => { const g = e._ra ?? e; return !!(g.gatuadress && (harOppettider(g) || g.telefon)); },
 });
 
 export const SITE = {

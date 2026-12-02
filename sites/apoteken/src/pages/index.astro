@@ -9,6 +9,8 @@ import { talText } from "@natverk/core/katalog.js";
 import { TILLSTANDSHAVARE, KEDJESTATS, KOMMUNLAGE, TILLSTAND_AR, pct } from "../guide.js";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA, IDAG } from "../site.js";
 import { KEDJOR, BUTIKER, nyckeltal } from "../grupper.js";
+import { NARMAST } from "../cta.js";
+import { matt, kl, dagText, datumText, RIKET } from "../apotek.js";
 
 const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
 const n = KAT.enheter.length;
@@ -28,6 +30,18 @@ const kedjeOrter = KOMMUNLAGE.filter((x) => x.kedjor.size === flestKedjor).map((
 const tider = nyckeltal(KAT.enheter);
 const forraAret = String(IDAG.getUTCFullYear() - 1);
 const nyaTillstand = TILLSTAND_AR.find(([ar]) => ar === forraAret)?.[1] ?? null;
+// Öppettider (för "apotek öppettider", "apoteket öppettider", "apotek öppet nu"): räknat ur kedjornas tider.
+const medTider = KAT.enheter.filter((e) => matt(e).kand);
+const senastAlla = [...medTider].filter((e) => matt(e).sentVardag != null).sort((a, b) => matt(b).sentVardag - matt(a).sentVardag);
+const dygnetRunt = medTider.filter((e) => matt(e).dygnet);
+const VARD = ["mon", "tue", "wed", "thu", "fri"];
+const vardagT = (e) => { const t = VARD.map((d) => dagText(e.oppettider?.[d])); return t.every((x) => x === t[0]) ? t[0] : null; };
+const vanligast = (lista, f) => [...lista.reduce((m, e) => { const v = f(e); return v ? m.set(v, (m.get(v) ?? 0) + 1) : m; }, new Map())].sort((a, b) => b[1] - a[1])[0] ?? null;
+const kedjeTider = KEDJOR.map((k) => {
+  const med = k.enheter.filter((e) => matt(e).kand);
+  return { k, med: med.length, sondag: med.filter((e) => matt(e).sondag).length, kvall: med.filter((e) => (matt(e).sentVardag ?? 0) >= 20 * 60).length, vardag: vanligast(med, vardagT), lordag: vanligast(med, (e) => dagText(e.oppettider.sat)) };
+});
+const hamtad = KAT.enheter.map((e) => e.uppdaterad).filter(Boolean).sort().at(-1);
 
 const fragor = [
   tre.length >= 3 && { fraga: "Vilken apotekskedja har flest apotek?", svar: `${tre[0].namn} med ${talText(tre[0].n)} apotek. Därefter kommer ${tre[1].namn} (${talText(tre[1].n)}) och ${tre[2].namn} (${talText(tre[2].n)}).${fristaende ? ` ${talText(fristaende.n)} apotek drivs utan kedja.` : ""}` },
@@ -35,13 +49,19 @@ const fragor = [
   { fraga: "Vem ger tillstånd att driva apotek?", svar: `Läkemedelsverket. I registret står ${TILLSTANDSHAVARE.length} bolag som tillståndshavare för apoteken som tar emot kunder.${nyaTillstand ? ` Under ${forraAret} fick ${nyaTillstand} apotek sitt nu gällande tillstånd.` : ""}` },
 ].filter(Boolean);
 ---
-<Layout site={SITE} titel="Apotek nära dig – alla apotek i Sverige med adress och kedja"
-  beskrivning={`Hitta ${ORD.plur} nära dig – alla ${n} i Sverige med adress, telefon, kedja och tillståndshavare. ✓ Närmaste ${ORD.sing} ✓ Läkemedelsverkets register ✓ Avstämt varje natt.`}
-  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Apotek nära dig – adress, kedja och vem som driver det</h1>
-  <p class="svar">Läkemedelsverkets register har <strong>{talText(n)} {ORD.plur}</strong> som tar emot kunder på plats, {K >= 290 ? "i alla landets kommuner" : `i ${K} kommuner`}. Bakom dem står <strong>{TILLSTANDSHAVARE.length} tillståndshavare</strong>. Vid varje apotek ser du adress, telefon, kedja och bolaget som har tillståndet. Behöver du ett apotek som har öppet sent eller på en helgdag, gå till <a href="https://jourapotek.se/">jourapotek.se</a>.</p>
+<Layout site={SITE} titel="Apotek öppettider – se vilka apotek som har öppet nu"
+  beskrivning={`Öppettider för alla ${n} apotek i Sverige och vilka som har öppet nu. Apoteket, Kronans Apotek, Apotek Hjärtat och DOZ. Närmaste apotek, söndagsöppet och kvällsöppet.`}
+  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={NARMAST(`${talText(n)} apotek i registret`, { text: "Per län", href: "#lan" })}>
+  <h1>Apotek öppettider – öppet nu nära dig</h1>
+  <p class="svar">Sök på ort eller tryck på <strong>Närmaste apotek</strong>, så ser du direkt vilka apotek som har <strong>öppet nu</strong> och när de stänger. Vi har öppettider för <strong>{talText(medTider.length)} av landets {talText(n)} apotek</strong>. {talText(medTider.filter((e) => matt(e).sondag).length)} har öppet på söndagar{senastAlla[0] && <>, och längst öppet på vardagar har <a href={senastAlla[0].href}>{senastAlla[0].namn}</a> (till {kl(matt(senastAlla[0]).sentVardag)})</>}.</p>
   <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
 
+  <h2 id="kedjor-tider">Öppettider per kedja</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Kedja</th><th>Vanligast vardagar</th><th>Vanligast lördag</th><th class="num">Söndagsöppna</th><th class="num">Till 20 el. senare</th></tr></thead>
+    <tbody>{kedjeTider.map((x) => <tr><td><a href={x.k.href}>{x.k.namn} öppettider</a></td><td>{x.vardag?.[0] ?? "–"}</td><td>{x.lordag?.[0] ?? "–"}</td><td class="num">{x.sondag} av {x.med}</td><td class="num">{x.kvall}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: kedjornas apotekssök och OpenStreetMap{hamtad && <>, hämtat {datumText(hamtad)}</>}. Helgdagar har ofta andra tider. Mittvärdet för alla apotek är {String(RIKET.timmarMedian).replace(".", ",")} öppettimmar i veckan{dygnetRunt.length > 0 && <>, och {dygnetRunt.length} har öppet dygnet runt</>}.</p>
   {kedjeRader.length > 0 && <>
     <h2>Vem driver apoteken?</h2>
     <div class="tabell"><table>

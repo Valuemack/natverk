@@ -6,11 +6,19 @@
 import "@natverk/core/bas.css";
 import "@natverk/core/stilar.css";
 import Skal from "@natverk/core/Skal.astro";
+import StickyCta from "@natverk/core/StickyCta.astro";
 import { ikonLankar, stilVar, kroppKlass } from "@natverk/core/stilar.js";
 import { abs, breadcrumbLd, kortaBesk } from "@natverk/core/seo.js";
+import { IDAG, iso, mmddAv, namnPaDag, UTAN_NAMN, dagText, lista } from "../site.js";
 
 const { site, titel: titelRa, beskrivning: beskrivningRa, sokvag = Astro.url.pathname, smulor = [], jsonld = [],
-  uppdaterad, noindex = false, ogTyp = "website", ogBild = "/og/standard.png", ogAlt, sidtyp = "WebPage" } = Astro.props;
+  uppdaterad, noindex = false, ogTyp = "website", ogBild = "/og/standard.png", ogAlt, sidtyp = "WebPage", cta: ctaIn = null } = Astro.props;
+// Klistrad CTA (SEO-plan 4.2): "Vem har namnsdag i dag?" med dagens namn som statusrad. Statusen byggs för byggdagen
+// och rättas i webbläsaren (skriptet nedan) om sidan visas en senare dag – samma princip som DagSkript.
+const idagK = mmddAv(IDAG);
+const idagNamn = namnPaDag(idagK).map((n) => n.namn);
+const status = `I dag ${dagText(idagK)}: ${idagNamn.length ? lista(idagNamn) : (UTAN_NAMN[idagK]?.split(" –")[0] ?? "ingen namnsdag")}`;
+const cta = noindex ? null : { huvud: { text: "Vem har namnsdag i dag?", href: "/" }, status, ...(ctaIn ?? {}) };
 const canonical = abs(site, sokvag);
 const beskrivning = kortaBesk(beskrivningRa);
 const titel = String(titelRa ?? "").replace(/­/g, "");
@@ -64,9 +72,29 @@ const allaLd = [...grund, ...(smulor.length > 1 ? [breadcrumbLd(site, smulor)] :
     <style set:html={stilVar(site)}></style>
     {allaLd.map((ld) => <script type="application/ld+json" set:html={JSON.stringify(ld)} />)}
   </head>
-  <body class={kroppKlass(tema)}>
+  <body class={`${kroppKlass(tema)}${cta?.huvud ? " har-cta" : ""}`}>
     <a class="hoppa" href="#innehall">Till innehållet</a>
     <Skal site={site} smulor={smulor} uppdaterad={uppdaterad}><slot /></Skal>
+    <StickyCta cta={cta} />
+    {cta?.status === status && (
+      <script is:inline define:vars={{ byggdag: iso(IDAG) }}>
+        (async () => {
+          const p = document.querySelector("#sticky-cta p");
+          if (!p) return;
+          const nu = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+          if (nu === byggdag) return;
+          try {
+            const d = await (await fetch("/data/namnsdagar.json")).json();
+            const [y, m, dd] = nu.split("-").map(Number);
+            const MN = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+            const k = nu.slice(5);
+            const ns = (d.dagar[k] || []).filter((x) => !x[2] || y >= x[2]).map((x) => x[0]);
+            const l = ns.length < 2 ? ns.join("") : ns.slice(0, -1).join(", ") + " och " + ns.at(-1);
+            p.textContent = `I dag ${dd} ${MN[m - 1]}: ${l || d.utan[k] || "ingen namnsdag"}`;
+          } catch {}
+        })();
+      </script>
+    )}
     <slot name="skript" />
   </body>
 </html>

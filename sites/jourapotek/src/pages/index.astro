@@ -10,6 +10,7 @@ import {
   SITE, UPPDATERAD, MED_TIDER, KOMMUNER, LAN, HELGDAGAR, helgStatus, senastVardag, tidigastVardag, oppetDag,
   klSlut, st, lista, datumTextAr, veckodagIso, fras,
 } from "../site.js";
+import { cta } from "../lib/cta.js";
 
 const n = (h) => MED_TIDER.filter((a) => senastVardag(a) >= h * 60).length;
 const son = MED_TIDER.filter((a) => oppetDag(a, "sun")).length;
@@ -28,6 +29,12 @@ const utanSondag = KOMMUNER.filter((k) => !k.medTider.some((a) => oppetDag(a, "s
 const utanKvall = KOMMUNER.filter((k) => !k.medTider.some((a) => senastVardag(a) >= 20 * 60)).length;
 const lanUtanSent = LAN.filter((l) => l.kommuner.length && !l.kommuner.some((k) => k.medTider.some((a) => senastVardag(a) >= 21 * 60)));
 const senast = [...MED_TIDER].filter((a) => !a.dygnet).sort((x, y) => senastVardag(y) - senastVardag(x)).slice(0, 8);
+const stader = storst.map((k) => ({
+  k,
+  sist: [...k.medTider].sort((x, y) => senastVardag(y) - senastVardag(x))[0],
+  son: k.medTider.filter((a) => oppetDag(a, "sun")).sort((x, y) => y.stanger.sun - x.stanger.sun)[0],
+  sent: k.medTider.filter((a) => senastVardag(a) >= 21 * 60).length,
+}));
 const fragor = [
   { fraga: "Vad är ett jourapotek?", svar: "Ett jourapotek är ett apotek med långa öppettider: sent på kvällen, på helger och ibland dygnet runt. Sverige har inget officiellt jourapotekssystem sedan apoteksmarknaden omreglerades 2009, så varje apotek bestämmer själv sina tider. Vi visar vilka som har öppet när." },
   { fraga: "Finns det apotek öppna dygnet runt?", svar: dygnet.length ? `Ja: ${lista(dygnet.map((a) => `${a.namn} i ${a.kommun}`))}.` : "Inget apotek har öppet dygnet runt enligt kedjornas öppettider just nu." },
@@ -36,11 +43,11 @@ const fragor = [
   { fraga: "Vad gör jag om apoteket har stängt och jag behöver hjälp?", svar: "Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112." },
 ];
 ---
-<Layout site={SITE} titel="Jourapotek – apotek öppet nu, sent, söndag och helgdagar"
-  beskrivning={`Hitta jourapotek i hela Sverige: ${n(21)} apotek har öppet till minst 21, ${son} på söndagar${dygnet.length ? `, ${dygnet.length} dygnet runt` : ""}. ✓ Öppet nu ✓ Helgdagar ✓ Alla kommuner.`}
-  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Jourapotek – apotek med öppet när andra har stängt</h1>
-  <p class="svar"><strong>{st(n(21), "apotek", "apotek")}</strong> i Sverige har öppet till klockan 21 eller senare på vardagar, och <strong>{son}</strong> har öppet på söndagar.{dygnet.length > 0 && <> {lista(dygnet.map((a) => a.namn))} har öppet dygnet runt.</>} <a href="/oppet-nu/">Se vilka som har öppet nu</a>.</p>
+<Layout site={SITE} titel="Jourapotek och apotek öppet nu – kväll, söndag och natt"
+  beskrivning={`Apotek öppet nu nära dig: ${dygnet.length ? `${lista(dygnet.map((a) => `${a.namn} i ${a.kommun}`))} har öppet dygnet runt, ` : ""}${n(21)} apotek till minst 21, ${son} på söndagar. Alla kommuner och helgdagar.`}
+  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={cta()}>
+  <h1>Jourapotek – apotek öppet nu, sent och på helgen</h1>
+  <p class="svar">Ett jourapotek är ett apotek som har öppet när de flesta andra har stängt.{dygnet.length > 0 && <> I Sverige har <strong>{lista(dygnet.map((a) => `${a.namn} i ${a.kommun}`))}</strong> öppet dygnet runt.</>} <strong>{st(n(21), "apotek", "apotek")}</strong> har öppet till klockan 21 eller senare på vardagar, {n(22)} till 22, och <strong>{son}</strong> har öppet på söndagar. <a href="/oppet-nu/">Se vilka apotek nära dig som har öppet just nu</a> – listan räknar med helgdagarnas avvikande tider.</p>
 
   <ul class="tidsrutor">
     <li><a href="/oppet-nu/"><span class="tnamn">Öppet just nu</span><span class="tal">Visa</span><span class="tinfo">närmaste öppna apotek</span></a></li>
@@ -57,7 +64,10 @@ const fragor = [
   </>}
 
   <h2>Jourapotek i din stad</h2>
-  <ul class="kolumner">{storst.map((k) => <li><a href={`/${k.slug}/`}>Jourapotek {k.namn}</a></li>)}</ul>
+  <div class="tabell"><table>
+    <thead><tr><th>Stad</th><th>Längst öppet vardagar</th><th>Söndag, sist</th><th class="num">Öppna till 21+</th></tr></thead>
+    <tbody>{stader.map((x) => <tr><td><a href={`/${x.k.slug}/`}>Jourapotek {x.k.namn}</a></td><td>{x.sist ? `${x.sist.dygnet ? "dygnet runt" : `till ${klSlut(senastVardag(x.sist))}`}, ${x.sist.namn}` : "–"}</td><td>{x.son ? (x.son.dygnet ? "dygnet runt" : `till ${klSlut(x.son.stanger.sun)}`) : "stängt"}</td><td class="num">{x.sent} av {x.k.medTider.length}</td></tr>)}</tbody>
+  </table></div>
   <p><a href="/kommuner/">Alla {KOMMUNER.length} kommuner</a> · Per län: {LAN.map((l, i) => <>{i > 0 && ", "}<a href={`/lan/${l.slug}/`}>{l.kortnamn}</a></>)}</p>
 
   <Annons plats="start-1" />
@@ -66,7 +76,7 @@ const fragor = [
   <p>{helg.namn} är {veckodagIso(helg.nasta)} den {datumTextAr(helg.nasta)}. {hs.length
     ? <>{st(hOppna.length, "apotek", "apotek")} av {hs.length} som publicerat tider har öppet. <a href={`/helgdagar/${helg.slug}/`}>Se alla apotek som har öppet {fras(helg.namn)}</a>.</>
     : <>Apoteken har inte publicerat tiderna ännu – <a href={`/helgdagar/${helg.slug}/`}>vi visar dem så fort de finns</a>.</>}</p>
-  <p><a href="/jul-och-nyar/">Apotekens öppettider i jul och nyår – alla dagar i en tabell</a></p>
+  <p><a href="/jul-och-nyar/">Apotek öppet i jul och nyår</a> – julafton till trettondagen, dag för dag. Vanliga lördagar och söndagar: <a href="/sondagsoppet/">helgöppet apotek</a>.</p>
   <ul class="kolumner">{HELGDAGAR.slice(1, 9).map((h) => <li><a href={`/helgdagar/${h.slug}/`}>Apotek öppet {fras(h.kort)}</a></li>)}</ul>
 
   <h2>Apoteken som stänger sist</h2>
@@ -74,6 +84,16 @@ const fragor = [
   <p><a href="/oppet-sent/">Alla apotek med öppet sent</a> · <a href="/sjukhusapotek/">Apotek vid sjukhus</a> · <a href="/lordagsoppet/">Lördag</a></p>
 
   <Annons plats="start-2" />
+
+  <h2>När inget apotek har öppet</h2>
+  <ul>
+    <li><strong>1177</strong> – sjuksköterskor bedömer ditt behov av vård, dygnet runt.</li>
+    <li><strong>112</strong> – vid akut sjukdom, skada eller livshotande förgiftning.</li>
+    <li><strong>010-456 67 00</strong> – Giftinformationscentralen i mindre akuta fall.</li>
+    <li><strong>Butik och bensinstation</strong> – vissa receptfria läkemedel, om du har fyllt 18 år.</li>
+  </ul>
+  <p>Sedan den 1 november 2009 får vissa receptfria läkemedel säljas utanför apoteken av butiker som har anmält handeln till Läkemedelsverket. Kommunen kontrollerar butikerna. Vanliga paracetamoltabletter säljs sedan den 1 november 2015 bara på apotek.</p>
+  <p class="kalla">Källor: <a href="https://www.1177.se/om-1177/nar-du-ringer-1177/" rel="nofollow noopener">1177</a>, <a href="https://giftinformation.se/" rel="nofollow noopener">Giftinformationscentralen</a>, <a href="https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2009730-om-handel-med-vissa-receptfria_sfs-2009-730/" rel="nofollow noopener">lag (2009:730) om handel med vissa receptfria läkemedel</a> och Region Västerbotten, Mediacin 16-15.</p>
 
   <h2>Bra att veta</h2>
   <ul>

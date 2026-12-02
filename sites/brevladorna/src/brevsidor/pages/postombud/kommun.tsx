@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 // /postombud/<kommun-slug> för kommuner som klarar kvalitetskravet (se harSida i components/postombud/data.ts).
 // Allt som skiljer sidorna åt kommer ur kommunens egen data: antal, nätverk, orter, adresser och öppettider.
 import type { Route } from "../../routes";
@@ -6,7 +7,8 @@ import { Brodsmulor } from "../../components/Brodsmulor";
 import { breadcrumbLd } from "../../lib/seo";
 import { DATALAGE, aldersSpann, grannar, kommunPath, kommunUrl, lanPath, ombudI, rakna } from "../../components/postombud/data";
 import { DAGAR, NATVERK_NAMN, dagText, intervall, visningsnamn } from "../../components/postombud/tid";
-import { GruppLista, K, PTS, Kallista, Lankar, NATVERKSSIDOR, Oberoende, POSTOMBUD, START, SOKSIDOR, Sidhuvud, Uppdaterad, Svar, Tabell, grupper, placeLd, platser, tal } from "../../components/postombud/ui";
+import { GruppLista, K, PTS, Kallista, Lankar, NATVERKSSIDOR, POSTOMBUD, START, SOKSIDOR, Sidhuvud, Uppdaterad, Svar, Tabell, grupper, placeLd, platser, tal } from "../../components/postombud/ui";
+import { Fakta } from "../../components/brevlada/ui";
 import { beskr, fyll } from "./text";
 import { OmbudJamforelse } from "../../components/Jamforelse";
 import { Lokalt } from "../../components/Lokalt";
@@ -64,83 +66,40 @@ export function HittaOmbudSteg() {
   );
 }
 
-/** Ärligt om täckningen, utan uppskattningar per invånare (ägarens beslut 2026-11-28). */
-function HittaDittOmbud({ k, totalt }: { k: Kommun; totalt: number }) {
-  return (
-    <section data-mall="gemensam" aria-labelledby="saknas-ombud" className="prosa">
-      <h2 id="saknas-ombud">Hittar du inte ditt ombud i {k.namn}?</h2>
-      <p>
-        Listan rymmer {platser(totalt)}, alla hämtade ur OpenStreetMap, och kartan har luckor. I landet som helhet räknade PTS runt {tal(PTS.totalt)} servicepunkter
-        för paket, {tal(PTS.PostNord.ombud)} av dem PostNord-ombud <K k="pts2026">PTS</K>. Det ställe som gäller för ditt paket står i aviseringen.
-        Läs också <a href="/postombud#hitta-ditt-ombud">fyra steg till rätt ombud</a>.
-      </p>
-    </section>
-  );
+function svarFakta(l: Ombud[], r: ReturnType<typeof rakna>): ([string, ReactNode] | null)[] {
+  const topp = topplista(l);
+  const dygn = l.filter(helaDygnet).length;
+  const son = l.filter((o) => o.oppettider && oppen(o.oppettider.sun)).length;
+  return [
+    r.ombud ? ["Butiksombud", tal(r.ombud)] : null,
+    r.paketbox ? ["Paketskåp", tal(r.paketbox)] : null,
+    r.foretagscenter ? ["PostNord Inlämning", tal(r.foretagscenter)] : null,
+    ["Med gatuadress", r.medAdress === r.totalt ? "alla" : tal(r.medAdress)],
+    topp[0] ? ["Flest", <span data-lista="platser">{topp.slice(0, 3).map(([n, c]) => `${NATVERK_NAMN[n]} ${tal(c)}`).join(", ")}</span>] : null,
+    ["Kända öppettider", r.medTider ? tal(r.medTider) : "inga ännu"],
+    dygn ? ["Dygnet runt", tal(dygn)] : null,
+    son ? ["Söndagsöppet", tal(son)] : null,
+  ];
 }
 
-/** Vad du kan göra på ställena i kommunen, räknat per typ. */
-function VadGora({ k, l }: { k: Kommun; l: Ombud[] }) {
-  const pn = l.filter((o) => o.natverk === "PostNord" && o.typ !== "paketbox" && o.typ !== "foretagscenter");
-  const fc = l.filter((o) => o.typ === "foretagscenter");
-  const box = l.filter((o) => o.typ === "paketbox");
-  const andra = l.filter((o) => o.typ !== "paketbox" && o.typ !== "foretagscenter" && o.natverk !== "PostNord");
-  const boxNat = topplista(box).map(([n, c]) => `${c} hos ${NATVERK_NAMN[n]}`);
-  const ex = (x: Ombud[]) => (x.length === 1 ? ` (${plats(x[0])})` : ` (bland dem ${plats(x[0])})`);
-  return (
-    <section aria-labelledby="gora" className="prosa">
-      <h2 id="gora">Vad du kan göra på {l.length === 1 ? "platsen" : `de ${tal(l.length)} platserna`} i {k.namn}</h2>
-      <ul>
-        {pn.length > 0 && <li><strong>{tal(pn.length)} PostNord-ombud</strong>{ex(pn)}: hämta paket och rek, lämna in förbetalda paket och köpa frimärken eller förpackningar <K k="pnForetagscenter">PostNord</K>.</li>}
-        {fc.length > 0 && <li><strong>{tal(fc.length)} PostNord Inlämning</strong>{ex(fc)}: lämna in försändelser och betala frakten i automaten, eftersom disken inte längre säljer frakt <K k="pnForetagscenter">PostNord</K>.</li>}
-        {box.length > 0 && <li><strong>{tal(box.length)} paketskåp</strong>{ex(box)}: hämta paket själv med den kod eller app som aviseringen anger{boxNat.length ? `, fördelat ${och(boxNat)}` : ""}.</li>}
-        {andra.length > 0 && <li><strong>{tal(andra.length)} ombud för andra fraktbolag eller utan angivet bolag</strong>{ex(andra)}: hämta paket som aviserats dit.</li>}
-      </ul>
-    </section>
-  );
-}
-
-function KommunFragor({ k, l }: { k: Kommun; l: Ombud[] }) {
+/** Helgöppet och dygnet runt, med namn på ställena. */
+function Helg({ k, l }: { k: Kommun; l: Ombud[] }) {
   const dygnet = l.filter(helaDygnet);
   const sondag = l.filter((o) => o.oppettider && oppen(o.oppettider.sun) && !helaDygnet(o));
   const lordag = l.filter((o) => o.oppettider && oppen(o.oppettider.sat) && !helaDygnet(o));
   const boxar = l.filter((o) => o.typ === "paketbox");
   const medTider = l.filter((o) => o.oppettider).length;
   if (!boxar.length && !medTider) return null;
-  const lista = (x: Ombud[]) => x.slice(0, 5).map(plats).join("; ") + (x.length > 5 ? ` samt ${tal(x.length - 5)} till` : "");
+  const lista = (x: Ombud[]) => <span data-lista="platser">{x.slice(0, 5).map(plats).join("; ")}{x.length > 5 ? ` samt ${tal(x.length - 5)} till` : ""}</span>;
   return (
-    <section aria-labelledby="fragor" className="prosa">
-      <h2 id="fragor">Helgöppet och dygnet runt: {tal(sondag.length)} söndagsöppna och {tal(dygnet.length)} dygnet runt i {k.namn}</h2>
-      {boxar.length > 0 && (
-        <>
-          <h3>Går {boxar.length === 1 ? "paketskåpet" : `något av de ${tal(boxar.length)} paketskåpen`} i {k.namn} att öppna dygnet runt?</h3>
-          <p>{dygnet.length ? `Ja, ${dygnet.length === 1 ? "ett ställe" : `${tal(dygnet.length)} ställen`} är inlagda som öppna alla timmar: ${lista(dygnet)}.` : boxar.length === 1 ? `Det enda skåpet, ${plats(boxar[0])}, saknar inlagda dygnet runt-tider.` : `Inget av de ${tal(boxar.length)} skåpen, som ${plats(boxar[0])}, är inlagt som öppet dygnet runt.`}</p>
-        </>
-      )}
-      {medTider > 0 && (
-        <>
-          <h3>{medTider === 1 ? "Har stället med kända tider öppet på helgen?" : `Vilka av de ${tal(medTider)} ställena med kända tider har öppet på helgen?`}</h3>
-          <p>{sondag.length ? `På söndagar kan du gå till ${lista(sondag)}.` : medTider === 1 ? "Det enda stället med inlagda tider håller stängt på söndagar." : `Inget av de ${tal(medTider)} ställena med inlagda tider har söndagsöppet.`}{lordag.length > sondag.length ? ` På lördagar är utbudet större, ${tal(lordag.length)} ställen.` : ""}</p>
-        </>
-      )}
+    <section aria-labelledby="fragor">
+      <h2 id="fragor">Helgöppet</h2>
+      <Fakta rubrik={`Helg och dygnet runt i ${k.namn}`} rader={[
+        boxar.length ? ["Dygnet runt", dygnet.length ? lista(dygnet) : `inget av ${tal(boxar.length)} skåp`] : null,
+        medTider ? ["Söndagsöppet", sondag.length ? lista(sondag) : "inget ställe"] : null,
+        medTider ? ["Lördagsöppet", tal(lordag.length)] : null,
+      ]} />
     </section>
-  );
-}
-
-function svarText(k: Kommun, l: Ombud[], r: ReturnType<typeof rakna>) {
-  const topp = topplista(l);
-  const dygn = l.filter(helaDygnet).length;
-  const son = l.filter((o) => o.oppettider && oppen(o.oppettider.sun)).length;
-  const typer = [
-    r.ombud ? `${tal(r.ombud)} ombud i butik` : "",
-    r.paketbox ? `${tal(r.paketbox)} paketskåp` : "",
-    r.foretagscenter ? `${tal(r.foretagscenter)} PostNord Inlämning` : "",
-  ].filter(Boolean);
-  return (
-    <>
-      Postombud i {k.namn} finns på {platser(r.totalt)} på kartan: {och(typer)}{r.medAdress ? ` (${r.medAdress === r.totalt ? "alla" : tal(r.medAdress)} med gatuadress)` : ""}.
-      {topp[0] ? ` ${NATVERK_NAMN[topp[0][0]]} står för ${tal(topp[0][1])}${topp[1] ? `, ${NATVERK_NAMN[topp[1][0]]} för ${tal(topp[1][1])}` : ""}.` : ""}
-      {r.medTider ? ` Öppettider är kända för ${tal(r.medTider)} av dem${dygn ? `, ${tal(dygn)} går att besöka dygnet runt` : ""}${son ? ` och ${tal(son)} har öppet på söndagar` : ""}.` : " Inga öppettider är inlagda ännu."}
-    </>
   );
 }
 
@@ -151,14 +110,20 @@ function Sida({ k }: { k: Kommun }) {
   const gr = grannar(k, 8);
   const alder = aldersSpann(l);
   const smulor = [START, POSTOMBUD, { namn: k.lan, href: lanPath({ slug: k.lanSlug }) }, { namn: k.namn, href: kommunPath(k) }];
-  const topp = topplista(l);
   const sondagF = l.find((o) => o.oppettider && oppen(o.oppettider.sun) && !helaDygnet(o));
+  const s = [...l].sort((a, b) => a.uppdaterad.localeCompare(b.uppdaterad));
+  const ny = s[s.length - 1], ga = s[0];
+  const orter = [...new Set(l.map((o) => o.ort).filter((o): o is string => !!o))].map((ort) => {
+    const x = l.filter((o) => o.ort === ort);
+    return { ort, n: x.length, ombud: x.filter((o) => o.typ !== "paketbox").length, box: x.filter((o) => o.typ === "paketbox").length, tider: x.filter((o) => o.oppettider).length, nat: new Set(x.map((o) => o.natverk).filter((n) => n !== "Annat")).size };
+  }).sort((a, b) => b.n - a.n || a.ort.localeCompare(b.ort, "sv"));
   return (
     <div className="max-w-3xl">
       <Brodsmulor smulor={smulor} />
-      <Sidhuvud h1={`Postombud i ${k.namn} – var de ligger och när de har öppet`} />
+      <Sidhuvud h1={`Postombud i ${k.namn} med öppettider`} />
       <Svar>
-        <p>{svarText(k, l, r)}</p>
+        <p>{k.namn}: {platser(r.totalt)} för paket på kartan.</p>
+        <Fakta rubrik={`Postombud i ${k.namn}`} rader={svarFakta(l, r)} />
       </Svar>
       <Uppdaterad datum={DATALAGE} />
 
@@ -168,19 +133,18 @@ function Sida({ k }: { k: Kommun }) {
 
       <Lokalt k={k} sida="postombud" />
 
-      <nav data-mall="gemensam" aria-label="På sidan" className="mt-6 rounded-xl border border-border bg-secondary/40 p-5">
+      <nav aria-label="På sidan" className="mt-6 rounded-xl border border-border bg-secondary/40 p-5">
         <p className="font-semibold">Hoppa till</p>
         <ul className="mt-2 space-y-1">
           {g.map((x) => <li key={x.id}><a className="inline-block py-1 underline-offset-2 hover:underline" href={`#${x.id}`}>{x.rubrik} ({x.lista.length})</a></li>)}
-          <li><a className="inline-block py-1 underline-offset-2 hover:underline" href="#gora">Vad du kan göra där</a></li>
           <li><a className="inline-block py-1 underline-offset-2 hover:underline" href="#natverk">Fraktbolagen i {k.namn}</a></li>
           <li><a className="inline-block py-1 underline-offset-2 hover:underline" href="#fragor">Helg och dygnet runt</a></li>
           <li><a className="inline-block py-1 underline-offset-2 hover:underline" href="#narliggande">Grannkommuner</a></li>
         </ul>
       </nav>
 
-      <p data-mall="gemensam" className="mt-6">
-        <a href="/postombud/nara-mig" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90">Sortera efter avstånd från mig</a>
+      <p className="mt-6">
+        <a href="/postombud#nara-mig" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90">Närmast mig</a>
       </p>
 
       {g.map((x) => (
@@ -189,44 +153,46 @@ function Sida({ k }: { k: Kommun }) {
         </div>
       ))}
 
-      <VadGora k={k} l={l} />
-
-      <HittaDittOmbud k={k} totalt={r.totalt} />
-
-      <section aria-labelledby="natverk" className="prosa">
-        <h2 id="natverk">{topp[0] ? `Fraktbolagen i ${k.namn}: ${NATVERK_NAMN[topp[0][0]]} har ${tal(topp[0][1])} av ${tal(r.totalt)}` : `Fraktbolagen i ${k.namn}`}</h2>
-        <NatverkTabell l={l} rubrik={`${k.namn}: ombud och skåp per fraktbolag`} />
-        {sondagF && <p>Söndagsöppet har till exempel {plats(sondagF)}{sondagF.adress && sondagF.ort ? ` i ${sondagF.ort}` : ""}, söndag {dagText(sondagF.oppettider!.sun)}.</p>}
-        <p>Gatuadress finns för {tal(r.medAdress)} och öppettider för {tal(r.medTider)} av de {platser(r.totalt)} som listas här.</p>
-        {alder && (() => {
-          const s = [...l].sort((a, b) => a.uppdaterad.localeCompare(b.uppdaterad));
-          const ny = s[s.length - 1], ga = s[0];
-          return (
-            <p>
-              Nyast ändrad på kartan är {visningsnamn(ny.namn, ny.typ, ny.natverk)}{ny.ort ? ` i ${ny.ort}` : ""} ({alder.nyast}), och längst orörd är {visningsnamn(ga.namn, ga.typ, ga.natverk)}{ga.ort ? ` i ${ga.ort}` : ""} ({alder.aldst}).
-              {alder.fore2024 ? ` ${tal(alder.fore2024)} av ${tal(r.totalt)} punkter har inte ändrats sedan före 2024, så kontrollera dem noga.` : ""}
-            </p>
-          );
-        })()}
+      <section aria-labelledby="natverk">
+        <h2 id="natverk">Fraktbolagen</h2>
+        <NatverkTabell l={l} rubrik="Per fraktbolag" />
+        <Fakta rubrik={`Fraktbolagen i ${k.namn}`} rader={[
+          sondagF ? ["Söndag, exempel", <span data-lista="platser">{plats(sondagF)}{sondagF.adress && sondagF.ort ? `, ${sondagF.ort}` : ""}, {dagText(sondagF.oppettider!.sun)}</span>] : null,
+          ["Gatuadress", `${tal(r.medAdress)} av ${tal(r.totalt)}`],
+          ["Öppettider", `${tal(r.medTider)} av ${tal(r.totalt)}`],
+          alder && ny ? ["Nyast ändrad", <span data-lista="platser">{visningsnamn(ny.namn, ny.typ, ny.natverk)}{ny.ort ? `, ${ny.ort}` : ""} ({alder.nyast})</span>] : null,
+          alder && ga ? ["Längst orörd", <span data-lista="platser">{visningsnamn(ga.namn, ga.typ, ga.natverk)}{ga.ort ? `, ${ga.ort}` : ""} ({alder.aldst})</span>] : null,
+          alder && alder.fore2024 ? ["Ändrade före 2024", `${tal(alder.fore2024)} av ${tal(r.totalt)}`] : null,
+        ]} />
       </section>
 
-      <KommunFragor k={k} l={l} />
+      {orter.length > 1 && (
+        <section aria-labelledby="orter">
+          <h2 id="orter">Orterna ({tal(orter.length)})</h2>
+          <Tabell rubrik={`Per ort, ${k.namn}`}>
+            <thead><tr><th scope="col">Ort</th><th scope="col">Ombud</th><th scope="col">Paketskåp</th><th scope="col">Kända tider</th><th scope="col">Fraktbolag</th></tr></thead>
+            <tbody data-lista="platser">
+              {orter.map((x) => <tr key={x.ort}><th scope="row">{x.ort}</th><td>{x.ombud}</td><td>{x.box}</td><td>{x.tider}</td><td>{x.nat}</td></tr>)}
+            </tbody>
+          </Tabell>
+        </section>
+      )}
+
+      <Helg k={k} l={l} />
 
       <section aria-labelledby="narliggande" className="prosa">
-        <h2 id="narliggande">{tal(gr.reduce((n, x) => n + ombudI(x.kommunkod).length, 0))} postombud och skåp i {gr.length} grannkommuner</h2>
+        <h2 id="narliggande">Grannkommuner</h2>
         <ul data-lista="platser">
-          {gr.map((x) => <li key={x.slug}><a href={kommunUrl(x)}>Postombud {x.namn}</a> ({platser(ombudI(x.kommunkod).length)})</li>)}
+          {gr.map((x) => <li key={x.slug}><a href={kommunUrl(x)}>{x.namn}</a> ({tal(ombudI(x.kommunkod).length)})</li>)}
           <li><a href={lanPath({ slug: k.lanSlug })}>Hela {k.lan}</a></li>
         </ul>
       </section>
 
-      <Lankar lankar={[...SOKSIDOR, ...NATVERKSSIDOR, { href: "/postombud", namn: "Postombud i hela Sverige" }]} />
-      <Oberoende />
-      <Kallista nycklar={["osm", "pts2026", "pnForetagscenter"]} datalage={DATALAGE} />
+      <Lankar lankar={[...SOKSIDOR, { href: "/postombud#gora", namn: "Vad ombudet gör" }, { href: "/postombud#hitta-ditt-ombud", namn: "Rätt PostNord-ombud" }, ...NATVERKSSIDOR]} />
+      <Kallista nycklar={["osm"]} datalage={DATALAGE} />
     </div>
   );
 }
-
 export function kommunRoute(k: Kommun): Route {
   const l = ombudI(k.kommunkod);
   const r = rakna(l);
@@ -240,6 +206,7 @@ export function kommunRoute(k: Kommun): Route {
   const d = `Var ligger postombuden i ${k.namn}? ${typ} på karta med adress och öppettider${son ? `, ${tal(son)} med söndagsöppet` : ""}.${bolag.length ? ` Flest har ${och(bolag)}.` : ""}`;
   return {
     path,
+    niva: "kommun",
     head: {
       title: t1.length <= 60 ? t1 : t2,
       description: beskr(fyll(d, ["Se vad du kan göra där.", "Se också vad du kan göra där.", "Se vad du kan göra på ställena.", "Se vad du kan göra där och när.", "Se vad du kan göra där och vilka som har helgöppet.", "Se vad du kan göra där, vilka som har helgöppet och vilka som är öppna dygnet runt."])),

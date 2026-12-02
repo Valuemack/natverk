@@ -26,13 +26,13 @@ export const GRUPPER = [
   { slug: "nationaldagen", namn: "Nationaldagen", huvud: "nationaldagen", ids: ["nationaldagen"],
     om: "Sveriges nationaldag den 6 juni har varit allmän helgdag sedan 2005, då den ersatte annandag pingst. Den har fast datum. Infaller den på en lördag eller söndag flyttas den inte till en vardag enligt lag, och då ger den ingen extra ledig dag." },
   { slug: "midsommar", namn: "Midsommar", huvud: "midsommarafton", ids: ["midsommarafton", "midsommardagen"],
-    om: "Midsommardagen är lördagen mellan 20 och 26 juni och är röd dag enligt lag. Midsommarafton, fredagen före, är ingen röd dag, men den jämställs med söndag i semesterlagen och de flesta är lediga. Midsommar ger därför tre lediga dagar i rad, fredag till söndag." },
+    om: "Midsommardagen är lördagen mellan 20 och 26 juni och är röd dag enligt lag. Midsommarafton, fredagen före, är ingen röd dag, men semesterlagen jämställer midsommarafton med söndag. För den som är ledig på aftonen blir midsommar tre dagar i rad, fredag till söndag." },
   { slug: "alla-helgons-dag", namn: "Alla helgons dag", huvud: "alla-helgons-dag", ids: ["alla-helgons-dag"],
     om: "Alla helgons dag infaller alltid på lördagen mellan 31 oktober och 6 november och ger därför aldrig en ledig vardag. Dagen före, fredagen, kallas ibland allhelgonaafton men är en vanlig arbetsdag." },
   { slug: "julafton", namn: "Jul", huvud: "julafton", ids: ["julafton", "juldagen", "annandag-jul"],
-    om: "Juldagen (25 december) och annandag jul (26 december) är röda dagar med fast datum. Julafton (24 december) är ingen röd dag enligt lag, men den jämställs med söndag i semesterlagen och de flesta är lediga. Hur lång julledigheten blir beror helt på vilka veckodagar dagarna hamnar på." },
+    om: "Juldagen (25 december) och annandag jul (26 december) är röda dagar med fast datum. Julafton (24 december) saknas i helgdagslagen men räknas som söndag i semesterlagen, och den är ingen bankdag. Hur lång julledigheten blir beror helt på vilka veckodagar dagarna hamnar på." },
   { slug: "nyarsafton", namn: "Nyår", huvud: "nyarsafton", ids: ["nyarsafton"], nastaAr: ["nyarsdagen"],
-    om: "Nyårsdagen (1 januari) är röd dag. Nyårsafton (31 december) är ingen röd dag enligt lag, men den jämställs med söndag i semesterlagen och de flesta är lediga." },
+    om: "Nyårsdagen (1 januari) är röd dag och allmän flaggdag. Nyårsafton (31 december) är ingen röd dag, men semesterlagen jämställer nyårsafton med söndag och Bankgirot räknar den inte som bankdag." },
 ];
 
 export const gruppBySlug = (slug) => GRUPPER.find((g) => g.slug === slug);

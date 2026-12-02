@@ -1,8 +1,9 @@
-// /brevlada/<kommun-slug> för alla 290 kommuner. All text byggs av kommunens egen data (antal, orter, tider) och
-// jämförs med länet, så två kommunsidor skiljer sig åt i sak och inte bara i ordval. Ordningen följer sajtens tre
-// frågor: var står lådan (karta, orter), när töms den (tider) och hinner jag i dag (nedräkningen).
-// Kommuner som inte klarar kvalitetskravet (harSida i components/brevlada/regel.ts) får ingen egen sida; de visas
-// som ett avsnitt på länssidan (se lan.tsx).
+// /brevlada/<kommun-slug> för alla 290 kommuner. Allt på sidan kommer ur kommunens egen data (antal, orter, tider,
+// postnummer) och står i tabeller och faktarader, inte i mallmeningar som upprepas på varje kommunsida (ägarens beslut
+// 2026-12-02). Förklaringar som gäller alla kommuner (strategiska lådor, nedräkningen, rättelser) står en gång, på /om.
+// Ordningen följer sajtens tre frågor: var står lådan (karta, orter), när töms den (tider) och hinner jag i dag.
+// Kommuner som inte klarar kvalitetskravet (harSida i components/brevlada/regel.ts) eller hamnar under 1 500 ord
+// (scripts/bygg.mjs) får ingen egen sida; de visas som ett avsnitt på länssidan (se lan.tsx).
 import type { Route } from "../../routes";
 import type { Brevlada, Kommun } from "../../data/types";
 import { O } from "../../components/O";
@@ -15,7 +16,10 @@ import { BrevladaJamforelse } from "../../components/Jamforelse";
 import { Lokalt, officielltAntal } from "../../components/Lokalt";
 import { KartaRuta, ladPunkt } from "../../components/KartaRuta";
 import { sistaTid, tidLista, dagarText, FASTA_DAGAR } from "../../components/brevlada/tid";
-import { Attribution, LaggTill, Knapp, LadTabell, MerOmBrevlador, START, SenastLista, Sidhuvud, Siffror, Svar, beskrivning, forsta, lador, procent, tal } from "../../components/brevlada/ui";
+import { Attribution, Fakta, Knapp, LadTabell, MerOmBrevlador, Ram, START, SenastLista, Sidhuvud, Staplar, Svar, beskrivning, datumSv, forsta, ladNamn, lador, procent, tal } from "../../components/brevlada/ui";
+import { ombudI, rakna, aldersSpann, kommunUrl as ombudKommunUrl, DATALAGE as OMBUD_DATALAGE } from "../../components/postombud/data";
+import { NATVERK_NAMN } from "../../components/postombud/tid";
+import { avstand } from "../../components/brevlada/tid";
 
 const UTAN_ORT = "Utan angiven ort";
 export const lanHref = (lanSlug: string) => lanUrl(lanSlug);
@@ -24,6 +28,8 @@ export const kommunHref = (k: Kommun) => kommunUrl(k);
 
 const lista = (x: string[]) => (x.length <= 1 ? x.join("") : `${x.slice(0, -1).join(", ")} och ${x[x.length - 1]}`);
 const forstaTid = (v: string | null | undefined) => tidLista(v)[0] ?? null;
+const hh = (h: number) => String(h).padStart(2, "0");
+const median = (x: string[]) => x[Math.floor((x.length - 1) / 2)];
 
 type Grupp = { ort: string; lador: Brevlada[] };
 function grupper(l: Brevlada[]): { stora: Grupp[]; ovriga: Brevlada[] } {
@@ -46,6 +52,9 @@ const sortera = (l: Brevlada[]) => [...l].sort((a, b) => (namnPa(a) ?? "~").loca
 const perOrt = (l: Brevlada[]) =>
   [...l.reduce((m, b) => (b.ort ? m.set(b.ort, (m.get(b.ort) ?? 0) + 1) : m), new Map<string, number>())].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "sv"));
 
+/** "vid Storgatan 3 i Ödåkra" (orten bara när den skiljer sig från kommunen). */
+const varText = (b: Brevlada, k: Kommun) => `${vidText(b)}${b.ort && b.ort !== k.namn ? ` i ${b.ort}` : ""}`;
+
 // ------------------------------------------------------------ länet som jämförelse
 type LanData = { s: Stat; topp?: Brevlada; kommuner: number };
 const lanCache = new Map<string, LanData>();
@@ -60,55 +69,86 @@ function lanet(k: Kommun): LanData {
   return d;
 }
 
+/** Svaret högst upp: en mening med antalet och sedan kommunens nyckeltal som faktarader. */
 function Sammanfattning({ k, l }: { k: Kommun; l: Brevlada[] }) {
-  const s = statistik(l);
   if (!l.length) {
     return (
       <Svar datum={DATALAGE}>
         <p>
-          På kartan finns ännu ingen brevlåda i {k.namn}. Det betyder inte att lådor saknas på gatan, bara att ingen av kartans källor har
-          dem ännu. Utgå från din position med <a className="underline" href="/brevlada/nara-mig">brevlåda nära mig</a>, titta på lådorna i{" "}
-          <a className="underline" href={lanHref(k.lanSlug)}>{k.lan}</a> eller lämna brevet hos ett postombud.
+          {k.namn} saknar lådor i PostNords lista. Se <a className="underline" href={lanHref(k.lanSlug)}>{k.lan}</a> eller sök från <a className="underline" href="/brevlada#hitta">din position</a>.
         </p>
       </Svar>
     );
   }
+  const s = statistik(l);
   const L = lanet(k);
   const iLanet = L.kommuner > 1;
   const off = officielltAntal(k.kommunkod);
   const orter = perOrt(l);
   const topp = senastTommda(l, 1)[0];
   const antalSist = l.filter((b) => sistaTid(b.tomning.vardag) === s.senaste).length;
-  const p = procent(s.medTid, s.antal), lp = procent(L.s.medTid, L.s.antal);
   const lanTid = L.topp ? sistaTid(L.topp.tomning.vardag) : null;
   const lanToppKommun = L.topp ? kommunPerKod.get(L.topp.kommunkod) : undefined;
+  const vanl = s.vanligaste[0];
   return (
     <Svar datum={DATALAGE}>
-      <p>
-        PostNords brevlådelista från januari 2026 har {lador(s.antal)} i {k.namn}{orter.length > 1 ? `, utspridda på ${tal(orter.length)} orter` : ""}, och alla står på kartan här.{" "}
-        {off && off.antal !== s.antal
-          ? <>Enligt <a href={off.url} rel="noopener" target="_blank">{off.kalla}</a>{off.ar ? ` ${off.ar}` : ""} fanns {tal(off.antal)} lådor i kommunen.{" "}</>
-          : null}
-        {s.dagliga === s.antal
-          ? <>Alla töms varje vardag. </>
-          : s.dagliga
-          ? <>{s.dagliga === 1 ? "En" : tal(s.dagliga)} ({procent(s.dagliga, s.antal)} %) töms måndag till fredag, mot {procent(lanet(k).s.dagliga, lanet(k).s.antal)} % i {k.lan}. </>
-          : <>Ingen av dem töms varje vardag, utan alla töms bara på utdelningsdagar. </>}
-        {s.medTid === s.antal ? null : s.medTid === 0
-          ? "Ingen av dem har ännu en känd tömningstid, så läs av skylten på luckan."
-          : <>{tal(s.medTid)} ({p} %) har en känd tömningstid{iLanet ? (p === lp ? `, samma andel som i hela ${k.lan}` : `, mot ${lp} % i hela ${k.lan}`) : ""}.</>}
-        {topp && s.senaste && (antalSist > 1
-          ? (s.medVardag === antalSist
-            ? <> Alla {tal(antalSist)} lådor med vardagstid töms kl. {s.senaste}{s.antal > s.medVardag ? `, och för ${s.antal - s.medVardag === 1 ? "den sista lådan" : `de andra ${tal(s.antal - s.medVardag)}`} saknas tiden` : ""}.</>
-            : <> Sist på vardagarna töms {tal(antalSist)} lådor, alla kl. {s.senaste}.</>)
-          : <> Sista vardagstömningen är kl. {s.senaste}, {vidText(topp)}{topp.ort && topp.ort !== k.namn ? ` i ${topp.ort}` : ""}.</>)}
-        {iLanet && s.senaste && lanTid && (lanTid > s.senaste
-          ? <> I {k.lan} töms den sista lådan kl. {lanTid}{lanToppKommun ? `, i ${lanToppKommun.namn}` : ""}.</>
-          : <> Senare än så töms ingen låda i {k.lan}.</>)}
-        {s.vanligaste[0] && s.vanligaste[0].tid !== s.senaste && <> Vanligast är kl. {s.vanligaste[0].tid}, som gäller {lador(s.vanligaste[0].antal)}.</>}
-      </p>
+      <p>{k.namn}: {lador(s.antal)} i PostNords lista{orter.length > 1 ? `, på ${tal(orter.length)} orter` : ""}.</p>
+      <Fakta rubrik={`Nyckeltal för ${k.namn}`} rader={[
+        ["Varje vardag", s.dagliga ? `${tal(s.dagliga)} (${procent(s.dagliga, s.antal)} %${iLanet ? `, länet ${procent(L.s.dagliga, L.s.antal)} %` : ""})` : "ingen"],
+        s.senaste && topp ? ["Sista tömning", antalSist > 1 ? `kl. ${s.senaste} (${tal(antalSist)} lådor)` : `kl. ${s.senaste}, ${varText(topp, k)}`] : null,
+        vanl && vanl.tid !== s.senaste ? ["Vanligast", `kl. ${vanl.tid} (${lador(vanl.antal)})`] : null,
+        s.medTid < s.antal ? ["Känd tömningstid", `${tal(s.medTid)} av ${tal(s.antal)}`] : null,
+        iLanet ? ["Andel av länet", `${tal(s.antal)} av ${tal(L.s.antal)} lådor (${procent(s.antal, L.s.antal)} %)`] : null,
+        iLanet && lanTid && s.senaste ? ["Länets sista", lanTid > s.senaste ? `kl. ${lanTid}${lanToppKommun ? `, ${lanToppKommun.namn}` : ""}` : `kl. ${lanTid}, här`] : null,
+        off && off.antal !== s.antal ? ["Annan räkning", <><a href={off.url} rel="noopener" target="_blank">{off.kalla}</a>{off.ar ? ` ${off.ar}` : ""}: {tal(off.antal)} lådor</>] : null,
+      ]} />
     </Svar>
   );
+}
+
+/** Orterna i siffror: antal lådor, hur många som töms varje vardag, sista och vanligaste tiden per ort. Bara när lådorna står på minst två orter. */
+function OrtTabell({ k, l }: { k: Kommun; l: Brevlada[] }) {
+  const per = new Map<string, Brevlada[]>();
+  for (const b of l) { const o = b.ort ?? UTAN_ORT; per.set(o, [...(per.get(o) ?? []), b]); }
+  if (per.size < 2) return null;
+  const rader = [...per].sort((a, b) => (a[0] === UTAN_ORT ? 1 : b[0] === UTAN_ORT ? -1 : b[1].length - a[1].length || a[0].localeCompare(b[0], "sv")));
+  const medVarannan = l.some((b) => b.varannan === "X" || b.varannan === "Y");
+  return (
+    <Ram rubrik={`Orterna i ${k.namn}`}>
+      <thead>
+        <tr>
+          <th scope="col">Ort</th>
+          <th scope="col" className="text-right">Lådor</th>
+          <th scope="col" className="text-right">Varje vardag</th>
+          {medVarannan && <th scope="col" className="text-right">Varannan vardag</th>}
+          <th scope="col" className="text-right">Sist</th>
+          <th scope="col" className="text-right">Vanligast</th>
+        </tr>
+      </thead>
+      <tbody data-lista="platser">
+        {rader.map(([ort, x]) => {
+          const st = statistik(x);
+          return (
+            <tr key={ort}>
+              <td>{ort}</td>
+              <td className="text-right tabular-nums">{tal(x.length)}</td>
+              <td className="text-right tabular-nums">{tal(st.dagliga)}</td>
+              {medVarannan && <td className="text-right tabular-nums">{tal(st.varannan)}</td>}
+              <td className="text-right tabular-nums">{st.senaste ?? "–"}</td>
+              <td className="text-right tabular-nums">{st.vanligaste[0]?.tid ?? "–"}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </Ram>
+  );
+}
+
+/** Postnumren på en ort, som en kort rad ("Postnummer: 582 22, 582 23 och 4 till"). */
+function PostnummerRad({ gl }: { gl: Brevlada[] }) {
+  const pn = [...new Set(gl.map((b) => b.postnummer).filter(Boolean))].sort() as string[];
+  if (!pn.length) return null;
+  return <p className="mt-2 text-sm text-muted-foreground">Postnummer: {pn.length > 4 ? `${pn.slice(0, 3).join(", ")} och ${tal(pn.length - 3)} till` : lista(pn)}</p>;
 }
 
 /** Var lådorna står: fördelningen på orter, sedan en lista per ort (eller en enda lista). */
@@ -119,43 +159,30 @@ function Orter({ k, l }: { k: Kommun; l: Brevlada[] }) {
   const po = perOrt(l);
   const utanOrt = l.filter((b) => !b.ort).length;
   const ensamma = po.filter(([, n]) => n === 1).map(([o]) => o);
-  const minst = po[po.length - 1];
-  const fordelning = po.length >= 2
-    ? <>
-        Flest lådor har {po[0][0]} ({tal(po[0][1])}){po[1] ? ` och ${po[1][0]} (${tal(po[1][1])})` : ""}.
-        {" "}{ensamma.length > 3
-          ? `I ${tal(ensamma.length)} av orterna står bara en låda, bland annat i ${lista(ensamma.slice(0, 3))}.`
-          : ensamma.length === 1 ? `${ensamma[0]} har en enda låda.` : ensamma.length ? `${lista(ensamma)} har en låda var.` : `Minst har ${minst[0]}, med ${tal(minst[1])}.`}
-        {utanOrt ? ` För ${utanOrt === 1 ? "en låda" : `${tal(utanOrt)} lådor`} saknas ort i listan.` : ""}
-      </>
-    : po.length === 1 ? <>Samtliga lådor med ort i listan står i {po[0][0]}.</> : null;
-
-  const ortRad = (gl: Brevlada[]) => {
-    const gs = statistik(gl);
-    const pn = [...new Set(gl.map((b) => b.postnummer).filter(Boolean))].sort() as string[];
-    return (
-      <p className="mt-2 text-muted-foreground">
-        {pn.length ? `Med postnummer ${pn.length > 4 ? `${pn.slice(0, 3).join(", ")} och ${tal(pn.length - 3)} till` : lista(pn)}: ` : ""}
-        {gs.dagliga === gs.antal ? (gs.antal === 1 ? "töms varje vardag" : "alla töms varje vardag") : gs.dagliga ? `${tal(gs.dagliga)} av ${tal(gs.antal)} töms varje vardag` : "ingen töms varje vardag"}
-        {gs.senaste ? `, sista tömning kl. ${gs.senaste}` : ""}{gs.medLordag ? `, ${gs.medLordag === 1 ? "en" : tal(gs.medLordag)} med lördagstömning` : ""}.
-      </p>
-    );
-  };
+  const fordelning = (
+    <Fakta rubrik={`Orter i ${k.namn}`} rader={[
+      po.length >= 2 ? ["Flest lådor", `${po[0][0]} (${tal(po[0][1])})${po[1] ? `, ${po[1][0]} (${tal(po[1][1])})` : ""}`] : null,
+      ensamma.length ? ["Ensam låda", ensamma.length > 3 ? `${tal(ensamma.length)}, bland dem ${lista(ensamma.slice(0, 3))}` : lista(ensamma)] : null,
+      utanOrt ? ["Utan ort i listan", lador(utanOrt)] : null,
+    ]} />
+  );
 
   if (!flera) {
     return (
       <section aria-labelledby="alla">
-        <h2 id="alla">Alla {lador(l.length)} i {k.namn}, med adress och tid</h2>
-        {fordelning && <p className="mt-2">{fordelning}</p>}
-        <LadTabell lador={l} rubrik={`Adress och tömningstid för lådorna i ${k.namn}`} visaOrt={!!stora[0] && stora[0].ort !== k.namn} rapport />
+        <h2 id="alla">Alla {lador(l.length)} i {k.namn}</h2>
+        {fordelning}
+        <OrtTabell k={k} l={l} />
+        <LadTabell lador={l} rubrik={`Adresser och tider, ${k.namn}`} visaOrt={!!stora[0] && stora[0].ort !== k.namn} rapport />
       </section>
     );
   }
   const ovrigaOrter = [...new Set(ovriga.map((x) => x.ort).filter(Boolean))] as string[];
   return (
     <section aria-labelledby="orter">
-      <h2 id="orter">Var lådorna står: {tal(po.length)} {po.length === 1 ? "ort" : "orter"} i {k.namn}</h2>
-      {fordelning && <p className="mt-2">{fordelning}</p>}
+      <h2 id="orter">{tal(po.length)} {po.length === 1 ? "ort" : "orter"} i {k.namn}</h2>
+      {fordelning}
+      <OrtTabell k={k} l={l} />
       <nav data-lista="platser" aria-label="Hoppa till ort" className="mt-4 rounded-xl border border-border bg-secondary/40 p-4">
         <ul className="flex flex-wrap gap-x-4 gap-y-1">
           {stora.map((gr) => <li key={gr.ort}><a className="inline-block py-1 underline underline-offset-2" href={`#ort-${slug(gr.ort)}`}>{gr.ort} ({tal(gr.lador.length)})</a></li>)}
@@ -164,49 +191,89 @@ function Orter({ k, l }: { k: Kommun; l: Brevlada[] }) {
       </nav>
       {stora.map((gr) => (
         <section key={gr.ort} aria-labelledby={`ort-${slug(gr.ort)}`}>
-          <h3 id={`ort-${slug(gr.ort)}`} className="scroll-mt-4">{gr.ort}: {lador(gr.lador.length)}</h3>
-          {ortRad(gr.lador)}
-          <LadTabell lador={gr.lador} rubrik={gr.ort === k.namn ? `Lådorna i ${gr.ort}` : `Lådorna i ${gr.ort} (${k.namn})`} rapport />
+          <h3 id={`ort-${slug(gr.ort)}`} className="scroll-mt-4">{gr.ort} ({tal(gr.lador.length)})</h3>
+          <PostnummerRad gl={gr.lador} />
+          <LadTabell lador={gr.lador} rubrik={gr.ort === k.namn ? `Lådorna i ${gr.ort}` : `${gr.ort} (${k.namn})`} rapport />
         </section>
       ))}
       {ovriga.length > 0 && (
         <section aria-labelledby="ort-ovriga">
           <h3 id="ort-ovriga" className="scroll-mt-4">{`Mindre orter${ovrigaOrter.length ? ` (${ovrigaOrter.slice(0, 2).join(", ")}${ovrigaOrter.length > 2 ? " m.fl." : ""})` : ""}: ${lador(ovriga.length)}`}</h3>
-          {ortRad(ovriga)}
-          <LadTabell lador={ovriga} rubrik={`Lådor i mindre orter, ${k.namn}`} visaOrt rapport />
+          <PostnummerRad gl={ovriga} />
+          <LadTabell lador={ovriga} rubrik={`Mindre orter, ${k.namn}`} visaOrt rapport />
         </section>
       )}
     </section>
   );
 }
 
-/** När på dagen lådorna töms. */
+/** När på dagen lådorna töms: tidsband, timme för timme och mittvärden. */
 function Tider({ k, l, s }: { k: Kommun; l: Brevlada[]; s: Stat }) {
   const medVardag = l.filter((b) => b.tomning.vardag);
   const tidigast = medVardag.map((b) => forstaTid(b.tomning.vardag)!).sort()[0];
   const flera = medVardag.filter((b) => tidLista(b.tomning.vardag).length > 1).length;
-  // [antal, när] för de tidsband som har minst en låda.
-  const band = ([
-    [s.fore12, "före kl. 12"],
-    [s.mellan12och15, "kl. 12–15"],
-    [s.efter15, s.fran16 === s.efter15 ? "från kl. 16" : "från kl. 15"],
-  ] as [number, string][]).filter(([n]) => n > 0);
-  const delar = band.map(([n, t]) => `${tal(n)} ${n === 1 ? "låda" : "lådor"} ${t}`);
-  const ensamDel = band.length === 1 ? band[0][1] : null;
-  const sent = s.fran16 && s.fran16 < s.efter15 ? ` Av de sena töms ${tal(s.fran16)} först kl. 16 eller senare.` : "";
+  const topp = [...s.perTimme].sort((a, b) => b.antal - a.antal || a.timme - b.timme)[0];
+  const efter = topp ? s.perTimme.filter((x) => x.timme > topp.timme).reduce((n, x) => n + x.antal, 0) : 0;
+  const dagligaTider = l.filter((b) => b.daglig).map((b) => sistaTid(b.tomning.vardag)).filter((t): t is string => !!t).sort();
+  const ovrigaTider = l.filter((b) => !b.daglig).map((b) => sistaTid(b.tomning.vardag)).filter((t): t is string => !!t).sort();
+  const mittvarden = dagligaTider.length >= 2 && ovrigaTider.length >= 2 && median(dagligaTider) !== median(ovrigaTider);
   return (
-    <section aria-labelledby="om-tiderna" className="prosa">
-      <h2 id="om-tiderna">{s.senaste && tidigast ? (tidigast !== s.senaste ? `Tömningstider i ${k.namn}: kl. ${tidigast}–${s.senaste}` : `Tömningstider i ${k.namn}: alla kl. ${s.senaste}`) : `Tömningstider i ${k.namn}`}</h2>
-      <p>
-        {s.medVardag
-          ? (ensamDel
-            ? <>{s.medVardag === 1 ? "Den enda lådan" : `Alla ${tal(s.medVardag)} lådor`} med känd vardagstid töms {ensamDel} (<a href="/brevlada/tomningstider">så läser du tiden</a>).{sent} </>
-            : <>Fördelat över dagen töms {lista(delar)}, av de {tal(s.medVardag)} med känd vardagstid (<a href="/brevlada/tomningstider">så läser du tiden</a>).{sent} </>)
-          : <>Listan har ingen vardagstid för någon av de {tal(s.antal)} lådorna i {k.namn}. </>}
-        {flera ? <>{flera === 1 ? "En låda töms" : `${tal(flera)} lådor töms`} flera gånger per vardag. </> : null}
-        {s.kontrollerade ? <>För {tal(s.kontrollerade)} av {lador(s.antal)} finns ett datum då någon senast stämde av lådan på plats, och det står under adressen i listan. </> : null}
-        {s.phOff ? <>I listan står det för {s.phOff === 1 ? "en låda att den" : `${tal(s.phOff)} lådor att de`} inte töms på helgdagar. </> : null}
-      </p>
+    <section aria-labelledby="om-tiderna">
+      <h2 id="om-tiderna">Tömningstider</h2>
+      <Fakta rubrik={`Tömningstider i ${k.namn}`} rader={[
+        ["Kända tider", s.medVardag ? lador(s.medVardag) : "ingen"],
+        s.fore12 ? ["Förmiddag", lador(s.fore12)] : null,
+        s.mellan12och15 ? ["Kl. 12–15", lador(s.mellan12och15)] : null,
+        s.efter15 ? ["Från 15", lador(s.efter15)] : null,
+        s.fran16 ? ["Från 16", lador(s.fran16)] : null,
+        topp && s.perTimme.length >= 2 ? ["Topptimme", `kl. ${hh(topp.timme)}–${hh(topp.timme + 1)} (${lador(topp.antal)})`] : null,
+        topp && s.perTimme.length >= 2 ? ["Därefter", efter ? lador(efter) : "inga fler"] : null,
+        mittvarden ? ["Mittvärde", `kl. ${median(dagligaTider)}`] : null,
+        mittvarden ? ["Mittvärde, övriga", `kl. ${median(ovrigaTider)}`] : null,
+        flera ? ["Flera tömningar per dag", lador(flera)] : null,
+        s.kontrollerade ? ["Avstämda på plats", lador(s.kontrollerade)] : null,
+        s.phOff ? ["Ej på helgdagar", lador(s.phOff)] : null,
+      ]} />
+      {s.perTimme.length >= 2 && (
+        <Staplar rubrik="Per timme" rader={s.perTimme.map((x) => ({ etikett: `kl. ${hh(x.timme)}`, antal: x.antal }))} />
+      )}
+      <p className="mt-3 text-sm"><a className="underline underline-offset-2" href="/brevlada/tomningstider">Läs skylten</a></p>
+    </section>
+  );
+}
+
+/** Postombud, paketskåp och företagscenter i kommunen, räknat ur kartdatan för ombud (OpenStreetMap, ODbL). */
+function OmbudIKommunen({ k, senaste }: { k: Kommun; senaste: string | null }) {
+  const o = ombudI(k.kommunkod);
+  if (!o.length) return null;
+  const r = rakna(o);
+  const natverk = Object.entries(r.perNatverk).sort((a, b) => b[1] - a[1]);
+  const harTider = o.filter((x) => x.oppettider);
+  const oppet = (d: "sat" | "sun") => harTider.filter((x) => /\d/.test(x.oppettider![d] ?? "")).length;
+  const stanger = (x: (typeof o)[number]) => {
+    const t = (x.oppettider?.fri ?? "").match(/(\d{2}):(\d{2})\s*$/);
+    return t ? `${t[1]}:${t[2]}` : null;
+  };
+  const efterTomning = senaste ? harTider.filter((x) => { const t = stanger(x); return t && t > senaste; }).length : 0;
+  const alder = aldersSpann(o);
+  return (
+    <section aria-labelledby="ombud-kommun">
+      <h2 id="ombud-kommun">Postombud i {k.namn} ({tal(r.totalt)})</h2>
+      <Ram rubrik="Slag och fraktbolag">
+        <thead><tr><th scope="col">Slag</th><th scope="col" className="text-right">Antal</th></tr></thead>
+        <tbody data-lista="platser">
+          {r.ombud > 0 && <tr><td>Ombud i butik</td><td className="text-right tabular-nums">{tal(r.ombud)}</td></tr>}
+          {r.paketbox > 0 && <tr><td>Paketskåp</td><td className="text-right tabular-nums">{tal(r.paketbox)}</td></tr>}
+          {r.foretagscenter > 0 && <tr><td>Företagscenter</td><td className="text-right tabular-nums">{tal(r.foretagscenter)}</td></tr>}
+          {natverk.map(([n, c]) => <tr key={n}><td>{NATVERK_NAMN[n] ?? n}</td><td className="text-right tabular-nums">{tal(c)}</td></tr>)}
+          <tr><td>Med öppettider</td><td className="text-right tabular-nums">{tal(harTider.length)}</td></tr>
+          {harTider.length > 0 && <tr><td>Öppet lördag / söndag</td><td className="text-right tabular-nums">{tal(oppet("sat"))} / {tal(oppet("sun"))}</td></tr>}
+          {harTider.length > 0 && senaste && <tr><td>Öppet efter kl. {senaste} fredag</td><td className="text-right tabular-nums">{tal(efterTomning)}</td></tr>}
+          {alder && alder.fore2024 > 0 && <tr><td>Ändrade senast före 2024</td><td className="text-right tabular-nums">{tal(alder.fore2024)}</td></tr>}
+        </tbody>
+      </Ram>
+      <p className="mt-3"><a href={ombudKommunUrl(k)}>Ombudens adresser</a></p>
+      <p data-mall="gemensam" className="mt-2 text-sm text-muted-foreground">Källa: © OpenStreetMap-bidragsgivare (ODbL), hämtad {datumSv(OMBUD_DATALAGE)}.</p>
     </section>
   );
 }
@@ -218,33 +285,50 @@ function Dagar({ k, l, s }: { k: Kommun; l: Brevlada[]; s: Stat }) {
     .sort((a, b) => b[1] - a[1]).map(([v, n]) => `${dagarText(v as never).toLowerCase()} (${tal(n)})`);
   const dagligaSen = dagliga.map((b) => sistaTid(b.tomning.vardag)).filter(Boolean).sort().pop();
   const ovrigaSen = l.filter((b) => !b.daglig).map((b) => sistaTid(b.tomning.vardag)).filter(Boolean).sort().pop();
-  const delar: string[] = [];
-  const varSen = l.filter((b) => b.varannan === "X" || b.varannan === "Y").map((b) => sistaTid(b.tomning.vardag)).filter(Boolean).sort();
-  if (s.varannan) delar.push(`${tal(s.varannan)} varannan vardag${varSen.length ? (varSen[0] === varSen[varSen.length - 1] ? ` (alla kl. ${varSen[0]})` : ` (kl. ${varSen[0]}–${varSen[varSen.length - 1]})`) : ""}`);
-  if (fasta.length) delar.push(`${tal(s.fasta)} två fasta dagar i veckan: ${lista(fasta)}`);
-  if (s.okandaDagar) delar.push(`${tal(s.okandaDagar)} på utdelningsdagar som vi inte känner till`);
+  const varSen = l.filter((b) => b.varannan === "X" || b.varannan === "Y").map((b) => sistaTid(b.tomning.vardag)).filter(Boolean).sort() as string[];
   const dagligaOrter = perOrt(dagliga);
   const var_ = dagliga.length <= 3
-    ? lista(dagliga.map((b) => `${vidText(b)}${b.ort && b.ort !== k.namn ? ` i ${b.ort}` : ""}`))
+    ? lista(dagliga.map((b) => varText(b, k)))
     : dagligaOrter.length > 1
-    ? `i ${(dagligaOrter.length > 4 ? (x: string[]) => x.join(", ") : lista)(dagligaOrter.slice(0, 4).map(([o, n]) => `${o} (${tal(n)})`))}${dagligaOrter.length > 4 ? (dagligaOrter.length === 5 ? " och en ort till" : ` och ${tal(dagligaOrter.length - 4)} orter till`) : ""}`
-    : dagligaOrter.length ? `alla i ${dagligaOrter[0][0]}` : "";
+    ? `${dagligaOrter.slice(0, 4).map(([o, n]) => `${o} (${tal(n)})`).join(", ")}${dagligaOrter.length > 4 ? ` och ${tal(dagligaOrter.length - 4)} orter till` : ""}`
+    : dagligaOrter.length ? dagligaOrter[0][0] : "";
+  // Varannandagslådorna går i två omgångar som turas om. Står en låda ur den andra omgången (eller en daglig) inom 1 km kan den tömmas i dag.
+  const x = l.filter((b) => b.varannan === "X"), y = l.filter((b) => b.varannan === "Y");
+  const narmaste = (b: Brevlada, bland: Brevlada[]) => bland.reduce((m, o) => Math.min(m, avstand(b.lat, b.lon, o.lat, o.lon)), Infinity);
+  // För varje ort utan daglig låda: den dagliga låda i kommunen som ligger närmast någon av ortens lådor.
+  const orterUtan = [...new Set(l.filter((b) => b.ort).map((b) => b.ort as string))].filter((o) => !dagliga.some((b) => b.ort === o));
+  const narmastDaglig = dagliga.length ? orterUtan.map((o) => {
+    let bast: { b: Brevlada; m: number } | null = null;
+    for (const a of l.filter((b) => b.ort === o)) for (const d of dagliga) { const m = avstand(a.lat, a.lon, d.lat, d.lon); if (!bast || m < bast.m) bast = { b: d, m }; }
+    return bast ? { ort: o, b: bast.b, m: bast.m, km: (bast.m / 1000).toFixed(1).replace(".", ",") } : null;
+  }).filter((r): r is { ort: string; b: Brevlada; m: number; km: string } => !!r).sort((a, b) => a.m - b.m) : [];
+  const omg = x.length && y.length ? [...x, ...y].filter((b) => narmaste(b, [...(b.varannan === "X" ? y : x), ...dagliga]) <= 1000).length : null;
   return (
-    <section aria-labelledby="dagar" className="prosa">
-      <h2 id="dagar">{s.dagliga === s.antal ? `Alla ${tal(s.antal)} lådor i ${k.namn} töms varje vardag` : s.dagliga ? `${tal(s.dagliga)} av ${tal(s.antal)} lådor i ${k.namn} töms varje vardag` : `Ingen av de ${tal(s.antal)} lådorna i ${k.namn} töms varje vardag`}</h2>
-      <p>
-        {s.dagliga
-          ? <>{s.dagliga === 1 ? "Lådan" : `De ${tal(s.dagliga)} lådor`} i {k.namn} som töms måndag till fredag står {var_}{dagligaSen ? `, med ${s.dagliga === 1 ? "tömning" : "sista tömning"} kl. ${dagligaSen}` : ""}.</>
-          : <>Närmaste låda som töms varje vardag ligger utanför {k.namn}, så ett brev som ska i väg i dag kan behöva postas i en grannkommun eller hos ett ombud.</>}
-        {delar.length ? <> {s.dagliga ? "Av de andra töms" : "Lådorna töms"} {lista(delar)}.</> : null}
-        {ovrigaSen && dagligaSen && ovrigaSen > dagligaSen ? <> Bland dem finns tider ända till kl. {ovrigaSen}, men på en dag utan tömning ligger brevet kvar till nästa.</> : null}
-      </p>
-      <p data-mall="gemensam" className="text-sm text-muted-foreground">
-        Lådor som töms varje vardag kallas strategiska i PostNords lista. Övriga töms när brevbäraren delar ut post i området. Listan och
-        nedräkningen räknar med varje lådas egna dagar, men det som står på luckan gäller alltid.
-      </p>
+    <section aria-labelledby="dagar">
+      <h2 id="dagar">Tömningsdagar</h2>
+      <Fakta rubrik={`Tömningsdagar i ${k.namn}`} rader={[
+        ["Varje vardag", s.dagliga ? `${lador(s.dagliga)}${dagligaSen ? `, sist kl. ${dagligaSen}` : ""}` : "ingen låda"],
+        s.dagliga ? ["Platser", var_] : null,
+        s.varannan ? ["Varannan vardag", `${lador(s.varannan)}${varSen.length ? (varSen[0] === varSen[varSen.length - 1] ? `, kl. ${varSen[0]}` : `, kl. ${varSen[0]}–${varSen[varSen.length - 1]}`) : ""}`] : null,
+        omg !== null ? ["Omgångarna", `${tal(x.length)} / ${tal(y.length)}`] : null,
+        omg !== null ? ["Alternativ nära", `${tal(omg)} av ${tal(x.length + y.length)} inom 1 km`] : null,
+        fasta.length ? ["Två fasta dagar", lista(fasta)] : null,
+        s.okandaDagar ? ["Okända dagar", lador(s.okandaDagar)] : null,
+        ovrigaSen && dagligaSen && ovrigaSen > dagligaSen ? ["Senast, inte varje dag", `kl. ${ovrigaSen}`] : null,
+      ]} />
+      <p className="mt-3 text-sm"><a className="underline underline-offset-2" href="/om#dagar">Om dagarna</a></p>
       {dagliga.length > 0 && dagliga.length < l.length && (
-        <LadTabell lador={dagliga} rubrik={`Lådor som töms varje vardag i ${k.namn}`} visaOrt={new Set(dagliga.map((b) => b.ort)).size > 1} />
+        <LadTabell lador={dagliga} rubrik={`Varje vardag i ${k.namn}`} visaOrt={new Set(dagliga.map((b) => b.ort)).size > 1} />
+      )}
+      {narmastDaglig.length > 0 && (
+        <Ram rubrik={`Utan daglig låda, ${k.namn}`}>
+          <thead><tr><th scope="col">Ort</th><th scope="col">Närmaste dagliga låda</th><th scope="col" className="text-right">Fågelvägen</th><th scope="col" className="text-right">Sist</th></tr></thead>
+          <tbody data-lista="platser">
+            {narmastDaglig.map((r) => (
+              <tr key={r.ort}><td>{r.ort}</td><td>{varText(r.b, k)}</td><td className="text-right tabular-nums">{r.km} km</td><td className="text-right tabular-nums">{sistaTid(r.b.tomning.vardag) ?? "–"}</td></tr>
+            ))}
+          </tbody>
+        </Ram>
       )}
     </section>
   );
@@ -257,19 +341,17 @@ function Postnummer({ k, l }: { k: Kommun; l: Brevlada[] }) {
   if (per.size < 2) return null;
   const rader = [...per].sort((a, b) => a[0].localeCompare(b[0]));
   const flest = [...rader].sort((a, b) => b[1].length - a[1].length)[0];
-  const utanDaglig = rader.filter(([, x]) => !x.some((b) => b.daglig)).length;
+  const med = rader.filter(([, x]) => x.some((b) => b.daglig)).map(([p]) => p);
   return (
     <section aria-labelledby="postnummer">
-      <h2 id="postnummer">Brevlådor per postnummer i {k.namn}: {tal(per.size)} postnummer</h2>
-      <p className="mt-2">
-        Flest lådor har {flest[0]} med {tal(flest[1].length)}.
-        {utanDaglig === rader.length ? " Inget av postnumren har en låda som töms varje vardag."
-          : utanDaglig ? (() => { const med = rader.filter(([, x]) => x.some((b) => b.daglig)).map(([p]) => p); return med.length <= 4 ? ` Lådor som töms varje vardag finns bara i ${lista(med)}.` : ` I ${tal(utanDaglig)} av postnumren, till exempel ${rader.find(([, x]) => !x.some((b) => b.daglig))![0]}, finns ingen låda som töms varje vardag.`; })()
-          : " Varje postnummer har minst en låda som töms varje vardag."}
-      </p>
+      <h2 id="postnummer">Postnummer i {k.namn} ({tal(per.size)})</h2>
+      <Fakta rubrik={`Postnummer i ${k.namn}`} rader={[
+        ["Flest lådor", `${flest[0]} (${tal(flest[1].length)})`],
+        ["Daglig låda", med.length === rader.length ? `alla ${tal(rader.length)}` : med.length && med.length <= 4 ? lista(med) : `${tal(med.length)} av ${tal(rader.length)}`],
+      ]} />
       <div className="mt-4 overflow-x-auto rounded-xl border border-border bg-card">
         <table className="text-sm">
-          <caption className="sr-only">Brevlådor per postnummer i {k.namn}</caption>
+          <caption className="sr-only"><div>Postnummer i {k.namn}</div></caption>
           <thead><tr className="border-b border-border"><th className="px-3 py-2">Postnummer</th><th className="px-3 py-2">Ort</th><th className="px-3 py-2 text-right">Lådor</th><th className="px-3 py-2 text-right">Varje vardag</th><th className="px-3 py-2 text-right">Sista tömning</th></tr></thead>
           <tbody>
             {rader.map(([pn, x]) => {
@@ -297,28 +379,14 @@ function Sida({ k }: { k: Kommun }) {
   const s = statistik(l);
   const lan = lanPerNamn.get(k.lan);
   const topp5 = senastTommda(l, 5);
-  const antalSistaDag = l.filter((b) => sistaTid(b.tomning.vardag) === s.senaste).length;
   const g = grannar(k);
   const sen16 = senSidaFinns(k.slug) ? senastTommda(l).filter((b) => (sistaTid(b.tomning.vardag) ?? "") >= SEN_GRANS) : [];
   const ensamt = lanPerSlug.get(k.lanSlug) && lanArKommun(lanPerSlug.get(k.lanSlug)!);
   const smulor = ensamt ? [START, { namn: k.namn, href: kommunHref(k) }] : [START, { namn: k.lan, href: lanHref(k.lanSlug) }, { namn: k.namn, href: kommunHref(k) }];
-  const grannLador = g.reduce((n, x) => n + x.antalBrevlador, 0);
-  const t1 = topp5[0];
   return (
     <div className="max-w-4xl">
-      <Sidhuvud smulor={smulor} h1={l.length ? `Brevlådor i ${k.namn} – karta med ${tal(l.length)} ${l.length === 1 ? "låda" : "lådor"}` : `Brevlåda i ${k.namn}`} />
+      <Sidhuvud smulor={smulor} h1={l.length ? `Brevlådor i ${k.namn} med tömningstider` : `Brevlåda i ${k.namn}`} />
       <Sammanfattning k={k} l={l} />
-
-      {l.length > 0 && (
-        <Siffror rader={[
-          { etikett: "Brevlådor", varde: tal(s.antal), not: "enligt PostNords lista" },
-          { etikett: "Töms varje vardag", varde: tal(s.dagliga), not: s.dagliga ? `${procent(s.dagliga, s.antal)} % av lådorna` : "ingen låda" },
-          { etikett: "Sista tömning", varde: s.senaste ?? "–", not: "mån–fre" },
-          s.vanligaste[0] && s.vanligaste[0].tid !== s.senaste
-            ? { etikett: "Vanligast", varde: s.vanligaste[0].tid, not: lador(s.vanligaste[0].antal) }
-            : { etikett: "Postnummer", varde: tal(new Set(l.map((b) => b.postnummer).filter(Boolean)).size), not: "med brevlåda" },
-        ]} />
-      )}
 
       <KartaRuta sida={kommunHref(k)} typ="brevlada" punkter={l.map(ladPunkt)} plats={k.namn} />
 
@@ -332,17 +400,15 @@ function Sida({ k }: { k: Kommun }) {
 
       {/* Kartan har egen knapp för närmaste låda; länken behövs bara när kartan saknas. */}
       {(l.length === 0 || sen16.length > 0) && (
-        <div data-mall="gemensam" className="mt-6 flex flex-wrap gap-3">
-          {l.length === 0 && <Knapp href="/brevlada/nara-mig">Hitta lådan närmast dig</Knapp>}
-          {sen16.length > 0 && <Knapp ljus href="#sen-tomning">{tal(sen16.length)} lådor töms från kl. 16</Knapp>}
+        <div className="mt-6 flex flex-wrap gap-3">
+          {l.length === 0 && <Knapp href="/brevlada#hitta">Närmaste låda</Knapp>}
+          {sen16.length > 0 && <Knapp ljus href="#sen-tomning">Sena lådor ({tal(sen16.length)})</Knapp>}
         </div>
       )}
 
-      {t1 && s.vanligaste.length > 1 && (
+      {topp5[0] && s.vanligaste.length > 1 && (
         <section aria-labelledby="senast">
-          <h2 id="senast">{antalSistaDag > 1
-            ? `Töms sist i ${k.namn}: ${tal(antalSistaDag)} lådor kl. ${s.senaste}`
-            : `Töms sist i ${k.namn}: ${vidText(t1)}${t1.ort && t1.ort !== k.namn ? ` i ${t1.ort}` : ""}, kl. ${sistaTid(t1.tomning.vardag)}`}</h2>
+          <h2 id="senast">Sist ut</h2>
           <SenastLista lador={topp5} />
         </section>
       )}
@@ -358,17 +424,19 @@ function Sida({ k }: { k: Kommun }) {
 
       <BrevladaJamforelse k={k} />
 
+      <OmbudIKommunen k={k} senaste={s.senaste} />
+
       <Lokalt k={k} sida="brevlada" />
 
       {g.length > 0 && (
         <section aria-labelledby="grannar">
-          <h2 id="grannar">Närmast {k.namn} i {k.lan}: {g.length === 1 ? "en kommun" : `${tal(g.length)} kommuner`} med {lador(grannLador)}</h2>
+          <h2 id="grannar">Grannkommuner</h2>
           <ul data-lista="platser" className="mt-3 grid gap-2 sm:grid-cols-2">
             {g.map((x) => (
               <li key={x.slug}>
                 <a href={kommunHref(x)} className="flex min-h-11 items-center justify-between rounded-lg border border-border bg-card px-4 py-2 hover:bg-secondary">
-                  <span className="font-medium">{x.namn}</span>
-                  <span className="text-sm text-muted-foreground">{lador(x.antalBrevlador)}{x.senasteTomning ? `, sist kl. ${x.senasteTomning}` : ""}</span>
+                  <div className="font-medium">{x.namn}</div>
+                  <div className="text-sm text-muted-foreground">{lador(x.antalBrevlador)}{x.senasteTomning ? `, sist kl. ${x.senasteTomning}` : ""}</div>
                 </a>
               </li>
             ))}
@@ -376,14 +444,6 @@ function Sida({ k }: { k: Kommun }) {
           <p data-lista="platser" className="mt-3"><a className="underline underline-offset-2" href={lanHref(k.lanSlug)}>Hela {k.lan}{lan ? `: ${lador(lan.antalBrevlador)}` : ""}</a></p>
         </section>
       )}
-
-      <section data-mall="gemensam" aria-labelledby="rapportera-rubrik" id="rapportera" className="scroll-mt-4">
-        <h2 id="rapportera-rubrik">Stämmer inte lådan med kartan?</h2>
-        <p className="mt-2 text-muted-foreground">
-          Har tiden på skylten ändrats, eller är lådan borta? Då gäller skylten, och kartan rättas när PostNords lista uppdateras. Skadade lådor och lådor som stått otömda tar PostNords kundservice hand om.
-        </p>
-        <LaggTill kort />
-      </section>
 
       <MerOmBrevlador />
       <Attribution datum={DATALAGE} />
@@ -429,10 +489,19 @@ export function kommunRoute(k: Kommun): Route {
   const smulorLd = lanPerSlug.get(k.lanSlug) && lanArKommun(lanPerSlug.get(k.lanSlug)!)
     ? [START, { namn: k.namn, href: path }]
     : [START, { namn: k.lan, href: lanHref(k.lanSlug) }, { namn: k.namn, href: path }];
+  // Snabbknappen: kommunens sist tömda låda, med vägbeskrivning dit och status ("töms 20:00 i dag") i webbläsaren.
+  const sist = senastTommda(l, 1)[0];
+  const cta = sist
+    ? {
+        lada: [sist.lat, sist.lon, `Sist i ${k.namn}: ${ladNamn(sist)}`, sist.tomning.vardag, sist.tomning.lordag, sist.varannan ?? null] as [number, number, string, string | null, string | null, Brevlada["varannan"]],
+        status: `Sist kl. ${sistaTid(sist.tomning.vardag)}: ${ladNamn(sist)}`,
+      }
+    : undefined;
   return {
     path,
+    niva: "kommun",
     head: {
-      title, description, path, lastmod: DATALAGE,
+      title, description, path, lastmod: DATALAGE, cta,
       jsonld: [
         breadcrumbLd(smulorLd),
         ...(n ? [placeLista(`Brevlådor i ${k.namn}`, path, l)] : []),

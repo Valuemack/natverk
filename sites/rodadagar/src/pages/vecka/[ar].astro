@@ -1,8 +1,10 @@
 ---
-// Kalender för ett år med veckonummer (/vecka/2027/). Långt format enligt Guide-mallen (2026-11-25):
+// Kalender för ett år med veckonummer (/vecka/2027/). Bara årets egna uppgifter; hur veckonummer räknas står på /vecka/.
 // månadskalender med veckonummer, alla veckor med datum, röda dagar, klämdagar, arbetsdagar per månad,
 // flaggdagar och export till kalenderapp. Allt räknas fram ur sajtens helgdagslogik; ISO 8601-fakta från Wikipedia.
-import Guide from "@natverk/core/Guide.astro";
+import { ctaAr, cta, icsHref } from "../../lib/cta.js";
+import Layout from "@natverk/core/Layout.astro";
+import { artikelLd } from "@natverk/core/seo.js";
 import { kort, lang, mandagIVecka, plusDagar, veckorIAr, iso, isoVecka, datum, veckodag, versal, arHelg, dagarMellan, MANADER } from "@natverk/core/datum.js";
 import { helgdagarAr, rodaDagarAr, klamdagarAr, langhelgerAr, arbetsdagarAr, flaggdagarAr } from "../../lib/helgdagar.js";
 import { lista, st, smaNamn, period } from "../../lib/text.js";
@@ -75,52 +77,29 @@ const valborg = datum(ar, 4, 30);
 // Export till kalenderapp (.ics) – röda dagar och helgaftnar.
 const icsData = JSON.stringify(alla.map((h) => [iso(h.datum).replaceAll("-", ""), iso(plusDagar(h.datum, 1)).replaceAll("-", ""), h.namn]));
 
-const fragor = [
-  { fraga: `Hur många veckor har ${ar}?`, svar: `${ar} har ${antal} veckor enligt ISO 8601, som används i Sverige. Ett år har 53 veckor när det börjar på en torsdag, eller på en onsdag under skottår.` },
-  { fraga: `När börjar vecka 1 ${ar}?`, svar: `Vecka 1 ${ar} börjar ${lang(mandagIVecka(ar, 1))}. Vecka 1 är den vecka som innehåller årets första torsdag.${jan1.ar !== ar ? ` Den 1 januari ${ar} tillhör därför vecka ${jan1.vecka} ${jan1.ar}.` : ""}` },
-  { fraga: `Vilken vecka är påsk ${ar}?`, svar: `Påskdagen ${ar} (${kort(hd("paskdagen").datum)}) infaller ${vkText("paskdagen")}. Långfredagen ${kort(hd("langfredagen").datum)} är ${vkText("langfredagen")} och annandag påsk ${kort(hd("annandag-pask").datum)} ${vkText("annandag-pask")}.` },
-  { fraga: `Vilken vecka är midsommar ${ar}?`, svar: `Midsommarafton ${ar} (${kort(hd("midsommarafton").datum)}) infaller ${vkText("midsommarafton")}.` },
-  { fraga: `Vilken vecka är julafton ${ar}?`, svar: `Julafton ${ar} (${lang(hd("julafton").datum)}) infaller ${vkText("julafton")}.` },
-  { fraga: `Hur många arbetsdagar har ${ar}?`, svar: `${ar} har ${arbete.totalt} arbetsdagar, räknat som vardagar som inte är röda dagar, midsommarafton, julafton eller nyårsafton.` },
-];
-
 const avsnitt = [
-  { id: "kalender", rubrik: `Kalender ${ar} månad för månad` },
-  { id: "veckor", rubrik: `Alla ${antal} veckor ${ar} med datum` },
-  { id: "roda-dagar", rubrik: `Röda dagar i kalendern ${ar}` },
-  { id: "klamdagar", rubrik: `Klämdagar och långhelger ${ar}` },
-  { id: "manader", rubrik: `Arbetsdagar och veckor per månad` },
-  { id: "markesdagar", rubrik: `Flaggdagar och märkesdagar ${ar}` },
-  { id: "iso", rubrik: "Så räknas veckonummer i Sverige" },
-  { id: "exportera", rubrik: "Skriv ut eller lägg in i din kalender" },
+  { id: "kalender", rubrik: `Kalender ${ar}` },
+  { id: "veckor", rubrik: `Veckor ${ar} med datum` },
+  { id: "roda-dagar", rubrik: `Röda dagar ${ar}` },
+  { id: "klamdagar", rubrik: `Klämdagar och långhelger` },
+  { id: "manader", rubrik: `Per månad` },
+  { id: "markesdagar", rubrik: `Märkesdagar ${ar}` },
+  { id: "exportera", rubrik: "Kalenderfil och utskrift" },
 ];
 
 const titel = `Kalender ${ar} med veckonummer och röda dagar`;
 const beskrivning = `Kalender ${ar} med veckonummer: alla ${antal} veckor med datum, ${roda.length} röda dagar, ${st(klam.length, "klämdag", "klämdagar")}, flaggdagar och arbetsdagar per månad. Att skriva ut eller spara i mobilen.`;
+const sokvag = `/vecka/${ar}/`;
 ---
-<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1={`Kalender ${ar} med veckonummer`}
-  svar={`Kalendern för ${ar} har <strong>${antal} veckor</strong>. Vecka 1 börjar måndag ${kort(veckor[0].m)} ${veckor[0].m.getUTCFullYear()} och vecka ${antal} slutar söndag ${kort(veckor.at(-1).s)} ${veckor.at(-1).s.getUTCFullYear()}. Året har <strong>${roda.length} röda dagar</strong>, varav ${vardagsRoda.length} på en vardag, ${st(klam.length, "klämdag", "klämdagar")} och ${arbete.totalt} arbetsdagar. Nedan finns alla månader med veckonummer.`}
-  smulor={[{ namn: "Start", href: "/" }, { namn: "Vecka", href: "/vecka/" }, { namn: `Kalender ${ar}`, href: `/vecka/${ar}/` }]}
-  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
-  relaterat={[
-    { namn: `Röda dagar ${ar}`, href: `/${ar}/`, text: "Alla helgdagar, aftnar och semestertips" },
-    { namn: `Klämdagar ${ar}`, href: `/klamdagar/${ar}/`, text: "Ta ledigt smart runt helgerna" },
-    { namn: `Arbetsdagar ${ar}`, href: `/arbetsdagar/${ar}/`, text: "Per månad, kvartal och i timmar" },
-    { namn: `Flaggdagar ${ar}`, href: `/flaggdagar/${ar}/`, text: "Alla allmänna flaggdagar" },
-    { namn: "Vilken vecka är det?", href: "/vecka/", text: "Veckonummer idag" },
-  ]}
-  kallor={[
-    { namn: "Lag (1989:253) om allmänna helgdagar", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-1989253-om-allmanna-helgdagar_sfs-1989-253/", text: "vilka dagar som är röda dagar" },
-    { namn: "Förordning (1982:270) om allmänna flaggdagar", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/forordning-1982270-om-allmanna-flaggdagar_sfs-1982-270/", text: "de allmänna flaggdagarna" },
-    { namn: "Semesterlagen (1977:480)", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/semesterlag-1977480_sfs-1977-480/", text: "midsommarafton, julafton och nyårsafton jämställs med söndag" },
-    { namn: "Wikipedia – Veckonummer", url: "https://sv.wikipedia.org/wiki/Veckonummer", text: "regeln för vecka 1 och veckonumrering i andra länder", datum: "2026-11-25" },
-    { namn: "Wikipedia – ISO 8601", url: "https://sv.wikipedia.org/wiki/ISO_8601", text: "standarden och skrivsättet för veckor", datum: "2026-11-25" },
-  ]}>
-
+<Layout site={SITE} cta={cta(`Lägg till röda dagar ${ar} i kalendern`, icsHref(ar), [`Röda dagar ${ar}`, `/${ar}/`])} titel={titel} beskrivning={beskrivning}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Vecka", href: "/vecka/" }, { namn: `Kalender ${ar}`, href: sokvag }]}
+  jsonld={[artikelLd(SITE, { titel, beskrivning, sokvag, publicerad: PUBLICERAD, uppdaterad: "2026-12-03", avsnitt })]} uppdaterad="2026-12-03">
+  <h1>Kalender {ar} med veckonummer</h1>
+  <p class="svar">Kalendern för {ar} har <strong>{antal} veckor</strong>: vecka 1 börjar {veckodag(veckor[0].m)} {kort(veckor[0].m)} {veckor[0].m.getUTCFullYear()} och vecka {antal} slutar {veckodag(veckor.at(-1).s)} {kort(veckor.at(-1).s)} {veckor.at(-1).s.getUTCFullYear()}, med <strong>{roda.length} röda dagar</strong> varav {vardagsRoda.length} på en vardag.</p>
+  <nav class="toc" aria-label="Innehåll"><strong>Innehåll</strong><ol>{avsnitt.map((a) => <li><a href={`#${a.id}`}>{a.rubrik}</a></li>)}</ol></nav>
   <div class="lank-rad">{AR_LISTA.map((y) => <a href={`/vecka/${y}/`} aria-current={y === ar ? "page" : undefined}>{y}</a>)}</div>
 
-  <h2 id="kalender">Kalender {ar} månad för månad</h2>
-  <p>Här är hela året med veckonumret längst till vänster på varje rad. Veckan börjar på måndag, som i svenska kalendrar. <span class="kal-rod">Röda dagar och söndagar</span> är röda, <span class="kal-afton">helgaftnar</span> som de flesta är lediga är understrukna, och allmänna flaggdagar har en liten flagga.</p>
+  <h2 id="kalender">Kalender {ar}</h2>
   <div class="kal-ar">{manader.map((mn) => (
     <table class="kal-manad">
       <caption>{versal(mn.namn)} {ar}</caption>
@@ -134,13 +113,13 @@ const beskrivning = `Kalender ${ar} med veckonummer: alla ${antal} veckor med da
     </table>
   ))}</div>
 
-  <h2 id="veckor">Alla {antal} veckor {ar} med datum</h2>
+  <h2 id="veckor">Veckor {ar} med datum</h2>
   <p>{ar} har <strong>{antal} veckor</strong>.
     {jan1.ar !== ar
       ? <> Den 1 januari är en {veckodag(datum(ar, 1, 1))} och hör till vecka {jan1.vecka} {jan1.ar}, så vecka 1 börjar först måndag {kort(veckor[0].m)}.</>
       : <> Den 1 januari är en {veckodag(datum(ar, 1, 1))} och ligger i vecka 1, som därför börjar {veckor[0].m.getUTCFullYear() !== ar ? `redan måndag ${kort(veckor[0].m)} ${veckor[0].m.getUTCFullYear()}` : `måndag ${kort(veckor[0].m)}`}.</>}
-    {" "}Den 31 december är en {veckodag(datum(ar, 12, 31))} i vecka {dec31.vecka}{dec31.ar !== ar ? ` ${dec31.ar}, alltså årets sista dagar hör till nästa års första vecka` : ""}.
-    {antal === 53 && <> Att ett år får en vecka 53 är ovanligt: under perioden 2000–2399 händer det {per400} gånger på 400 år.</>}</p>
+    {" "}Den 31 december är en {veckodag(datum(ar, 12, 31))} i vecka {dec31.vecka}{dec31.ar !== ar ? ` ${dec31.ar}, alltså hör årets sista dagar till nästa års första vecka` : ""}.
+    {antal === 53 && <> En vecka 53 är ovanlig: under 2000–2399 inträffar den {per400} gånger på 400 år{nasta53 ? `, och nästa gång efter ${ar} är ${nasta53}` : ""}.</>}</p>
   <div class="tabell"><table>
     <thead><tr><th class="num">Vecka</th><th>Måndag–söndag</th><th>Helgdagar</th></tr></thead>
     <tbody>{veckor.map(({ v, m, s }) => (
@@ -151,20 +130,21 @@ const beskrivning = `Kalender ${ar} med veckonummer: alla ${antal} veckor med da
     ))}</tbody>
   </table></div>
 
-  <h2 id="roda-dagar">Röda dagar i kalendern {ar}</h2>
-  <p>{ar} har {roda.length} allmänna helgdagar enligt lagen om allmänna helgdagar. {vardagsRoda.length} av dem infaller på en vardag och ger alltså en ledig dag mitt i veckan för den som arbetar måndag till fredag: {lista(vardagsRoda.map((h) => `${smaNamn(h.namn)} (${veckodag(h.datum)} ${kort(h.datum)}, v. ${isoVecka(h.datum).vecka})`))}.</p>
-  {helgRoda.length > 0 && <p>På en lördag eller söndag hamnar {lista(helgRoda.map((h) => `${smaNamn(h.namn)} ${kort(h.datum)}`))}. Sverige flyttar inte helgdagar som infaller på en helg, så de ger ingen extra ledighet.</p>}
-  <p>Midsommarafton, julafton och nyårsafton är inga röda dagar, men semesterlagen jämställer dem med söndag och de flesta är lediga. {ar} infaller julafton en {veckodag(hd("julafton").datum)} och nyårsafton en {veckodag(hd("nyarsafton").datum)}. Påskhelgen sträcker sig från långfredagen {kort(hd("langfredagen").datum)} i {vkText("langfredagen")} till annandag påsk {kort(hd("annandag-pask").datum)} i {vkText("annandag-pask")}.</p>
-  {glapp && <p>Längst utan någon ledig helgdag på en vardag är det mellan {smaNamn(alla.find((h) => iso(h.datum) === iso(glapp.fran)).namn)} {kort(glapp.fran)} och {smaNamn(alla.find((h) => iso(h.datum) === iso(glapp.till)).namn)} {kort(glapp.till)}: {glapp.dagar} dagar, drygt {glappVeckor} veckor.</p>}
+  <h2 id="roda-dagar">Röda dagar {ar}</h2>
+  <p>{vardagsRoda.length} röda dagar {ar} ger en ledig vardag: {lista(vardagsRoda.map((h) => `${smaNamn(h.namn)} (${veckodag(h.datum)} ${kort(h.datum)}, v. ${isoVecka(h.datum).vecka})`))}.</p>
+  {helgRoda.length > 0 && <p>På en lördag eller söndag hamnar {lista(helgRoda.map((h) => `${smaNamn(h.namn)} ${kort(h.datum)}`))}.</p>}
+  <p>Julafton och nyårsafton infaller {ar} på en {veckodag(hd("julafton").datum)}, och påskhelgen sträcker sig från långfredagen {kort(hd("langfredagen").datum)} i {vkText("langfredagen")} till annandag påsk {kort(hd("annandag-pask").datum)} i {vkText("annandag-pask")}.</p>
+  {glapp && <p>Längst utan ledig helgdag på en vardag är det mellan {smaNamn(alla.find((h) => iso(h.datum) === iso(glapp.fran)).namn)} {kort(glapp.fran)} och {smaNamn(alla.find((h) => iso(h.datum) === iso(glapp.till)).namn)} {veckodag(glapp.till)} {kort(glapp.till)}: {glapp.dagar} dagar.</p>}
+  <p><a href={`/${ar}/`}>Röda dagar {ar} →</a></p>
 
   <h2 id="klamdagar">Klämdagar och långhelger {ar}</h2>
   {klam.length > 0
-    ? <p>En klämdag är en vardag mellan en helgdag och en helg. {ar} finns det {st(klam.length, "klämdag", "klämdagar")}: {lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)} i vecka ${isoVecka(k.datum).vecka} (vid ${smaNamn(k.orsak.namn)}, ger ${k.ledigaDagar} lediga dagar i rad)`))}. Klämdagen efter Kristi himmelsfärdsdag återkommer varje år, eftersom den helgdagen alltid är en torsdag.</p>
+    ? <p>{ar} finns det {st(klam.length, "klämdag", "klämdagar")}: {lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)} i vecka ${isoVecka(k.datum).vecka} (vid ${smaNamn(k.orsak.namn)}, ${k.ledigaDagar} dagar i rad)`))}.</p>
     : <p>{ar} finns det inga klämdagar.</p>}
-  {langsta && <p>Den längsta sammanhängande ledigheten utan att ta semester är {langsta.dagar} dagar: {lista(langhelger.filter((l) => l.dagar === langsta.dagar).map((l) => period(l.fran, l.till)))}. Totalt har {ar} {st(langhelger.length, "långhelg", "långhelger")} på minst tre dagar. Se <a href={`/klamdagar/${ar}/`}>klämdagar {ar}</a> för hur du får ut mest ledighet av få semesterdagar.</p>}
+  {langsta && <p>Den längsta ledigheten utan semester är {langsta.dagar} dagar: {lista(langhelger.filter((l) => l.dagar === langsta.dagar).map((l) => period(l.fran, l.till)))}.</p>}
+  <p><a href={`/klamdagar/${ar}/`}>Klämdagar {ar} →</a></p>
 
   <h2 id="manader">Arbetsdagar och veckor per månad</h2>
-  <p>Arbetsdagar är vardagar som varken är röda dagar eller helgaftnar.</p>
   <div class="tabell"><table>
     <thead><tr><th>Månad</th><th class="num">Dagar</th><th class="num">Arbetsdagar</th><th>Veckor</th><th>Röda dagar</th></tr></thead>
     <tbody>
@@ -172,33 +152,24 @@ const beskrivning = `Kalender ${ar} med veckonummer: alla ${antal} veckor med da
       <tr class="markerad"><td>Hela {ar}</td><td class="num">{skottar ? 366 : 365}</td><td class="num">{arbete.totalt}</td><td>1–{antal}</td><td>{roda.length}</td></tr>
     </tbody>
   </table></div>
-  <p>Flest arbetsdagar har {(() => { const max = Math.max(...arbete.manader); return lista(manader.filter((m) => m.arbetsdagar === max).map((m) => m.namn)) + ` (${max})`; })()}, färst {(() => { const min = Math.min(...arbete.manader); return lista(manader.filter((m) => m.arbetsdagar === min).map((m) => m.namn)) + ` (${min})`; })()}. {skottar ? `${ar} är skottår, så februari har 29 dagar.` : `${ar} är inget skottår, så februari har 28 dagar.`}</p>
+  <p>Flest arbetsdagar har {(() => { const max = Math.max(...arbete.manader); return lista(manader.filter((m) => m.arbetsdagar === max).map((m) => m.namn)) + ` (${max})`; })()}, färst {(() => { const min = Math.min(...arbete.manader); return lista(manader.filter((m) => m.arbetsdagar === min).map((m) => m.namn)) + ` (${min})`; })()}{skottar ? `, och ${ar} är skottår med 29 februari` : ""}.</p>
 
-  <h2 id="markesdagar">Flaggdagar och märkesdagar {ar}</h2>
-  <p>{ar} har {flagg.length} allmänna flaggdagar enligt flaggdagsförordningen. Utöver de röda dagarna är det {lista(flagg.filter((f) => !ledigMap.has(iso(f.datum))).map((f) => `${/^(Konungens|Kronprinsessans|Drottningens|Valdagen)/.test(f.namn) ? f.namn.charAt(0).toLowerCase() + f.namn.slice(1) : f.namn} ${kort(f.datum)}`))}. Se <a href={`/flaggdagar/${ar}/`}>flaggdagar {ar}</a> för veckodagar.</p>
-  <p>Några dagar som många har i kalendern är varken röda dagar eller flaggdagar, men flyttar sig med veckodagarna:</p>
-  <ul>
-    <li><a href="/valborg/">Valborgsmässoafton</a> är alltid 30 april, {ar} en {veckodag(valborg)} i vecka {isoVecka(valborg).vecka}.</li>
-    <li><a href="/mors-dag/">Mors dag</a> är sista söndagen i maj, {ar} den {kort(morsDag)} (vecka {isoVecka(morsDag).vecka}).</li>
-    <li><a href="/fars-dag/">Fars dag</a> är andra söndagen i november, {ar} den {kort(farsDag)} (vecka {isoVecka(farsDag).vecka}).</li>
-    <li><a href="/lonedag/">Lönedagen</a> den 25:e flyttas till bankdagen före när den hamnar på en helg eller röd dag.</li>
-  </ul>
+  <h2 id="markesdagar">Märkesdagar {ar}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Dag</th><th>Datum</th><th class="num">Vecka</th></tr></thead>
+    <tbody>
+      <tr><td><a href="/valborg/">Valborgsmässoafton</a></td><td>{veckodag(valborg).slice(0, 3)} {dm(valborg)}</td><td class="num">{isoVecka(valborg).vecka}</td></tr>
+      <tr><td><a href="/mors-dag/">Mors dag</a></td><td>sön {dm(morsDag)}</td><td class="num">{isoVecka(morsDag).vecka}</td></tr>
+      <tr><td><a href="/fars-dag/">Fars dag</a></td><td>sön {dm(farsDag)}</td><td class="num">{isoVecka(farsDag).vecka}</td></tr>
+      {flagg.filter((f) => !ledigMap.has(iso(f.datum))).map((f) => <tr><td>{f.namn}</td><td>{veckodag(f.datum).slice(0, 3)} {dm(f.datum)}</td><td class="num">{isoVecka(f.datum).vecka}</td></tr>)}
+    </tbody>
+  </table></div>
+  <p><a href={`/flaggdagar/${ar}/`}>Flaggdagar {ar} →</a> · <a href="/lonedag/">Lönedagar →</a> · <a href="/vecka/">Så räknas veckonummer →</a></p>
 
-  <h2 id="iso">Så räknas veckonummer i Sverige</h2>
-  <p>Sverige följer den internationella standarden ISO 8601. Veckan börjar på måndag och vecka 1 är den första veckan som har minst fyra dagar i det nya året. Det betyder att vecka 1 alltid innehåller årets första torsdag och den 4 januari. Ligger 1 januari på en fredag, lördag eller söndag hör de dagarna därför till sista veckan året innan.</p>
-  <p>De flesta år har 52 veckor. Ett år får 53 veckor när det börjar på en torsdag, eller på en onsdag om det är skottår. Under 2020–2040 gäller det {lista(ar53.map(String))}.{nasta53 ? ` Nästa år med vecka 53 efter ${ar} är ${nasta53}.` : ""}</p>
-  <h3>Andra länder räknar annorlunda</h3>
-  <p>Veckonummer är vanliga i Sverige och flera andra europeiska länder, men ovanliga i till exempel USA. Där, liksom i Kanada och Mexiko, börjar veckan på söndag och vecka 1 är veckan med 1 januari. En amerikansk kalender kan därför visa ett annat veckonummer än en svensk, särskilt runt årsskiftet.</p>
-  <h3>Skriva vecka enligt standarden</h3>
-  <p>I ISO 8601 skrivs en vecka med år, bokstaven W och veckonumret, till exempel {ar}-W{String(isoVecka(hd("midsommarafton").datum).vecka).padStart(2, "0")} för midsommarveckan. Lägger man till veckodagens nummer, där måndag är 1, blir midsommarafton {ar}-W{String(isoVecka(hd("midsommarafton").datum).vecka).padStart(2, "0")}-5.</p>
-
-  <h2 id="exportera">Skriv ut eller lägg in i din kalender</h2>
-  <p>Kalendern går att skriva ut utan menyer och annonser. Du kan också ladda ner årets röda dagar och helgaftnar som en kalenderfil (.ics) och öppna den i kalenderappen i telefonen eller på datorn. Filen skapas i din webbläsare och innehåller {alla.length} heldagshändelser.</p>
-  <div class="knappar">
-    <button type="button" class="knapp" id="kal-skriv">Skriv ut kalendern</button>
-    <button type="button" class="knapp" id="kal-ics" data-ar={ar} data-dagar={icsData}>Ladda ner röda dagar {ar} (.ics)</button>
-  </div>
-
+  <h2 id="exportera">Kalenderfil och utskrift</h2>
+  <p><button type="button" class="knapp" id="kal-skriv">Skriv ut kalendern</button></p>
+  <p><button type="button" class="knapp" id="kal-ics" data-ar={ar} data-dagar={icsData}>Hämta kalenderfil (.ics)</button></p>
+  <p class="kalla">Källor: lag (1989:253) om allmänna helgdagar, förordning (1982:270) om allmänna flaggdagar och ISO 8601 för veckonummer.</p>
   <style>
     .kal-ar { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); gap: 1rem 1.25rem; margin: 1rem 0 1.5rem; }
     .kal-manad { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .92rem; }
@@ -237,4 +208,4 @@ const beskrivning = `Kalender ${ar} med veckonummer: alla ${antal} veckor med da
       });
     })();
   </script>
-</Guide>
+</Layout>

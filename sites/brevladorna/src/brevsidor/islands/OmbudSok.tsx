@@ -57,7 +57,7 @@ export default function OmbudSok({ k = [] }: { k?: K[] }) {
           </ul>
         )}
       </div>
-      {q && !traffar.length && <p className="mt-2 text-sm text-muted-foreground" role="status">Ingen kommun heter så. Sök på orten under <a className="underline" href="/postombud/nara-mig">närmaste postombud</a> i stället.</p>}
+      {q && !traffar.length && <p className="mt-2 text-sm text-muted-foreground" role="status">Ingen kommun heter så. Sök på orten under <a className="underline" href="/postombud#nara-mig">närmaste postombud</a> i stället.</p>}
     </form>
   );
 }

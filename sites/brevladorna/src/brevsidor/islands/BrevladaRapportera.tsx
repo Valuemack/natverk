@@ -60,7 +60,7 @@ export default function BrevladaRapportera({ id: startId = "", oppen: startOppen
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <a className={`${knapp} bg-accent text-accent-foreground hover:opacity-90`} href={`${OSM}/note/new`} rel="noopener">Lämna en kartanteckning</a>
-                <a className={`${knapp} border border-border bg-card text-foreground hover:bg-secondary`} href="/guider/brevlada-borttagen">Lådan är borta?</a>
+                <a className={`${knapp} border border-border bg-card text-foreground hover:bg-secondary`} href="/#borttagen">Lådan är borta?</a>
               </div>
             </>
           )}

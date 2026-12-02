@@ -2,12 +2,15 @@
 // Långt format av urvalssidan /temalekplatser/ (samma URL och titel; tas bort ur [urval].astro).
 // Teman, antal och storleksklasser räknas ur sajtens data; Malmös temalekplatser från malmo.se,
 // Borås indelning från boras.se. Granskad 2026-11-25.
-import Guide from "@natverk/core/Guide.astro";
+import Guide from "../components/Guide.astro";
 import { SITE, KAT } from "../site.js";
 import { URVAL } from "../urval.js";
 import { E, tal, isTema, kommun, rakna, lanEnheter } from "../lib/guider.js";
+import Fakta from "../components/Fakta.astro";
+import { TEMA, KALLOR, HAMTAD } from "../lib/vag1.js";
 
 const PUBLICERAD = "2026-11-25";
+const UPPDATERAD_TEXT = "2026-12-02"; // våg 1: naturlekplatser, fler teman, säkerhet
 const u = URVAL.temalekplatser;
 const T = E.filter(isTema).sort((a, b) => a.kommun.localeCompare(b.kommun, "sv") || a.namn.localeCompare(b.namn, "sv"));
 const nTema = T.filter((e) => e.typ === "temalekplats").length;
@@ -27,11 +30,14 @@ const typText = (e) => e.extra?.tema ?? (e.typ === "naturlekplats" ? "Naturlek" 
 const avsnitt = [
   { id: "vad", rubrik: "Vad är en temalekplats?" },
   { id: "natur", rubrik: "Vad är en naturlekplats?" },
+  { id: TEMA.natur.id, rubrik: TEMA.natur.rubrik },
   { id: "var", rubrik: "Var finns temalekplatserna?" },
   { id: "teman", rubrik: "Vanligaste temana" },
   { id: "alla", rubrik: `Alla ${T.length} tema- och naturlekplatser` },
   { id: "malmo", rubrik: "Malmös 24 temalekplatser" },
+  { id: TEMA.teman.id, rubrik: TEMA.teman.rubrik },
   { id: "storlek", rubrik: "Närlekplats, stadsdelslekplats och utflyktslekplats" },
+  { id: TEMA.sakerhet.id, rubrik: TEMA.sakerhet.rubrik },
   { id: "besok", rubrik: "Planera besöket" },
 ];
 
@@ -44,12 +50,12 @@ const fragor = [
   { fraga: "Kostar det att besöka en temalekplats?", svar: "Nej, kommunernas temalekplatser är vanliga lekplatser i parker och är gratis och öppna för alla. Parkering i närheten kan däremot kosta." },
 ];
 ---
-<Guide site={SITE} titel={u.titel(T.length)}
-  beskrivning={`${u.h1}: alla ${T.length} i vår data per kommun, de vanligaste temana, Malmös 24 temalekplatser och skillnaden mellan tema-, natur- och utflyktslekplats.`}
-  h1={u.h1}
-  svar={`En <strong>temalekplats</strong> är en lekplats där redskapen bildar en helhet kring ett tema, som rymden, en bondgård eller ett piratskepp. En <strong>naturlekplats</strong> bygger på stockar, stenar och växter. Vi känner till <strong>${T.length} tema- och naturlekplatser</strong> (${nTema} tema, ${nNatur} natur), flest i ${perKommun[0].k.namn}. Malmö har enligt staden ytterligare 24.`}
+<Guide site={SITE} titel={`Naturlekplatser och temalekplatser – alla ${T.length} i Sverige`}
+  beskrivning={`Vad är en naturlekplats? Alla ${T.length} natur- och temalekplatser per kommun, tio naturlekplatser som kommunerna beskriver, Malmös 24 teman och reglerna för säkerhet.`}
+  h1="Naturlekplatser och temalekplatser"
+  svar={`En <strong>naturlekplats</strong> bygger på stockar, stenar, stubbar och växter i stället för färdiga redskap, ofta i kanten av en skog. En <strong>temalekplats</strong> är en lekplats där redskapen bildar en helhet kring ett tema, som rymden, en bondgård eller ett piratskepp. Vi känner till <strong>${T.length} tema- och naturlekplatser</strong> (${nTema} tema, ${nNatur} natur), flest i ${perKommun[0].k.namn}. Malmö har enligt staden ytterligare 24.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: u.namn, href: "/temalekplatser/" }]}
-  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
+  publicerad={PUBLICERAD} uppdaterad={UPPDATERAD_TEXT} granskad={UPPDATERAD_TEXT} avsnitt={avsnitt} fragor={fragor}
   relaterat={[
     { namn: "Plaskdammar och vattenlek", href: "/lekplatser-med-vattenlek/", text: "Lekplatser med vatten" },
     { namn: "Lekplatser med linbana", href: "/lekplatser-med-linbana/", text: "Utflyktsmål med fart" },
@@ -71,6 +77,9 @@ const fragor = [
   <h2 id="natur">Vad är en naturlekplats?</h2>
   <p>En naturlekplats använder det som redan finns i naturen, eller material som ser ut att höra hemma där: stockar att balansera på, stubbar att hoppa mellan, stenar, kullar, slänter, buskage och träd att klättra i. Ofta finns det plats för kojbygge. Naturlekplatser ligger gärna i kanten av ett skogsområde och smälter in i omgivningen.</p>
   <p>Leken blir friare än på en vanlig lekplats. En stock kan vara en båt, en bro eller en häst. I vår data finns {nNatur} lekplatser som kommunen eller öppna kartdata kallar naturlekplats, och flera temalekplatser har naturtema, till exempel barrskog, trollskog eller vildmark.</p>
+
+  <Fakta niva="h3" avsnitt={[{ id: "lekotoper", rubrik: "Naturlek enligt Boverket", stycken: TEMA.boverket }]} />
+  <Fakta avsnitt={[TEMA.natur]} />
 
   <h2 id="var">Var finns temalekplatserna?</h2>
   <p>Tabellen visar var de {T.length} tema- och naturlekplatserna i vår data finns. Fördelningen beror mycket på vilka kommuner som anger tema i sina öppna data. Borås anger tema för {T.filter((e) => e.kommun === "Borås").length} av sina lekplatser, och därför hamnar kommunen i topp. Malmö har {malmoHos} i vår data men 24 enligt staden.</p>
@@ -101,9 +110,13 @@ const fragor = [
   <p>Malmö är den kommun som tydligast satsat på temalekplatser. Enligt Malmö stad är ett tjugotal av stadens lekplatser temalekplatser, och staden listar 24 stycken: {MALMO.join(", ")}.</p>
   <p>Djurlekplatsen i Beijers park var stadens första temalekplats. Nangijalalekplatsen i Oxie är inspirerad av Astrid Lindgrens <em>Bröderna Lejonhjärta</em>. Enligt stadens beskrivningar har 14 av de 24 fågelbogunga, 7 tillgänglig gunga och 10 offentlig toalett. Eftersom temat inte finns med i den data vi hämtar för Malmö, finns de flesta av dem hos oss som vanliga lekplatser på sidan <a href={kommun("Malmö")?.href}>lekplatser i Malmö</a>.</p>
 
+  <Fakta avsnitt={[TEMA.teman]} />
+
   <h2 id="storlek">Närlekplats, stadsdelslekplats och utflyktslekplats</h2>
   <p>Många kommuner delar in sina lekplatser efter storlek och hur långt folk reser för att besöka dem. Borås skiljer till exempel på kvarterslekplatser med gungställning, rutschkana och sandlåda, stadsdelslekplatser och större utflyktslekplatser som Lekfortet i Annelundsparken och Ramnaparken.</p>
   <p>I vår data har {tal(storlek.reduce((a, [, n]) => a + n, 0))} lekplatser en sådan klass angiven av kommunen: {storlek.map(([s, n]) => `${s} ${n}`).join(", ")}.</p>
+
+  <Fakta avsnitt={[TEMA.sakerhet]} />
 
   <h2 id="besok">Planera besöket</h2>
   <p>Temalekplatser är gratis och öppna för alla, men de är populära. En solig helgdag kan det vara trångt, och parkeringen nära lekplatsen fylls snabbt. Kolla gärna på lekplatsens egen sida hos oss vilka redskap som finns och var närmaste parkering ligger. Ta med matsäck och räkna med att stanna längre än på en vanlig lekplats, och ta reda på i förväg om det finns toalett.</p>

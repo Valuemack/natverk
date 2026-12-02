@@ -1,15 +1,19 @@
 ---
 import KatalogKommun from "@natverk/core/katalog/KatalogKommun.astro";
 import KbKommun from "../../components/KbKommun.astro";
+import Fordjupning from "../../components/Fordjupning.astro";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA, TITEL_ORD } from "../../site.js";
-import { AR, RIKET, kbRad, nyckeltal } from "../../lib/kb.js";
+import { fordjupning } from "../../lib/fordjupning.js";
+import { STADSBIBLIOTEK } from "../../rost.js";
 
 export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
 const { kommun } = Astro.props;
-const r = kbRad(kommun.namn);
-const t = nyckeltal(r);
-const extraFragor = t ? SITE.rost.kb.faq({ k: kommun, r, t, R: RIKET, AR }) : [];
+const fd = fordjupning(kommun.href);
+// Våg 2: kommunsidan pekar ut stadsbibliotekets egen sida, så att sökningar på stadsbiblioteket samlas där.
+const sb = STADSBIBLIOTEK[kommun.href];
 ---
-<KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} extraFragor={extraFragor}>
+<KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD}>
+  {sb && <p slot="ingress">Huvudbiblioteket har en egen sida: <a href={sb.href}>Stadsbiblioteket i {sb.stad}</a> {sb.not}.</p>}
+  {fd && <Fordjupning href={kommun.href} namn={`biblioteken i ${kommun.namn}`} />}
   <KbKommun kommun={kommun} />
 </KatalogKommun>

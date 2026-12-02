@@ -57,7 +57,7 @@ export default function BrevladaSok({ k = [] }: { k?: K[] }) {
           </ul>
         )}
       </div>
-      {q && !traffar.length && <p className="mt-2 text-sm text-muted-foreground" role="status">Ingen kommun har det namnet. Sök på orten i <a className="underline" href="/nara-mig">brevlåda nära mig</a> i stället.</p>}
+      {q && !traffar.length && <p className="mt-2 text-sm text-muted-foreground" role="status">Ingen kommun har det namnet. Sök på orten i <a className="underline" href="/#hitta">brevlåda nära mig</a> i stället.</p>}
     </form>
   );
 }

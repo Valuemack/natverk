@@ -1,19 +1,23 @@
 ---
 // Startsidan: namnsdag idag med gratulationskort, imorgon, veckans namnsdagar och sökverktyget.
 // Byggs varje natt; DagSkript rättar innehållet i webbläsaren om sidan är äldre än dagens datum.
+// SEO-våg 3 (seo-test.json, grupp v3): fördjupning om byggdagens namn (Isof, SCB, svenska Wikipedia, Wikidata),
+// dagens plats i almanackans historia, namnlängdens ursprung och hur den uppdateras. Avsnitt som gäller byggdagens
+// namn har data-byggdagsfakta och döljs av DagSkript när dagen har bytts.
 import Layout from "../layouts/Sida.astro";
 import Faq from "@natverk/core/Faq.astro";
 import Annons from "@natverk/core/Annons.astro";
-import { faqLd, websiteLd, valjTitel } from "@natverk/core/seo.js";
+import { faqLd, valjTitel } from "@natverk/core/seo.js";
 import "../styles/sajt.css";
 import {
-  SITE, IDAG, AR, UPPDATERAD, MANADER, VARIANTER, UTAN_NAMNSDAG, namnPaDag, mmddAv, dagText, dagHref, namnHref, manadHref,
+  SITE, IDAG, AR, UPPDATERAD, MANADER, VARIANTER, UTAN_NAMNSDAG, UTAN_VARIANT, namnPaDag, mmddAv, dagText, dagHref, namnHref, manadHref,
   lista, plusDagar, veckodag, iso, barare, tal, UTAN_NAMN, helgnamn, ANTAL_NU, ANTAL_SEN, NYA_AR, beskriv, konAndel, kalenderHref, KALENDER_AR,
-  ALLA_NAMN, giltigt, SCB_TOTALT,
+  ALLA_NAMN, giltigt, SCB_TOTALT, SCB_KALLA, NAMN_KALLA, ANDRINGAR, FASTA_DAGAR, datum, dagarMellan,
 } from "../site.js";
 import Sok from "../components/Sok.astro";
 import DagSkript from "../components/DagSkript.astro";
-import { nyfodda, trend, medelalder, scb, ursprung } from "../lib/namndata.js";
+import { nyfodda, trend, medelalder, scb, ursprung, sammaNamn, utlandskaDagar, utanHref, lankTill, WIKI_HAMTAD, WDN_HAMTAD, WDD_HAMTAD } from "../lib/namndata.js";
+import { isof, historikDag, ISOF_HAMTAD, HIST_HAMTAD } from "../lib/vag1.js";
 
 const k = mmddAv(IDAG);
 const idag = namnPaDag(k);
@@ -30,27 +34,84 @@ const idagText = idag.length ? lista(idag.map((n) => n.namn)) : null;
 const imorgonText = imorgon.length ? lista(imorgon.map((n) => n.namn)) : null;
 const flest = [...idag].sort((a, b) => barare(b) - barare(a))[0];
 const kortDatum = `${IDAG.getUTCDate()} ${MANADER[IDAG.getUTCMonth()].slice(0, 3)}`;
-
-// "Visste du?" – en fakta om dagens namn, räknad ur SCB:s statistik (byggdagens namn).
 const komma = (x) => String(x).replace(".", ",");
-const fakta = idag.flatMap((n) => {
-  const s = scb(n.namn), serie = nyfodda(n.namn), tr = trend(serie), al = medelalder(n.namn);
-  const topp = serie.reduce((a, r) => (r.x > (a?.x ?? 0) ? r : a), null);
-  const ut = [];
-  if (topp?.x && serie.at(-1)) ut.push(`${n.namn} var som populärast bland nyfödda ${topp.ar}, då ${tal(topp.x)} barn fick namnet. ${serie.at(-1).ar} var det ${tal(serie.at(-1).x)}.`);
-  if (s?.t2000 && s.tilltal) ut.push(`${tal(s.tilltal)} personer heter ${n.namn} – ${s.tilltal > s.t2000 ? `${tal(s.tilltal - s.t2000)} fler` : `${tal(s.t2000 - s.tilltal)} färre`} än år 2000.`);
-  if (al?.total) ut.push(`Medelåldern bland dem som heter ${n.namn} är ${komma(al.total)} år${s ? `, och ${konAndel(s.K, s.M)}` : ""}.`);
-  if (tr && tr.ord !== "ligger ungefär still") ut.push(`${n.namn} ${tr.ord} bland nyfödda: i snitt ${tal(Math.round(tr.nu))} barn per år 2018–2022 mot ${tal(Math.round(tr.fore))} åren 2013–2017.`);
-  return ut;
+const dagNamn = (i, dt) => (i === 0 ? "dagens" : i === 1 ? "morgondagens" : `${veckodag(dt)}ens`);
+
+// ---------- Isof:s faktafält (namnsidorna) ----------
+// I några poster står "Tidigast belagt" i typfältet; de delas upp här. "delar" anger vilka namn som delar dagen,
+// i namnlängden och i Svenska Akademiens utökade namnlängd.
+const isofFakta = (namn) => {
+  const x = isof(namn);
+  if (!x) return null;
+  const typ = x.typ?.replace(/\s*Tidigast belagt.*$/i, "").trim() || null;
+  const tidigast = x.tidigast ?? x.typ?.match(/Tidigast belagt\s*:?\s*(.+)$/i)?.[1]?.trim() ?? null;
+  const utokade = [...(x.delar ?? "").matchAll(/([\p{L}-]+) \(utökade namnlängden\)/gu)].map((m) => m[1]);
+  return { url: x.url, typ, tidigast, starkast: x.starkast ?? null, finland: x.finland ?? null, utokade };
+};
+
+// ---------- Dagens namn (byggdagen) ----------
+const om = idag.map((n) => {
+  const s = scb(n.namn), serie = nyfodda(n.namn);
+  return {
+    n, s, isf: isofFakta(n.namn), urs: ursprung(n.namn), al: medelalder(n.namn), tr: trend(serie),
+    topp: serie.reduce((a, r) => (r.x > (a?.x ?? 0) ? r : a), null), sist: serie.at(-1),
+    former: sammaNamn(n.namn, idag.map((x) => x.namn)).slice(0, 5),
+    utl: utlandskaDagar(n.namn),
+  };
 });
-// Så många firar: SCB:s tilltalsnamn 2020 för almanackans namn, dagens namn och veckans största namnsdag.
+const utokadeIdag = om.flatMap((x) => (x.isf?.utokade ?? []).map((u) => ({ u, till: x.n.namn })))
+  .filter((x, i, a) => a.findIndex((y) => y.u === x.u) === i);
+const fastDag = FASTA_DAGAR[k] && /namnsdag/.test(FASTA_DAGAR[k]) ? FASTA_DAGAR[k] : null;
+
+// Dagen i almanackans historia (svenska Wikipedias datumartikel). "Sedan" räknas ur perioderna: den äldsta
+// sammanhängande perioden fram till i dag där namnet står.
+const hist = historikDag(k);
+const perioder = hist?.perioder ?? [];
+const delaNamn = (s) => (s ?? "").split(/,\s*|\s+och\s+/).map((x) => x.trim()).filter(Boolean);
+const sedan = (namn) => {
+  let start = null;
+  for (let i = perioder.length - 1; i >= 0; i--) {
+    if (!delaNamn(perioder[i].namn).includes(namn)) break;
+    start = perioder[i].period.match(/\d{4}/)?.[0] ?? null;
+    if (/^Före/i.test(perioder[i].period)) { start = null; break; }
+  }
+  return start;
+};
+const histSedan = idag.map((n) => ({ namn: n.namn, ar: sedan(n.namn) })).filter((x) => x.ar);
+const histForst = perioder[0] && /^Före/i.test(perioder[0].period) && perioder[0].namn !== "?" ? perioder[0] : null;
+const histForr = [...new Set(perioder.flatMap((p) => delaNamn(p.namn)))].filter((x) => x !== "?" && !idag.some((n) => n.namn === x) && !delaNamn(histForst?.namn).includes(x));
+const andratIdag = ANDRINGAR.filter((a) => a.datum === k && a.ar <= AR);
+
+// ---------- Veckan och månaden i siffror ----------
+const veckaRader = vecka.flatMap((d, i) => d.namn.map((n, j) => ({ d, i, j, n, b: barare(n), al: medelalder(n.namn)?.total ?? null, isf: isofFakta(n.namn) })));
+const storstaDag = vecka.map((d, i) => ({ ...d, i, b: d.namn.reduce((s, n) => s + barare(n), 0) })).sort((a, b) => b.b - a.b)[0];
+const manaden = Array.from({ length: 30 }, (_, i) => {
+  const dt = plusDagar(IDAG, i);
+  const kk = mmddAv(dt);
+  const ns = namnPaDag(kk, dt.getUTCFullYear());
+  return { dt, i, k: kk, namn: ns, b: ns.reduce((s, n) => s + barare(n), 0) };
+}).filter((d) => d.b > 0).sort((a, b) => b.b - a.b).slice(0, 5);
+const sistaManad = plusDagar(IDAG, 29);
+
+// ---------- Namnlängden: ändringar och nya namn ----------
+const andrAr = [...new Set(ANDRINGAR.map((a) => a.ar))].sort((a, b) => a - b).map((ar) => ({
+  ar, nya: ANDRINGAR.filter((a) => a.ar === ar && a.nytt).map((a) => a.nytt), bort: ANDRINGAR.filter((a) => a.ar === ar && a.bort).map((a) => a.bort),
+}));
+const gjorda = andrAr.filter((a) => a.ar <= AR);
+const senast = gjorda.at(-1);
+const nyaNamn = ALLA_NAMN.filter((n) => n.fran && n.fran > AR).map((n) => ({
+  n, granne: namnPaDag(n.datum).map((x) => x.namn), b: scb(n.namn)?.tilltal ?? 0, nyf: nyfodda(n.namn).at(-1),
+}));
+const dagarTillNya = nyaNamn.length ? dagarMellan(IDAG, datum(NYA_AR, 1, 1)) : null;
+const nyfAr = nyaNamn.find((x) => x.nyf)?.nyf?.ar ?? 2022;
+const over100 = nyaNamn.filter((x) => x.nyf?.x >= 100);
+
+// ---------- Så många firar ----------
 const almanacka = ALLA_NAMN.filter((n) => giltigt(n) && barare(n) > 0);
 const iAlmanackan = almanacka.reduce((s, n) => s + barare(n), 0);
-const idagStat = idag.map((n) => ({ namn: n.namn, b: barare(n), al: medelalder(n.namn)?.total ?? null, s: scb(n.namn) })).filter((x) => x.b > 0);
-const idagSumma = idagStat.reduce((s, x) => s + x.b, 0);
-const storstaDag = vecka.map((d, i) => ({ ...d, i, b: d.namn.reduce((s, n) => s + barare(n), 0) })).sort((a, b) => b.b - a.b)[0];
-const visste = fakta[IDAG.getUTCDate() % Math.max(1, fakta.length)] ?? null;
-const urs = flest ? ursprung(flest.namn) : null;
+const idagSumma = om.reduce((s, x) => s + (x.s?.tilltal ?? 0), 0);
+const utanTopp = UTAN_VARIANT.slice(0, 5);
+const variantTopp = VARIANTER.slice(0, 3);
 
 const fragor = [
   { fraga: "Vem har namnsdag idag?", svar: idagText ? `Idag, ${datumrad}, har ${idagText} namnsdag.` : `Idag, ${datumrad}, finns inget namn i almanackan – det är ${UTAN_NAMN[k] ? helgnamn(UTAN_NAMN[k]) : "en dag utan namn"}.` },
@@ -64,8 +125,9 @@ const titel = idagText
 ---
 <Layout site={SITE} titel={titel}
   beskrivning={beskriv(`Vem har namnsdag idag, ${datumrad}? ${idagText ? `${idagText}.` : "Ingen namnsdag idag."}`, imorgonText && `Imorgon: ${imorgonText}.`, "✓ Sök ditt namn", "✓ Veckans namnsdagar", `✓ Alla ${ANTAL_NU} namn`, "✓ Grattiskort att dela")}
-  smulor={[{ namn: "Namnsdag idag", href: "/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD} ogBild={`/og/dag${dagHref(k).slice(0, -1)}.png`}>
-  <h1>Namnsdag idag</h1>
+  smulor={[{ namn: "Namnsdag idag", href: "/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD} ogBild={`/og/dag${dagHref(k).slice(0, -1)}.png`}
+  cta={{ huvud: { text: "Sök ditt namn", href: "#namnsok" }, sekundar: { text: "Hela kalendern", href: kalenderHref() } }}>
+  <h1>Namnsdag idag – vem har namnsdag?</h1>
 
   <section class="gkort kort-idag" id="idag" data-dagsida data-byggdag={iso(IDAG)} data-forskjutning="0" data-falt="dela"
     data-dela={flest ? namnHref(flest.namn) : "/"} data-namn={idagText ?? ""} aria-live="polite">
@@ -85,7 +147,6 @@ const titel = idagText
     <p class="kort-status" aria-live="polite"></p>
   </section>
 
-
   <p class="svar" data-falt="svar">Idag, {datumrad}, {idagText ? <>har <strong>{idagText}</strong> namnsdag.</> : <>finns inget namn i almanackan.</>}
     {" "}Imorgon, {veckodag(imorgonDt)} {dagText(imorgonK)}, har {imorgonText ?? "ingen"} namnsdag.</p>
 
@@ -95,14 +156,12 @@ const titel = idagText
       <p class="imorgon" data-falt="imorgon">{imorgon.length ? imorgon.map((n, i) => <>{i > 0 && (i === imorgon.length - 1 ? " och " : ", ")}<a href={namnHref(n.namn)}>{n.namn}</a></>) : "ingen namnsdag"} <span>({veckodag(imorgonDt)} {dagText(imorgonK)})</span></p>
       <p><a href={dagHref(imorgonK)} data-falt="imorgonlank">Allt om {dagText(imorgonK)} →</a></p>
     </div>
-    {visste && <div class="ruta visste" data-byggdagsfakta>
-      <h2>Visste du?</h2>
-      <p>{visste}</p>
-      <p class="kalla">SCB:s namnstatistik (folkbokförda 2020, nyfödda 1998–2022).</p>
+    {storstaDag?.b > 0 && <div class="ruta" data-byggdagsfakta>
+      <h2>Veckans största namnsdag</h2>
+      <p>Störst av veckans dagar räknat i bärare är {dagNamn(storstaDag.i, storstaDag.dt)} namnsdag, <a href={dagHref(storstaDag.k)}>{veckodag(storstaDag.dt)} {dagText(storstaDag.k)}</a>. Då har {lista(storstaDag.namn.map((n) => n.namn))} namnsdag, och {tal(storstaDag.b)} personer har {storstaDag.namn.length > 1 ? "något av namnen" : "namnet"} som tilltalsnamn.</p>
+      <p class="kalla">Källa: SCB, tilltalsnamn 2020.</p>
     </div>}
   </div>
-
-  {urs && <p data-byggdagsfakta><strong>Vad betyder {flest.namn}?</strong> {urs.ursprung} <small>(<a href={urs.url} rel="noopener">svenska Wikipedia</a>, CC BY-SA 4.0) · <a href={namnHref(flest.namn)}>Allt om namnet {flest.namn}</a></small></p>}
 
   <Sok />
 
@@ -116,16 +175,84 @@ const titel = idagText
     ))}
   </ul>
 
-  <h2>Så många firar namnsdag</h2>
-  {SCB_TOTALT?.personer > 0 && <p>Almanackans {ANTAL_NU} namn är tilltalsnamn för {tal(iAlmanackan)} personer, {Math.round((100 * iAlmanackan) / SCB_TOTALT.personer)} procent av alla som SCB räknade år 2020. Övriga bär något av {tal(SCB_TOTALT.namn - almanacka.length)} namn som inte står i almanackan, och de kan fira den 1 januari eller på dagen för ett liknande namn.</p>}
-  {idagStat.length > 0 && <div data-byggdagsfakta>
-    <p>{idagStat.length > 1 ? <>Dagens namn bärs av {tal(idagSumma)} personer tillsammans.</> : <>{idagStat[0].namn} är tilltalsnamn för {tal(idagSumma)} personer.</>}</p>
+  {om.length > 0 && <section data-byggdagsfakta>
+    <h2 id="dagens-namn">Om dagens namn: {idagText}</h2>
+    <p>Här är vad källorna säger om {idag.length > 1 ? "namnen" : "namnet"} som har namnsdag den {dagText(k)}{idagSumma > 0 && <> – {idag.length > 1 ? "namn" : "ett namn"} som {tal(idagSumma)} personer i Sverige använder som tilltalsnamn</>}.{fastDag && <> Dagen är dessutom {fastDag}.</>}</p>
+    {om.some((x) => x.isf) && <>
+      <div class="tabell"><table>
+        <thead><tr><th>Namn</th><th>Typ</th><th>Tidigast belagt i Sverige</th><th>Starkaste period</th><th>Namnsdag i Finland (finlandssvensk)</th></tr></thead>
+        <tbody>{om.map((x) => <tr><td><a href={namnHref(x.n.namn)}>{x.n.namn}</a></td><td>{x.isf?.typ ?? "–"}</td><td>{x.isf?.tidigast ?? "–"}</td><td>{x.isf?.starkast ?? "–"}</td><td>{x.isf?.finland ?? "–"}</td></tr>)}</tbody>
+      </table></div>
+      <p class="kalla">Källa: Isof:s namnsidor ({om.filter((x) => x.isf).map((x, i) => <>{i > 0 && ", "}<a href={x.isf.url} rel="noopener">{x.n.namn}</a></>)}), hämtade {ISOF_HAMTAD}. Uppgifterna bygger på Eva Brylla, Förnamn i Sverige (2004).</p>
+    </>}
+    {om.map((x) => <>
+      <h3 id={`namn-${x.n.slug}`}>{x.n.namn}</h3>
+      {x.urs && <>
+        <blockquote class="citat" cite={x.urs.url}><p>{x.urs.ursprung}</p></blockquote>
+        <p class="kalla">Källa: citat ur artikeln <a href={x.urs.url} rel="noopener">{x.urs.titel}</a> på svenska Wikipedia, licens <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>. Hämtad {WIKI_HAMTAD}.</p>
+      </>}
+      {x.s?.tilltal > 0 && <p>
+        I slutet av 2020 hade {tal(x.s.tilltal)} personer {x.n.namn} som tilltalsnamn{x.s.t2000 > 0 && <>, jämfört med {tal(x.s.t2000)} vid millennieskiftet</>}.
+        {x.s.fornamn > x.s.tilltal && <> Med alla som bär namnet som första, andra eller tredje förnamn blir det {tal(x.s.fornamn)}.</>}
+        {x.al?.total && <> Bärarnas medelålder var {komma(x.al.total)} år{konAndel(x.s.K, x.s.M) && <>, och könsfördelningen {konAndel(x.s.K, x.s.M)}</>}.</>}
+        {x.topp?.x > 0 && <> Toppåret bland nyfödda var {x.topp.ar}, när {tal(x.topp.x)} barn fick namnet{x.sist && x.sist.ar !== x.topp.ar && <>; {x.sist.ar} var de {tal(x.sist.x)}</>}.</>}
+        {x.tr && x.tr.ord !== "ligger ungefär still" && <> Räknat i femårsperioder {x.tr.ord} namnet: {tal(Math.round(x.tr.nu))} nyfödda per år 2018–2022 mot {tal(Math.round(x.tr.fore))} under 2013–2017.</>}
+        {" "}<small>(SCB)</small>
+      </p>}
+      {x.former.length > 0 && <p>Andra former av samma namn som finns i Sverige: {x.former.map((f, i) => <>{i > 0 && (i === x.former.length - 1 ? " och " : ", ")}{lankTill(f.namn) ? <a href={lankTill(f.namn)}>{f.namn}</a> : f.namn}{f.antal > 0 && <> ({tal(f.antal)})</>}</>)}. <small>(Wikidata, CC0; antal tilltalsnamn enligt SCB 2020)</small></p>}
+      {x.utl.length > 0 && <p>Namnsdag i andra länder: {lista(x.utl.map((u) => `${u.land} ${u.datum === k ? `samma dag, ${dagText(u.datum)}` : dagText(u.datum)}`))}. <small>(Wikidata, CC0, hämtad {WDD_HAMTAD})</small></p>}
+      <p><a href={namnHref(x.n.namn)}>Allt om namnet {x.n.namn}</a> – statistik år för år, kända personer och kalenderfil.</p>
+    </>)}
+    {utokadeIdag.length > 0 && <p>I Svenska Akademiens utökade namnlängd, som inte trycks i vanliga almanackor, firar även {lista(utokadeIdag.map((x) => x.u))} den {dagText(k)}. <small>(Isof)</small></p>}
+  </section>}
+
+  {perioder.length > 1 && <section data-byggdagsfakta>
+    <h2 id="historia">Den {dagText(k)} i almanackans historia</h2>
+    <p>{histForst && <>Före 1901 stod {histForst.namn} på den här dagen. </>}{histSedan.length > 0 && <>{lista(histSedan.map((x) => `${x.namn} har stått här sedan ${x.ar}`))}. </>}{histForr.length > 0 && <>Genom åren har även {lista(histForr)} haft namnsdag den här dagen.</>}{andratIdag.length > 0 && <> Den senaste ändringen kom {andratIdag.at(-1).ar}, när {andratIdag.at(-1).nytt} togs in{andratIdag.at(-1).bort && <> och {andratIdag.at(-1).bort} ströks</>}.</>}</p>
     <div class="tabell"><table>
-      <thead><tr><th>Namn</th><th class="num">Har namnet som tilltalsnamn</th><th class="num">Medelålder</th><th>Kön</th></tr></thead>
-      <tbody>{idagStat.map((x) => <tr><td><a href={namnHref(x.namn)}>{x.namn}</a></td><td class="num">{tal(x.b)}</td><td class="num">{x.al != null ? `${komma(x.al)} år` : "–"}</td><td>{x.s ? konAndel(x.s.K, x.s.M) ?? "–" : "–"}</td></tr>)}</tbody>
+      <thead><tr><th>Period</th><th>Namn den {dagText(k)}</th></tr></thead>
+      <tbody>{perioder.map((p) => <tr><td>{p.period}</td><td>{p.namn === "?" ? "okänt" : p.namn}</td></tr>)}</tbody>
     </table></div>
-  </div>}
-  {storstaDag?.b > 0 && <p data-byggdagsfakta>Störst av veckans namnsdagar är {storstaDag.i === 0 ? "dagens" : storstaDag.i === 1 ? "morgondagens" : `${veckodag(storstaDag.dt)}ens, den ${dagText(storstaDag.k)}`}, då {lista(storstaDag.namn.map((n) => n.namn))} firar, sammanlagt {tal(storstaDag.b)} personer.</p>}
+    <p class="kalla">Källa: svenska Wikipedias artikel <a href={hist.url} rel="noopener">{dagText(k)}</a>, avsnittet om namnsdagar (CC BY-SA 4.0), hämtad {HIST_HAMTAD}. Ändringar efter 2001 enligt Namnlängdskommitténs beslut.</p>
+  </section>}
+
+  {veckaRader.length > 0 && <section data-byggdagsfakta>
+    <h2 id="veckan-siffror">Veckans namn i siffror</h2>
+    <p>Från {dagText(k)} till {dagText(vecka[6].k)} har {veckaRader.length} namn namnsdag. Tabellen visar hur många som bär namnen och hur långt tillbaka de går i Sverige.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Dag</th><th>Namn</th><th class="num">Tilltalsnamn 2020</th><th class="num">Medelålder</th><th>Tidigast belagt</th></tr></thead>
+      <tbody>{veckaRader.map((r) => <tr><td>{r.j === 0 ? <a href={dagHref(r.d.k)}>{dagText(r.d.k)}</a> : ""}</td><td><a href={namnHref(r.n.namn)}>{r.n.namn}</a></td><td class="num">{r.b ? tal(r.b) : "färre än 10"}</td><td class="num">{r.al != null ? `${komma(r.al)} år` : "–"}</td><td>{r.isf?.tidigast ?? "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källor: SCB (tilltalsnamn och medelålder 2020); tidigast belagt enligt Isof:s namnsidor.</p>
+    {manaden.length > 0 && <>
+      <h3>Största namnsdagarna fram till {dagText(mmddAv(sistaManad))}</h3>
+      <ol>{manaden.map((d) => <li><a href={dagHref(d.k)}>{veckodag(d.dt)} {dagText(d.k)}</a>: {lista(d.namn.map((n) => n.namn))} – {tal(d.b)} bärare</li>)}</ol>
+    </>}
+  </section>}
+
+  <h2 id="namnlangden">Varifrån kommer namnen i almanackan?</h2>
+  <p>Namnen på sidan följer den officiella svenska namnlängden, alltså listan över vilket förnamn som hör till vilken dag. Den nuvarande längden har stått i almanackorna sedan 2001. Den togs fram av en arbetsgrupp som bildades 1996 på Svenska Akademiens initiativ. Bakgrunden var att flera olika namnlängder användes samtidigt, så att två almanackor kunde visa olika namn samma dag. I gruppen fanns almanacksutgivare, akademierna, Svenska kyrkan, namnforskare och språkvårdare.</p>
+  <p>Ensamrätten att ge ut almanackor i Sverige låg från 1749 hos Kungl. Vetenskapsakademien, som därmed också valde namnen. När ensamrätten upphörde 1972 kom konkurrerande längder med tre och sedan två namn per dag, och det är den splittringen som 2001 års gemensamma längd ersatte. Mer om den äldre historien finns i guiden <a href="/namnsdag/">namnsdagens historia</a>.</p>
+  <p>I dag förvaltas längden av Namnlängdskommittén, där Svenska Akademien, Kungl. Vetenskapsakademien, Kungl. Vitterhetsakademien och Institutet för språk och folkminnen (Isof) är representerade. Isof publicerar hela namnlängden öppet, och det är den listan sajten läser in. Den senaste hämtningen gjordes {NAMN_KALLA.hamtad}. Utöver den vanliga längden har Svenska Akademien en utökad namnlängd där närbesläktade former får samma dag som huvudnamnet.</p>
+  <p class="kalla">Källor: <a href="https://www.isof.se/namn/personnamn/namnsdagar-i-almanackan" rel="noopener">Isof – Namnsdagar i almanackan</a>, <a href="https://www.isof.se/utforska/kunskapsbanker/lar-dig-mer-om-arets-namn-och-handelser/tiderakning-och-almanackor" rel="noopener">Isof – Tideräkning och almanackor</a>, <a href={NAMN_KALLA.url} rel="noopener">Isof – Alla namn i almanackan</a> och <a href="https://www.svenskaakademien.se/svenska-akademien/almanackan" rel="noopener">Svenska Akademien – Almanackan</a>.</p>
+
+  <h2 id="uppdateras">Så uppdateras namnlängden</h2>
+  <p>Kommittén bygger vidare på 2001 års längd och gör bara mindre ändringar. Enligt Isof ska ett nytt namn uppfylla två villkor: det ska användas i Sverige, och det ska höra ihop med ett namn som redan står ensamt på sin dag. Sambandet kan vara språkligt eller kulturellt. Därför får ett nytt namn nästan aldrig en egen dag utan hamnar bredvid ett äldre. Isof skriver också att befintliga namn inte längre ska tas bort.</p>
+  <p>Sedan 2001 har längden ändrats {gjorda.length} gånger: {lista(gjorda.map((a) => `${a.ar} (${a.nya.length} ${a.nya.length === 1 ? "nytt namn" : "nya namn"}${a.bort.length ? `, ${a.bort.length} borttagna` : ""})`))}.{senast && <> Vid den senaste ändringen, {senast.ar}, kom {lista(senast.nya)} in.</>} En ändring gäller från det almanacksår som kommittén anger, och sajten visar för varje år de namn som gäller just då.</p>
+  {nyaNamn.length > 0 && <>
+    <h3>Nya namn i almanackan {NYA_AR}</h3>
+    <p>När {NYA_AR} börjar om {dagarTillNya} dagar kommer {nyaNamn.length} nya namn in i almanackan, och längden växer från {ANTAL_NU} till {ANTAL_SEN} namn. Alla får dela dag med ett namn som redan finns.{over100.length > 0 && <> {lista(over100.map((x) => x.n.namn))} fick vardera minst 100 nyfödda {nyfAr}.</>}</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Nytt namn</th><th>Namnsdag</th><th>Delar dag med</th><th class="num">Tilltalsnamn 2020</th><th class="num">Nyfödda {nyfAr}</th></tr></thead>
+      <tbody>{nyaNamn.map((x) => <tr><td><a href={namnHref(x.n.namn)}>{x.n.namn}</a></td><td><a href={dagHref(x.n.datum)}>{dagText(x.n.datum)}</a></td><td>{lista(x.granne) || "–"}</td><td class="num">{x.b ? tal(x.b) : "–"}</td><td class="num">{x.nyf?.x ? tal(x.nyf.x) : "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källor: Namnlängdskommitténs beslut 2025 enligt Isof; antal från SCB (tilltalsnamn 2020, nyfödda {nyfAr}). Alla ändringar sedan 2001 finns under <a href="/nya-namn/">nya namn i almanackan</a>.</p>
+  </>}
+
+  <h2 id="statistik">Så många firar namnsdag</h2>
+  {SCB_TOTALT?.personer > 0 && <p>Almanackans {ANTAL_NU} namn är tilltalsnamn för {tal(iAlmanackan)} personer, {Math.round((100 * iAlmanackan) / SCB_TOTALT.personer)} procent av alla som SCB räknade år 2020. Övriga bär något av {tal(SCB_TOTALT.namn - almanacka.length)} namn som inte står i almanackan, och de kan fira den 1 januari eller på dagen för ett liknande namn.</p>}
+  {utanTopp.length > 0 && <p>Vanligast bland tilltalsnamnen utan namnsdag är {utanTopp.map((x, i) => <>{i > 0 && (i === utanTopp.length - 1 ? " och " : ", ")}<a href={utanHref(x)}>{x.namn}</a> ({tal(x.antal)})</>)}. De saknar en närbesläktad stavning i almanackan, så för dem gäller den gemensamma dagen 1 januari.{variantTopp.length > 0 && <> Andra namn är stavningsvarianter av ett almanacksnamn och kan firas på det namnets dag: {variantTopp.map((x, i) => <>{i > 0 && (i === variantTopp.length - 1 ? " och " : ", ")}{x.namn} ({tal(x.antal)}) på {x.huvud.namn}-dagen den {dagText(x.huvud.datum)}</>)}.</>}</p>}
+  <p class="kalla">Källa: {SCB_KALLA}, tilltalsnamn 31 december 2020, jämförda med namnlängden. Stavningsvarianterna är sajtens egen sammanställning; se <a href="/namn-utan-namnsdag/">alla {UTAN_NAMNSDAG.length} vanliga namn utan namnsdag</a>.</p>
 
   <Annons plats="start-1" />
 

@@ -7,7 +7,7 @@ export type Regel = { natverk: string; href: string; ombud: string; box: string;
 
 export const REGLER: Regel[] = [
   {
-    natverk: "PostNord", href: "/postombud/postnord-paketbox",
+    natverk: "PostNord", href: "/postombud#postnord-paketbox",
     ombud: "7 dagar för de flesta paket, därefter tillbaka till avsändaren. Vissa tjänster har andra tider.",
     box: "3 dagar, gäller från 2 november 2026",
     forlang: "I paketbox: upp till 7 dagar sammanlagt, via PostNord-appen.",
@@ -15,7 +15,7 @@ export const REGLER: Regel[] = [
     kallor: ["pnRetur", "pnLiggetidBox", "pnHamta", "pnBoxDela"],
   },
   {
-    natverk: "DHL", href: "/postombud/dhl",
+    natverk: "DHL", href: "/postombud#dhl",
     ombud: "7 dagar räknat från aviseringen, därefter tillbaka till avsändaren.",
     box: "Står inte. Skåptiden går inte att förlänga.",
     forlang: "Bemannat ombud: ytterligare 7 dagar från förlängningsdagen.",
@@ -23,7 +23,7 @@ export const REGLER: Regel[] = [
     kallor: ["dhlPrivat", "dhlSparning", "dhlHamta"],
   },
   {
-    natverk: "DSV (Schenker)", href: "/postombud/schenker",
+    natverk: "DSV (Schenker)", href: "/postombud#schenker",
     ombud: "Oftast 14 dagar, därefter tillbaka till avsändaren.",
     box: "4 dagar",
     forlang: "Endast avsändaren kan be om mer tid. Paketbox: ingen förlängning.",
@@ -31,7 +31,7 @@ export const REGLER: Regel[] = [
     kallor: ["dsvLiggOmbud", "dsvLiggBox", "dsvPrivat", "dsvLeg"],
   },
   {
-    natverk: "Bring", href: "/postombud",
+    natverk: "Bring", href: "/postombud#bring",
     ombud: "Oftast 7 dagar, därefter retur som avsändaren betalar.",
     box: "4 dagar",
     forlang: "Enligt villkoren som mest 14 dagar hos ombud och 7 dagar i box.",
@@ -39,7 +39,7 @@ export const REGLER: Regel[] = [
     kallor: ["bringVillkor", "bringOmbud"],
   },
   {
-    natverk: "Instabox", href: "/postombud/instabox",
+    natverk: "Instabox", href: "/postombud#instabox",
     ombud: "Finns inte, Instabox har enbart skåp.",
     box: "3 dagar, där helgdagar räknas som en halv dag",
     forlang: "Görs själv i appen eller via länken i sms:et.",
@@ -47,7 +47,7 @@ export const REGLER: Regel[] = [
     kallor: ["instaboxTid", "instaboxVad", "instaboxEid"],
   },
   {
-    natverk: "Budbee", href: "/postombud/budbee",
+    natverk: "Budbee", href: "/postombud#budbee",
     ombud: "Finns inte, Budbee har boxar och hemleverans.",
     box: "3 dagar, där helgdagar räknas som en halv dag",
     forlang: "Ytterligare 3 dagar i appen eller via spårningslänken.",

@@ -10,7 +10,7 @@ export const BUTIKER = [
   { slug: "ica-kvantum", namn: "ICA Kvantum", re: /kvantum/i },
   { slug: "ica-supermarket", namn: "ICA Supermarket", re: /ica supermarket/i },
   { slug: "vardcentral", namn: "vårdcentral", re: /vårdcentral|hälsocentral/i, rubrik: "Apotek på vårdcentralen" },
-].map((b) => ({ ...b, rubrik: b.rubrik ?? `Apotek på ${b.namn}`, href: `/apotek-pa/${b.slug}/`, enheter: E.filter((e) => b.re.test(e.namn)) })).filter((b) => b.enheter.length >= 10);
+].map((b) => ({ ...b, rubrik: b.rubrik ?? `Apotek på ${b.namn}`, href: `/apotek-pa/${b.slug}/`, enheter: E.filter((e) => b.re.test(`${e.namn} ${e.gatuadress ?? ""}`)) })).filter((b) => b.enheter.length >= 10);
 
 export const KEDJOR = [...new Set(E.map((e) => e.kedja).filter((k) => k && k !== "Fristående"))]
   .map((k) => ({ namn: k, slug: slug(k), rubrik: k, href: `/kedja/${slug(k)}/`, enheter: E.filter((e) => e.kedja === k) }))

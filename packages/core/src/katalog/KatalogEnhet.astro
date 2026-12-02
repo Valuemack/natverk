@@ -9,11 +9,17 @@ import Oppettider from "./Oppettider.astro";
 import OppetNu from "./OppetNu.astro";
 import EnhetLista from "./EnhetLista.astro";
 import OppetNuSkript from "./OppetNuSkript.astro";
-import { enhetLd, veckoSammanfattning, narmaste, kmText, telLank, kartLank, adressRad, tolkaIntervall, titelNamn as kortTitelNamn, invanarePer, talText, DAGAR, dagText } from "../katalog.js";
+import { harOppettider, enhetLd, veckoSammanfattning, narmaste, kmText, telLank, kartLank, adressRad, tolkaIntervall, titelNamn as kortTitelNamn, invanarePer, talText, DAGAR, dagText } from "../katalog.js";
 import { helgTider, specialLd, helgFraga } from "../helgtider.js";
 import { rost, valjTitel60 } from "../rost.js";
 
-const { site, kat, enhet: e, ord, schemaTyp, uppdaterad, kallaText, extraFragor = [], titelOrd = "öppettider", helgdagar = false, kedjaHref = null } = Astro.props;
+const { site, kat, enhet: e, ord, schemaTyp, uppdaterad, kallaText, extraFragor = [], titelOrd = "öppettider", helgdagar = false, kedjaHref = null, cta: ctaProp = null } = Astro.props;
+// Klistrad CTA: vägbeskrivning + ring + öppet nu. Sajten kan skicka egen via cta-propen.
+const cta = ctaProp ?? {
+  huvud: { text: "Vägbeskrivning", href: kartLank(e) },
+  sekundar: e.telefon ? { text: e.telefon_typ === "kundservice" ? "Ring kundtjänst" : "Ring", href: telLank(e.telefon) } : null,
+  tider: harOppettider(e) ? e.oppettider : null,
+};
 const kedjaLank = e.kedja && kedjaHref ? kedjaHref(e) : null;
 const R = rost(site, ord);
 const kommun = kat.kommuner.find((k) => k.slug === e.kommunSlug);
@@ -66,7 +72,7 @@ const smulor = [
 ];
 ---
 <Layout site={site} titel={titel} beskrivning={beskrivning} smulor={smulor}
-  jsonld={[{ ...enhetLd(e, site, schemaTyp), ...(specialLd(ht) && { specialOpeningHoursSpecification: specialLd(ht) }) }, ...(fragor.length ? [faqLd(fragor)] : [])]} uppdaterad={uppdaterad}>
+  jsonld={[{ ...enhetLd(e, site, schemaTyp), ...(specialLd(ht) && { specialOpeningHoursSpecification: specialLd(ht) }) }, ...(fragor.length ? [faqLd(fragor)] : [])]} uppdaterad={uppdaterad} cta={cta}>
   <h1>{e.namn}</h1>
   {R.enhetSvar ? <p class="svar">{R.enhetSvar({ ...tc, kommun, lan, adress: adressRad(e) })}</p> : <p class="svar">
     {e.gatuadress ? <>{e.namn} ligger på <strong>{adressRad(e)}</strong>{e.kommun && e.kommun !== e.ort && <> i {e.kommun} kommun</>}.</> : <>{e.namn} ligger i <strong>{plats}</strong>{e.kommun && e.kommun !== plats && <> i {e.kommun} kommun</>}.</>}

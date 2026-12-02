@@ -1,0 +1,125 @@
+---
+// Hela jul- och nyårsperioden (används på /nyarsafton/): dag för dag från måndagen i julveckan till söndagen efter
+// trettondagen, december, mellandagar, semesterplanering, jullov (skollov.js) och jämförelse mellan år.
+import { datum, plusDagar, kort, lang, veckodag, versal, isoVecka, iso, arHelg, franIso, dagarMellan } from "@natverk/core/datum.js";
+import { helgdagarAr, flaggdagarAr } from "../lib/helgdagar.js";
+import { semestertips, arbetsdagarDetalj } from "../lib/ledighet.js";
+import { SYSTEMBOLAGET, bankdag, bankdagFore, ledigRunt, status } from "../lib/julnyar.js";
+import { KOMMUNER, HAMTAD as SKOL_HAMTAD } from "../lib/skollov.js";
+import { period, st, lista, datumIntervall } from "../lib/text.js";
+import { IDAG, HELG_AR } from "../site.js";
+
+const { Y } = Astro.props;
+const Y2 = String(Y + 1).slice(2);
+const vd = (d) => veckodag(d);
+const helgMap = new Map([...helgdagarAr(Y), ...helgdagarAr(Y + 1)].map((h) => [iso(h.datum), h]));
+const flagg = new Map([...flaggdagarAr(Y), ...flaggdagarAr(Y + 1)].map((f) => [iso(f.datum), f.namn]));
+const sb = SYSTEMBOLAGET[Y] ?? null;
+
+// Måndagen veckan före julafton till söndagen efter trettondagen.
+const jul = datum(Y, 12, 24), tretton = datum(Y + 1, 1, 6), nyar = datum(Y + 1, 1, 1), nyafton = datum(Y, 12, 31);
+const start = plusDagar(jul, -((jul.getUTCDay() + 6) % 7)); // måndag i julveckan
+const forst = start;
+const slut = plusDagar(tretton, (7 - tretton.getUTCDay()) % 7);
+const dagar = [];
+for (let d = forst; d <= slut; d = plusDagar(d, 1)) dagar.push(d);
+
+const roda = dagar.filter((d) => helgMap.get(iso(d))?.typ === "rod");
+const aftnar = dagar.filter((d) => helgMap.get(iso(d))?.typ === "afton");
+const mellan = []; for (let d = datum(Y, 12, 27); d < nyafton; d = plusDagar(d, 1)) if (bankdag(d)) mellan.push(d);
+const ejBank = dagar.filter((d) => !arHelg(d) && !bankdag(d));
+const ledigJul = ledigRunt(jul), ledigNyar = ledigRunt(nyafton);
+
+// Semesterplanering över hela perioden: jul, nyår och trettondagen som ankare.
+const ankare = [jul, datum(Y, 12, 25), datum(Y, 12, 26), nyafton, nyar, tretton].map((d) => ({ datum: d }));
+const tips = semestertips(ankare, 8);
+const helaPerioden = (() => {
+  // Semesterdagar som krävs för att vara ledig från julafton till och med trettondagen.
+  const s = dagar.filter((d) => d >= jul && d <= tretton && bankdag(d));
+  const fran = ledigRunt(jul)?.fran ?? jul;
+  let till = tretton; while (!bankdag(plusDagar(till, 1))) till = plusDagar(till, 1);
+  return { sem: s.length, fran, till, dagar: dagarMellan(fran, till) + 1, ta: s };
+})();
+
+// Jämförelse med säsongerna runt omkring.
+const jamfor = [Y - 1, Y, Y + 1, Y + 2].map((y) => {
+  const j = datum(y, 12, 24), a = datum(y, 12, 31);
+  const s = []; for (let d = j; d <= datum(y + 1, 1, 6); d = plusDagar(d, 1)) if (bankdag(d)) s.push(d);
+  return { y, j, a, lj: ledigRunt(j)?.dagar ?? 0, ln: ledigRunt(a)?.dagar ?? 0, sem: s.length };
+});
+
+const dec = arbetsdagarDetalj(Y).manader[11];
+const decRoda = [];
+for (let d = datum(Y, 12, 1); d.getUTCMonth() === 11; d = plusDagar(d, 1)) {
+  const hh = helgMap.get(iso(d));
+  if (hh?.typ === "rod" || d.getUTCDay() === 0) decRoda.push({ datum: d, namn: hh?.typ === "rod" ? hh.namn : null });
+}
+const skolor =Y === 2026 ? KOMMUNER.filter((k) => k.htSlut26 && (k.vtStart27 || k.vtNot)) : [];
+const md = (s, y) => franIso(`${y}-${s}`);
+const lonDec = bankdagFore(datum(Y, 12, 25));
+const lonJan = bankdagFore(datum(Y + 1, 1, 25));
+---
+  <h2 id="dag-for-dag">Röda dagar i jul och nyår {Y}/{Y2}, dag för dag</h2>
+  <p>Tabellen visar alla dagar från måndag {kort(forst)} {Y} till söndag {kort(slut)} {Y + 1}, alltså från julveckan till helgen efter trettondagen. Bankdag följer Bankgirots definition: vardagar som varken är röda dagar eller midsommar-, jul- eller nyårsafton.{sb ? " Systembolagets kolumn visar bara de dagar som står på deras sida." : ""}</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Datum</th><th class="num">V.</th><th>Dag</th><th>Bankdag</th>{sb && <th>Systembolaget</th>}</tr></thead>
+    <tbody>{dagar.map((d) => { const s = status(d, helgMap); return (
+      <tr class:list={{ markerad: iso(d) === iso(IDAG) }}>
+        <td>{versal(vd(d)).slice(0, 3)} {d.getUTCDate()}/{d.getUTCMonth() + 1}</td>
+        <td class="num">{isoVecka(d).vecka}</td>
+        <td>{s.namn ? <><strong>{s.namn}</strong> · {s.text.toLowerCase()}</> : s.text}{flagg.has(iso(d)) && !s.namn ? ` · flaggdag (${flagg.get(iso(d))})` : flagg.has(iso(d)) ? " · flaggdag" : ""}</td>
+        <td>{bankdag(d) ? "Ja" : "Nej"}</td>
+        {sb && <td>{sb[iso(d)] ?? ""}</td>}
+      </tr>
+    ); })}</tbody>
+  </table></div>
+  <p>Under de här {dagar.length} dagarna är {ejBank.length} vardagar ändå inga bankdagar: {lista(ejBank.map((d) => `${helgMap.get(iso(d)).namn.toLowerCase()} (${vd(d)} ${kort(d)})`))}. Allmänna flaggdagar i perioden är {lista(dagar.filter((d) => flagg.has(iso(d))).map((d) => `${flagg.get(iso(d)).charAt(0).toLowerCase() + flagg.get(iso(d)).slice(1)} ${kort(d)}`))}, enligt flaggdagsförordningen.</p>
+
+  <h2 id="december">Röda dagar i december {Y}</h2>
+  <p>December {Y} har {decRoda.length} röda dagar: {lista(decRoda.map((d) => d.namn ? `${d.namn.toLowerCase()} (${vd(d.datum)} ${kort(d.datum)})` : `söndag ${kort(d.datum)}`))}. Till det kommer julafton och nyårsafton, som inte är röda men räknas som söndag i semesterlagen. Månaden har {dec.vardagar} vardagar och <strong>{dec.arbetsdagar} arbetsdagar</strong> om aftnarna räknas som lediga ({dec.inklAftnar} om de räknas som arbetsdagar), vilket blir {dec.arbetsdagar * 8} arbetstimmar på heltid.</p>
+  <p>Flera dagar i december förväxlas med helgdagar. Luciadagen den 13 december står inte i helgdagslagen{arHelg(datum(Y, 12, 13)) ? ` och ligger ${Y} dessutom på en ${vd(datum(Y, 12, 13))}` : ` och är ${Y} en vanlig arbetsdag, en ${vd(datum(Y, 12, 13))}`}. Nobeldagen den 10 december och drottningens födelsedag den 23 december är allmänna flaggdagar enligt förordning (1982:270), men inga röda dagar. Juldagen är både röd dag och flaggdag. Lillejulafton den 23 december är {bankdag(datum(Y, 12, 23)) ? `${Y} en vanlig bank- och arbetsdag, och därmed den sista före julhelgen` : `${Y} en ${vd(datum(Y, 12, 23))}`}.</p>
+
+  <h2 id="mellandagarna">Mellandagarna {Y}</h2>
+  {mellan.length
+    ? <p>Med mellandagarna menas vardagarna mellan julhelgen och nyårsafton. {Y} är det {st(mellan.length, "dag", "dagar")}: {lista(mellan.map((d) => `${vd(d)} ${kort(d)}`))}. De är vanliga arbetsdagar och bankdagar. Den som tar ledigt {mellan.length === 1 ? "den dagen" : "alla dem"} binder ihop jul och nyår till en sammanhängande ledighet.{sb ? ` Systembolaget har ${mellan.filter((d) => sb[iso(d)]).length ? `öppet till minst 19.00 ${lista(mellan.filter((d) => sb[iso(d)]?.includes("19")).map((d) => `${vd(d)} ${kort(d)}`))}` : "ordinarie tider"}.` : ""}</p>
+    : <p>{Y} finns inga vardagar mellan annandag jul och nyårsafton, så jul och nyår går ihop av sig själva för den som är ledig på aftnarna.</p>}
+
+  <h2 id="semester-tips">Så blir du ledig längst över jul och nyår</h2>
+  <p>Räknat ur kalendern, med julafton och nyårsafton som lediga, ger olika många semesterdagar så här långa ledigheter {Y}/{Y2}:</p>
+  <div class="tabell"><table>
+    <thead><tr><th class="num">Semesterdagar</th><th>Ta ledigt</th><th>Ledig period</th><th class="num">Dagar</th></tr></thead>
+    <tbody>{tips.map((t) => (
+      <tr><td class="num">{t.semesterdagar}</td><td>{datumIntervall(t.ta)}</td><td>{t.fran.getUTCDate()}/{t.fran.getUTCMonth() + 1}–{t.till.getUTCDate()}/{t.till.getUTCMonth() + 1}</td><td class="num">{t.dagar}</td></tr>
+    ))}</tbody>
+  </table></div>
+  <p>Vill du vara ledig hela vägen från julafton till och med trettondagen krävs {st(helaPerioden.sem, "semesterdag", "semesterdagar")} ({datumIntervall(helaPerioden.ta)}), och ledigheten blir då {helaPerioden.dagar} dagar. Julafton, nyårsafton och de röda dagarna räknas inte som semesterdagar enligt semesterlagen.</p>
+
+  {skolor.length > 0 && (
+    <>
+      <h2 id="jullov">Jullov {Y}/{Y2} i de största kommunerna</h2>
+      <p>Jullovet bestäms av varje huvudman och skiljer sig mellan kommuner. Datumen nedan gäller kommunala grundskolor och kommer från kommunernas egna sidor (hämtade {SKOL_HAMTAD}). Fristående skolor kan ha andra tider.</p>
+      <div class="tabell"><table>
+        <thead><tr><th>Kommun</th><th>Sista skoldag hösten {Y}</th><th>Vårterminen {Y + 1} börjar</th></tr></thead>
+        <tbody>{skolor.map((k) => (
+          <tr><td><a href={k.url} rel="noopener nofollow">{k.namn}</a></td><td>{vd(md(k.htSlut26, Y))} {kort(md(k.htSlut26, Y))}</td>
+            <td>{k.vtStart27 ? `${vd(md(k.vtStart27, Y + 1))} ${kort(md(k.vtStart27, Y + 1))}` : k.vtNot}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <p>{lista([...new Set(skolor.map((k) => k.htSlut26))].map((s) => `${kort(md(s, Y))} (${skolor.filter((k) => k.htSlut26 === s).length} kommuner)`))} är sista dagen före lovet. Flest börjar vårterminen {(() => { const c = new Map(); skolor.forEach((k) => k.vtStart27 && c.set(k.vtStart27, (c.get(k.vtStart27) ?? 0) + 1)); const [s] = [...c].sort((a, b) => b[1] - a[1])[0]; return `${vd(md(s, Y + 1))} ${kort(md(s, Y + 1))}`; })()}. Fler lov finns på sidan om <a href="/skollov/">skollov</a>.</p>
+    </>
+  )}
+
+  <h2 id="jamfor">Jul och nyår olika år</h2>
+  <p>Hur generös julen blir beror helt på veckodagarna. Kolumnen semesterdagar visar hur många bankdagar som ligger mellan julafton och trettondagen, alltså vad det kostar att vara ledig hela perioden.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Säsong</th><th>Julafton</th><th>Nyårsafton</th><th class="num">Lediga i rad, jul</th><th class="num">Lediga i rad, nyår</th><th class="num">Semesterdagar 24/12–6/1</th></tr></thead>
+    <tbody>{jamfor.map((r) => (
+      <tr class:list={{ markerad: r.y === Y }}>
+        <td>{HELG_AR.includes(r.y) ? <a href={`/julafton/${r.y}/`}>{r.y}/{String(r.y + 1).slice(2)}</a> : `${r.y}/${String(r.y + 1).slice(2)}`}</td>
+        <td>{versal(vd(r.j))}</td><td>{versal(vd(r.a))}</td><td class="num">{r.lj}</td><td class="num">{r.ln}</td><td class="num">{r.sem}</td>
+      </tr>
+    ))}</tbody>
+  </table></div>
+  {(() => { const n = jamfor.find((r) => r.y === Y + 1); const d = jamfor.find((r) => r.y === Y); return n && d && (
+    <p>Jämfört med {Y} blir julen {Y + 1} {n.lj > d.lj ? `längre: ${n.lj} lediga dagar i rad mot ${d.lj}` : n.lj < d.lj ? `kortare: ${n.lj} lediga dagar i rad mot ${d.lj}, eftersom julafton är en ${vd(n.j)}` : `lika lång, ${n.lj} dagar`}. Att vara ledig hela perioden fram till trettondagen kostar då {st(n.sem, "semesterdag", "semesterdagar")}, mot {d.sem} i år.</p>
+  ); })()}

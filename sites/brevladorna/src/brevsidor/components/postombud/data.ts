@@ -56,9 +56,9 @@ export function harSida(k: Kommun): boolean {
 export const kommunPath = (k: Kommun) => `/postombud/${k.slug}`;
 export const lanPath = (l: { slug: string }) => `/postombud/lan/${l.slug}`;
 /** Länk till kommunen: egen sida eller avsnittet på länssidan. */
-// Om länssidan hålls tillbaka (se HALLS_TILLBAKA i fas.ts) går länken till sökningen nära mig i stället.
+// Om länssidan inte publiceras (HALLS_TILLBAKA i fas.ts, eller sammanslagen för att den hade under 1 500 ord) står kommunen som avsnitt på navet /postombud.
 export const kommunUrl = (k: Kommun) =>
-  harSida(k) ? kommunPath(k) : arPublicerad(lanPath({ slug: k.lanSlug })) ? `${lanPath({ slug: k.lanSlug })}#kommun-${k.slug}` : "/postombud/nara-mig";
+  harSida(k) ? kommunPath(k) : arPublicerad(lanPath({ slug: k.lanSlug })) ? `${lanPath({ slug: k.lanSlug })}#kommun-${k.slug}` : `/postombud#kommun-${k.slug}`;
 /** Brevlådesektionens regel (src/components/brevlada/data.ts): egen sida när k.indexera, annars avsnitt på länssidan. */
 export const brevladaUrl = (k: Kommun) => (brevladaHarSida(k) ? `/brevlada/${k.slug}` : `/brevlada/lan/${k.lanSlug}#kommun-${k.slug}`);
 

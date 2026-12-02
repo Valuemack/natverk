@@ -34,7 +34,7 @@ lämna in brev) och guiden om digital brevlåda. Ingen mening får vara densamma
   "brevlåda tömning", "brevlåda sen tömning <ort>", "brevlåda tömning helg". Ombud: "postombud <ort>",
   "postombud nära mig", "postnord ombud nära mig".
 - Titel- och description-mallar måste också skilja sig från postabrevs (testet jämför dem).
-- Interna länkar skrivs i mallarnas gamla form (`/brevlada/<kommun>`, `/brevlada/lan/<län>`, `/brevlada/nara-mig`);
+- Interna länkar skrivs i mallarnas gamla form (`/brevlada/<kommun>`, `/brevlada/lan/<län>`, `/brevlada#hitta`);
   generatorn översätter till sajtens adresser (`/<kommun>`, `/lan/<län>`, `/nara-mig`). Länkar till sidor som inte
   finns (t.ex. /porto, /postutdelning, /kontakt) tas bort automatiskt, men skriv inga nya sådana.
 

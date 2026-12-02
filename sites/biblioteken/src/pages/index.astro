@@ -1,4 +1,7 @@
 ---
+// Startsidan (våg 2, 2026-12-03): ska svara på de breda sökningarna "biblioteket", "bibliotek" och
+// "biblioteket öppettider". Svaret och sökrutan (öppet nu, närmaste) står först; därefter fakta med källa:
+// hur man hittar ett öppet bibliotek, meröppet, lånekort, lagen och KB:s officiella statistik.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
@@ -7,14 +10,15 @@ import { VERKTYG } from "../verktyg.js";
 import { faqLd, websiteLd } from "@natverk/core/seo.js";
 import { harOppettider, oppetHelg, talText } from "@natverk/core/katalog.js";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
-import { GUIDER } from "../lib/guider.js";
-import { RIKET, AR, topplista, komma, heltal } from "../lib/kb.js";
+import { GUIDER, GRANSKAD } from "../lib/guider.js";
+import { KB, RIKET, AR, topplista, lanTal, komma, heltal } from "../lib/kb.js";
 
 const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
 const E = KAT.enheter;
 const n = E.length;
 const medTider = E.filter(harOppettider).length;
 const sondag = E.filter((e) => oppetHelg(e, "sun") === true).length;
+const lordag = E.filter((e) => oppetHelg(e, "sat") === true).length;
 const huvud = E.filter((e) => e.typ === "huvudbibliotek").length;
 const filialer = E.filter((e) => e.typ === "filial").length;
 const kombinerade = E.filter((e) => e.extra?.integrerat_skolbibliotek).length;
@@ -27,30 +31,79 @@ const rader = RIKET ? [
   { namn: "Fysiska besök per invånare", riket: komma(RIKET.besok), topp: toppen("besok"), fmt: (v) => komma(v) },
   { namn: "Fysiska lån per invånare", riket: komma(RIKET.lan), topp: toppen("lan"), fmt: (v) => komma(v) },
   { namn: "Aktiva låntagare, andel av invånarna", riket: `${heltal(RIKET.aktiva)} %`, topp: toppen("aktiva"), fmt: (v) => `${heltal(v)} %` },
+  { namn: "E-lån per 1 000 invånare", riket: heltal(RIKET.eLan), topp: toppen("eLan"), fmt: (v) => heltal(v) },
   { namn: "Driftkostnad per invånare", riket: `${heltal(RIKET.kostnad)} kr`, topp: toppen("kostnad"), fmt: (v) => `${heltal(v)} kr` },
 ] : [];
+const lanRader = KAT.lan.map((l) => ({ l, t: lanTal(l.namn) })).filter((x) => x.t);
+const flestLan = toppen("lan");
+const flestBesok = toppen("besok");
+
+const LAG = "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/bibliotekslag-2013801_sfs-2013-801/";
+const kallor = [
+  { namn: `Kungliga biblioteket: Bibliotek ${AR}, slutlig officiell statistik`, url: KB.url },
+  { namn: "Bibliotekslag (2013:801), Sveriges riksdag", url: LAG },
+  { namn: "Malmö stad: Meröppet", url: "https://malmo.se/Uppleva-och-gora/Biblioteken/Tjanster-pa-biblioteken/Meroppet.html" },
+  { namn: "Stockholms stadsbibliotek: Lånevillkor och avgifter", url: "https://biblioteket.stockholm.se/lanevillkor-och-avgifter" },
+  { namn: "Göteborgs Stad: Biblioteksavgifter", url: "https://goteborg.se/wps/portal/start/uppleva-och-gora/bibliotek/ditt-bibliotekskonto/biblioteksavgifter" },
+  { namn: "Malmö stad: Avgifter på biblioteken", url: "https://malmo.se/Uppleva-och-gora/Biblioteken/Lana-och-hantera-lan/Avgifter.html" },
+  { namn: "Bibliotek Uppsala: Lånevillkor", url: "https://bibliotekuppsala.se/lanevillkor" },
+  { namn: "Folkbiblioteken i Lund: Lunds stadsbibliotek", url: "https://folkbiblioteken.lund.se/-/lunds-stadsbibliotek" },
+  { namn: "Kulturkvarteret, Örebro kommun: Öppettider", url: "https://extra.orebro.se/kulturkvarteret/dittbesok/oppettider.4.629001a186316886d16d8.html" },
+];
 
 const fragor = [
+  { fraga: "Vilket bibliotek har öppet nu?", svar: `Tryck på Närmaste bibliotek eller sök på din ort högst upp på sidan. Vi visar veckans öppettider för ${talText(medTider)} bibliotek och markerar dem som har öppet just nu enligt de ordinarie tiderna. Kring helger kan tiderna avvika.` },
   RIKET && { fraga: "Hur ofta går svenskarna till biblioteket?", svar: `KB räknade ${komma(RIKET.summaBesok / 1e6)} miljoner fysiska besök på folkbiblioteken under ${AR}, ${komma(RIKET.besok)} per invånare. Lånen var ${komma(RIKET.lan)} per invånare.` },
   RIKET && { fraga: "Vad betyder meröppet?", svar: `Biblioteket går att besöka med lånekort och pinkod när ingen personal är på plats. ${RIKET.medMeroppet} av ${RIKET.antal} kommuner hade meröppet på minst ett bibliotek under ${AR}.` },
+  { fraga: "Kostar lånekortet något?", svar: "Nej. Bibliotekslagen säger att allmänheten avgiftsfritt ska få låna litteratur på folkbiblioteken. Det som kan kosta är ett nytt kort om du tappar det gamla och förseningsavgifter, som varje kommun bestämmer själv." },
   storst.length >= 3 && { fraga: "Var finns flest bibliotek?", svar: `${storst[0].namn} har ${storst[0].enheter.length}, ${storst[1].namn} ${storst[1].enheter.length} och ${storst[2].namn} ${storst[2].enheter.length}. I ${ettBibliotek} kommuner finns bara ett bibliotek.` },
 ].filter(Boolean);
 ---
-<Layout site={SITE} titel="Bibliotek nära dig – öppettider för alla bibliotek"
-  beskrivning={`Hitta ${ORD.plur} nära dig – alla ${n} i Sverige med adress och öppettider. ✓ Öppet nu ✓ Meröppet ✓ KB:s statistik för din kommun.`}
-  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Hitta bibliotek nära dig</h1>
-  <p class="svar">I listan finns <strong>{huvud} huvudbibliotek</strong> och <strong>{talText(filialer)} filialer</strong>, plus bokbussar och utlåningsställen, sammanlagt {talText(n)} {ORD.plur} i {KAT.kommuner.length} kommuner.{medTider > 0 && <> Öppettider finns för {talText(medTider)} av dem{sondag > 0 && <>, och {sondag} av dessa är öppna på söndagar</>}.</>}</p>
+<Layout site={SITE} titel="Biblioteket – öppettider, öppet nu och närmaste bibliotek"
+  beskrivning={`Öppettider för alla ${n} folkbibliotek i Sverige. Se vilka bibliotek som har öppet nu, hitta närmaste bibliotek och läs om lånekort och meröppet.`}
+  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste bibliotek", geo: true }, sekundar: { text: "Stadsbibliotek", href: "/stadsbibliotek/" } }}>
+  <h1>Biblioteket – öppettider och öppet nu</h1>
+  <p class="svar">Här finns <strong>öppettider, adress och telefon</strong> för {talText(n)} {ORD.plur} i alla {KAT.kommuner.length} kommuner. Sök på din ort eller tryck på <strong>Närmaste bibliotek</strong>, så ser du vilka bibliotek som har <strong>öppet nu</strong>.{medTider > 0 && <> Veckans tider finns för {talText(medTider)} bibliotek{sondag > 0 && <>, och {sondag} av dem har öppet på söndagar</>}.</>}</p>
   <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
 
+  <h2 id="oppet">Så hittar du ett bibliotek som har öppet</h2>
+  <p>Varje bibliotek har en egen sida med veckans öppettider, adress, telefon och de närmaste biblioteken runt omkring. Markeringen öppet nu bygger på de ordinarie veckotiderna. I listan finns {huvud} huvudbibliotek och {talText(filialer)} filialer, plus bokbussar och utlåningsställen. {lordag > 0 && <>{lordag} bibliotek har öppet på lördagar och {sondag} på söndagar.</>}{kombinerade > 0 && <> {kombinerade} av biblioteken är kombinerade folk- och skolbibliotek, där allmänheten ofta har kortare tider än eleverna.</>}</p>
+  <p>Huvudbiblioteket, som i större städer kallas stadsbiblioteket, har nästan alltid längst öppet i kommunen. Enligt Kungliga biblioteket (KB) hade huvudbiblioteket i mittenkommunen öppet {heltal(RIKET.medianTimmar)} timmar i veckan under {AR}. Alla huvudbibliotek med veckans tider finns samlade på sidan <a href="/stadsbibliotek/">stadsbibliotek</a>.</p>
+  <p>Kring helger ändras tiderna, och det ser olika ut i varje kommun. Lunds stadsbibliotek håller stängt på julafton, juldagen, annandagen, nyårsafton, nyårsdagen och trettondagen och stänger senast klockan 16 dagen före julafton. Stadsbiblioteket i Örebro har också stängt på röda dagar men öppet med kortare tider i mellandagarna. Ska du till biblioteket en helgdag är det därför säkrast att titta på bibliotekets egen webbplats; länken finns på varje bibliotekssida.</p>
+  <p class="kalla">Källa: KB, Bibliotek {AR}; Folkbiblioteken i Lund och Kulturkvarteret i Örebro, hämtade 3 december 2026.</p>
+
+  <h2 id="meroppet">Meröppet – biblioteket utan personal</h2>
+  <p>Allt fler bibliotek går att använda även när ingen personal finns på plats. Det kallas <a href="/guider/meroppet-bibliotek/">meröppet</a>: du låser upp dörren med lånekortet och din pinkod. Under {AR} hade {RIKET.medMeroppet} av landets {RIKET.antal} kommuner meröppet på minst ett bibliotek, enligt KB. Ett litet bibliotek med personal några timmar i veckan kan på det sättet vara öppet från tidig morgon till sen kväll.</p>
+  <p>För att få gå in behöver du oftast skriva ett särskilt avtal. I Malmö gör du det på biblioteket under bemannad tid: du visar legitimation och lånekort, får en genomgång av reglerna och skriver under. Du måste ha fyllt 18 år. Under meröppet kan du låna och lämna tillbaka i automaterna, skriva ut och kopiera, använda datorerna och sitta och studera. Tv-spel går däremot inte att låna, eftersom de kräver att personal kontrollerar legitimation.</p>
+  <p class="kalla">Källa: KB, Bibliotek {AR}; Malmö stad, Meröppet.</p>
+
+  <h2 id="lanekort">Lånekort – gratis i hela landet</h2>
+  <p>Bibliotekslagen (2013:801) säger att allmänheten avgiftsfritt ska få låna eller på annat sätt ta del av litteratur på folkbiblioteken, oavsett om den är tryckt, digital eller inläst. Själva <a href="/guider/lanekort/">lånekortet</a> är därför gratis. Du skaffar det på ett bibliotek i din kommun genom att visa legitimation och skriva under lånereglerna. Är du under 18 år skriver en vårdnadshavare under. Kortet gäller på alla folkbibliotek i kommunen som utfärdat det.</p>
+  <p>Avgifter som kommunerna själva bestämmer skiljer sig desto mer. Ett nytt kort kostar 20 kronor i Stockholm, 25 kronor i Malmö och Uppsala och 30 kronor i Göteborg. Göteborg har inga förseningsavgifter alls sedan 1 januari 2023, medan Stockholm tar 10 kronor per bok och påbörjad vecka för vuxna och Malmö 2 kronor per bok och dag. Med samma kort lånar du e-böcker och ljudböcker, beställer <a href="/guider/fjarrlan/">fjärrlån</a> och går in på meröppna bibliotek.</p>
+  <p class="kalla">Källa: Bibliotekslag (2013:801) 9 §; lånevillkoren i Stockholm, Göteborg, Malmö och Uppsala, lästa 30 november 2026.</p>
+
+  <h2 id="lagen">Vad biblioteket ska göra enligt lagen</h2>
+  <p>Varje kommun är skyldig att ha folkbibliotek, och de ska vara tillgängliga för alla och anpassade till användarnas behov. Lagen beskriver uppdraget brett: biblioteken ska verka för det demokratiska samhällets utveckling genom att bidra till kunskapsförmedling och fri åsiktsbildning, och främja litteraturens ställning och intresset för bildning, upplysning, utbildning och forskning.</p>
+  <p>Några grupper pekas ut särskilt. Biblioteken ska ägna särskild uppmärksamhet åt personer med funktionsnedsättning, åt de nationella minoriteterna och åt personer som har ett annat modersmål än svenska. Barn och unga ska få särskild uppmärksamhet för att främja deras språkutveckling och stimulera till läsning. Kommunerna ska dessutom anta biblioteksplaner för sin verksamhet.</p>
+  <p class="kalla">Källa: Bibliotekslag (2013:801), 2, 4–6, 8 och 17 §§.</p>
+
   {rader.length > 0 && <>
-    <h2>Biblioteksåret {AR} i korthet</h2>
+    <h2 id="siffror">Folkbiblioteken i siffror {AR}</h2>
+    <p>Folkbiblioteken hade {komma(RIKET.summaBesok / 1e6)} miljoner fysiska besök och {komma(RIKET.summaLan / 1e6)} miljoner fysiska lån under {AR}, enligt KB:s officiella statistik. Det motsvarar ungefär {komma(RIKET.besok)} besök och {komma(RIKET.lan)} lån per invånare. {komma(RIKET.summaAktiva / 1e6, 2)} miljoner personer lånade minst en gång under året, {heltal(RIKET.aktiva)} procent av befolkningen. Till det kommer {komma(RIKET.summaE / 1e6)} miljoner lån av e-böcker och e-ljudböcker och {heltal(RIKET.summaFjarr)} fjärrlån från andra bibliotek.</p>
+    <p>Landets kommuner hade tillsammans {heltal(RIKET.summaStallen)} bemannade serviceställen och {RIKET.summaBokbussar} bokbussar. Biblioteken ordnade {heltal(RIKET.summaAktiviteter)} programtillfällen, från sagostunder till språkcaféer. Driften kostade {komma(RIKET.summaKostnad / 1e9, 2)} miljarder kronor, {heltal(RIKET.kostnad)} kronor per invånare.{flestLan && flestBesok && <> Flest lån per invånare bland kommuner med minst 10 000 invånare hade {flestLan.namn}, {komma(flestLan.varde)}, och flest besök hade {flestBesok.namn}, {komma(flestBesok.varde)}.</>}</p>
     <div class="tabell"><table>
       <thead><tr><th>Nyckeltal</th><th class="num">Hela landet</th><th>Högst, kommuner över 10 000 invånare</th></tr></thead>
       <tbody>{rader.map((r) => <tr><td>{r.namn}</td><td class="num">{r.riket}</td><td>{r.topp ? <>{r.topp.namn}, {r.fmt(r.topp.varde)}</> : "–"}</td></tr>)}</tbody>
     </table></div>
-    <p>I mittenkommunen har biblioteket med längst öppettid öppet {heltal(RIKET.medianTimmar)} timmar i veckan. <a href="/guider/meroppet-bibliotek/">Meröppet</a> fanns i {RIKET.medMeroppet} kommuner och bokbuss eller bokbåt i {RIKET.medBokbuss}.{kombinerade > 0 && <> {kombinerade} av biblioteken i vår lista är kombinerade folk- och skolbibliotek.</>}</p>
-    <p class="kalla">Nyckeltalen kommer från Kungliga bibliotekets officiella biblioteksstatistik för {AR}.</p>
+    {lanRader.length > 0 && <>
+      <h3>Länen jämförda</h3>
+      <div class="tabell"><table>
+        <thead><tr><th>Län</th><th class="num">Besök per invånare</th><th class="num">Lån per invånare</th><th class="num">Aktiva låntagare</th></tr></thead>
+        <tbody>{lanRader.map(({ l, t }) => <tr><td><a href={l.href}>{l.namn}</a></td><td class="num">{komma(t.besok)}</td><td class="num">{komma(t.lan)}</td><td class="num">{heltal(t.aktiva)} %</td></tr>)}</tbody>
+      </table></div>
+    </>}
+    <p class="kalla">Källa: <a href={KB.url} rel="noopener">Kungliga biblioteket, Bibliotek {AR}</a>. Per invånare räknas bara kommuner som redovisat uppgiften.</p>
   </>}
 
   <h2>Kommuner med många bibliotek</h2>
@@ -71,5 +124,8 @@ const fragor = [
 
   <Annons plats="start-2" />
   <Faq fragor={fragor} />
-  <p class="kalla">{KALLA}</p>
+
+  <h2 id="kallor">Källor</h2>
+  <ul class="kallor">{kallor.map((k) => <li><a href={k.url} rel="noopener">{k.namn}</a></li>)}</ul>
+  <p class="kalla">{KALLA} Lagtext och lånevillkor granskade {GRANSKAD}.</p>
 </Layout>

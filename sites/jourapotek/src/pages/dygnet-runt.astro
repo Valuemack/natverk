@@ -1,42 +1,83 @@
 ---
-// Apotek öppna dygnet runt och nattöppna apotek – och vad man gör om inget finns i närheten.
+// Nattöppet apotek och apotek öppna dygnet runt – och vad man gör om inget finns i närheten.
+// Våg 1: titeln efter det som söks ("nattöppet apotek", "dygnet runt apotek", "apotek 24/7"), svaret först,
+// senast öppna per län och tidigast öppna på morgonen.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
 import ApotekLista from "../components/ApotekLista.astro";
 import OppetNuJour from "../components/OppetNuJour.astro";
-import { SITE, UPPDATERAD, MED_TIDER, DAGAR, senastVardag, klSlut, st, lista } from "../site.js";
+import { SITE, UPPDATERAD, MED_TIDER, DAGAR, LAN, senastVardag, tidigastVardag, klSlut, kl, st, lista } from "../site.js";
+import { cta } from "../lib/cta.js";
 
 const dygnet = MED_TIDER.filter((a) => a.dygnet);
 const efterMidnatt = MED_TIDER.filter((a) => !a.dygnet && DAGAR.some((d) => (a.stanger[d] ?? 0) > 24 * 60));
 const sist = MED_TIDER.filter((a) => !a.dygnet && senastVardag(a) >= 22 * 60).sort((x, y) => senastVardag(y) - senastVardag(x));
+const senastAlla = Math.max(0, ...MED_TIDER.filter((a) => !a.dygnet).flatMap((a) => DAGAR.map((d) => a.stanger[d] ?? 0)));
+const tidigast = MED_TIDER.filter((a) => !a.dygnet && tidigastVardag(a) <= 7 * 60).sort((x, y) => tidigastVardag(x) - tidigastVardag(y));
+const perLan = LAN.map((l) => {
+  const ap = l.kommuner.flatMap((k) => k.medTider).filter((a) => !a.dygnet);
+  const s = [...ap].sort((x, y) => senastVardag(y) - senastVardag(x))[0];
+  return { l, s, n22: ap.filter((a) => senastVardag(a) >= 22 * 60).length };
+}).filter((x) => x.s).sort((a, b) => senastVardag(b.s) - senastVardag(a.s) || a.l.namn.localeCompare(b.l.namn, "sv"));
+const lanUtan22 = perLan.filter((x) => senastVardag(x.s) < 22 * 60);
+const nattOrter = efterMidnatt.length ? [] : [...new Set(dygnet.map((a) => a.kommun))];
+const scheele = dygnet.find((a) => /scheele/i.test(a.namn));
 const fragor = [
   { fraga: "Finns det apotek som har öppet dygnet runt?", svar: dygnet.length ? `Ja, ${st(dygnet.length, "apotek", "apotek")}: ${lista(dygnet.map((a) => `${a.namn} (${a.adress})`))}.` : "Just nu har inget apotek i Sverige öppet dygnet runt enligt kedjornas öppettider." },
   { fraga: "Finns det nattöppna apotek?", svar: `Utöver ${dygnet.length ? lista(dygnet.map((a) => a.namn)) : "apotek med öppet dygnet runt"} finns inga apotek med öppet hela natten. Apotek med kvällsöppet stänger oftast klockan 22 eller 23.` },
   { fraga: "Vad gör jag om jag behöver medicin på natten?", svar: "Ring 1177 för sjukvårdsrådgivning dygnet runt. Sjuksköterskan kan bedöma om det kan vänta till morgonen eller om du behöver söka vård. Vid akut sjukdom eller skada, ring 112. Vissa receptfria läkemedel säljs i matbutiker och på bensinstationer, som ofta har öppet senare." },
 ];
 ---
-<Layout site={SITE} titel="Apotek öppet dygnet runt och nattöppna apotek"
-  beskrivning={`Apotek med öppet dygnet runt i Sverige${dygnet.length ? `: ${lista(dygnet.map((a) => a.namn))}` : ""}. ✓ Nattöppet ✓ Senast öppna apoteken ✓ Vad du gör på natten.`}
-  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Dygnet runt", href: "/dygnet-runt/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Apotek öppet dygnet runt</h1>
+<Layout site={SITE} titel="Nattöppet apotek – öppet dygnet runt (24/7) i Sverige"
+  beskrivning={`Nattöppet apotek: ${dygnet.length ? `${lista(dygnet.map((a) => `${a.namn}, ${a.gatuadress} i ${a.kommun}`))} har öppet dygnet runt` : "inget apotek har öppet dygnet runt just nu"}. Övriga stänger senast ${klSlut(senastAlla)}. Senast öppna per län och vad du gör på natten.`}
+  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Dygnet runt", href: "/dygnet-runt/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}
+  cta={cta({ status: scheele ? `Dygnet runt: ${scheele.namn}, ${scheele.gatuadress}` : null })}>
+  <h1>Nattöppet apotek – öppet dygnet runt</h1>
   <p class="svar">{dygnet.length
-    ? <>{dygnet.length === 1 ? "Ett apotek" : `${dygnet.length} apotek`} i Sverige har öppet dygnet runt, alla dagar: <strong>{lista(dygnet.map((a) => `${a.namn} i ${a.kommun}`))}</strong>.</>
-    : <>Inget apotek i Sverige har öppet dygnet runt enligt kedjornas publicerade öppettider just nu.</>} Övriga apotek stänger senast vid midnatt.</p>
+    ? <>{dygnet.length === 1 ? "Ett apotek" : `${dygnet.length} apotek`} i Sverige har öppet hela natten, alla dagar: <strong>{lista(dygnet.map((a) => `${a.namn} på ${a.gatuadress} i ${a.kommun}`))}</strong>.</>
+    : <>Inget apotek i Sverige har öppet dygnet runt enligt kedjornas publicerade öppettider just nu.</>} Alla andra apotek med kända tider har stängt senast klockan {klSlut(senastAlla)}, och {st(sist.length, "apotek", "apotek")} har öppet till 22 eller senare på vardagar.{nattOrter.length === 1 && <> Mitt i natten utanför {nattOrter[0]} finns alltså inget öppet apotek – då gäller 1177, 112 eller receptfritt i butik.</>}</p>
   {dygnet.length > 0 && <ApotekLista rader={dygnet.map((a) => ({ a, info: "öppet dygnet runt" }))} />}
+  {scheele && <>
+    <h2>Apoteket C W Scheele i Stockholm</h2>
+    <p>Scheele ligger mellan Centralstationen och Drottninggatan. Apoteket anger 00–24 som öppettid alla veckans dagar. Ett e-recept kan hämtas ut där som på vilket öppenvårdsapotek som helst, men under nattliga uppdateringar av receptsystemen säljs bara receptfria varor. Mer om apoteken i staden finns på sidan <a href="/stockholm/">jourapotek i Stockholm</a>.</p>
+    <p class="kalla">Källa: <a href="https://www.apoteket.se/apotek/apoteket-c-w-scheele-stockholm/" rel="nofollow noopener">Apoteket, butikssidan för C W Scheele</a> och Apotekets platsannonser (jobb.apoteket.se), lästa 2026-12-02.</p>
+  </>}
   {efterMidnatt.length > 0 && <>
     <h2>Öppet efter midnatt</h2>
     <ApotekLista rader={efterMidnatt.map((a) => ({ a, info: "öppet efter midnatt vissa dagar" }))} visaKommun />
   </>}
-  <p class="akut"><strong>Behöver du hjälp på natten?</strong> Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112. Vid misstänkt förgiftning: ring 112 och be om Giftinformationscentralen.</p>
+  <p class="akut"><strong>Behöver du hjälp på natten?</strong> Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112. Vid livshotande förgiftning: ring 112. I mindre akuta fall svarar Giftinformationscentralen på 010-456 67 00.</p>
+  <p class="kalla">Källa: <a href="https://www.1177.se/om-1177/nar-du-ringer-1177/" rel="nofollow noopener">1177</a> och <a href="https://giftinformation.se/" rel="nofollow noopener">Giftinformationscentralen</a>.</p>
   <Annons plats="dygn-1" />
+
+  <h2>Senast öppna apoteket i varje län</h2>
+  <p>{lanUtan22.length > 0 ? <>I {lanUtan22.length} av {perLan.length} län stänger det sista apoteket före klockan 22 på vardagar.</> : <>Alla län har minst ett apotek med öppet till 22.</>} Tabellen räknar inte med dygnet runt-apoteket.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th>Längst öppet vardagar</th><th class="num">Stänger</th><th class="num">Öppna till 22+</th></tr></thead>
+    <tbody>{perLan.map((x) => <tr><td><a href={`/lan/${x.l.slug}/`}>{x.l.namn}</a></td><td>{x.s.namn} ({x.s.kommun})</td><td class="num">{klSlut(senastVardag(x.s))}</td><td class="num">{x.n22}</td></tr>)}</tbody>
+  </table></div>
+
   <h2>Apotek som har öppet senast på kvällen</h2>
   <p>Utöver dygnet runt-apoteken är det här de apotek som stänger senast på vardagar:</p>
   <ApotekLista rader={sist.slice(0, 40).map((a) => ({ a, info: `vardagar till ${klSlut(senastVardag(a))}` }))} visaKommun />
   <p><a href="/oppet-till/22/">Alla apotek öppna till 22</a> · <a href="/oppet-sent/">Alla med öppet sent</a></p>
+
+  {tidigast.length > 0 && <>
+    <h2>Först öppet på morgonen</h2>
+    <p>Efter en natt utan öppet apotek är det här de som öppnar tidigast en vardag, klockan {kl(tidigastVardag(tidigast[0]))} eller strax efter.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Kommun</th><th class="num">Öppnar</th></tr></thead>
+      <tbody>{tidigast.slice(0, 25).map((a) => <tr><td>{a.namn}</td><td><a href={`/${a.kommunSlug}/`}>{a.kommun}</a></td><td class="num">{kl(tidigastVardag(a))}</td></tr>)}</tbody>
+    </table></div>
+    <p><a href="/oppet-tidigt/">Alla apotek som öppnar tidigt</a></p>
+  </>}
+
   <h2>Om nattöppna apotek</h2>
   <p>Innan apoteksmarknaden omreglerades 2009 hade Apoteket AB ett fåtal nattöppna jourapotek i de största städerna. I dag bestämmer varje apotek själv sina öppettider, och nattöppet finns bara där underlaget är störst. I stället har många fler apotek öppet sent på kvällen och på helgerna, ofta i stormarknader.</p>
+  <p>Receptfria läkemedel säljs också i butiker som har anmält handeln till Läkemedelsverket. Där gäller 18-årsgräns, och vanliga paracetamoltabletter säljs sedan 2015 bara på apotek. Läs mer i guiden om <a href="/guider/receptfria-lakemedel-i-butik/">receptfria läkemedel i butik</a>.</p>
+  <p class="kalla">Källor: <a href="https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2009730-om-handel-med-vissa-receptfria_sfs-2009-730/" rel="nofollow noopener">lag (2009:730)</a> och Region Västerbotten, Mediacin 16-15.</p>
   <Faq fragor={fragor} />
   <OppetNuJour slot="skript" />
 </Layout>

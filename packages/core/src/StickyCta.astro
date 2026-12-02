@@ -1,0 +1,88 @@
+---
+// Klistrad CTA (SEO-plan avsnitt 4): en smal list längst ned på mobil, ett litet kort nere till höger på dator.
+// Löser besökarens uppgift direkt (vägbeskrivning, ring, öppet nu, närmaste) – aldrig ett överlägg som täcker
+// innehållet. position: fixed + reserverad padding på sidan ⇒ inget layoutskift (CLS). Kan stängas (sessionStorage).
+//
+// cta = {
+//   huvud:    { text, href } | { text, geo: true | "/egen-lista.json" }   // geo: position → lista [{namn, href, lat, lon}] → närmaste sidan
+//   sekundar: { text, href } (valfri)
+//   tider:    öppettidsobjekt (valfri) → "Öppet nu · stänger 19.00" räknas i webbläsaren
+//   status:   kort fast text (valfri, används om tider saknas)
+// }
+import OppetNuSkript from "./katalog/OppetNuSkript.astro";
+const { cta } = Astro.props;
+const ext = (l) => /^https?:/.test(l?.href ?? "") ? { rel: "nofollow noopener", target: "_blank" } : {};
+const h = cta?.huvud, s = cta?.sekundar;
+---
+{h && (
+  <aside class="sticky-cta" id="sticky-cta" aria-label="Snabbval" data-cta={h.text}>
+    <div class="sticky-cta-inre">
+      {(cta.tider || cta.status) && (
+        <p class="sticky-cta-status">
+          {cta.tider ? <span class="oppet-nu" data-tider={JSON.stringify(cta.tider)} hidden></span> : cta.status}
+        </p>
+      )}
+      <div class="sticky-cta-knappar">
+        {h.geo
+          ? <button type="button" class="knapp" data-cta-geo={typeof h.geo === "string" ? h.geo : "/narmaste.json"}>{h.text}</button>
+          : <a class="knapp" href={h.href} {...ext(h)}>{h.text}</a>}
+        {s && <a class="knapp sekundar" href={s.href} {...ext(s)}>{s.text}</a>}
+      </div>
+      <button type="button" class="sticky-cta-stang" aria-label="Stäng snabbvalet" data-cta-stang>×</button>
+    </div>
+  </aside>
+)}
+{h && cta.tider && <OppetNuSkript />}
+{h && (
+  <script is:inline>
+  (() => {
+    const el = document.getElementById("sticky-cta");
+    if (!el) return;
+    const stang = () => { el.hidden = true; document.body.classList.remove("har-cta"); };
+    try { if (sessionStorage.getItem("cta-stangd") === "1") return stang(); } catch {}
+    el.querySelector("[data-cta-stang]")?.addEventListener("click", () => { stang(); try { sessionStorage.setItem("cta-stangd", "1"); } catch {} });
+    const geo = el.querySelector("[data-cta-geo]");
+    if (geo) {
+      if (!("geolocation" in navigator)) { geo.hidden = true; return; }
+      const km = (a, b) => { const r = Math.PI / 180, x = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+      const text = geo.textContent;
+      geo.addEventListener("click", () => {
+        geo.textContent = "Hämtar position …";
+        navigator.geolocation.getCurrentPosition(async (p) => {
+          try {
+            const data = await (await fetch(geo.dataset.ctaGeo || "/narmaste.json")).json();
+            const jag = [p.coords.latitude, p.coords.longitude];
+            const bast = data.reduce((m, e) => { const d = km(jag, [e.lat, e.lon]); return d < m.d ? { e, d } : m; }, { d: Infinity });
+            if (bast.e) location.href = bast.e.href; else geo.textContent = text;
+          } catch { geo.textContent = text; }
+        }, () => { geo.textContent = "Tillåt plats för att se närmaste"; }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+      });
+    }
+  })();
+  </script>
+)}
+<style is:global>
+  body.har-cta { padding-bottom: calc(4.2rem + env(safe-area-inset-bottom)); }
+  .sticky-cta { position: fixed; z-index: 20; left: 0; right: 0; bottom: 0; background: var(--yta); border-top: 1px solid var(--linje);
+    box-shadow: 0 -2px 12px rgb(0 0 0 / .08); padding: .45rem .7rem calc(.45rem + env(safe-area-inset-bottom)); }
+  .sticky-cta[hidden] { display: none; }
+  .sticky-cta-inre { display: flex; align-items: center; gap: .6rem; max-width: 70rem; margin: 0 auto; }
+  .sticky-cta-status { margin: 0; font-size: .85rem; flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sticky-cta-status .oppet-nu { margin: 0; }
+  .sticky-cta-knappar { display: flex; gap: .4rem; flex: 0 0 auto; }
+  .sticky-cta .knapp { padding: .5rem .85rem; font-size: .95rem; line-height: 1.2; min-height: 44px; display: inline-flex; align-items: center; }
+  .sticky-cta-stang { flex: 0 0 auto; background: none; border: 0; color: var(--dampad); font-size: 1.4rem; line-height: 1; padding: .3rem .4rem; cursor: pointer; min-width: 32px; min-height: 44px; }
+  .sticky-cta-status:empty { display: none; }
+  @media (max-width: 420px) { .sticky-cta-status { display: none; } .sticky-cta-knappar { flex: 1 1 auto; } .sticky-cta-knappar .knapp { flex: 1 1 auto; justify-content: center; } }
+  /* Kortet nere till höger bara där det finns marginal bredvid textspalten, annars listen. */
+  @media (min-width: 1280px) {
+    body.har-cta { padding-bottom: 0; }
+    .sticky-cta { left: auto; right: 1rem; bottom: 1rem; max-width: 22rem; border: 1px solid var(--linje); border-radius: 10px; padding: .7rem .8rem; }
+    .sticky-cta-inre { flex-wrap: wrap; }
+    .sticky-cta-status { flex-basis: calc(100% - 2.5rem); order: 0; }
+    .sticky-cta-stang { order: 1; margin-left: auto; min-height: 0; }
+    .sticky-cta-knappar { order: 2; flex-basis: 100%; }
+  }
+  @media (prefers-reduced-motion: no-preference) { .sticky-cta { transition: opacity .2s; } }
+  @media print { .sticky-cta { display: none; } }
+</style>
