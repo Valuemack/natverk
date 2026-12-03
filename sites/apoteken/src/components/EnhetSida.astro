@@ -13,7 +13,8 @@ import { valjTitel60 } from "@natverk/core/rost.js";
 import { helgTider, specialLd } from "@natverk/core/helgtider.js";
 import { SITE, KAT, UPPDATERAD } from "../site.js";
 import { KEDJOR } from "../grupper.js";
-import { matt, kommunFakta, avvikelser, omStangt, narmast, utmarkerText, tidKalla, telEtikett, lage, kl, kmText, talText, dagText, manadAr, datumText, RIKET, thAntal, lageSida } from "../apotek.js";
+import { matt, kommunFakta, avvikelser, omStangt, narmast, utmarkerText, tidKalla, telEtikett, lage, kl, kmText, talText, dagText, manadAr, datumText, RIKET, thAntal, lageSida,
+  tathetPlats, grannar, FOLKMANGD_AR } from "../apotek.js";
 import { sokPlats } from "../efterfragan.js";
 
 const { enhet: e } = Astro.props;
@@ -78,10 +79,15 @@ const cta = {
   sekundar: e.telefon ? { text: e.telefon_typ === "kundservice" ? "Ring kundtjänst" : "Ring", href: telLank(e.telefon) } : null,
   tider: m.kand ? e.oppettider : null,
 };
+// Kommunens enda apotek, där kommunsidan slagits ihop hit (src/sammanslagning.js): sidan är också kommunens sida
+// och får kommunsidans täthet och grannkommuner.
+const ensamSida = k.sammanslagenTill === e;
+const t = ensamSida ? tathetPlats(k) : null;
+const nGrannar = ensamSida ? grannar(k, 6) : [];
 const smulor = [
   { namn: "Start", href: "/" },
   ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []),
-  { namn: k.namn, href: k.href },
+  ...(ensamSida ? [] : [{ namn: k.namn, href: k.href }]),
   { namn: e.namn, href: e.href },
 ];
 const ld = { ...enhetLd(e, SITE, "Pharmacy"), ...(specialLd(ht) && { specialOpeningHoursSpecification: specialLd(ht) }) };
@@ -161,6 +167,27 @@ const ld = { ...enhetLd(e, SITE, "Pharmacy"), ...(specialLd(ht) && { specialOpen
     {k.enheter.length - 1 > nara.length + ovriga.length && <p><a href={k.href}>Alla {k.enheter.length} apotek i {k.namn}</a></p>}
   </>}
 
+  {ensamSida && f.per && <>
+    <h2 id="tathet">Apotek per invånare i {k.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th></th><th class="num">Invånare</th><th class="num">Apotek</th><th class="num">Invånare per apotek</th><th class="num">Plats bland kommunerna</th></tr></thead>
+      <tbody>
+        <tr><td>{k.namn}</td><td class="num">{talText(k.folk)}</td><td class="num">1</td><td class="num">{talText(f.per)}</td><td class="num">{t.plats} av {t.av}</td></tr>
+        {lan?.folk && <tr><td>{lan.namn}</td><td class="num">{talText(lan.folk)}</td><td class="num">{lan.antal}</td><td class="num">{talText(f.perLan)}</td><td class="num">–</td></tr>}
+        <tr><td>Hela landet</td><td class="num">–</td><td class="num">{talText(RIKET.n)}</td><td class="num">{talText(RIKET.per)}</td><td class="num">–</td></tr>
+      </tbody>
+    </table></div>
+    <p class="kalla">Källa: SCB, folkmängd 31 december {FOLKMANGD_AR}; Läkemedelsverkets register.</p>
+  </>}
+
+  {nGrannar.length > 0 && <>
+    <h2 id="grannar">Grannkommuner</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Apotek</th><th class="num">Söndagsöppna</th><th class="num">Avstånd</th></tr></thead>
+      <tbody>{nGrannar.map(({ k: g, km }) => <tr><td><a href={g.href}>Apotek i {g.namn}</a></td><td class="num">{g.enheter.length}</td><td class="num">{kommunFakta(g).sondag.length}</td><td class="num">{kmText(km)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
   <h2 id="register">Registeruppgifter</h2>
   <dl class="fakta">
     <dt>Namn i registret</dt><dd>{e.namn_lv ?? e.namn}</dd>
@@ -172,7 +199,7 @@ const ld = { ...enhetLd(e, SITE, "Pharmacy"), ...(specialLd(ht) && { specialOpen
     {e.gln && <><dt>GLN</dt><dd>{e.gln}</dd></>}
     {L && <><dt>Läge</dt><dd>{lageSida(e) ? <a href={lageSida(e).href}>{lageSida(e).rubrik}</a> : L.namn[0].toUpperCase() + L.namn.slice(1)}</dd></>}
     {e.epost && <><dt>E-post</dt><dd><a href={`mailto:${e.epost}`}>{e.epost}</a></dd></>}
-    <dt>Kommun</dt><dd><a href={k.href}>Apotek i {k.namn}</a></dd>
+    <dt>Kommun</dt><dd>{ensamSida ? <>{k.namn} (kommunens enda apotek)</> : <a href={k.href}>Apotek i {k.namn}</a>}</dd>
     {lan && <><dt>Län</dt><dd><a href={lan.href}>{lan.namn}</a></dd></>}
   </dl>
   <p class="kalla">Källa: Läkemedelsverkets register över apotek med tillstånd, hämtat {datumText(e.uppdaterad)}. Fel i uppgifterna? <a href="/om/#kontakt">Kontakta oss</a>.</p>

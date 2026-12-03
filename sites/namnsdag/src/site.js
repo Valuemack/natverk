@@ -73,7 +73,13 @@ const SLUG_AV = new Map(ALLA_NAMN.map((n) => [n.namn, n.slug]));
  *  och den gamla adressen 301-omdirigeras dit. Gäller namn som SCB inte redovisar alls och namn med högst två datablock. */
 // Dessutom almanacksnamn med högst två unika datablock (beräknas av scripts/11-omdirigeringar.mjs före bygget).
 const SAMMAN_FIL = (() => { try { return lasData("sammanslagna.json").namn ?? {}; } catch { return {}; } })();
-export const SAMMANSLAGNA = new Map(ALLA_NAMN.filter((n) => !SCB_ALLA[n.namn] || SAMMAN_FIL[n.namn]).map((n) => [n.namn, n.datum]));
+// Sammanslagning efter Search Console (ägaren 2026-12-03): namnsidor utan visningar på 90 dagar som inte är test- eller
+// kontrollsidor. Listan tas fram av scripts/16-sammanslagning.mjs och ligger fryst i data/sammanslagning-gsc.json.
+// NAMNSDAG_FORE_GSC=1 ger sajten som den var före sammanslagningen (används av skriptet när förslaget räknas om).
+export const GSC_SAMMAN = (() => { if (process.env.NAMNSDAG_FORE_GSC) return {}; try { return lasData("sammanslagning-gsc.json").namn ?? {}; } catch { return {}; } })();
+/** Almanacksnamn som slagits ihop med datumsidan efter Search Console-granskningen. */
+export const GSC_ALM = new Set(Object.entries(GSC_SAMMAN).filter(([, x]) => x.typ === "namn").map(([n]) => n));
+export const SAMMANSLAGNA = new Map(ALLA_NAMN.filter((n) => !SCB_ALLA[n.namn] || SAMMAN_FIL[n.namn] || GSC_ALM.has(n.namn)).map((n) => [n.namn, n.datum]));
 export const NAMN_KALLA = NL.kalla;
 export const ANDRINGAR = NL.andringar;
 export const UTAN_NAMN = NL.utanNamn;

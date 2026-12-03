@@ -1,0 +1,156 @@
+---
+// Samlingssida "Parkering vid Landvetter flygplats" (2026-12-03). Sökfrågan "parkering landvetter" (14 800/mån) saknade en sida.
+// Priser, gångtider och höjder från Swedavias prislista (swedavia.se, läst i webbläsare 2026-12-03), bokningsregler och
+// kameraparkering från Swedavias egna villkor och frågor och svar, privata alternativ från operatörernas egna prissidor,
+// Flygbussarna och Härryda kommun. Listan längst ned är alla parkeringar som flygplatsFor() knyter till Landvetter.
+import Layout from "@natverk/core/Layout.astro";
+import Annons from "@natverk/core/Annons.astro";
+import Karta from "../../../components/Karta.astro";
+import Metod from "../../../components/Metod.astro";
+import SamlingLista from "../../../components/SamlingLista.astro";
+import { SITE, KAT, UPPDATERAD, SAMLINGAR, SEO } from "../../../site.js";
+import { prisText, TYP, tal } from "../../../fakta.js";
+
+const s = SAMLINGAR.find((x) => x.slug === "parkering-landvetter");
+const k = s.k;
+const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
+const seo = SEO[s.href] ?? {};
+const ankare = (slug) => (s.enheter.some(({ e }) => e.slug === slug) ? `#${slug}` : null);
+const pendel = k.enheter.find((e) => e.slug === "pendelparkering-landvetter");
+const LAST = "3 december 2026";
+
+// pris = utan förbokning (null = bara förbokade), fran = lägsta pris med förbokning.
+const P = [
+  { namn: "P3 Express inomhus", typ: "P-hus", gang: 2, pris: 329, fran: 299, enhet: "dygn", hojd: "2,30", ladd: true, slug: "p3-harryda" },
+  { namn: "P4 Express inomhus", typ: "P-hus, översta planet utan tak", gang: 2, pris: 329, fran: 299, enhet: "dygn", hojd: "2,30", ladd: true, slug: "p4-ragdal" },
+  { namn: "P2 Express utomhus", typ: "Utomhus", gang: 2, pris: 299, fran: 249, enhet: "dygn", hojd: "3,10", ladd: false, slug: "p2-harryda" },
+  { namn: "P8 Långtid", typ: "Utomhus, bara förbokade", gang: 4, pris: null, fran: 749, enhet: "vecka", hojd: "3,10", ladd: true, slug: "p8-harryda" },
+  { namn: "P5 Långtid", typ: "Utomhus", gang: 5, pris: 899, fran: 649, enhet: "vecka", hojd: "2,90", ladd: true, slug: "p5-ragdal" },
+  { namn: "P6 Långtid", typ: "Utomhus", gang: 7, pris: 799, fran: 629, enhet: "vecka", hojd: "3,50", ladd: false, slug: "p6-harryda" },
+  { namn: "P7 Långtid", typ: "Utomhus", gang: 9, pris: 649, fran: 549, enhet: "vecka", hojd: "2,60", ladd: false, slug: "p7-harryda" },
+];
+const punkter = s.enheter.filter(({ e }) => e.lat != null).map(({ e }) => ({ namn: e.namn, lat: e.lat, lon: e.lon, href: e.egenSida ? e.href : `#${e.slug}`, rad: prisText(e) ?? TYP[e.typ] }));
+const vag = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`;
+const hcp = [["1 timme", "49 kr"], ["Dag, 12 timmar", "199 kr"], ["1 dygn", "229 kr"], ["2 dygn", "439 kr"], ["3 dygn", "649 kr"], ["4 dygn", "849 kr"], ["1 vecka (8 dygn)", "999 kr"], ["2 veckor (15 dygn)", "1 599 kr"], ["3 veckor (22 dygn)", "2 199 kr"], ["Varje dygn därutöver", "100 kr"]];
+
+const titel = seo.titel ?? "Parkering Landvetter – priser 2026, långtid och hämta/lämna";
+const svar = `Vid Landvetter flygplats är <strong>P7 billigast av Swedavias långtidsparkeringar: 649 kr per vecka</strong> utan förbokning och från 549 kr förbokat, 9 minuters promenad från terminalen. P6 kostar 799 kr och P5 899 kr per vecka. Närmast terminalen, 2 minuter bort, står du i P-husen P3 och P4 för 329 kr per dygn eller utomhus på P2 för 299 kr. <strong>Hämta och lämna kostar 25 kr per påbörjad kvart, och 10 minuter per dygn är gratis.</strong> Privata Långtidsparkeringen i Härryda tar 510 kr för en vecka inklusive transfer. Priserna lästes hos operatörerna den ${LAST}.`;
+
+const kallor = [
+  { namn: "Swedavia – Parkeringar och priser, Landvetter", url: "https://www.swedavia.se/landvetter/parkering/parkeringar-och-priser/", datum: "2026-12-03" },
+  { namn: "Swedavia – Frågor och svar om parkering, Landvetter", url: "https://www.swedavia.se/landvetter/parkering/fragor-och-svar-parkering/", datum: "2026-12-03" },
+  { namn: "Swedavia – Allmänna villkor, parkering Landvetter", url: "https://www.swedavia.se/landvetter/parkering/allmanna-villkor/", datum: "2026-12-03" },
+  { namn: "Swedavia – General terms for booking parking", url: "https://www.swedavia.com/landvetter/parking/general-terms-and-conditions-for-booking-parking-with-swedavia/", datum: "2026-12-03" },
+  { namn: "Swedavia – FAQ Free Flow (kameraparkering), Landvetter", url: "https://www.swedavia.com/landvetter/parking/faq-free-flow/", datum: "2026-12-03" },
+  { namn: "Swedavia – Funktionsnedsättning, parkering Landvetter", url: "https://www.swedavia.se/landvetter/parkering/funktionsnedsattning/", datum: "2026-12-03" },
+  { namn: "Swedavia – MC-parkering, Landvetter", url: "https://www.swedavia.se/landvetter/parkering/mc-parkering/", datum: "2026-12-03" },
+  { namn: "Swedavia – Elbil, Landvetter", url: "https://www.swedavia.se/landvetter/parkering/elbil/", datum: "2026-12-03" },
+  { namn: "Swedavia – Promotional terms, Landvetter", url: "https://www.swedavia.com/landvetter/parking/promotional-terms/", datum: "2026-12-03" },
+  { namn: "Långtidsparkeringen – Prisexempel", url: "https://langtidsparkeringen.se/prisexempel/", datum: "2026-12-03" },
+  { namn: "Långtidsparkeringen – startsida", url: "https://langtidsparkeringen.se/", datum: "2026-12-03" },
+  { namn: "Landvetter Parkering – Våra priser", url: "https://landvetterparkering.eu/se/vara-priser/", datum: "2026-12-03" },
+  { namn: "Flygbussarna – Landvetter", url: "https://www.flygbussarna.se/landvetter", datum: "2026-12-03" },
+  { namn: "Härryda kommun – Pendelparkering", url: "https://www.harryda.se/trafikochresor/resor/pendelparkering.4.c0a4fce181800179101036c.html", datum: "2026-12-03" },
+  { namn: "Härryda kommun – Karta Parkering i Landvetter (PDF, april 2025)", url: "https://www.harryda.se/download/18.5f1ffb8e195b25b755519ac2/1744197371747/Parkering_Landvetter_25_low.pdf", datum: "2026-12-03" },
+  { namn: "Öppna kartdata", url: "/datakallor/" },
+];
+const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: k.namn, href: k.href }, { namn: s.namn, href: s.href }];
+---
+<Layout site={SITE} titel={titel}
+  beskrivning={seo.beskrivning ?? "Parkering Landvetter: långtid P7 649 kr/vecka, P5 899 kr, P-hus P3 och P4 329 kr/dygn, hämta och lämna 25 kr/15 min med 10 min gratis. ✓ Höjder ✓ Laddning ✓ Privata alternativ"}
+  smulor={smulor} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Vägbeskrivning till Landvetter", href: vag }, sekundar: { text: "Jämför priser", href: "#priser" }, status: "Långtid från 649 kr/vecka · P-hus 329 kr/dygn" }}>
+  <h1>{seo.h1 ?? "Parkering vid Landvetter flygplats – priser och var du ska stå"}</h1>
+  <p class="svar" set:html={svar} />
+  <nav class="lank-rad" aria-label="Hoppa till"><a href="#priser">Priser</a><a href="#vecka">En vecka</a><a href="#boka">Förboka</a><a href="#hamta">Hämta och lämna</a><a href="#elbil">Elbil</a><a href="#privat">Privata</a><a href="#buss">Buss</a><a href="#alla">Alla parkeringar</a></nav>
+
+  <h2 id="priser">Swedavias parkeringar vid Landvetter</h2>
+  <p>Swedavia, som driver flygplatsen, har sju parkeringar för resenärer plus en yta för hämta och lämna. Alla ligger inom 9 minuters promenad från terminalen, så här behövs ingen buss. P-husen och P2 kostar per dygn, långtidsparkeringarna per vecka.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Parkering</th><th>Typ</th><th class="num">Gångtid</th><th class="num">Utan förbokning</th><th class="num">Förbokat från</th><th class="num">Max höjd, m</th><th>Laddning</th></tr></thead>
+    <tbody>{P.map((p) => <tr>
+      <th scope="row">{ankare(p.slug) ? <a href={ankare(p.slug)}>{p.namn}</a> : p.namn}</th>
+      <td>{p.typ}</td><td class="num">{p.gang} min</td>
+      <td class="num">{p.pris ? `${tal(p.pris)} kr/${p.enhet}` : "bara förbokning"}</td><td class="num">{tal(p.fran)} kr/{p.enhet}</td><td class="num">{p.hojd}</td><td>{p.ladd ? "Ja" : "–"}</td>
+    </tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Swedavia, Parkeringar och priser, Landvetter, läst {LAST}. Gångtid till terminalen enligt Swedavia. Alla har kameraövervakade in- och utfarter.</p>
+  <p>Långtidsparkeringarna blir billigare ju längre från terminalen de ligger. P7, längst bort, kostar 250 kr mindre per vecka än P5 utan förbokning. Med förbokning krymper skillnaden till 100 kr, eftersom P5 då kostar från 649 kr. P8 tar bara emot förbokade kunder. Har bilen takbox eller är den hög, välj P6 med 3,50 meter eller P2 och P8 med 3,10 meter. P-husen P3 och P4 har 2,30 meter vid infarten.</p>
+
+  <h2 id="vecka">Vad kostar en vecka vid Landvetter?</h2>
+  <p>Jämförelsen gäller personbil i sju dygn. Priserna kommer från operatörernas egna sidor, lästa den {LAST}.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Alternativ</th><th class="num">En vecka</th><th>Till terminalen</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Långtidsparkeringen, Härrydavägen 183</th><td class="num">510 kr</td><td>Transfer cirka 5 min</td></tr>
+      <tr><th scope="row">Swedavia P7, förbokat</th><td class="num">från 549 kr</td><td>9 min promenad</td></tr>
+      <tr><th scope="row">Swedavia P6, förbokat</th><td class="num">från 629 kr</td><td>7 min promenad</td></tr>
+      <tr><th scope="row">Swedavia P7, utan bokning</th><td class="num">649 kr</td><td>9 min promenad</td></tr>
+      <tr><th scope="row">Swedavia P5, förbokat</th><td class="num">från 649 kr</td><td>5 min promenad</td></tr>
+      <tr><th scope="row">Swedavia P8, bara förbokat</th><td class="num">från 749 kr</td><td>4 min promenad</td></tr>
+      <tr><th scope="row">Swedavia P6, utan bokning</th><td class="num">799 kr</td><td>7 min promenad</td></tr>
+      <tr><th scope="row">Swedavia P5, utan bokning</th><td class="num">899 kr</td><td>5 min promenad</td></tr>
+    </tbody>
+  </table></div>
+  <p>Landvetter Parkering AB tar 30 kr per påbörjat dygn utomhus och 60 kr inomhus, plus 240 kr för transfer. Sju dygn utomhus blir då 450 kr och inomhus 660 kr. Långtidsparkeringen tar 30 kr per dygn i 1–29 dygn plus en startavgift på 270 kr, vilket ger 390 kr för en helg och 930 kr för tre veckor enligt bolagets prisexempel.</p>
+
+  <Annons plats="samling-1" />
+
+  <h2 id="boka">Förboka eller köra dit direkt?</h2>
+  <p>Förbokat pris styrs av tillgång och efterfrågan och kan enligt Swedavias bokningsvillkor bli både högre och lägre än ordinarie taxa. Det lägsta förbokade priset i tabellen är alltså ett "från"-pris. Reglerna enligt Swedavias villkor och frågor och svar:</p>
+  <ul>
+    <li>Du kan inte boka mindre än 2 timmar före ankomst. Minsta debitering är 24 timmar och längsta tid 90 dagar.</li>
+    <li>Avbokning är gratis fram till 72 timmar före ankomst. Avbokningsskydd kostar 50 kr.</li>
+    <li>Du får köra ut upp till 3 timmar efter bokad tid utan extra kostnad. Därefter kostar det ett nytt påbörjat dygn.</li>
+    <li>Står du på ett annat område än det du bokat betalar du det områdets ordinarie taxa.</li>
+    <li>Den som har bokat kommer in även när området visas som fullt.</li>
+  </ul>
+  <p>Kör du in utan bokning läser en kamera registreringsskylten vid in- och utfart. Du tar biljett vid bommen och betalar i automaten i terminalen eller med kort vid utfartsbommen, där Apple Pay, Google Pay och Samsung Pay fungerar. Personal nås dygnet runt via telefonknappen vid bommen, och kundtjänsten för parkeringarna har telefon 010-109 68 07.</p>
+  <p>Swedavias kampanjvillkor beskriver en förbokad helgparkering inomhus 5 november–14 december för 3 eller 4 dygn, med begränsat antal platser och ordinarie pris 329 kr per dygn. Kampanjpriset står inte i villkoren.</p>
+
+  <h2 id="hamta">Hämta och lämna vid Landvetter</h2>
+  <p>Ytan för hämta och lämna ligger 1 minut från terminalen, intill P3. Den är en kameraparkering utan bommar. Priset är 25 kr per påbörjade 15 minuter, och en gång per dygn är 10 minuter gratis för varje fordon. Tiden räknas från infart till utfart utan avrundning.</p>
+  <ul>
+    <li><strong>Före utfart:</strong> betala med mobilen eller i betalautomaten. EasyPark, Parkster och Mobill fungerar om kameraparkering är aktiverad i appen.</li>
+    <li><strong>Efter utfart:</strong> betala på Swedavias betalsida inom 72 timmar.</li>
+    <li><strong>Automatiskt:</strong> registrera ett betalkort i ett konto, så dras avgiften vid nästa besök.</li>
+    <li><strong>Glömt att betala:</strong> fakturan går till fordonsägaren via Riverty med 49 kr i fakturaavgift. En påminnelse kostar 60 kr, och därefter kan ärendet gå till inkasso.</li>
+  </ul>
+  <p>Ska du vänta längre än en kvart på ett försenat flyg kostar varje påbörjad kvart 25 kr, alltså 100 kr för en timme.</p>
+
+  <h2 id="elbil">Ladda elbilen</h2>
+  <p>Laddstolpar finns på P3, P4, P5 och P8. Du parkerar i mån av plats på rutor märkta för elbil, och en ledig laddplats garanteras inte. Laddningen betalas via Virta med en startavgift plus pris per kWh, och priset visas i Virta-appen. Laddplatserna i P3 går inte att förboka, gångvägen dit är under tak och höjden vid in- och utfarten till dem är 2,10 meter. Hos Landvetter Parkering AB kostar laddning 250 kr som tillval.</p>
+
+  <h2>Parkering för dig med funktionsnedsättning</h2>
+  <p>Platserna för rörelsehindrade ligger i P4 på plan 2, nära entrén till parkeringshuset, och kan inte förbokas. Du tar biljett, registrerar den och visar ditt parkeringstillstånd i informationsdisken i avgångshallen. Då gäller en lägre taxa:</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Tid</th><th class="num">Pris med tillstånd, P4</th></tr></thead>
+    <tbody>{hcp.map(([a, b]) => <tr><th scope="row">{a}</th><td class="num">{b}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Swedavia, Parkeringar och priser och Funktionsnedsättning, Landvetter, lästa {LAST}.</p>
+
+  <h2>Avtal och klippkort för den som flyger ofta</h2>
+  <p>Avtalsparkering kostar 2 583 kr i månaden på P3 Express inomhus och 2 167 kr på P12 Express utomhus, exklusive moms. Avtalet betalas i förskott per kvartal och har tre månaders uppsägningstid. För P3 och P4 finns också klippkort: 25 dygn för 5 240 kr, 50 dygn för 9 940 kr och 100 dygn för 18 640 kr, exklusive moms. Varje använt dygn räknas som ett helt dygn.</p>
+  <p>Motorcyklar har markerade platser i P4 Express, på bottenplanet direkt till höger. Swedavia anger inget pris för dem.</p>
+
+  <h2 id="privat">Privata långtidsparkeringar nära Landvetter</h2>
+  <p><strong>Långtidsparkeringen</strong> ligger på Härrydavägen 183 i Härryda. Parkeringen är instängslad, upplyst och bevakad, och transfern till och från flygplatsen ingår och tar cirka 5 minuter. Priset är 30 kr per dygn i 1–29 dygn plus 270 kr i startavgift. Längre än 29 dygn får du offert.</p>
+  <p><strong>Landvetter Parkering AB</strong> har adressen Flygplatsvägen 2 i Härryda, och GPS-adressen till infarten är Dansered 101. Bolaget anger cirka 2 km till flygplatsen och 5 minuter med minibuss. Priset gäller fordon upp till 6 meter. Kontoret är bemannat dygnet runt och du lämnar nyckeln där.</p>
+
+  <h2 id="buss">Buss i stället för bil</h2>
+  <p>Flygbussarna kör från Göteborg C via Kungsportsplatsen, Berzeliigatan och Korsvägen till Landvetter flygplats, där hållplatsen ligger direkt utanför terminalen. Resan tar cirka 40 minuter från Göteborg C, bussarna går upp till var 15:e minut och biljetten kostar från 129 kr, enligt Flygbussarna.</p>
+
+  <h2>Parkera i Landvetter samhälle</h2>
+  <p>Söker du parkering i orten Landvetter, inte vid flygplatsen, har Härryda kommun flera ytor där. Kommunens karta från april 2025 anger Centrum med 280 platser, Landvetterskolan 210, Gamla pendelparkeringen 90, Motorvägshållplatsen 70, Resecentrum 65, Idrottsvägen 40, Härrydavägen 20 och Landevi 15. Långtidsytorna har högst 24 timmar och korttidsplatserna 1 eller 2 timmar med p-skiva. Pendelparkering får enligt kommunen användas högst 24 timmar måndag–fredag, utan tidsgräns på helger och helgdagar. Vid Centrum finns laddstation och snabbladdare.{pendel && <> Se även <a href={pendel.href}>{pendel.namn}</a>.</>}</p>
+
+  <h2 id="alla">Alla parkeringar vid Landvetter flygplats</h2>
+  <SamlingLista rader={s.enheter} kmRubrik="Till terminalen" />
+  <p class="kalla">Sorterat efter avstånd fågelvägen från terminalen. Swedavias priser står i tabellen överst, eftersom vår grunddata saknar dem. P10 nämns inte i Swedavias prislista.</p>
+
+  <h2>Karta över parkeringarna vid Landvetter</h2>
+  <Karta punkter={punkter} id="landvetter" />
+
+  <h2>Mer om parkering i {k.namn} och Göteborg</h2>
+  <p><a href={k.href}>Parkering i {k.namn}</a> listar alla {k.enheter.length} parkeringar i kommunen. Ska du in till stan finns taxor och p-hus på <a href="/goteborg/">parkering i Göteborg</a>. Stockholms flygplats har en egen sida om <a href="/sigtuna/parkering-arlanda/">parkering vid Arlanda</a>.</p>
+  <Metod kallor={kallor} />
+</Layout>

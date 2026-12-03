@@ -1,6 +1,7 @@
 import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog } from "@natverk/core/katalog.js";
+import { slaIhop } from "./sammanslagning.js";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -12,7 +13,8 @@ export const TITEL_ORD = "öppettider";
 export const KALLA = "Källor: Läkemedelsverkets register över öppenvårdsapotek och öppna kartdata.";
 
 const AR_TEXT = (d) => d && `${d.slice(0, 4)}`;
-export const KAT = laddaKatalog("data/apotek.json", {
+// slaIhop: sidor som slagits ihop med 301 (src/sammanslagning.js, sammanslagning-utford.csv).
+export const KAT = slaIhop(laddaKatalog("data/apotek.json", {
   // Bara apotek som tar emot kunder på plats (inte e-handel, dos eller sjukhusenheter).
   filter: (e) => e.typ === "butik" || e.typ === "okänd",
   forbered: (e) => ({
@@ -23,7 +25,7 @@ export const KAT = laddaKatalog("data/apotek.json", {
       e.tillstand_fran && { namn: "Tillstånd sedan", varde: AR_TEXT(e.tillstand_fran) },
     ].filter(Boolean),
   }),
-});
+}));
 
 export const SITE = {
   rost: ROST,

@@ -9,6 +9,7 @@ import { kort, lang, mandagIVecka, plusDagar, veckorIAr, iso, isoVecka, datum, v
 import { helgdagarAr, rodaDagarAr, klamdagarAr, langhelgerAr, arbetsdagarAr, flaggdagarAr } from "../../lib/helgdagar.js";
 import { lista, st, smaNamn, period } from "../../lib/text.js";
 import { SITE, IDAG, AR_LISTA } from "../../site.js";
+import { flaggHref, klamHref, helgdagHref } from "../../lib/sammanslagning.js";
 
 export const getStaticPaths = () => AR_LISTA.map((ar) => ({ params: { ar: String(ar) }, props: { ar } }));
 const { ar } = Astro.props;
@@ -125,7 +126,7 @@ const sokvag = `/vecka/${ar}/`;
     <tbody>{veckor.map(({ v, m, s }) => (
       <tr class:list={{ markerad: idagV.ar === ar && idagV.vecka === v }}>
         <td class="num">{v}</td><td>{dm(m)}–{dm(s)}</td>
-        <td>{(helg.get(v) || []).map((h, i) => <>{i > 0 && ", "}<a href={`/${h.slug}/`}>{h.namn}</a></>)}</td>
+        <td>{(helg.get(v) || []).map((h, i) => <>{i > 0 && ", "}<a href={helgdagHref(h.slug)}>{h.namn}</a></>)}</td>
       </tr>
     ))}</tbody>
   </table></div>
@@ -142,7 +143,7 @@ const sokvag = `/vecka/${ar}/`;
     ? <p>{ar} finns det {st(klam.length, "klämdag", "klämdagar")}: {lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)} i vecka ${isoVecka(k.datum).vecka} (vid ${smaNamn(k.orsak.namn)}, ${k.ledigaDagar} dagar i rad)`))}.</p>
     : <p>{ar} finns det inga klämdagar.</p>}
   {langsta && <p>Den längsta ledigheten utan semester är {langsta.dagar} dagar: {lista(langhelger.filter((l) => l.dagar === langsta.dagar).map((l) => period(l.fran, l.till)))}.</p>}
-  <p><a href={`/klamdagar/${ar}/`}>Klämdagar {ar} →</a></p>
+  <p><a href={klamHref(ar)}>Klämdagar {ar} →</a></p>
 
   <h2 id="manader">Arbetsdagar och veckor per månad</h2>
   <div class="tabell"><table>
@@ -164,7 +165,7 @@ const sokvag = `/vecka/${ar}/`;
       {flagg.filter((f) => !ledigMap.has(iso(f.datum))).map((f) => <tr><td>{f.namn}</td><td>{veckodag(f.datum).slice(0, 3)} {dm(f.datum)}</td><td class="num">{isoVecka(f.datum).vecka}</td></tr>)}
     </tbody>
   </table></div>
-  <p><a href={`/flaggdagar/${ar}/`}>Flaggdagar {ar} →</a> · <a href="/lonedag/">Lönedagar →</a> · <a href="/vecka/">Så räknas veckonummer →</a></p>
+  <p><a href={flaggHref(ar)}>Flaggdagar {ar} →</a> · <a href="/lonedag/">Lönedagar →</a> · <a href="/vecka/">Så räknas veckonummer →</a></p>
 
   <h2 id="exportera">Kalenderfil och utskrift</h2>
   <p><button type="button" class="knapp" id="kal-skriv">Skriv ut kalendern</button></p>

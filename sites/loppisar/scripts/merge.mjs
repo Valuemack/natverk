@@ -18,6 +18,11 @@ const today = new Date().toISOString().slice(0, 10);
 // most likely closed or moved -> excluded (kept in excluded.json for review).
 const COMPLETE_CHAINS = new Set(['Myrorna', 'Erikshjälpen Second Hand', 'Röda Korset', 'PMU Second Hand', 'Lindra Second Hand']);
 
+// OSM objects that are tagged as second hand but are not (checked by hand). Kept out by OSM id -> excluded.json.
+const FELMARKTA = new Map([
+  ['node/11691721484', 'Kicks i Visby är en kosmetikkedja, felmärkt som second hand i OSM (2026-12-03)'],
+]);
+
 // ---------------------------------------------------------------- reference data
 const { kommuner: kommunPolys } = readJson(path.join(REF, 'kommuner.json'));
 const kl = readJson(path.join(REF, 'kommunlista.json'));
@@ -232,6 +237,7 @@ const osmRecs = osm.stores.map(s => ({
 for (const o of osmRecs) {
   if (!osmKind(o.osm_tags)) { excluded.push({ reason: 'osm: uppfyller inte urvalsreglerna', ...pick(o) }); continue; }
   if (!o.namn) { excluded.push({ reason: 'osm: saknar namn', ...pick(o) }); continue; }
+  if (FELMARKTA.has(o.source_id)) { excluded.push({ reason: `osm: felmärkt – ${FELMARKTA.get(o.source_id)}`, ...pick(o) }); continue; }
   // best candidate
   let best = null;
   for (const r of merged) {

@@ -1,54 +1,39 @@
 ---
 // Länssida: badstränder.se:s egen sida (inte core-mallen), eftersom den bygger på HaV:s prov och klassning för
 // länets alla kommuner. Siffrorna räknas i lib/kommunstat.js; avsnitt utan data visas inte.
+// Siffrorna står i tabeller och korta faktarader (inga mallmeningar som blir likadana på alla 21 länssidor), ingen FAQ.
 import Layout from "@natverk/core/Layout.astro";
 import NamnLista from "../../../components/NamnLista.astro";
 import Annons from "@natverk/core/Annons.astro";
-import Faq from "@natverk/core/Faq.astro";
-import { faqLd, besk } from "@natverk/core/seo.js";
-import { SITE, KAT, UPPDATERAD, KALLA } from "../../../site.js";
-import { lanData, pct, andel, grad, tal, datumText, datumKort, jamfor } from "../../../lib/kommunstat.js";
+import { besk } from "@natverk/core/seo.js";
+import { SITE, KAT, UPPDATERAD, KALLA, CTA_NARMASTE } from "../../../site.js";
+import { lanData, pct, grad, tal, datumText, datumKort } from "../../../lib/kommunstat.js";
 
 export const getStaticPaths = () => KAT.lan.map((l) => ({ params: { lan: l.slug }, props: { lan: l } }));
 const { lan: l } = Astro.props;
 const d = lanData(l);
 const { g, gl } = d;
 const ar = g.ar;
-const aL = andel(gl.u.utm, gl.u.n), aR = andel(g.riket.u.utm, g.riket.u.n);
-const bp = (x) => (x === 1 ? "badplats" : "badplatser");
 const storst = [...d.K].sort((a, b) => b.n - a.n);
 const flestEu = [...d.K].sort((a, b) => b.eu.length - a.eu.length)[0];
 const sistaAr = d.sistaAr;
 const varmast = d.kommunJuli[0], kallast = d.kommunJuli.length > 2 ? d.kommunJuli.at(-1) : null;
 const bast = d.kommunAndel[0], samst = d.kommunAndel.length > 2 ? d.kommunAndel.at(-1) : null;
 const senOtj = d.otjSenast[0];
+const lank = (e) => e.href;
 
 const titel = [`Badplatser i ${l.namn} – vattenkvalitet per kommun`, `Bada i ${l.namn}: ${d.n} badplatser`, `Badplatser i ${l.kortnamn}`].find((t) => t.length <= 60);
 const beskrivning = besk(`${d.n} badplatser i ${l.namn}, ${d.eu} av dem EU-bad.`, gl.u.n ? `${pct(gl.u.utm, gl.u.n)} fick utmärkt vattenkvalitet ${ar}.` : null, "Vattenprov, badtemperatur och algblomning kommun för kommun.", "Källa: Havs- och vattenmyndigheten.");
-
-const fragor = [
-  gl.u.n && {
-    fraga: `Var är vattnet bäst i ${l.namn}?`,
-    svar: `${gl.u.utm} av ${gl.u.n} klassade badplatser i länet fick utmärkt kvalitet ${ar}.${bast ? ` Störst andel av kommunerna med minst tre klassade badplatser har ${bast.k.namn}, ${bast.u.utm} av ${bast.u.n}.` : ""}${d.utmTre.length ? ` ${d.utmTre.length} badplatser har haft utmärkt vatten tre år i rad.` : ""}`,
-  },
-  gl.juli != null && {
-    fraga: `Hur varmt blir vattnet i ${l.namn}?`,
-    svar: `Mittvärdet för kommunernas mätningar i juli är ${grad(gl.juli)}${gl.aug != null ? ` och i augusti ${grad(gl.aug)}` : ""}. ${d.max ? `Det varmaste som mätts är ${grad(d.max.vattentemp)} vid ${d.max.e.namn} i ${d.max.e.kommun}.` : ""}`,
-  },
-  {
-    fraga: `Finns det hundbad i ${l.namn}?`,
-    svar: d.hundbad.length ? `Kommunerna nämner hundbad vid ${d.hundbad.length} ${bp(d.hundbad.length)}, bland annat ${d.hundbad.slice(0, 3).map((e) => `${e.namn} i ${e.kommun}`).join(", ")}.` : `Ingen kommun i ${l.namn} nämner hundbad i HaV:s register. Det kan ändå finnas platser för hundar som inte är registrerade badplatser.`,
-  },
-].filter(Boolean);
+const cta = { ...CTA_NARMASTE, status: `${d.n} badplatser i ${l.kortnamn}` };
 ---
-<Layout site={SITE} titel={titel} beskrivning={beskrivning} smulor={[{ namn: "Start", href: "/" }, { namn: l.kortnamn, href: l.href }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+<Layout site={SITE} titel={titel} beskrivning={beskrivning} smulor={[{ namn: "Start", href: "/" }, { namn: l.kortnamn, href: l.href }]} uppdaterad={UPPDATERAD} cta={cta}>
   <h1>Badplatser i {l.namn}</h1>
-  <p class="svar">{l.namn} har <strong>{d.n} badplatser</strong> i HaV:s register, fördelade på {l.kommuner.length} kommuner. {d.eu} är EU-bad som provtas varje sommar{gl.u.n ? <>, och {pct(gl.u.utm, gl.u.n)} av de klassade fick utmärkt vattenkvalitet {ar}</> : null}. Flest badplatser har {storst[0].k.namn} med {storst[0].n}.</p>
+  <p class="svar">{l.namn} har <strong>{d.n} badplatser</strong> i {l.kommuner.length} kommuner. {d.eu} är EU-bad.{gl.u.n ? <> Utmärkt vatten {ar}: {pct(gl.u.utm, gl.u.n)}.</> : null} Flest har {storst[0].k.namn}: {storst[0].n}.</p>
 
   <div class="tabell"><table>
     <thead><tr><th>Kommun</th><th class="num">Badplatser</th><th class="num">EU-bad</th><th class="num">Utmärkt {ar}</th>{sistaAr && <th class="num">Otjänliga prov {sistaAr.y}</th>}<th class="num">Juli, °C</th></tr></thead>
     <tbody>{d.K.map((x) => <tr>
-      <td><a href={x.k.href}>{x.k.namn}</a></td>
+      <td><a href={x.k.href}>Badplatser i {x.k.namn}</a></td>
       <td class="num">{x.n}</td>
       <td class="num">{x.eu.length}</td>
       <td class="num">{x.u.n ? `${x.u.utm} av ${x.u.n}` : "–"}</td>
@@ -56,89 +41,85 @@ const fragor = [
       <td class="num">{x.juli != null ? grad(x.juli).replace(" °C", "") : "–"}</td>
     </tr>)}</tbody>
   </table></div>
-  <p class="kalla">Juli = mittvärdet av kommunens temperaturmätningar i juli {g.provAr[0]}–{g.provAr.at(-1)}. Utmärkt = antal badplatser med utmärkt kvalitet av dem som fick en klassning.</p>
+  <p class="kalla">Källa: HaV; juli = mittvärdet av kommunens mätningar {g.provAr[0]}–{g.provAr.at(-1)}, utmärkt = av de klassade.</p>
   <Annons plats="lan-1" />
 
   {gl.u.n > 0 && <>
     <h2>Vattenkvaliteten i {l.kortnamn}</h2>
-    <p>
-      I klassningen {ar} fick {gl.u.n} badplatser i länet ett betyg, och {gl.u.utm} av dem fick utmärkt kvalitet. Andelen, {pct(gl.u.utm, gl.u.n)}, är {jamfor(aL, aR, 0.02)} riket ({pct(g.riket.u.utm, g.riket.u.n)}) och placerar {l.namn} på plats {d.rang} av {d.antalLan} län.
-      {gl.u.dalig > 0 ? <> {gl.u.dalig === 1 ? "En badplats" : `${gl.u.dalig} badplatser`} fick betyget dålig: <NamnLista lista={d.dalig} max={6} kommun />.</> : <> Ingen badplats i länet klassades som dålig.</>}
-    </p>
+    <dl class="fakta">
+      <dt>Utmärkt {ar}</dt><dd>{gl.u.utm} av {gl.u.n}, {pct(gl.u.utm, gl.u.n)}</dd>
+      <dt>Riket {ar}</dt><dd>{pct(g.riket.u.utm, g.riket.u.n)}</dd>
+      <dt>Plats bland länen</dt><dd>{d.rang} av {d.antalLan}</dd>
+      {bast && <><dt>Störst andel utmärkt</dt><dd><a href={bast.k.href}>{bast.k.namn}</a>, {bast.u.utm} av {bast.u.n}</dd></>}
+      {samst && samst.u.utm / samst.u.n < bast.u.utm / bast.u.n && <><dt>Minst andel utmärkt</dt><dd><a href={samst.k.href}>{samst.k.namn}</a>, {samst.u.utm} av {samst.u.n}</dd></>}
+      {flestEu.eu.length > 1 && <><dt>Flest EU-bad</dt><dd><a href={flestEu.k.href}>{flestEu.k.namn}</a>, {flestEu.eu.length}</dd></>}
+      {d.utmTre.length > 0 && <><dt>Utmärkt {d.K[0].tre.at(-1)}–{d.K[0].tre[0]}</dt><dd>{d.utmTre.length} badplatser</dd></>}
+      <dt>Dålig {ar}</dt><dd>{gl.u.dalig === 0 ? "ingen" : <NamnLista lista={d.dalig} max={6} kommun />}</dd>
+    </dl>
     {d.klassPerAr.length > 1 && <div class="tabell"><table>
       <thead><tr><th>Klassning</th><th class="num">Utmärkt</th><th class="num">Bra</th><th class="num">Tillfredsställande</th><th class="num">Dålig</th><th class="num">Andel utmärkt</th><th class="num">Riket</th></tr></thead>
       <tbody>{d.klassPerAr.map((r) => <tr><td>{r.y}</td><td class="num">{r.utm}</td><td class="num">{r.bra}</td><td class="num">{r.tf}</td><td class="num">{r.dalig}</td><td class="num">{pct(r.utm, r.n)}</td><td class="num">{pct(r.riket.utm, r.riket.n)}</td></tr>)}</tbody>
     </table></div>}
-    {bast && <p>
-      Bland kommunerna med minst tre klassade badplatser har {bast.k.namn} störst andel utmärkta, {bast.u.utm} av {bast.u.n}.{samst && andel(samst.u.utm, samst.u.n) < andel(bast.u.utm, bast.u.n) && <> Lägst andel har {samst.k.namn} med {samst.u.utm} av {samst.u.n}.</>}
-      {d.utmTre.length > 0 && <> I hela länet har {d.utmTre.length} badplatser haft utmärkt vatten alla tre åren {d.K[0].tre.at(-1)}–{d.K[0].tre[0]}.</>}
-      {flestEu.eu.length > 1 && <> Flest EU-bad har {flestEu.k.namn} med {flestEu.eu.length}.</>}
-    </p>}
-    {d.avradan.length > 0 && <p><strong>Avrådan från bad just nu:</strong> {d.avradan.map((a, i) => <>{i > 0 && "; "}{a.e.egenSida ? <a href={a.e.href}>{a.e.namn}</a> : a.e.namn} i {a.e.kommun}, sedan {datumText(a.fran)}</>)}.</p>}
+    {d.avradan.length > 0 && <p><strong>Avrådan från bad:</strong> {d.avradan.map((a, i) => <>{i > 0 && "; "}<a href={lank(a.e)}>{a.e.namn}</a> i {a.e.kommun}, sedan {datumText(a.fran)}</>)}.</p>}
   </>}
 
   {d.perAr.length > 0 && <>
-    <h2>Vattenprov i länet år för år</h2>
-    <p>
-      {sistaAr && <>Kommunerna i {l.namn} tog {tal(sistaAr.n)} prov under {sistaAr.y}. {sistaAr.otj === 0 ? "Inget av dem var otjänligt." : <>{sistaAr.otj} var otjänliga, {pct(sistaAr.otj, sistaAr.n, 1)}, mot {pct(g.otjAr[sistaAr.y].otj, g.otjAr[sistaAr.y].n, 1)} i hela landet.</>}</>}
-      {d.otjKommun.length > 0 && <> Flest otjänliga prov hade {d.otjKommun[0].d.k.namn} ({d.otjKommun[0].otj}){d.otjKommun.length > 1 && <>, följt av {d.otjKommun[1].d.k.namn} ({d.otjKommun[1].otj})</>}.</>}
-      {senOtj && <> Det senaste otjänliga provet i länet togs {datumText(senOtj.datum)} vid {senOtj.e.egenSida ? <a href={senOtj.e.href}>{senOtj.e.namn}</a> : senOtj.e.namn} i {senOtj.e.kommun}.</>}
-      {d.sasong && <> Badsäsongen i länet räknas från {datumKort(d.sasong.start)} till {datumKort(d.sasong.slut)}.</>}
-    </p>
+    <h2>Vattenprov i {l.kortnamn}</h2>
+    <dl class="fakta">
+      {sistaAr && <><dt>Prov {sistaAr.y}</dt><dd>{tal(sistaAr.n)}, varav {sistaAr.otj} otjänliga</dd>
+        <dt>Otjänliga i riket {sistaAr.y}</dt><dd>{pct(g.otjAr[sistaAr.y].otj, g.otjAr[sistaAr.y].n, 1)}</dd></>}
+      {d.otjKommun.length > 0 && <><dt>Flest otjänliga</dt><dd>{d.otjKommun.slice(0, 2).map((x, i) => <>{i > 0 && ", "}<a href={x.d.k.href}>{x.d.k.namn}</a> ({x.otj})</>)}</dd></>}
+      {senOtj && <><dt>Senaste otjänliga</dt><dd>{datumText(senOtj.datum)}, <a href={lank(senOtj.e)}>{senOtj.e.namn}</a> i {senOtj.e.kommun}</dd></>}
+      {d.sasong && <><dt>Badsäsong</dt><dd>{datumKort(d.sasong.start)} – {datumKort(d.sasong.slut)}</dd></>}
+    </dl>
     <div class="tabell"><table>
       <thead><tr><th>År</th><th class="num">Prov</th><th class="num">Tjänliga</th><th class="num">Med anmärkning</th><th class="num">Otjänliga</th><th class="num">Otjänliga i riket</th></tr></thead>
       <tbody>{d.perAr.map((r) => <tr><td>{r.y}</td><td class="num">{tal(r.n)}</td><td class="num">{pct(r.tj, r.n)}</td><td class="num">{pct(r.anm, r.n)}</td><td class="num">{pct(r.otj, r.n, 1)}</td><td class="num">{pct(g.otjAr[r.y].otj, g.otjAr[r.y].n, 1)}</td></tr>)}</tbody>
     </table></div>
-    <p>Vad gränserna betyder och hur du läser ett provsvar står i guiden om <a href="/badvattenkvalitet/">badvattenkvalitet</a>.</p>
   </>}
 
   {d.nT >= 10 && <>
     <h2>Badtemperatur i {l.kortnamn}</h2>
-    <p>
-      Från länet finns {tal(d.nT)} temperaturmätningar gjorda vid provtagningen. Mittvärdet i juli är {grad(gl.juli)}, {jamfor(gl.juli, g.riket.juli, 0.4)} hela landet ({grad(g.riket.juli)}), och länet hamnar på plats {d.juliRang} av {d.antalLan} när länen sorteras efter julitemperatur.
-      {gl.juni != null && gl.aug != null && <> I juni var mittvärdet {grad(gl.juni)} och i augusti {grad(gl.aug)}.</>}
-      {d.nSommar >= 10 && <> {pct(d.over20, d.nSommar)} av mätningarna i juli och augusti låg på 20 grader eller mer.</>}
-    </p>
-    <p>
-      {varmast && <>Varmast i juli bland kommunerna med minst tio mätningar är {varmast.k.namn} ({grad(varmast.juli)}){kallast && kallast.juli < varmast.juli && <>, svalast {kallast.k.namn} ({grad(kallast.juli)})</>}.</>}
-      {d.max && <> Den högsta temperaturen i datan är {grad(d.max.vattentemp)}, uppmätt vid {d.max.e.egenSida ? <a href={d.max.e.href}>{d.max.e.namn}</a> : d.max.e.namn} i {d.max.e.kommun} den {datumText(d.max.datum)}.</>}
-      {d.nSjoT >= 10 && d.nHavT >= 10 && <> Under högsommaren låg sjöbaden på {grad(d.sjoT)} och havsbaden på {grad(d.havT)} i mittvärde.</>}
-    </p>
     <div class="tabell"><table>
       <thead><tr><th>Månad</th><th class="num">{l.kortnamn}, mittvärde</th><th class="num">Mätningar</th><th class="num">Riket, mittvärde</th></tr></thead>
       <tbody>{g.MANADER.filter((m) => d.manad[m].n >= 5).map((m) => <tr><td>{["maj", "juni", "juli", "augusti", "september"][g.MANADER.indexOf(m)]}</td><td class="num">{grad(d.manad[m].m)}</td><td class="num">{tal(d.manad[m].n)}</td><td class="num">{grad(g.riketManad[m].m)}</td></tr>)}</tbody>
     </table></div>
-    {d.prognos.length > 0 && <p>HaV visar en prognos för vattentemperaturen vid {d.prognos.length} kustbad i länet, beräknad av Copernicus. Vid senaste hämtningen, {datumText(d.prognos[0].hamtad)}, var det varmast vid {d.prognos.slice(0, 3).map((x, i) => <>{i > 0 && ", "}{x.e.namn} ({grad(x.grader)})</>)} och kallast vid {d.prognos.at(-1).e.namn} ({grad(d.prognos.at(-1).grader)}).</p>}
-    <p>Läs mer i guiden om <a href="/badtemperatur/">badtemperatur</a>.</p>
+    <dl class="fakta">
+      <dt>Plats bland länen, juli</dt><dd>{d.juliRang} av {d.antalLan}</dd>
+      {d.nSommar >= 10 && <><dt>Minst 20 °C, juli–augusti</dt><dd>{pct(d.over20, d.nSommar)} av mätningarna</dd></>}
+      {varmast && <><dt>Varmast i juli</dt><dd><a href={varmast.k.href}>{varmast.k.namn}</a>, {grad(varmast.juli)}</dd></>}
+      {kallast && kallast.juli < varmast.juli && <><dt>Svalast i juli</dt><dd><a href={kallast.k.href}>{kallast.k.namn}</a>, {grad(kallast.juli)}</dd></>}
+      {d.max && <><dt>Högst uppmätt</dt><dd>{grad(d.max.vattentemp)}, <a href={lank(d.max.e)}>{d.max.e.namn}</a> ({d.max.e.kommun}), {datumText(d.max.datum)}</dd></>}
+      {d.nSjoT >= 10 && d.nHavT >= 10 && <><dt>Sjö / hav, högsommar</dt><dd>{grad(d.sjoT)} / {grad(d.havT)}</dd></>}
+      {d.prognos.length > 0 && <><dt>Prognos {datumKort(d.prognos[0].hamtad)}</dt><dd>{d.prognos.slice(0, 3).map((x, i) => <>{i > 0 && "; "}{grad(x.grader)} vid <a href={lank(x.e)}>{x.e.namn}</a></>)}</dd></>}
+    </dl>
   </>}
 
   {d.A >= 20 && <>
-    <h2>Algblomning</h2>
-    <p>
-      Vid provtagningen bedömer kommunerna också om det finns algblomning. Av {tal(d.A)} bedömningar i {l.namn} noterades blomning {d.blom === 1 ? "en gång" : `${d.blom} gånger`}, {pct(d.blom, d.A, 1)}, mot {pct(g.riket.alg.b, g.riket.alg.n, 1)} i riket.
-      {d.blomKommun.length > 0 && <> Oftast har det noterats i {d.blomKommun.slice(0, 3).map((x, i) => <>{i > 0 && (i === Math.min(3, d.blomKommun.length) - 1 ? " och " : ", ")}{x.k.namn} ({x.blomP.length})</>)}.</>}
-      {d.risk.length > 0 && <> {d.risk.length} badplatser är markerade med risk för blomning i kommunernas badvattenprofiler.</>}
-      {" "}Se guiden om <a href="/algblomning/">algblomning</a>.
-    </p>
+    <h2>Algblomning i {l.kortnamn}</h2>
+    <dl class="fakta">
+      <dt>Blomning noterad</dt><dd>{d.blom} av {tal(d.A)}, {pct(d.blom, d.A, 1)}</dd>
+      <dt>Riket</dt><dd>{pct(g.riket.alg.b, g.riket.alg.n, 1)}</dd>
+      {d.blomKommun.length > 0 && <><dt>Oftast</dt><dd>{d.blomKommun.slice(0, 3).map((x, i) => <>{i > 0 && ", "}<a href={x.k.href}>{x.k.namn}</a> ({x.blomP.length})</>)}</dd></>}
+      {d.risk.length > 0 && <><dt>Risk enligt profilerna</dt><dd>{d.risk.length} badplatser</dd></>}
+    </dl>
   </>}
 
-  <h2>Sandstränder, hundbad och kallbad</h2>
-  <p>
-    Enligt kommunernas egna beskrivningar har {d.sand.length} badplatser i länet sandstrand{d.sand.length > 0 && <>, till exempel <NamnLista lista={d.sand.filter((e) => e.extra?.eu_badplats).concat(d.sand.filter((e) => !e.extra?.eu_badplats))} max={3} kommun /></>}.
-    {d.hav > 0 ? <> {d.hav} badplatser ligger vid havet och {d.sjo} vid sjöar.</> : <> Alla badplatser utom {d.n - d.sjo} ligger vid sjöar.</>}
-  </p>
-  <p>
-    {d.hundbad.length > 0 ? <>Hundbad nämns vid <NamnLista lista={d.hundbad} max={6} kommun />.</> : <>Ingen kommun i länet nämner hundbad i registret.</>}
-    {d.hundforbud.length > 0 && <> Hundförbud anges vid {d.hundforbud.length} {bp(d.hundforbud.length)}.</>}
-    {d.kallbad.length > 0 && <> Kallbadhus finns vid <NamnLista lista={d.kallbad} max={4} kommun />.</>}
-    {d.naken.length > 0 && <> Nakenbad eller naturistbad nämns vid <NamnLista lista={d.naken} max={4} kommun />.</>}
-    {d.livraddare.length > 0 && <> Livräddare eller badvakter nämns vid {d.livraddare.length} {bp(d.livraddare.length)}.</>}
-    {" "}Guiderna om <a href="/hundbad/">hundbad</a>, <a href="/kallbad/">kallbad</a> och <a href="/basta-strander/">de bästa stränderna</a> samlar mer.
-  </p>
+  <h2>Sandstrand, hundbad och kallbad</h2>
+  <dl class="fakta">
+    <dt>Havsbad / sjöbad</dt><dd>{d.hav} / {d.sjo}</dd>
+    <dt>Sandstrand</dt><dd>{d.sand.length ? <>{d.sand.length}, bland annat <NamnLista lista={d.sand.filter((e) => e.extra?.eu_badplats).concat(d.sand.filter((e) => !e.extra?.eu_badplats))} max={3} kommun /></> : "nämns inte"}</dd>
+    <dt>Hundbad</dt><dd>{d.hundbad.length ? <NamnLista lista={d.hundbad} max={6} kommun /> : "nämns inte"}</dd>
+    {d.hundforbud.length > 0 && <><dt>Hundförbud</dt><dd>{d.hundforbud.length} badplatser</dd></>}
+    {d.kallbad.length > 0 && <><dt>Kallbadhus</dt><dd><NamnLista lista={d.kallbad} max={4} kommun /></dd></>}
+    {d.naken.length > 0 && <><dt>Nakenbad</dt><dd><NamnLista lista={d.naken} max={4} kommun /></dd></>}
+    {d.livraddare.length > 0 && <><dt>Badvakter</dt><dd>{d.livraddare.length} badplatser</dd></>}
+  </dl>
+  <p class="kalla">Källa: kommunernas beskrivningar av badplatserna i HaV:s register.</p>
+  <p>Guider: <a href="/badvattenkvalitet/">badvattenkvalitet</a> · <a href="/badtemperatur/">badtemperatur</a> · <a href="/algblomning/">algblomning</a> · <a href="/hundbad/">hundbad</a></p>
 
   <h2>Kommunerna med flest badplatser</h2>
-  <div class="kort">{storst.slice(0, 6).map((x) => <a href={x.k.href}><strong>{x.k.namn}</strong><small>{x.n} {bp(x.n)}</small></a>)}</div>
+  <div class="kort">{storst.slice(0, 6).map((x) => <a href={x.k.href}><strong>{x.k.namn}</strong><small>{x.n} {x.n === 1 ? "badplats" : "badplatser"}</small></a>)}</div>
 
-  <Faq fragor={fragor} />
   <p class="kalla">{KALLA}</p>
 </Layout>

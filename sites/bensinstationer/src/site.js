@@ -1,7 +1,7 @@
 import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog, veckoSammanfattning, titelNamn as kortTitelNamn } from "@natverk/core/katalog.js";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { harEgenSida } from "./grind.js";
 
@@ -59,9 +59,14 @@ const fixaNamn = versaler;
 const WEBB = new Map();
 for (const e of JSON.parse(readFileSync(resolve(process.cwd(), process.env.DATAFIL ?? "data/stationer.json"), "utf8"))) if (e.webb) WEBB.set(e.webb, (WEBB.get(e.webb) ?? 0) + 1);
 
+// Sammanslagning 2026-12-03 (scripts/sammanslagning.mjs): stationssidor utan egen efterfrågan i Search Console blir
+// rader med ankare på kommunsidan. Filen listar deras gamla sökvägar; scripts/omdirigeringar.mjs ger dem 301.
+const utford = resolve(process.cwd(), "sammanslagning-utford.csv");
+export const SAMMANSLAGNA = new Set(existsSync(utford) ? readFileSync(utford, "utf8").split(/\r?\n/).slice(1).filter(Boolean).map((r) => r.split(";")[0]) : []);
+
 export const KAT = laddaKatalog("data/stationer.json", {
   // Kvalitetsgrinden (src/grind.js) körs på rådatan, innan kundtjänstnumret fylls i som telefon.
-  harEgenSida: (e) => e.grind === true,
+  harEgenSida: (e) => e.grind === true && !SAMMANSLAGNA.has(`/${e.kommunSlug}/${e.slug}/`),
   forbered: (e) => {
     const x = e.extra ?? {};
     const kedja = kedjaNamn(e.kedja);
@@ -95,6 +100,14 @@ export const KAT = laddaKatalog("data/stationer.json", {
     };
   },
 });
+
+// Varje sammanslagen sökväg ska motsvara en station som nu är en rad med ankare på kommunsidan. Saknas den (stationen
+// har lagts ned i datan) går omdirigeringen ändå till kommunsidan, men det loggas så att det syns i nattbygget.
+{
+  const ankare = new Set(KAT.enheter.filter((e) => !e.egenSida).map((e) => `/${e.kommunSlug}/${e.slug}/`));
+  const saknas = [...SAMMANSLAGNA].filter((u) => !ankare.has(u));
+  if (saknas.length) console.warn(`Sammanslagna sidor utan station med ankare på kommunsidan: ${saknas.slice(0, 10).join(", ")}${saknas.length > 10 ? ` (+${saknas.length - 10})` : ""}`);
+}
 
 // Stationer med samma namn (motorvägsstationer i båda körriktningarna, två stationer på samma gata) fick identiska
 // titlar och H1. Katalogen sätter e.skilj (gatuadress, kommun eller löpnummer); kedjans egen stationsadress säger ofta

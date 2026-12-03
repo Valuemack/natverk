@@ -1,0 +1,56 @@
+---
+// Fördjupningen för en sida (src/data/fordjupning/*.json): avsnitt med fakta, tabeller och källa per avsnitt,
+// och frågorna som faktiskt söks på sidan som vanlig text (inget FAQPage-schema). På kommunsidor får varje bad
+// ett eget avsnitt med ankare och länk till badets sida.
+import { slug } from "@natverk/core/katalog.js";
+const { f, kommun: k = null, namn } = Astro.props;
+const MANAD = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+const datum = (d) => (d ? `${Number(d.slice(8, 10))} ${MANAD[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : "");
+// Ankare som sidan redan använder (core och KommunBad) får inte krocka.
+const UPPTAGNA = new Set(["alla", "helgdagar", "entre", "bassanger", "finns", "simskola", "innehall", "sticky-cta", "badtider"]);
+const anvanda = new Set();
+const ankare = (a) => {
+  const e = a.bad && k ? k.enheter.find((x) => x.namn === a.bad) : null;
+  let id = e ? (e.egenSida ? e.slug : `om-${e.slug}`) : a.bad ? slug(a.bad) : a.id;
+  if (UPPTAGNA.has(id) || anvanda.has(id)) id = `om-${id}`;
+  while (anvanda.has(id)) id = `${id}-2`;
+  anvanda.add(id);
+  return { id, e };
+};
+const avsnitt = (f.avsnitt ?? []).map((a) => ({ ...a, ...ankare(a) }));
+const fragor = (f.fragor ?? []).filter((q) => q.fraga && q.svar);
+---
+{avsnitt.map((a) => (
+  <section class="sim-fdj" id={a.id}>
+    <h2>{a.rubrik}</h2>
+    {(a.text ?? []).map((t) => <p>{t}</p>)}
+    {a.lista?.length > 0 && <ul>{a.lista.map((x) => <li>{x}</li>)}</ul>}
+    {a.tabell?.rader?.length > 0 && (
+      <div class="tabell"><table>
+        {a.tabell.rubrik && <caption>{a.tabell.rubrik}</caption>}
+        <thead><tr>{a.tabell.kolumner.map((c) => <th>{c}</th>)}</tr></thead>
+        <tbody>{a.tabell.rader.map((r) => <tr>{r.map((c) => <td>{c}</td>)}</tr>)}</tbody>
+      </table></div>
+    )}
+    {a.e?.egenSida && <p class="sim-fdj-lank"><a href={a.e.href}>{a.e.namn}: tider, entré och bassänger</a></p>}
+    {a.kallor?.length > 0 && (
+      <p class="kalla">Källa: {a.kallor.map((q, i) => <>{i > 0 && ", "}<a href={q.url} rel="nofollow noopener" target="_blank">{q.namn}</a>{q.hamtad && ` (hämtad ${datum(q.hamtad)})`}</>)}</p>
+    )}
+  </section>
+))}
+{fragor.length > 0 && (
+  <section class="sim-fdj sim-fdj-fragor" id="fragor">
+    <h2>Frågor om {namn}</h2>
+    {fragor.map((q) => <>
+      <h3>{q.fraga}</h3>
+      <p>{q.svar}</p>
+    </>)}
+    <p class="kalla">Källa: svaren bygger på samma källor som avsnitten ovan, hämtade {datum(f.hamtad)}.</p>
+  </section>
+)}
+<style>
+  .sim-fdj { margin-block: 1.6rem; }
+  .sim-fdj h3 { font-size: 1.02rem; margin: 1rem 0 .25rem; }
+  .sim-fdj table caption { text-align: left; font-weight: 600; padding: .3rem 0; }
+  .sim-fdj-lank { font-weight: 600; }
+</style>

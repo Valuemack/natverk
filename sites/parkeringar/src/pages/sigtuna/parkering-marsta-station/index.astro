@@ -1,0 +1,117 @@
+---
+// Samlingssida "Parkering vid Märsta station" (SEO-plan, spår B). Fakta från Sigtuna kommun, Aimo Park, SL och Swedavia,
+// lästa 2026-12-02. Listan är alla parkeringar inom cirka 3 km från stationen (SAMLINGAR i site.js).
+import Layout from "@natverk/core/Layout.astro";
+import Annons from "@natverk/core/Annons.astro";
+import Faq from "@natverk/core/Faq.astro";
+import Karta from "../../../components/Karta.astro";
+import Metod from "../../../components/Metod.astro";
+import SamlingLista from "../../../components/SamlingLista.astro";
+import { SITE, KAT, UPPDATERAD, SAMLINGAR, SEO } from "../../../site.js";
+import { prisText, TYP, tal, dygnspris, timprisAv, median } from "../../../fakta.js";
+import { kmText } from "@natverk/core/katalog.js";
+
+const s = SAMLINGAR.find((x) => x.slug === "parkering-marsta-station");
+const k = s.k;
+const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
+const seo = SEO[s.href] ?? {};
+const nara = s.enheter.filter(({ km }) => km <= 1);
+const medPris = nara.filter(({ e }) => timprisAv(e) > 0);
+const medTim = median(medPris.map(({ e }) => timprisAv(e)));
+const dygn = nara.map(({ e }) => dygnspris(e)).filter((x) => x > 0);
+const medDygn = median(dygn);
+const hitta = (slug) => s.enheter.find(({ e }) => e.slug === slug);
+const xpo = ["scandinavian-xpo-arlanda", "scandinavian-xpo-kallgarage-arlanda", "scandinavian-xpo-varmgarage-arlanda"].map(hitta).filter(Boolean);
+const punkter = s.enheter.filter(({ e }) => e.lat != null).map(({ e }) => ({ namn: e.namn, lat: e.lat, lon: e.lon, href: e.egenSida ? e.href : `#${e.slug}`, rad: prisText(e) ?? TYP[e.typ] }));
+const vag = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`;
+
+const titel = seo.titel ?? "Parkering Märsta station – infartsparkering 20 kr/dygn";
+const svar = `Vid Märsta station finns kommunens infartsparkeringar: <strong>Brobyvägen öster om spåren (352 platser)</strong> och <strong>Västra Bangatan norr om Brobyvägen (66 platser)</strong>. De kostar 20 kr per dygn, oavsett hur länge du står, och är gratis lördag och söndag. Du betalar med Mobill eller Parkster. Fältvägen har cirka 50 avgiftsfria platser med 24 eller 48 timmars gräns. I centrum runt stationen kostar Aimo Parks ytor oftast ${tal(medTim)} kr i timmen.`;
+
+const fragor = [
+  { fraga: "Vad kostar infartsparkeringen vid Märsta station?", svar: "20 kr per dygn oavsett hur länge bilen står, enligt Sigtuna kommun. Lördag och söndag är det gratis. Du betalar via app eller sms (Mobill eller Parkster), och det går inte att betala per månad. Fältvägen är avgiftsfri." },
+  { fraga: "Får man stå flera dygn på infartsparkeringen?", svar: "Kommunen skriver bara att nattparkering är förbjuden vissa timmar enligt skyltningen på Brobyvägen och Västra Bangatan, utan klockslag. På Fältvägen gäller högst 24 eller 48 timmar beroende på var du står. Läs skylten innan du lämnar bilen över natten. För resor på flera dygn är flygplatsens långtidsparkering byggd för det." },
+  { fraga: "Behöver man SL-kort för att stå på infartsparkeringen?", svar: "Kommunens sida nämner inget krav på SL-biljett eller registrering. Avgiften på 20 kr per dygn gäller alla." },
+  { fraga: "Kan man ladda elbilen vid Märsta station?", svar: "Ja. Sigtuna kommun har 4 laddplatser på infartsparkeringen vid Brobyvägen, 4 vid kommunhuset på Södergatan 20 och 4 vid Vikingahallen. Elen betalar du själv." },
+  { fraga: "Är det billigare att parkera i Märsta och åka till Arlanda?", svar: "Med SL-buss betalar du ingen passageavgift, och alla SL-biljetter gäller på bussarna 583 (Märsta station – Arlanda) och 589 (Östra Steninge – Arlanda, från 13 december 2026). Med pendeltåg till Arlanda C tillkommer en passageavgift på 157 kr för vuxna. Infartsparkeringen gäller per dygn, men kommunen har nattförbud vissa timmar, så kontrollera skylten innan en längre resa." },
+  { fraga: "Vad kostar en parkeringsanmärkning i Märsta?", svar: "700–1 000 kr beroende på överträdelse enligt Sigtuna kommun. Det blir högst en per dygn och högst fem på samma plats. En kontrollavgift på privat mark ska betalas inom åtta dagar." },
+];
+const kallor = [
+  { namn: "Sigtuna kommun – Parkeringsplatser", url: "https://www.sigtuna.se/trafik-och-resor/trafik-och-gator/parkering-och-tillstand/parkeringsplatser-allmanna.html", datum: "2026-12-02" },
+  { namn: "Sigtuna kommun – Parkeringsanmärkning och kontrollavgift", url: "https://www.sigtuna.se/trafik-och-resor/trafik-och-gator/parkering-och-tillstand/parkeringsovervakning.html", datum: "2026-12-02" },
+  { namn: "Sigtuna kommun – Cykelgarage", url: "https://www.sigtuna.se/uppleva-och-gora/trana-och-idrotta/cykling-och-cykelvagar/cykelgarage.html", datum: "2026-12-02" },
+  { namn: "Aimo Park – Parkering Märsta", url: "https://www.aimopark.se/stader/marsta/", datum: "2026-12-02" },
+  { namn: "SL – Resa till och från Arlanda", url: "https://sl.se/reseplanering/att-resa-med-sl/resa-till-och-fran-arlanda", datum: "2026-12-02" },
+  { namn: "SL – Arlandapassage", url: "https://sl.se/biljetter/sortiment-och-regler/arlandabiljetter/arlandapassage", datum: "2026-12-02" },
+  { namn: "SL – Åka pendeltåg", url: "https://sl.se/reseplanering/var-trafik/pendeltagen", datum: "2026-12-02" },
+  { namn: "SL – Linjetidtabeller", url: "https://sl.linjetidtabeller.se/", datum: "2026-12-02" },
+  { namn: "Swedavia – Parkeringar och priser, Arlanda", url: "https://www.swedavia.se/arlanda/parkering/parkeringar-priser/", datum: "2026-12-02" },
+  { namn: "Öppna kartdata", url: "/datakallor/" },
+];
+const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: k.namn, href: k.href }, { namn: s.namn, href: s.href }];
+---
+<Layout site={SITE} titel={titel}
+  beskrivning={seo.beskrivning ?? "Parkering vid Märsta station: infartsparkering 20 kr/dygn (gratis helg), Fältvägen avgiftsfri, laddplatser och Aimo Parks taxor i centrum. ✓ Buss till Arlanda ✓ Karta"}
+  smulor={smulor} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Hitta parkering nära stationen", href: "#lista" }, sekundar: { text: "Vägbeskrivning", href: vag }, status: "Infartsparkering 20 kr/dygn · gratis helg" }}>
+  <h1>{seo.h1 ?? "Parkering vid Märsta station"}</h1>
+  <p class="svar" set:html={svar} />
+  <nav class="lank-rad" aria-label="Hoppa till"><a href="#infart">Infartsparkering</a><a href="#centrum">Centrum</a><a href="#elbil">Elbil</a><a href="#arlanda">Till Arlanda</a><a href="#lista">Alla parkeringar</a></nav>
+
+  <h2 id="infart">Infartsparkeringarna vid Märsta station</h2>
+  <p>Sigtuna kommun har tre infartsparkeringar för dig som ställer bilen och reser vidare med pendeltåg eller buss.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Infartsparkering</th><th class="num">Platser</th><th>Avgift</th><th>Tid</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Brobyvägen, öster om järnvägsspåren</th><td class="num">352</td><td>20 kr/dygn, gratis lör–sön</td><td>Nattförbud vissa timmar enligt skylt</td></tr>
+      <tr><th scope="row">Västra Bangatan, norr om Brobyvägen</th><td class="num">66</td><td>20 kr/dygn, gratis lör–sön</td><td>Nattförbud vissa timmar enligt skylt</td></tr>
+      <tr><th scope="row">Fältvägen</th><td class="num">ca 50</td><td>Avgiftsfri</td><td>Högst 24 eller 48 timmar beroende på plats</td></tr>
+    </tbody>
+  </table></div>
+  <p class="kalla">Källa: Sigtuna kommun, Parkeringsplatser, läst 2 december 2026.</p>
+  <p>Avgiften är densamma oavsett om du står en timme eller ett helt dygn. Du betalar via app eller sms hos Mobill eller Parkster. Månadsbetalning finns inte. Kommunen anger inte klockslagen för nattförbudet, så de står bara på skyltarna. På infartsparkeringarna får personbilar, lätta lastbilar, mopeder, motorcyklar och A-traktorer stå. Fältvägen har också en yta för mopeder och motorcyklar.</p>
+  <p>Cyklar du till stationen finns ett cykelgarage med 89 platser, varav 10 med eluttag för elcykel. Det kostar 80 kr per 30 dagar och löper tills du säger upp det. Du tecknar avtal med BankID och får passerkort eller tagg.</p>
+
+  <h2 id="centrum">Parkera i Märsta centrum nära stationen</h2>
+  <p>Runt Stationsgatan, Södergatan, Sätunavägen och Västra Bangatan är parkeringarna avgiftsbelagda ytor som Aimo Park listar. Du betalar i Aimo-appen eller med sms. Inom 1 km från stationen har vi pris för {medPris.length} av {nara.length} parkeringar. Medianen är {tal(medTim)} kr i timmen och {tal(medDygn)} kr per dygn.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Parkering</th><th>Pris</th><th class="num">Platser</th><th class="num">Till stationen</th></tr></thead>
+    <tbody>{medPris.slice(0, 12).map(({ e, km }) => <tr><td><a href={`#${e.slug}`}>{e.namn}</a></td><td>{prisText(e)}</td><td class="num">{e.extra?.kapacitet ?? "–"}</td><td class="num">{kmText(km)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Pris och platser från Aimo Park och öppna kartdata. Avstånd fågelvägen. Aimo Parks sida säger inte om bolaget sköter parkeringen på kommunens uppdrag.</p>
+
+  <Annons plats="samling-1" />
+
+  <h2 id="elbil">Ladda elbilen i Märsta</h2>
+  <p>Kommunen har tre laddplatser med fyra platser vardera: på infartsparkeringen vid Brobyvägen, vid kommunhuset på Södergatan 20 och vid Vikingahallen. Laddplatsen vid Brobyvägen ligger alltså där pendlarna redan står. Elen betalar du själv. Kommunen anger inte effekt eller kWh-pris.</p>
+
+  <h2 id="arlanda">Från Märsta station till Arlanda</h2>
+  <p>Märsta ligger nära Arlanda, och många jämför därför infartsparkeringen med flygplatsens egna parkeringar. Så här går resan vidare enligt SL:</p>
+  <ul>
+    <li><strong>Buss 583</strong> går Märsta station – Arlanda – Märsta station. Från 13 december 2026 går även <strong>buss 589</strong> Östra Steninge – Arlanda. Alla SL-biljetter gäller och någon passageavgift finns inte på buss.</li>
+    <li><strong>Buss 571 och 571X</strong> går Märsta station – Arlandastad.</li>
+    <li><strong>Pendeltåg linje 40</strong> stannar vid Arlanda C. Där tillkommer en passageavgift på 157 kr för vuxna. Den gäller en passage inom 120 minuter, och under 18 år passerar gratis.</li>
+    <li>SL-biljetter gäller inte på Arlanda Express, SJ, Flygbussarna eller Airport Shuttle.</li>
+  </ul>
+  <p>Swedavias långtidsparkeringar P2 Beta och P3 Alfa kostar 899 kr per vecka utan förbokning, och bussen till Terminal 2 och 4 tar 8–9 minuter. Express utomhus kostar 299 kr per dag. Infartsparkeringen i Märsta kostar 20 kr per dygn, men den är byggd för pendling och har nattförbud vissa timmar. Kontrollera skylten innan du lämnar bilen över en resa. Alla Swedavias och de privata parkeringarna jämförs på <a href="/sigtuna/parkering-arlanda/">parkering Arlanda</a>.</p>
+  {xpo.length > 0 && <p>Inom 3 km från stationen, i Arlandastad, ligger även {xpo.map(({ e }, i) => <>{i > 0 && (i === xpo.length - 1 ? " och " : ", ")}<a href={e.href}>{e.namn}</a> ({prisText(e)})</>)}.</p>}
+
+  <h2>Pendeltåg från Märsta</h2>
+  <p>Linje 41 går Märsta – Stockholm City – Södertälje centrum. Linje 40 går Uppsala – Arlanda – Stockholm City – Södertälje centrum. Tågen går från mellan 4 och 5 på morgonen till cirka halv två på natten, minst var 30:e minut, enligt SL.</p>
+
+  <h2>Felparkering i Märsta</h2>
+  <p>En parkeringsanmärkning på kommunens mark kostar 700–1 000 kr beroende på överträdelse. Den bestrids skriftligt hos Polisen i Region Stockholm och betalas till Transportstyrelsen. På privat mark, som Aimo Parks ytor, är det en kontrollavgift som ska betalas inom åtta dagar. Skillnaden förklaras i <a href="/guider/parkeringsbot-eller-kontrollavgift/">parkeringsbot eller kontrollavgift</a>.</p>
+
+  <h2 id="alla">Alla parkeringar inom 3 km från Märsta station</h2>
+  <SamlingLista rader={s.enheter} kmRubrik="Till stationen" />
+  <p class="kalla">Sorterat efter avstånd fågelvägen. Rader utan länk saknar egen sida. Infartsparkeringarnas pris kommer från kommunen och står i tabellen ovan.</p>
+
+  <h2>Karta över parkeringarna runt Märsta station</h2>
+  <Karta punkter={punkter} id="marsta" />
+
+  <Faq fragor={fragor} rubrik="Vanliga frågor om parkering vid Märsta station" />
+
+  <h2>Mer om parkering i {k.namn}</h2>
+  <p><a href={k.href}>Parkering i {k.namn}</a> listar alla {k.enheter.length} parkeringar i kommunen, även i Sigtuna stad och vid Arlanda.</p>
+  <Metod kallor={kallor} />
+</Layout>

@@ -1,0 +1,51 @@
+---
+// En helg ett visst år som avsnitt (#ar-2027) på helgens ämnessida, t.ex. "Påsk 2027" på /pask/. Ersätter de egna
+// sidorna /pask/2027/ (sammanslagna 2026-12-03, se src/lib/sammanslagning.js). Allt räknas fram ur helgdagsmotorn.
+import { lang, kort, veckodag, isoVecka, versal, iso, arHelg, dagarMellan } from "@natverk/core/datum.js";
+import HelgTabell from "./HelgTabell.astro";
+import { klamdagarAr } from "../lib/helgdagar.js";
+import { gruppDagar, gruppHuvud, ledigPeriod, semestertips } from "../lib/ledighet.js";
+import { lista, period, tipsText, smaNamn } from "../lib/text.js";
+import { klamHref } from "../lib/sammanslagning.js";
+import { IDAG, AR_LISTA } from "../site.js";
+
+const { g, ar } = Astro.props;
+const dagar = gruppDagar(g, ar);
+const huvud = gruppHuvud(g, ar);
+const H = huvud.datum;
+const v = isoVecka(H).vecka;
+const fras = g.namn.startsWith("Kristi") ? g.namn : g.namn.toLowerCase();
+const ovriga = dagar.filter((d) => d.id !== huvud.id);
+const fast = ["trettondedag-jul", "forsta-maj", "nationaldagen", "julafton", "nyarsafton"].includes(g.slug);
+const vardagar = dagar.filter((d) => !arHelg(d.datum));
+
+const perioder = [...new Map(dagar.map((d) => ledigPeriod(d.datum)).filter(Boolean).map((p) => [iso(p.fran), p])).values()];
+const langst = perioder.reduce((b, p) => (!b || p.dagar > b.dagar ? p : b), null);
+const tips = semestertips(dagar);
+const inom = (k) => dagar.some((d) => d.datum >= k.ledigFran && d.datum <= k.ledigTill);
+const klam = [...klamdagarAr(ar), ...(g.nastaAr ? klamdagarAr(ar + 1) : [])].filter(inom);
+const forraD = gruppHuvud(g, ar - 1).datum;
+const skillnad = dagarMellan(new Date(Date.UTC(ar, forraD.getUTCMonth(), forraD.getUTCDate())), H);
+
+const ovrigaText = ovriga.length
+  ? ` ${versal(lista(ovriga.map((d, i) => `${smaNamn(d.namn)}${i === 0 ? " är" : ""} ${veckodag(d.datum)} ${kort(d.datum)}${d.datum.getUTCFullYear() !== ar ? " " + d.datum.getUTCFullYear() : ""}`)))}.`
+  : "";
+const ledigText = langst
+  ? langst.dagar >= 3 ? `${versal(fras)} ${ar} ger ${langst.dagar} lediga dagar i rad, ${period(langst.fran, langst.till)}.`
+    : vardagar.length ? (langst.dagar === 1 ? `${versal(veckodag(langst.fran))} ${kort(langst.fran)} är ledig för ${fras}, men dagarna runt omkring är vanliga arbetsdagar.` : `${versal(fras)} ${ar} ger ${langst.dagar} lediga dagar i rad utan semester.`) : `Eftersom ${fras} ${ar} infaller på en ${veckodag(H)} blir det ingen extra ledig vardag.`
+  : "";
+---
+<h2 id={`ar-${ar}`}>{g.namn} {ar}</h2>
+<p>{huvud.namn} {ar} infaller <strong>{lang(H)}</strong> (vecka {v}).{ovrigaText} {ledigText}
+  {!fast && <> Det är {skillnad === 0 ? "samma datum" : `${Math.abs(skillnad)} dagar ${skillnad < 0 ? "tidigare" : "senare"} i kalendern`} än {ar - 1} ({kort(forraD)} {ar - 1}).</>}</p>
+<HelgTabell dagar={dagar} idag={IDAG} ledig visaAr={!!g.nastaAr} />
+{perioder.length > 1 && (
+  <p>{perioder.map((p) => <>Utan semester, {fras} {ar}: <strong>{p.dagar} {p.dagar === 1 ? "dag" : "dagar"}</strong> ({p.dagar === 1 ? `${veckodag(p.fran)} ${kort(p.fran)}` : period(p.fran, p.till)}). </>)}</p>
+)}
+{klam.length > 0 && (
+  <p>{klam.length === 1 ? "Klämdag" : "Klämdagar"} vid {fras} {ar}: {lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)}`))}, som ger {Math.max(...klam.map((k) => k.ledigaDagar))} lediga dagar i rad.
+    {AR_LISTA.includes(ar) && <> <a href={klamHref(ar)}>Alla klämdagar {ar} →</a></>}</p>
+)}
+{tips.length > 0 ? (
+  <ul>{tips.map((t) => <li>{versal(fras)} {ar}: {tipsText(t)}</li>)}</ul>
+) : <p>{vardagar.length ? `Det finns inget sätt att förlänga ${fras} ${ar} med få semesterdagar utöver vanliga helgen.` : `${versal(fras)} ${ar} infaller helt på en helg, så det finns inga lediga vardagar att bygga en längre ledighet kring.`}</p>}

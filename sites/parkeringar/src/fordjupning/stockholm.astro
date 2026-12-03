@@ -1,0 +1,79 @@
+---
+// Fördjupning för Stockholm (SEO-test v3, 2026-12-03): "parkering stockholm" 18 100 sök/mån, "boendeparkering stockholm" 6 600.
+// Gatutaxan, boendepriserna och felparkeringsbeloppen står i Gatutaxa-komponenten (data/kommuntaxor.json). Här: avgiftsfria
+// tider per taxa, helgdagar, servicetider, Stockholm Parkerings garage, boendeparkering i detalj, laddning, infartsparkering
+// och MC. Källor: parkering.stockholm, start.stockholm och stockholmparkering.se, lästa 2026-12-03.
+const { kommun: k } = Astro.props;
+const hitta = (slug) => k.enheter.find((e) => e.slug === slug);
+const lank = (slug) => { const e = slug && hitta(slug); return e ? (e.egenSida ? e.href : `#${e.ankare ?? e.slug}`) : null; };
+// Stockholm Parkerings garage (stockholmparkering.se/hitta-oss-pa-kartan/…). kv = kvälls- och nattpris.
+const GARAGE = [
+  { namn: "Gallerian P-hus", adress: "Regeringsgatan 16 och 17", oppet: "06–01", tim: 95, dygn: "425 kr", kv: "75 kr kväll 19–01, 75 kr natt 01–08", ladd: "–", slug: "gallerian-stockholm" },
+  { namn: "Norra Bantorget P-hus", adress: "Torsgatan 1", oppet: "06–24", tim: 95, dygn: "425 kr", kv: "75 kr kväll, 75 kr natt", ladd: "–", slug: "norra-bantorget-norrmalm" },
+  { namn: "Konserthusgaraget", adress: "Sveavägen 17", oppet: "06–01", tim: 95, dygn: "anges inte", kv: "75 kr kväll, 75 kr natt", ladd: "–", slug: "konserthusgaraget-norrmalm" },
+  { namn: "Kungsbron P-hus", adress: "Östra Järnvägsgatan 21", oppet: "Dygnet runt", tim: 95, dygn: "425 kr", kv: "75 kr kväll, 75 kr natt", ladd: "3 kr/kWh", slug: "kungsbron-p-hus-norrmalm" },
+  { namn: "Väderkvarnen", adress: "Brunnsgatan 26", oppet: "06–24", tim: 95, dygn: "425 kr", kv: "75 kr kväll, 75 kr natt", ladd: "3 kr/kWh", slug: "vaderkvarnen-norrmalm" },
+  { namn: "Humlegården P-hus", adress: "Östermalmsgatan 48", oppet: "Mån–fre 06.30–22, lör–sön 08–22", tim: 95, dygn: "425 kr", kv: "150 kr 19–08", ladd: "–", slug: "humlegarden-villastaden" },
+  { namn: "Medborgarplatsen P-hus", adress: "Noe Arksfaret 1–3", oppet: "Dygnet runt", tim: 60, dygn: "295 kr", kv: "75 kr kväll, 75 kr natt", ladd: "3 kr/kWh", slug: "p-hus-medborgarplatsen-sodermalm" },
+  { namn: "Fleminggatan P-hus", adress: "C G Lindstedts gata 3", oppet: "Dygnet runt", tim: 60, dygn: "295 kr", kv: "75 kr kväll, 75 kr natt", ladd: "3 kr/kWh", slug: null },
+  { namn: "Rådhusgaraget", adress: "Kungsholmsgatan 33", oppet: "06–24", tim: 60, dygn: "295 kr", kv: "75 kr kväll, 75 kr natt", ladd: "3 kr/kWh", slug: "radhusgaraget-kungsholmen" },
+  { namn: "Rosenlund P-hus", adress: "Tideliusgatan 10–12", oppet: "Dygnet runt", tim: 30, dygn: "150 kr", kv: "anges inte", ladd: "–", slug: "rosenlund-stockholm" },
+  { namn: "Viking P-hus", adress: "Tegelvikshamnen", oppet: "05.45–21", tim: 30, dygn: "250 kr per 26 tim", kv: "–", ladd: "3 kr/kWh", slug: "p-hus-viking-danviken" },
+];
+const hagastaden = ["hagastaden-p-hus-mitt-vasastan", "hagastaden-p-hus-vastra-vasastan"].map(hitta).filter(Boolean);
+const globen = hitta("globen-infarts-p-johanneshov");
+---
+<h2 id="gratis-tider">När är det gratis att parkera på gatan i Stockholm?</h2>
+<p>Det avgör taxan på skylten. I de centrala taxorna 1 och 2 kostar det alltid något, medan taxa 3–5 är avgiftsfria på kvällar, nätter, söndagar och helgdagar.</p>
+<div class="tabell"><table>
+  <thead><tr><th>Taxa</th><th>Du betalar</th><th>Avgiftsfritt</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">1 (55 kr/tim)</th><td>Alla dagar, dygnet runt</td><td>Aldrig</td></tr>
+    <tr><th scope="row">2 (31 kr/tim)</th><td>Vardagar 07–21 och lör-, sön- och helgdagar 09–19; övrig tid 20 kr/tim</td><td>Aldrig</td></tr>
+    <tr><th scope="row">3 (20 kr/tim)</th><td>Vardagar 07–19; dag före sön- och helgdag 11–17 för 15 kr/tim</td><td>Kvällar, nätter, sön- och helgdagar</td></tr>
+    <tr><th scope="row">4 (10 kr/tim)</th><td>Vardagar 07–19; dag före sön- och helgdag 11–17</td><td>Kvällar, nätter, sön- och helgdagar</td></tr>
+    <tr><th scope="row">5 (5 kr/tim)</th><td>Vardagar 07–19</td><td>Kvällar, nätter, lördagar och andra dagar före helgdag, sön- och helgdagar</td></tr>
+    <tr><th scope="row">9, badplatser</th><td>Alla dagar 07–22, bara 1 juni–31 augusti, 10 kr/tim</td><td>September–maj och nätter</td></tr>
+  </tbody>
+</table></div>
+<p class="kalla">Källa: Stockholms stad, Taxeområden och avgifter (uppdaterad 10 februari 2026), läst 3 december 2026.</p>
+<p>Taxa 9 gäller vid sex badplatser: Solviksbadet, Maltesholmsbadet, Lövstabadet, Flatenbadet, Mälarhöjdsbadet och Sätrastrandsbadet. Stadens taxesida listar numera även de nya taxa 5-områdena, bland annat Vällingby, Råcksta, Blackeberg, Fruängen och Älvsjö.</p>
+<p><strong>Vilka dagar räknas som dag före helgdag?</strong> Enligt staden trettondagsafton, skärtorsdagen, påskafton, 30 april, dagen före Kristi himmelsfärd, dagen före nationaldagen, midsommarafton, dagen före alla helgons dag, julafton och nyårsafton, utöver lördagarna. På skylten står de tiderna inom parentes, och röda siffror gäller sön- och helgdagar. Julafton och nyårsafton följer alltså parentestiderna, och juldagen, annandag jul och nyårsdagen de röda.</p>
+
+<h2 id="servicetider">Servicetider och nattförbud</h2>
+<p>På många gator är det parkeringsförbud en natt i veckan under den så kallade servicetiden. Då städar staden, röjer snö, byter belysning, rensar brunnar eller gör mindre gatuarbeten. Veckodag och klockslag står på skylten för varje gata, och förbudet gäller även på helgdagar och dagar före helgdag. Stadens karta över servicetider visar bara måndag–fredag. Fordon över 4,25 ton och frikopplade släp längre än 3 meter får inte parkera på gatorna i Stockholm 22.00–06.00. Att parkera i cykelfält eller på cykelbana kostar 1 300 kr, och bilen kan bogseras bort.</p>
+
+<h2 id="garage">Stockholm Parkerings garage i innerstaden</h2>
+<p>Stockholm Parkering är stadens eget bolag. Det ansvarar för cirka 57 000 platser och äger själv cirka 7 900, fördelade på 35 egna anläggningar. Bolaget har 252 p-hus och garage och 1 238 ytparkeringar. Under byggnad är garaget i Hjorthagsberget med cirka 1 000 platser. Taxorna i bolagets garage i city och på Södermalm och Kungsholmen:</p>
+<div class="tabell"><table>
+  <thead><tr><th>Garage</th><th>Adress</th><th>Öppet</th><th class="num">Kr/tim</th><th>Dygn</th><th>Kväll och natt</th><th>Laddning</th></tr></thead>
+  <tbody>{GARAGE.map((g) => { const l = lank(g.slug); return <tr><th scope="row">{l ? <a href={l}>{g.namn}</a> : g.namn}</th><td>{g.adress}</td><td>{g.oppet}</td><td class="num">{g.tim}</td><td>{g.dygn}</td><td>{g.kv}</td><td>{g.ladd}</td></tr>; })}</tbody>
+</table></div>
+<p class="kalla">Källa: Stockholm Parkering, varje anläggnings sida under Hitta oss på kartan, lästa 3 december 2026. Alla kräver betalning i förskott. Antal platser och höjd anges inte på bolagets sidor.</p>
+<p>Prisskillnaden är stor. På Norrmalm och Östermalm kostar en timme 95 kr och ett dygn 425 kr, på Medborgarplatsen, Fleminggatan och i Rådhusgaraget 60 kr och 295 kr, och i Rosenlund på Södermalm 30 kr och 150 kr. Parkerar du på kvällen är fastpriset värt att känna till: 75 kr för kvällen från klockan 19 och 75 kr för natten i de flesta av husen, till exempel 19–24 på Norra Bantorget och 19–01 i Gallerian. I Kungsbron finns också 5 dygn för 1 700 kr och 30 dagar för 5 100 kr. Viking vid Tegelvikshamnen tar 250 kr för 26 timmar och har högst 8 timmars timparkering. Brunkebergstorg och Kulturhusgaraget hyr bara ut fasta platser.</p>
+{hagastaden.length > 0 && <p>I Hagastaden har Stockholm Parkering tre garage under Norra stationsparken; se {hagastaden.map((e, i) => <>{i > 0 && " och "}<a href={e.egenSida ? e.href : `#${e.ankare ?? e.slug}`}>{e.namn}</a></>)} för taxorna där.</p>}
+
+<h2 id="boende">Boendeparkering i Stockholm – vem, var och hur</h2>
+<ul>
+  <li><strong>Vem:</strong> den som är folkbokförd inom ett boendeparkeringsområde, har körkort eller övningskörningstillstånd och står som ägare till bilen. Undantag finns för privatleasad bil, förmånsbil, lånad bil i 30–90 dagar, hyrbil och bilpool med minst 3 medlemmar i en ekonomisk förening.</li>
+  <li><strong>Fordon:</strong> en bil per person, för privat bruk och högst 3,5 ton. Husbil och släp godtas inte. En MC eller moped klass I kan läggas till som extra fordon.</li>
+  <li><strong>Ansökan:</strong> 300 kr per ansökan, och samma avgift vid byte av fordon eller område. Via e-tjänsten gäller tillståndet direkt, med pappersblankett tar det upp till 10 dagar. Tillståndet gäller till nyår och förnyas ett år i taget.</li>
+  <li><strong>Betalning:</strong> minst 30 dagar åt gången, via app, periodbetalning eller automat. Periodbetalningen kan pausas 5 gånger per år i 7–90 dagar per gång. Från 1 september 2026 går pappersfakturor till Kivra för den som har Kivra.</li>
+  <li><strong>Var:</strong> bara i det egna området (koder som Va, Ci, Ö, GS, Sö och Ku) och bara på gator skyltade för boendeparkering. På vissa sträckor i innerstaden gäller det bara kväll, natt och helg. Har du tillstånd för Gamla stan får du också stå som boende på Södermalm, Kungsholmen, City, Östermalm och Vasastan.</li>
+  <li><strong>Inte alls:</strong> Norra Djurgårdsstaden, Annedal och Hagastaden har ingen boendeparkering på gatan, och hus med bygglov från och med 1 juli 2025 ger ingen rätt till boendeparkering.</li>
+  <li><strong>MC:</strong> 22,50 kr per dygn eller 400 kr per 30 dagar i taxa 1–3, 8,75 kr eller 125 kr i taxa 4 och 5 kr eller 75 kr i taxa 5.</li>
+</ul>
+<p class="kalla">Källa: Stockholms stad, Boendeparkering (uppdaterad 6 oktober 2026) och Ansök om boendeparkering, lästa 3 december 2026.</p>
+
+<h2 id="laddning-stockholm">Ladda elbilen i Stockholm</h2>
+<p>Staden har cirka 1 700 laddplatser på gatumark, och tillsammans med Stockholm Parkerings anläggningar är det över 6 700. Antalet på gatan har ungefär fördubblats varje år sedan 2020. Laddarna på gatan byggs och drivs av privata laddoperatörer, och staden anger inget kWh-pris. På en laddplats får bara laddbara bilar med kabel stå, även när de inte laddar. Parkeringen kostar vanlig taxa och laddningen betalas separat till operatören.</p>
+<p>Stockholm Parkering anger över 12 000 laddplatser. Standardladdarna ger upp till 3,7 kW (16 A, 1-fas) med kontakt Typ 2, och vissa anläggningar har snabbladdning på 50 kW eller mer. I garagen i tabellen ovan kostar laddningen 3 kr per kWh och startas i Parkster, ePARK, Mobill eller EasyPark.</p>
+
+<h2 id="infart">Infartsparkering</h2>
+<p>Stockholm Parkering har infartsparkeringar vid kollektivtrafiken där du startar parkeringen mellan 05 och 09 och betalar ett fast pris för resten av dagen. På {globen ? <a href={globen.egenSida ? globen.href : `#${globen.ankare ?? globen.slug}`}>Globen Infarts-P</a> : "Globen Infarts-P"} på Bolidenvägen 12–22 kostar det 60 kr till midnatt om du startar 05–09, och övrig tid 25 kr i timmen. Den är öppen dygnet runt. Alla infartsparkeringar i landet finns under <a href="/pendlarparkering/">pendlarparkering</a>.</p>
+
+<h2 id="mc">MC och moped</h2>
+<p>Motorcykel och moped klass I får stå på vanliga bilplatser eller på MC-platser, men inte på trottoaren. MC betalar 13,75 kr i timmen i taxa 1, 7,75 kr dagtid och 5 kr övrig tid i taxa 2, 5 kr i taxa 3 (3,75 kr dag före helgdag 11–17) och 2,50 kr i taxa 4 och 5. Moped klass II följer cykelreglerna, och staden har cirka 30 000 cykelparkeringar.</p>
+
+<h2 id="rorelsehindrad-sthlm">Med parkeringstillstånd för rörelsehindrade</h2>
+<p>Tillståndet ger rätt att stå upp till 3 timmar där det är parkeringsförbud och på platser reserverade för rörelsehindrade. Avgiften på 250 kr per år är inte priset för tillståndet utan en reducerad parkeringsavgift som du söker separat. Den gäller avgiftsbelagd gatumark i Stockholms stad, inte privat mark eller garage. Med den står du också gratis på en laddplats på gatan, men själva laddningen betalar du. För att få tillståndet ska du vara folkbokförd i Stockholm och ha mycket svårt att gå.</p>

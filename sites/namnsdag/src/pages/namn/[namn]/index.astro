@@ -17,11 +17,11 @@ import {
 } from "../../../site.js";
 import {
   scb, nyfodda, trend, medelalder, rang, ANTAL_TILLTALSNAMN, ursprung, kandaPersoner, liknande, NYF_KALLA, WIKI_LICENS,
-  WIKI_HAMTAD, PERS_HAMTAD, nyfRang, sammaNamn, farreIAlmanackan, WDN_HAMTAD, utanHref, delnamn, utlandskaDagar, WDD_HAMTAD, dubbelnamn, harEgenSida, stavningarPaSida, dubbelSida, OMDIRIGERADE, lankTill,
+  WIKI_HAMTAD, PERS_HAMTAD, nyfRang, sammaNamn, farreIAlmanackan, almanacksgrannar, WDN_HAMTAD, utanHref, delnamn, utlandskaDagar, WDD_HAMTAD, dubbelnamn, harEgenSida, stavningarPaSida, dubbelSida, OMDIRIGERADE, lankTill,
 } from "../../../lib/namndata.js";
 import { NYARE } from "../../../lib/statistik.js";
 import Kallref from "../../../components/Kallref.astro";
-import { VAG1_NAMN, isof, historikDag, faktaNamn, befolkningsPlats, manadsPlats, konsPlats, plats2000, ISOF_HAMTAD, HIST_HAMTAD } from "../../../lib/vag1.js";
+import { VAG1_NAMN, KONTROLL_NAMN, isof, historikDag, faktaNamn, befolkningsPlats, manadsPlats, konsPlats, plats2000, ISOF_HAMTAD, HIST_HAMTAD } from "../../../lib/vag1.js";
 
 export function getStaticPaths() {
   return NAMNSIDOR.map((s) => ({ params: { namn: s.slug }, props: s }));
@@ -99,18 +99,23 @@ const stavText = stav.length ? lista(stav.slice(0, 4).map((x) => x.namn)) + (sta
 
 // ---- SEO-våg 1 (spår A): bara sidorna i seo-test.json får de skräddarsydda avsnitten ----
 const v1 = VAG1_NAMN.has(slug);
+// Omskrivningen 2026-12-03: data som tabeller och faktarader, förklaringarna (SCB-statistikens ålder, kalenderfilen,
+// placeringsmetoden) på /om/ i stället för på varje sida. Test- och kontrollsidorna i seo-test.json renderas som förut.
+const ren = !v1 && !KONTROLL_NAMN.has(slug);
+const almGrannar = almJmf && ren ? almanacksgrannar(t2020) : [];
 const fk = v1 ? faktaNamn(namn) : null;
 const almNamn = typ === "variant" ? n.namn : namn; // almanacksnamnet vars dag och historia gäller
-const isf = v1 && typ === "namn" ? isof(namn) : null;
-const hist = v1 && !utan ? historikDag(k) : null;
-const bef = v1 ? befolkningsPlats(namn) : null;
+const isf = (v1 || ren) && typ === "namn" ? isof(namn) : null;
+// Almanackans historia för namnets dag (perioder och namn ur svenska Wikipedias datumartikel).
+const hist = (v1 || ren) && !utan ? historikDag(k) : null;
+const bef = v1 || ren ? befolkningsPlats(namn) : null;
 const befSist = bef?.rader.findLast((r) => r.plats);
 const befForst = bef?.rader.find((r) => r.plats);
 const befBast = bef ? bef.rader.filter((r) => r.plats).reduce((a, r) => (r.plats < a.plats ? r : a)) : null;
 const BEF_AR = [1999, 2003, 2007, 2011, 2015, 2019, 2021];
-const mPlats = v1 && typ === "namn" ? manadsPlats(namn, k) : null;
-const kPlats = v1 && t2020 ? konsPlats(namn) : null;
-const p2000 = v1 && t2020 ? plats2000(namn) : null;
+const mPlats = (v1 || ren) && typ === "namn" ? manadsPlats(namn, k) : null;
+const kPlats = (v1 || ren) && t2020 ? konsPlats(namn) : null;
+const p2000 = (v1 || ren) && t2020 ? plats2000(namn) : null;
 const ordning = (x) => (x === 1 ? "vanligaste" : `${tal(x)}:e vanligaste`);
 const gangerSa = (a, b) => (a === b ? "lika många bärare som" : a >= 2 * b ? `${komma(Math.round((a / b) * 10) / 10)} gånger så många bärare som` : `${tal(a - b)} fler bärare än`);
 const sammaMedAntal = samma.map((x) => ({ namn: x.namn, antal: scb(x.namn)?.tilltal ?? 0 })).filter((x) => x.antal > 0);
@@ -185,7 +190,7 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
 ---
 <Layout site={SITE} titel={titel} beskrivning={beskrivning}
   smulor={[{ namn: "Namnsdag idag", href: "/" }, { namn: utan || typ === "variant" ? "Namn utan namnsdag" : "Alla namn", href: utan || typ === "variant" ? "/namn-utan-namnsdag/" : "/alla-namn/" }, { namn, href: `/namn/${slug}/` }]}
-  jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD} ogBild={`/og/namn/${slug}.png`} ogAlt={`${namn} – ${utan ? "namnsdag 1 januari" : `namnsdag ${dt}`}`}
+  jsonld={ren ? [] : [faqLd(fragor)]} uppdaterad={UPPDATERAD} ogBild={`/og/namn/${slug}.png`} ogAlt={`${namn} – ${utan ? "namnsdag 1 januari" : `namnsdag ${dt}`}`}
   cta={{ huvud: { text: `Lägg till ${genitiv(namn)} namnsdag i kalendern`, href: `/namn/${slug}/kalender.ics` }, sekundar: { text: "Namnsdag i dag", href: "/" } }}>
   <h1>{h1}</h1>
 
@@ -196,15 +201,37 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
         ? <><strong>{namn}</strong> är en stavningsvariant av <a href={namnHref(n.namn)}>{n.namn}</a> och kan firas på {n.namn}-dagen den <strong>{dt}</strong>, eller på den gemensamma namnsdagen <a href="/1-januari/">1 januari</a>.</>
         : <><strong>{namn}</strong> har namnsdag den <strong>{dt}</strong>{ny && <> från och med {n.fran}</>}. Nästa gång är {veckodag(start)} {dt} {start.getUTCFullYear()}<span data-nedrakning={iso(start)}></span>.{samma.length > 0 && <> Samma dag har {lista(samma.map((x) => x.namn))} namnsdag.</>}</>}
     {v1 && fk?.kort && <> {fk.kort}</>}
-    {t2020 > 0 && <> {tal(t2020)} personer i Sverige har {namn} som tilltalsnamn (SCB 2020).</>}
+    {t2020 > 0 && !ren && <> {tal(t2020)} personer i Sverige har {namn} som tilltalsnamn (SCB 2020).</>}
     {stav.length > 0 && <> {utan ? "Samma gäller" : "Samma dag firas"} stavningarna {stav.slice(0, 4).map((x, i, a) => <>{i > 0 && (i === a.length - 1 ? " och " : ", ")}<a href={`#${x.slug}`}>{x.namn}</a></>)}{stav.length > 4 && " med flera"}.</>}
   </p>
 
   <Gratulationskort namn={namn} datum={utan ? "1 januari – gemensam namnsdag" : typ === "variant" ? `${dt} (${n.namn}-dagen)` : dt}
-    url={`/namn/${slug}/`} ics={v1 ? null : `/namn/${slug}/kalender.ics`} icsNamn={`namnsdag-${slug}.ics`} />
+    url={`/namn/${slug}/`} ics={v1 || ren ? null : `/namn/${slug}/kalender.ics`} icsNamn={`namnsdag-${slug}.ics`} />
 
   {typ === "variant" && huvudBarare > 0 && t2020 > huvudBarare && <p>Det finns fler som heter {namn} ({tal(t2020)}) än {n.namn} ({tal(huvudBarare)}) – men det är {n.namn} som står i almanackan.</p>}
   {ny && <p><strong>Nytt namn {n.fran}:</strong> Namnlängdskommittén beslutade i januari 2025 att {namn} ska in i almanackan från {n.fran}. Läs mer om <a href="/namnsdagar-2027/">namnsdagarna 2027</a> och <a href="/nya-namn/">alla nya namn i almanackan</a>.</p>}
+
+  {ren && <>
+    <h2>Fakta om {namn}</h2>
+    <div class="tabell"><table>
+      <tbody>
+        <tr><th scope="row">Namnsdag</th><td>{utan ? <>saknas, firas <a href="/1-januari/">1 januari</a></> : typ === "variant" ? <><a href={dagHref(k)}>{dt}</a> ({n.namn}-dagen)</> : <a href={dagHref(k)}>{dt}</a>}{ny && <> från {n.fran}</>}</td></tr>
+        {start && <tr><th scope="row">Nästa gång</th><td>{veckodag(start)} {utan ? "1 januari" : dt} {start.getUTCFullYear()}, vecka {isoVecka(start).vecka}</td></tr>}
+        {samma.length > 0 && <tr><th scope="row">Samma dag</th><td>{samma.map((x, i) => <>{i > 0 && ", "}<a href={namnHref(x.namn)}>{x.namn}</a></>)}</td></tr>}
+        {altDag.length > 0 && <tr><th scope="row">Kan även firas</th><td>{altDag.map((x, i) => <>{i > 0 && ", "}<a href={namnHref(x.namn)}>{x.namn}</a>-dagen <a href={dagHref(x.datum)}>{dagText(x.datum)}</a></>)} (inofficiellt)</td></tr>}
+        {isf?.typ && <tr><th scope="row">Typ av namn (Isof)</th><td>{isf.typ}</td></tr>}
+        {isf?.tidigast && <tr><th scope="row">Tidigast belagt i Sverige</th><td>{isf.tidigast}</td></tr>}
+        {isf?.starkast && <tr><th scope="row">Starkaste period</th><td>{isf.starkast}</td></tr>}
+        {isf?.finland && <tr><th scope="row">Namnsdag i Finland</th><td>{isf.finland}{isf.finland === dt && " (samma dag)"}</td></tr>}
+        {t2020 > 0 && <tr><th scope="row">Tilltalsnamn 2020</th><td>{tal(t2020)}{plats && <> (plats {tal(plats)})</>}</td></tr>}
+        {baraFornamn && <tr><th scope="row">Tilltalsnamn 2020</th><td>färre än 10</td></tr>}
+        {s?.fornamn > 0 && <tr><th scope="row">Förnamn totalt 2020</th><td>{tal(s.fornamn)}</td></tr>}
+        {nyfSist?.x > 0 && <tr><th scope="row">Nyfödda {nyfSist.ar}</th><td>{tal(nyfSist.x)}</td></tr>}
+        <tr><th scope="row">Kalender</th><td><a href={`/namn/${slug}/kalender.ics`} download={`namnsdag-${slug}.ics`}>namnsdag-{slug}.ics</a> (<a href="/om/#kalender">så fungerar den</a>)</td></tr>
+      </tbody>
+    </table></div>
+    <p class="kalla">Källor: namnlängden enligt Isof{isf && <>; typ, tidigast belagt, starkaste period och finlandssvensk namnsdag ur <a href={isf.url} rel="noopener">Isof:s sida om {namn}</a>, hämtad {ISOF_HAMTAD}</>}{s && <>; antal från SCB 2020</>}.</p>
+  </>}
 
   {v1 && <>
     <h2>Fakta om {namn}</h2>
@@ -229,7 +256,7 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
     {fk.ursprung.map((st) => <p>{st.t} <Kallref ids={st.k} /></p>)}
   </>}
 
-  {v1 && (fk?.almanacka || hist?.perioder?.length > 1) && <>
+  {(v1 || ren) && (fk?.almanacka || hist?.perioder?.length > 1) && <>
     <h2>{typ === "variant" ? `${almNamn}-dagen` : almNamn} i almanackan</h2>
     {fk?.almanacka && <p>{fk.almanacka.t} <Kallref ids={fk.almanacka.k} /></p>}
     {hist?.perioder?.length > 1 && <div class="tabell"><table>
@@ -249,10 +276,46 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
     <blockquote class="citat" cite={urs.url}>
       <p>{urs.ursprung}</p>
     </blockquote>
-    <p class="kalla">Citat ur artikeln <a href={urs.url} rel="noopener">{urs.titel}</a> på svenska Wikipedia, licens <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>. Hämtad {WIKI_HAMTAD}. Texten återges ordagrant och utan ändringar.</p>
+    {ren
+      ? <p class="kalla">Källa: ordagrant citat ur artikeln <a href={urs.url} rel="noopener">{urs.titel}</a> på svenska Wikipedia, licens <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>, hämtad {WIKI_HAMTAD}.</p>
+      : <p class="kalla">Citat ur artikeln <a href={urs.url} rel="noopener">{urs.titel}</a> på svenska Wikipedia, licens <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>. Hämtad {WIKI_HAMTAD}. Texten återges ordagrant och utan ändringar.</p>}
   </>}
 
-  {(t2020 > 0) && <>
+  {(t2020 > 0) && ren && <>
+    <h2>Hur många heter {namn}?</h2>
+    {kon && <div class="konstapel" role="img" aria-label={`Kön bland dem som heter ${namn}: ${kon}`}>
+      <span class="k" style={`width:${(s.K / t2020) * 100}%`}></span><span class="m" style={`width:${(s.M / t2020) * 100}%`}></span>
+    </div>}
+    {kon && <p class="konrad"><span class="pr k"></span>Kvinnor {procent(s.K, t2020)} % <span class="pr m"></span>Män {procent(s.M, t2020)} %</p>}
+    <div class="tabell"><table>
+      <thead><tr><th>{namn} (SCB)</th><th class="num">Värde</th></tr></thead>
+      <tbody>
+        <tr><td>Tilltalsnamn 2020</td><td class="num">{tal(t2020)}</td></tr>
+        {kon && <tr><td>Kvinnor / män</td><td class="num">{tal(s.K)} / {tal(s.M)}</td></tr>}
+        {s.fornamn > 0 && <tr><td>Förnamn totalt 2020</td><td class="num">{tal(s.fornamn)}</td></tr>}
+        {s.fornamn > t2020 && <tr><td>Andel med namnet som tilltalsnamn</td><td class="num">{procent(t2020, s.fornamn)} %</td></tr>}
+        {t2010 && <tr><td>Tilltalsnamn 2010</td><td class="num">{tal(t2010)}</td></tr>}
+        {s.t2000 > 0 && <tr><td>Tilltalsnamn 2000</td><td class="num">{tal(s.t2000)}</td></tr>}
+        {forandring2000 !== null && <tr><td>Förändring 2000–2020</td><td class="num">{t2020 >= s.t2000 ? "+" : "−"}{tal(Math.abs(t2020 - s.t2000))} ({forandring2000 > 0 ? "+" : ""}{forandring2000} %)</td></tr>}
+        {plats && <tr><td>Plats 2020, alla tilltalsnamn</td><td class="num">{tal(plats)} av {tal(ANTAL_TILLTALSNAMN)}</td></tr>}
+        {p2000 && <tr><td>Plats 2000</td><td class="num">{tal(p2000)}</td></tr>}
+        {kPlats && <tr><td>Plats 2020 bland {kPlats.kon === "K" ? "kvinnonamn" : "mansnamn"}</td><td class="num">{tal(kPlats.plats)} av {tal(kPlats.av)}</td></tr>}
+        {mPlats && <tr><td>Plats bland namnen i {MANADER[m - 1]}</td><td class="num">{tal(mPlats.plats)} av {tal(mPlats.av)}{mPlats.plats > 1 && <> (flest: <a href={namnHref(mPlats.forst.namn)}>{mPlats.forst.namn}</a>)</>}</td></tr>}
+        {alder?.total && <tr><td>Medelålder 2020</td><td class="num">{komma(alder.total)} år</td></tr>}
+        {alder?.K && alder?.M && <tr><td>Medelålder kvinnor / män</td><td class="num">{komma(alder.K)} / {komma(alder.M)} år</td></tr>}
+      </tbody>
+    </table></div>
+    {sammaMedAntal.length > 0 && <div class="tabell"><table>
+      <thead><tr><th>Namnsdag {dt}</th><th class="num">Tilltalsnamn 2020</th><th class="num">Jämfört med {namn}</th></tr></thead>
+      <tbody>
+        <tr><td><strong>{namn}</strong></td><td class="num">{tal(t2020)}</td><td class="num">–</td></tr>
+        {sammaMedAntal.map((x) => <tr><td><a href={namnHref(x.namn)}>{x.namn}</a></td><td class="num">{tal(x.antal)}</td><td class="num">{komma(Math.round((x.antal / t2020) * 100) / 100)} ×</td></tr>)}
+      </tbody>
+    </table></div>}
+    <p class="kalla">Källa: {SCB_KALLA}, folkbokförda 31 december 2020 respektive 2000 (<a href="/om/#scb">om statistiken</a>, <a href="/hur-manga-heter/">jämför med andra namn</a>).</p>
+  </>}
+
+  {(t2020 > 0) && !ren && <>
     <h2>Hur många heter {namn}?</h2>
     {kon && <div class="konstapel" role="img" aria-label={`Kön bland dem som heter ${namn}: ${kon}`}>
       <span class="k" style={`width:${(s.K / t2020) * 100}%`}></span><span class="m" style={`width:${(s.M / t2020) * 100}%`}></span>
@@ -286,7 +349,20 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
       : <p class="kalla">Källa: {SCB_KALLA}. Folkbokförda 31 december 2020 – SCB:s senaste namnstatistik (SCB slutade publicera namnstatistik 2024). Namn med färre än 10 bärare redovisas inte. <a href="/hur-manga-heter/">Jämför med andra namn</a>.</p>}
   </>}
 
-  {baraFornamn && <>
+  {baraFornamn && ren && <>
+    <h2>Hur många heter {namn}?</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>{namn} (SCB)</th><th class="num">Värde</th></tr></thead>
+      <tbody>
+        <tr><td>Förnamn totalt 2020</td><td class="num">{tal(s.fornamn)}</td></tr>
+        <tr><td>Tilltalsnamn 2020</td><td class="num">färre än 10</td></tr>
+        {s.t2000 > 0 && <tr><td>Tilltalsnamn 2000</td><td class="num">{tal(s.t2000)}</td></tr>}
+      </tbody>
+    </table></div>
+    <p class="kalla">Källa: {SCB_KALLA}, folkbokförda 31 december 2020 respektive 2000 (<a href="/om/#scb">om statistiken</a>).</p>
+  </>}
+
+  {baraFornamn && !ren && <>
     <h2>Hur många heter {namn}?</h2>
     <p>{tal(s.fornamn)} personer i Sverige har {namn} bland sina förnamn, men färre än 10 har det som tilltalsnamn – det namn man faktiskt kallas för. {namn} bärs alltså i dag nästan bara som ett av flera förnamn.{s.t2000 > 0 && <> År 2000 hade {tal(s.t2000)} personer {namn} som tilltalsnamn{s.t2000 >= 10 ? ", så antalet har sjunkit under SCB:s gräns sedan dess" : ""}.</>}</p>
     <div class="tabell"><table>
@@ -300,7 +376,33 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
     <p class="kalla">Källa: {SCB_KALLA}. Folkbokförda 31 december 2020 – SCB:s senaste namnstatistik. SCB redovisar inte tilltalsnamn med färre än 10 bärare. <a href="/hur-manga-heter/">Jämför med andra namn</a>.</p>
   </>}
 
-  {harNyf && <>
+  {harNyf && ren && <>
+    <h2>{namn} bland nyfödda</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Nyfödda med tilltalsnamnet {namn}</th><th class="num">Värde</th></tr></thead>
+      <tbody>
+        {nyfSist.x > 0 ? <tr><td>År {nyfSist.ar}</td><td class="num">{tal(nyfSist.x)}</td></tr> : <tr><td>Senast redovisat ({nyfSenast.ar})</td><td class="num">{tal(nyfSenast.x)}</td></tr>}
+        <tr><td>Flest barn ({nyfTopp.ar})</td><td class="num">{tal(nyfTopp.x)}{!(nyfTopp.K && nyfTopp.M) && <>, alla {andelText(nyfTopp)}</>}</td></tr>
+        {tr && <tr><td>Snitt per år 2018–2022</td><td class="num">{tal(Math.round(tr.nu))}</td></tr>}
+        {tr && <tr><td>Snitt per år 2013–2017</td><td class="num">{tal(Math.round(tr.fore))}</td></tr>}
+        {tr && <tr><td>Utveckling</td><td class="num">{tr.ord}</td></tr>}
+        {rangNyf && <tr><td>Bästa placering bland {rangNyf.kon === "K" ? "flickor" : "pojkar"} ({rangNyf.bast.ar})</td><td class="num">{tal(rangNyf.bast.plats)}</td></tr>}
+        {rangNyf && <tr><td>Placering {rangNyf.rader.at(-1).ar}</td><td class="num">{tal(rangNyf.rader.at(-1).plats)} av {tal(rangNyf.rader.at(-1).av)}</td></tr>}
+        {nyare && <tr><td>Placering {nyare.ar} ({nyare.kalla})</td><td class="num">{tal(nyare.plats)}</td></tr>}
+      </tbody>
+    </table></div>
+    <NyfoddaDiagram serie={serie} namn={namn} bildtext={`${namn}: nyfödda per år.`} sammanfattning="Siffror per år" />
+    {rangNyf && rangRader.length >= 2 && <>
+      <h3>Placering bland nyfödda {rangNyf.kon === "K" ? "flickor" : "pojkar"}</h3>
+      <div class="tabell"><table>
+        <thead><tr><th>År</th><th class="num">Placering</th><th class="num">Antal barn</th><th class="num">Namn totalt</th></tr></thead>
+        <tbody>{rangRader.map((r) => <tr><td>{r.ar}</td><td class="num">{tal(r.plats)}</td><td class="num">{tal(r.x)}</td><td class="num">{tal(r.av)}</td></tr>)}</tbody>
+      </table></div>
+    </>}
+    <p class="kalla">Källa: {NYF_KALLA}, 1998–2022{nyare && `; ${nyare.ar}: ${nyare.kalla}`} (<a href="/om/#nyfodda">om statistiken och placeringen</a>).</p>
+  </>}
+
+  {harNyf && !ren && <>
     <h2>{v1 ? `${namn} bland nyfödda` : `Hur populärt är ${namn} bland nyfödda?`}</h2>
     <p>{nyfSenast.ar === nyfSist.ar ? <>{nyfSist.ar} fick {tal(nyfSist.x)} nyfödda tilltalsnamnet {namn}.</> : <>Senast SCB redovisar {namn} bland nyfödda är {nyfSenast.ar}, med {tal(nyfSenast.x)} barn.</>} Flest var det {nyfTopp.ar}, med {tal(nyfTopp.x)} barn{nyfTopp.K && nyfTopp.M ? "" : <>, alla {andelText(nyfTopp)}</>}.
       {tr && <> Under 2018–2022 fick i snitt {tal(Math.round(tr.nu))} barn per år namnet, mot {tal(Math.round(tr.fore))} under 2013–2017 – namnet {tr.ord}.</>}
@@ -322,9 +424,9 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
 
   {bef && befSist && <>
     <h2>{namn} bland de 100 vanligaste namnen</h2>
-    <p>{befForst.ar === 1999 ? <>Redan 1999, det första år SCB:s topplista omfattar, fanns {namn} bland de 100 vanligaste tilltalsnamnen för {bef.kon === "K" ? "kvinnor" : "män"} i Sverige, på plats {tal(befForst.plats)}.</> : <>{namn} kom in bland de 100 vanligaste tilltalsnamnen för {bef.kon === "K" ? "kvinnor" : "män"} år {befForst.ar}, på plats {tal(befForst.plats)}.</>}
+    {!ren && <p>{befForst.ar === 1999 ? <>Redan 1999, det första år SCB:s topplista omfattar, fanns {namn} bland de 100 vanligaste tilltalsnamnen för {bef.kon === "K" ? "kvinnor" : "män"} i Sverige, på plats {tal(befForst.plats)}.</> : <>{namn} kom in bland de 100 vanligaste tilltalsnamnen för {bef.kon === "K" ? "kvinnor" : "män"} år {befForst.ar}, på plats {tal(befForst.plats)}.</>}
       {" "}{befBast.ar !== befForst.ar && <>Högst låg namnet {befBast.ar}, på plats {tal(befBast.plats)}. </>}
-      {befSist.ar === 2021 ? <>År 2021 var {namn} nummer {tal(befSist.plats)} med {tal(befSist.antal)} bärare.</> : <>Sista året på listan var {befSist.ar} (plats {tal(befSist.plats)}); därefter föll namnet ur topp 100.</>}</p>
+      {befSist.ar === 2021 ? <>År 2021 var {namn} nummer {tal(befSist.plats)} med {tal(befSist.antal)} bärare.</> : <>Sista året på listan var {befSist.ar} (plats {tal(befSist.plats)}); därefter föll namnet ur topp 100.</>}</p>}
     <div class="tabell"><table>
       <thead><tr><th>År</th><th class="num">Plats</th><th class="num">Bärare</th></tr></thead>
       <tbody>{bef.rader.filter((r) => BEF_AR.includes(r.ar)).map((r) => <tr><td>{r.ar}</td><td class="num">{r.plats ? tal(r.plats) : "–"}</td><td class="num">{r.antal ? tal(r.antal) : "–"}</td></tr>)}</tbody>
@@ -339,12 +441,44 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
     <ul class="personer">{pers.map((p) => (
       <li><a href={p.url} rel="noopener">{p.titel}</a>{p.beskr && <> – {p.beskr}</>}{p.fodd && <span class="levnad"> ({p.fodd < 0 ? `${-p.fodd} f.Kr.` : p.fodd}{p.dod ? `–${p.dod}` : ""})</span>}</li>
     ))}</ul>
-    {v1
+    {ren ? <p class="kalla">Källa: Wikidata (CC0), hämtad {PERS_HAMTAD} (<a href="/om/#personer">så görs urvalet</a>).</p>
+      : v1
       ? <p class="kalla">Källa: Wikidata (CC0), hämtad {PERS_HAMTAD} – urval av personer med förnamnet {namn} som har en artikel på svenska Wikipedia, ordnade efter antal språkversioner av Wikipedia som har en artikel om dem.</p>
       : <p class="kalla">Urval ur Wikidata (CC0): personer med förnamnet {namn} som har en artikel på svenska Wikipedia, ordnade efter hur många språkversioner av Wikipedia som har en artikel om dem. Hämtad {PERS_HAMTAD}.</p>}
   </>}
 
-  {stav.length > 0 && <>
+  {stav.length > 0 && ren && <>
+    <h2>Stavningar av {namn}</h2>
+    <p>{namn} skrivs också {lista(stav.map((x) => x.namn))}{utan ? <>, och ingen av stavningarna står i almanackan (gemensam dag <a href="/1-januari/">1 januari</a>)</> : <>, som firas på {namn}-dagen den {dt}</>}.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Stavning</th><th class="num">Tilltalsnamn 2020</th><th class="num">Kvinnor</th><th class="num">Nyfödda {nyfSist?.ar ?? 2022}</th></tr></thead>
+      <tbody>
+        <tr><td><strong>{namn}</strong></td><td class="num">{tal(t2020)}</td><td class="num">{s?.tilltal ? `${procent(s.K, s.tilltal)} %` : "–"}</td><td class="num">{nyfSist?.x ? tal(nyfSist.x) : "–"}</td></tr>
+        {stav.map((x) => <tr><td><a href={`#${x.slug}`}>{x.namn}</a></td><td class="num">{tal(x.antal)}</td><td class="num">{x.s?.tilltal ? `${procent(x.s.K, x.s.tilltal)} %` : "–"}</td><td class="num">{x.sen?.ar === (nyfSist?.ar ?? 2022) ? tal(x.sen.x) : "–"}</td></tr>)}
+      </tbody>
+      <tfoot><tr><th scope="row">Sammanlagt</th><td class="num">{tal(t2020 + stav.reduce((s2, x) => s2 + x.antal, 0))}</td><td></td><td></td></tr></tfoot>
+    </table></div>
+    {stav.map((x) => <>
+      <h3 id={x.slug}>Stavningen {x.namn}</h3>
+      <div class="tabell"><table>
+        <tbody>
+          <tr><th scope="row">Namnsdag</th><td>{utan ? "1 januari (gemensam dag)" : `${dt} (${namn}-dagen)`}</td></tr>
+          <tr><th scope="row">Tilltalsnamn 2020</th><td>{tal(x.antal)}{x.kon && <> ({x.kon})</>}</td></tr>
+          {x.s?.fornamn > x.antal && <tr><th scope="row">Förnamn totalt 2020</th><td>{tal(x.s.fornamn)}</td></tr>}
+          {x.s?.t2000 > 0 && <tr><th scope="row">Tilltalsnamn 2000</th><td>{tal(x.s.t2000)}</td></tr>}
+          {x.alder?.total && <tr><th scope="row">Medelålder 2020</th><td>{komma(x.alder.total)} år</td></tr>}
+          {x.sen && <tr><th scope="row">Nyfödda {x.sen.ar}</th><td>{tal(x.sen.x)}</td></tr>}
+          {x.topp && x.topp.ar !== x.sen?.ar && <tr><th scope="row">Flest nyfödda</th><td>{x.topp.ar} ({tal(x.topp.x)})</td></tr>}
+          {x.tr && <tr><th scope="row">Nyfödda, utveckling</th><td>{x.tr.ord} ({tal(Math.round(x.tr.fore))} → {tal(Math.round(x.tr.nu))} per år)</td></tr>}
+          {x.utl.length > 0 && <tr><th scope="row">Namnsdag i andra länder</th><td>{x.utl.slice(0, 3).map((u) => `${u.land} ${dagText(u.datum)}`).join(", ")}</td></tr>}
+          {x.pers.length > 0 && <tr><th scope="row">Kända personer</th><td>{x.pers.map((p, i) => <>{i > 0 && ", "}<a href={p.url} rel="noopener">{p.titel}</a></>)}</td></tr>}
+        </tbody>
+      </table></div>
+    </>)}
+    <p class="kalla">Källa: {SCB_KALLA}, folkbokförda 31 december 2020 och nyfödda 1998–2022; kända personer{stav.some((x) => x.utl.length) && " och namnsdag i andra länder"} från Wikidata (CC0), hämtad {PERS_HAMTAD}.</p>
+  </>}
+
+  {stav.length > 0 && !ren && <>
     <h2>Stavningar av {namn}</h2>
     <p>{utan
       ? <>{namn} skrivs också {lista(stav.map((x) => x.namn))}. Inget av namnen står i almanackan, så alla firas den <a href="/1-januari/">1 januari</a>.</>
@@ -373,17 +507,21 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
   {lik.filter((x) => !stavNamn.has(x.namn) && lankTill(x.namn)).length > 0 && <>
     <h2>Liknande namn och stavningar</h2>
     <ul class="namnchips">{lik.filter((x) => !stavNamn.has(x.namn) && lankTill(x.namn)).map((x) => <li><a href={lankTill(x.namn)}>{x.namn}<small>{x.datum && x.typ !== "utan" ? dagText(x.datum) : "1 januari"}{x.antal ? ` · ${tal(x.antal)}` : ""}</small></a></li>)}</ul>
-    <p class="kalla">Datum = namnsdag (för stavningsvarianter almanacksnamnets dag). Siffran är antal med namnet som tilltalsnamn (SCB 2020).</p>
+    {ren
+      ? <p class="kalla">Källa: namnlängden (datum) och SCB 2020 (antal bärare).</p>
+      : <p class="kalla">Datum = namnsdag (för stavningsvarianter almanacksnamnets dag). Siffran är antal med namnet som tilltalsnamn (SCB 2020).</p>}
   </>}
 
   {former.length > 0 && <>
     <h2>{namn} i andra former och språk</h2>
-    <p>Enligt Wikidata räknas {lista(former.slice(0, 4).map((x) => x.namn))}{former.length > 4 ? " med flera" : ""} som samma namn som {namn}{v1 ? <> – i tabellen antal bärare i Sverige:</> : <>. Så här många i Sverige har formerna som tilltalsnamn:</>}</p>
+    {!ren && <p>Enligt Wikidata räknas {lista(former.slice(0, 4).map((x) => x.namn))}{former.length > 4 ? " med flera" : ""} som samma namn som {namn}{v1 ? <> – i tabellen antal bärare i Sverige:</> : <>. Så här många i Sverige har formerna som tilltalsnamn:</>}</p>}
     <div class="tabell"><table>
       <thead><tr><th>Namn</th><th class="num">Tilltalsnamn 2020</th><th>Namnsdag</th></tr></thead>
       <tbody>{former.map((x) => <tr><td>{lankTill(x.namn) ? <a href={lankTill(x.namn)}>{x.namn}</a> : x.namn}</td><td class="num">{x.antal ? tal(x.antal) : "färre än 10"}</td><td>{x.datum ? <a href={dagHref(x.datum)}>{dagText(x.datum)}</a> : "–"}</td></tr>)}</tbody>
     </table></div>
-    <p class="kalla">Källa: Wikidata (CC0), egenskapen "sägs vara detsamma som", hämtad {WDN_HAMTAD}. Antal: {SCB_KALLA}, folkbokförda 31 december 2020.</p>
+    {ren
+      ? <p class="kalla">Källa: Wikidata (CC0), egenskapen "sägs vara detsamma som", hämtad {WDN_HAMTAD}; antal från {SCB_KALLA}, 2020.</p>
+      : <p class="kalla">Källa: Wikidata (CC0), egenskapen "sägs vara detsamma som", hämtad {WDN_HAMTAD}. Antal: {SCB_KALLA}, folkbokförda 31 december 2020.</p>}
   </>}
 
   {dubbel && <>
@@ -394,10 +532,24 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
       <ul class="namnchips">{d.ovriga.map((x) => <li>{lankTill(x.namn) ? <a href={lankTill(x.namn)}>{x.namn}<small>{tal(x.antal)}</small></a> : <span>{x.namn}<small>{tal(x.antal)}</small></span>}</li>)}</ul>
     </>)}
     {dubbelSida(namn) && <p>Se <a href={dubbelSida(namn)}>alla dubbelnamn med {namn.split("-")[0]}</a>.</p>}
-    <p class="kalla">Antal med namnet som tilltalsnamn: {SCB_KALLA}, folkbokförda 31 december 2020. Bara namn med minst 10 bärare redovisas.</p>
+    {ren
+      ? <p class="kalla">Källa: {SCB_KALLA}, tilltalsnamn 2020.</p>
+      : <p class="kalla">Antal med namnet som tilltalsnamn: {SCB_KALLA}, folkbokförda 31 december 2020. Bara namn med minst 10 bärare redovisas.</p>}
   </>}
 
-  {utl.length > 0 && <>
+  {utl.length > 0 && ren && <>
+    <h2>{namn} i andra länder</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Land</th><th>Namnsdag för {namn}</th></tr></thead>
+      <tbody>
+        <tr><td>Sverige</td><td>{utan ? "saknas (gemensam dag 1 januari)" : typ === "variant" ? `${dt} (${n.namn}-dagen)` : dt}</td></tr>
+        {utl.map((x) => <tr><td>{x.land}</td><td>{utlDag(x)}{!utan && x.datum.includes(k) && " (samma dag som i Sverige)"}</td></tr>)}
+      </tbody>
+    </table></div>
+    <p class="kalla">Källa: Wikidata (CC0), egenskapen namnsdag (P1750) för förnamnet {namn}, hämtad {WDD_HAMTAD} (<a href="/om/#andra-lander">om namnsdagar i andra länder</a>).</p>
+  </>}
+
+  {utl.length > 0 && !ren && <>
     <h2>Har {namn} namnsdag i andra länder?</h2>
     <p>{utlText}</p>
     <div class="tabell"><table>
@@ -416,7 +568,23 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
       : <>{a.ar}: {namn} togs bort från den {dagText(a.datum)}.</>}</li>)}</ul>
   </>}
 
-  {(utan || typ === "variant") && <>
+  {(utan || typ === "variant") && ren && <>
+    <h2>Varför saknas {namn} i almanackan?</h2>
+    <div class="tabell"><table>
+      <tbody>
+        {almJmf && <tr><th scope="row">Bärare jämfört med almanackans namn</th><td>fler än {tal(almJmf.farre)} av {tal(almJmf.av)}</td></tr>}
+        {almGrannar.length > 0 && <tr><th scope="row">Närmaste almanacksnamn i antal</th><td>{almGrannar.map((x, i) => <>{i > 0 && ", "}<a href={namnHref(x.namn)}>{x.namn}</a> {tal(x.antal)} (<a href={dagHref(x.datum)}>{dagText(x.datum)}</a>)</>)}</td></tr>}
+        {nyaSenast.length > 0 && t2020 > 0 && (() => { const lagre = nyaSenast.filter((x) => x.antal < t2020); return <tr><th scope="row">Nya namn {senasteAndr}</th><td>{lagre.length === nyaSenast.length ? <>fler än alla {nyaSenast.length}</> : lagre.length ? <>fler än {lagre.length} av {nyaSenast.length}</> : <>färre än alla {nyaSenast.length}</>}</td></tr>; })()}
+        <tr><th scope="row">Senaste ändring av almanackan</th><td>{senasteAndr} (<a href="/nya-namn/">nya namn</a>)</td></tr>
+        {delar.length > 0 && <tr><th scope="row">Delar med namnsdag</th><td>{delar.map((x, i) => <>{i > 0 && ", "}<a href={namnHref(x.namn)}>{x.namn}</a> <a href={dagHref(x.datum)}>{dagText(x.datum)}</a></>)}</td></tr>}
+        {formerAlm.length > 0 && !delar.length && <tr><th scope="row">Samma namn i almanackan (Wikidata)</th><td>{formerAlm.map((x, i) => <>{i > 0 && ", "}<a href={namnHref(x.namn)}>{x.namn}</a> <a href={dagHref(x.datum)}>{dagText(x.datum)}</a></>)}</td></tr>}
+        <tr><th scope="row">Mer om namn utan dag</th><td><a href="/namn-utan-namnsdag/#varfor">Namn utan namnsdag</a></td></tr>
+      </tbody>
+    </table></div>
+    <p class="kalla">Källa: namnlängden enligt Isof och {SCB_KALLA}, tilltalsnamn 2020{formerAlm.length > 0 && !delar.length && `; samma namn enligt Wikidata (CC0), hämtad ${WDN_HAMTAD}`}.</p>
+  </>}
+
+  {(utan || typ === "variant") && !ren && <>
     <h2>Varför saknas {namn} i almanackan?</h2>
     {almJmf && <p>Med {tal(t2020)} bärare enligt SCB har {namn} fler än {tal(almJmf.farre)} av almanackans {tal(almJmf.av)} namn{almJmf.farre > almJmf.av / 2 ? " – alltså fler än hälften" : ""}. <a href="/namn-utan-namnsdag/#varfor">Därför saknas många vanliga namn i almanackan</a>.</p>}
     {nyaSenast.length > 0 && t2020 > 0 && (() => { const lagre = nyaSenast.filter((x) => x.antal < t2020); return <p>{lagre.length === nyaSenast.length ? <>{namn} ({tal(t2020)}) har fler bärare än alla de {nyaSenast.length} namn som får namnsdag från {senasteAndr}, även {nyaSenast[0].namn} ({tal(nyaSenast[0].antal)}).</> : lagre.length ? <>{namn} ({tal(t2020)}) har fler bärare än {lagre.length} av de {nyaSenast.length} namn som får namnsdag från {senasteAndr}, till exempel {lagre[0].namn} ({tal(lagre[0].antal)}).</> : <>{namn} ({tal(t2020)}) har färre bärare än alla de {nyaSenast.length} namn som får namnsdag från {senasteAndr}; {nyaSenast.at(-1).namn} har minst av dem ({tal(nyaSenast.at(-1).antal)}).</>} <a href="/nya-namn/">Nya namn i almanackan</a>.</p>; })()}
@@ -434,7 +602,9 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
     {grannar.length > 0 && <>
       <h2>Andra vanliga namn utan namnsdag</h2>
       <ul class="namnchips">{grannar.map((x) => <li><a href={utanHref(x)}>{x.namn}<small>{tal(x.antal)}</small></a></li>)}</ul>
-      <p><a href="/namn-utan-namnsdag/">Alla {UTAN_NAMNSDAG.length} vanliga namn som saknar namnsdag</a> · <a href="/1-januari/">Namnsdag 1 januari</a> · <a href="/">Namnsdag idag</a></p>
+      {ren
+        ? <p><a href="/namn-utan-namnsdag/">Namn utan namnsdag</a> · <a href="/1-januari/">1 januari</a></p>
+        : <p><a href="/namn-utan-namnsdag/">Alla {UTAN_NAMNSDAG.length} vanliga namn som saknar namnsdag</a> · <a href="/1-januari/">Namnsdag 1 januari</a> · <a href="/">Namnsdag idag</a></p>}
     </>}
   </> : <>
     <h2>Namnsdagar runt {dt}</h2>
@@ -449,7 +619,7 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
     <p><a href={manadHref(m)}>Alla namnsdagar i {MANADER[m - 1]}</a> · <a href="/alla-namn/">Alla namn A–Ö</a> · <a href="/">Namnsdag idag</a></p>
   </>}
 
-  <Faq fragor={fragor} />
+  {!ren && <Faq fragor={fragor} />}
 
   <script slot="skript" is:inline>
     (() => {

@@ -1,0 +1,152 @@
+---
+// Samlingssida "Parkering i Sälen" (SEO-plan 3.2, spår B). Sökfrågan "parkering sälen" spreds i Search Console över
+// åtta adressidor på plats 21–36. Fakta från Aimo Parks anläggningssidor (som sköter SkiStars parkeringar), SkiStars
+// egna sidor och parkerings-PDF, Malung-Sälens kommun och Scandinavian Mountains Airport, alla lästa 2026-12-02.
+// Inga priser utan källa. Listan och kartan kommer från samma data som resten av sajten (SAMLINGAR i site.js).
+import Layout from "@natverk/core/Layout.astro";
+import Annons from "@natverk/core/Annons.astro";
+import Faq from "@natverk/core/Faq.astro";
+import Karta from "../../../components/Karta.astro";
+import Metod from "../../../components/Metod.astro";
+import SamlingLista from "../../../components/SamlingLista.astro";
+import { SITE, KAT, UPPDATERAD, SAMLINGAR, SEO } from "../../../site.js";
+import { prisText, TYP, tal } from "../../../fakta.js";
+import { avstandKm, kmText } from "@natverk/core/katalog.js";
+
+const s = SAMLINGAR.find((x) => x.slug === "parkering-salen");
+const k = s.k;
+const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
+const seo = SEO[s.href] ?? {};
+const hitta = (slug) => s.enheter.find(({ e }) => e.slug === slug)?.e;
+const omr = [
+  { namn: "Lindvallen", e: hitta("skistar-salen-lindvallen"), automat: "Experiumtorget och Gustavtorget Övre", extra: "Zon 1982 mellan Söderåsen och Expressvägen: fri med digital biljett i högst 3 dygn. Zon 1978 vid Gustav grill & bar: 1 timme fri 09–16." },
+  { namn: "Högfjället", e: hitta("skistar-salen-hogfjallet"), automat: "–", extra: "Zon 1976 vid Högfjällshotellets stora parkering: 6 timmar fri 09–16. Zon 1979 vid Sälens fjällkyrka: 1 timme fri 09–21." },
+  { namn: "Tandådalen", e: hitta("skistar-salen-tandadalen"), automat: "Tandådalstorget", extra: "Zon 1983: fri med digital biljett i högst 3 dygn. Zon 1977 Östra Tandådalen: husbil 150 kr per natt 16–09." },
+  { namn: "Hundfjället", e: hitta("skistar-salen-hundfjallet"), automat: "Hundfjällstorget (Hundfjällsvägen 16)", extra: "Zon 1983: fri med digital biljett i högst 3 dygn. Zon 1980 vid skidhyran på Hundfjällstorget: 30 minuter fri 09–16." },
+];
+const ski = omr.filter((o) => o.e);
+const summa = ski.reduce((a, o) => a + (o.e.verifierad?.platser ?? o.e.extra?.kapacitet ?? 0), 0);
+const storst = [...ski].sort((a, b) => (b.e.verifierad?.platser ?? 0) - (a.e.verifierad?.platser ?? 0))[0];
+const lv = ski[0].e;
+const avst = (a, b) => kmText(avstandKm(a, b));
+const punkter = s.enheter.filter(({ e }) => e.lat != null).map(({ e }) => ({ namn: e.namn, lat: e.lat, lon: e.lon, href: e.egenSida ? e.href : `#${e.slug}`, rad: prisText(e) ?? TYP[e.typ] }));
+const rader = [...s.enheter].sort((a, b) => (b.e.egenSida - a.e.egenSida) || ((b.e.verifierad?.platser ?? b.e.extra?.kapacitet ?? 0) - (a.e.verifierad?.platser ?? a.e.extra?.kapacitet ?? 0)));
+const vag = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`;
+
+const titel = seo.titel ?? "Parkering i Sälen – gratiszon, betalzon och alla p-platser";
+const svar = `I Sälenfjällen parkerar du på SkiStars ytor, som Aimo Park sköter. <strong>Gratiszonen (zonkod 2400) kostar inget</strong> men kräver en digital biljett i Aimo-appen. I <strong>betalzonen (zonkod 1975)</strong> är första timmen fri med biljett och sedan kostar det 25 kr i timmen eller 95 kr för dagen, alla dagar 09–16. Lindvallen, Högfjället, Tandådalen och Hundfjället har tillsammans ${tal(summa)} platser enligt Aimo Park. Ungefär hälften är gratis enligt SkiStar.`;
+
+const fragor = [
+  { fraga: "Är det gratis att parkera i Sälen?", svar: "Ja, på ungefär hälften av platserna enligt SkiStar: i gratiszonen (zonkod 2400) står du gratis men måste registrera en digital biljett i Aimo-appen. I betalzonen (zonkod 1975) är första timmen fri med biljett. Står bilen längre kostar det 25 kr i timmen från första timmen, eller 95 kr för dagen 09–16." },
+  { fraga: "Vad är en digital biljett?", svar: "En gratis registrering av bilen i Aimo-appen med zonkoden som står på skylten. Den visar att bilen står där med rätt. I SkiStars parkerings-PDF står att du laddar ner Aimo-appen och registrerar dig där. Där det bara står en P-skylt utan zonkod behövs ingen incheckning och du får stå gratis i högst 24 timmar." },
+  { fraga: "Hur länge får man stå på samma plats?", svar: "Det beror på zonen. Tredygnszonerna (1982 i Lindvallen och 1983 i Tandådalen och Hundfjället) tillåter högst 3 dygn. Vid restauranger och skidhyror gäller 30 minuter till 6 timmar. Västsidan 80 har en 7-dygnstaxa på 500 kr. Vissa parkeringar har nattförbud för snöröjningen." },
+  { fraga: "Gäller SkiStar All för parkeringen?", svar: "Ja, för vuxen- och seniorkort. SkiStar All Winter, Summer och Year ger gratis parkering i betalzonen 1975 under de avgiftsbelagda timmarna. Du registrerar registreringsnumret på Min sida hos SkiStar under Bokningar, och behöver då inte registrera i Aimo. Winter 2026/27 gäller till 4 maj 2027." },
+  { fraga: "Var får husbilar stå i Sälen?", svar: "Bara på anvisade platser. Lindvallen har nära 40 ställplatser med eluttag ungefär 500 meter från Experium, där elen betalas separat och ekipage över 10 meter inte får plats. Vid Östra Tandådalstorget finns nattplatser i zon 1977 för 150 kr per natt 16–09. Dagparkeringarna vid torgen är inte för husbilar nattetid." },
+  { fraga: "Kan man ladda elbilen i Sälen?", svar: "Ja, men bara vid laddstationer. Kommunen listar laddstationer bland annat i Lindvallen, Högfjällshotellet, Tandådalen, Hundfjället, Stöten, Kläppen, Sälens by och vid flygplatsen. SkiStar förbjuder laddning i vanliga uttag och motorvärmaruttag vid sina boenden." },
+  { fraga: "Vad kostar parkeringen vid Sälens flygplats?", svar: "Ingenting. Scandinavian Mountains Airport skriver att parkeringen vid terminalen är gratis så länge du flyger till eller från flygplatsen, och att du får stå hur länge du vill. Där finns platser för rörelsehindrade och laddare (typ 2, 22 kW) som betalas via Waybler." },
+];
+const kallor = [
+  { namn: "Aimo Park – parkering i Sälen", url: "https://www.aimopark.se/stader/salen/", datum: "2026-12-02" },
+  ...ski.map((o) => ({ namn: `Aimo Park – ${o.e.namn}`, url: o.e.verifierad?.kalla_url ?? o.e.webb, datum: "2026-12-02" })),
+  { namn: "SkiStar – Parkering i Sälen", url: "https://www.skistar.com/sv/vara-skidorter/salen/vinter-i-salen/resan-hit/resa-med-bil/parkering/", datum: "2026-12-02" },
+  { namn: "SkiStar – Viktig parkeringsinformation i Sälen (PDF)", url: "https://www.skistar.com/contentassets/8da2021a501b48f98fd25bc98c95c0e2/viktig-parkeringsinformation-salen_se.pdf", datum: "2026-12-02" },
+  { namn: "SkiStar – Gratis parkering med SkiStar All", url: "https://www.skistar.com/sv/boende/parkering/gratis-parkering-med-skistar-all", datum: "2026-12-02" },
+  { namn: "SkiStar – Husbil i Sälen", url: "https://www.skistar.com/sv/resetyper/med-husvagn-och-husbil/med-husvagn-och-husbil-i-salen/", datum: "2026-12-02" },
+  { namn: "SkiStar – Ladda elbil i Sälen", url: "https://www.skistar.com/sv/vara-skidorter/salen/vinter-i-salen/servicetjanster/laddning-av-elbil-salen/", datum: "2026-12-02" },
+  { namn: "SkiStar – Skidbuss i Sälen", url: "https://www.skistar.com/sv/vara-skidorter/salen/vinter-i-salen/servicetjanster/skidbuss/", datum: "2026-12-02" },
+  { namn: "Malung-Sälens kommun – Parkering", url: "https://malung-salen.se/gator-trafik-och-service/trafik-vagar-och-gator/parkering", datum: "2026-12-02" },
+  { namn: "Malung-Sälens kommun – Laddstationer elfordon", url: "https://malung-salen.se/gator-trafik-och-service/trafik-vagar-och-gator/laddstationer-elfordon", datum: "2026-12-02" },
+  { namn: "Scandinavian Mountains Airport – Parkering", url: "https://scandinavianmountains.se/flygplatsen/parkering", datum: "2026-12-02" },
+  { namn: "Öppna kartdata", url: "/datakallor/" },
+];
+const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: k.namn, href: k.href }, { namn: s.namn, href: s.href }];
+---
+<Layout site={SITE} titel={titel}
+  beskrivning={seo.beskrivning ?? `Parkering i Sälen: gratiszon med digital biljett, betalzon 25 kr/tim 09–16, ${tal(summa)} platser i Lindvallen, Högfjället, Tandådalen och Hundfjället. ✓ Husbil ✓ Laddning ✓ Flyg`}
+  smulor={smulor} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Hitta parkering i Sälen", href: "#lista" }, sekundar: { text: "Vägbeskrivning", href: vag }, status: "Gratiszon · betalzon 25 kr/tim 09–16" }}>
+  <h1>{seo.h1 ?? "Parkering i Sälen – zoner, priser och var du får stå"}</h1>
+  <p class="svar" set:html={svar} />
+  <nav class="lank-rad" aria-label="Hoppa till"><a href="#zoner">Zoner</a><a href="#omraden">Områdena</a><a href="#gratis">Gratis</a><a href="#langtid">Flera dygn</a><a href="#husbil">Husbil</a><a href="#elbil">Elbil</a><a href="#lista">Alla parkeringar</a></nav>
+
+  <h2 id="zoner">Zonerna i Sälenfjällen</h2>
+  <p>Skylten vid varje parkering har en zonkod. Koden avgör om platsen är gratis, hur länge du får stå och om du betalar. Samma koder gäller i alla fyra SkiStar-områdena.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Zon</th><th>Tid</th><th>Pris</th><th>Längsta tid</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">2400 Gratiszon</th><td>Dygnet runt</td><td>Gratis med digital biljett</td><td>Anges inte</td></tr>
+      <tr><th scope="row">1975 Betalzon</th><td>Alla dagar 09–16</td><td>Första timmen fri, sedan 25 kr/tim från start eller 95 kr/dag</td><td>Anges inte</td></tr>
+      <tr><th scope="row">1982 och 1983 Tredygnszon</th><td>Dygnet runt</td><td>Gratis med digital biljett</td><td>3 dygn</td></tr>
+      <tr><th scope="row">1976 Högfjällshotellet</th><td>09–16</td><td>Gratis med digital biljett</td><td>6 timmar</td></tr>
+      <tr><th scope="row">1979 Sälens fjällkyrka</th><td>09–21</td><td>Gratis med digital biljett</td><td>1 timme</td></tr>
+      <tr><th scope="row">1978 Gustav grill &amp; bar</th><td>09–16</td><td>Gratis med digital biljett</td><td>1 timme</td></tr>
+      <tr><th scope="row">1980 Hundfjällstorget, skidhyra</th><td>09–16</td><td>Gratis med digital biljett</td><td>30 minuter</td></tr>
+      <tr><th scope="row">1977 Östra Tandådalen, husbil</th><td>16–09</td><td>150 kr per natt</td><td>–</td></tr>
+    </tbody>
+  </table></div>
+  <p class="kalla">Källa: Aimo Parks sidor för Lindvallen, Högfjället, Tandådalen och Hundfjället, lästa 2 december 2026. SkiStar skriver att maxtaxan i betalzonen varierar under året och syns i automaten och appen.</p>
+  <p>Betalzonen är till för dagbesökare vid liftarna. Där räknas avgiften från första timmen om bilen står kvar längre än den fria timmen. Du betalar i Aimo-appen, med SMS eller i någon av automaterna vid Experiumtorget, Gustavtorget Övre, Tandådalstorget och Hundfjällstorget.</p>
+
+  <h2 id="omraden">Parkering i Lindvallen, Högfjället, Tandådalen och Hundfjället</h2>
+  <p>{storst.namn} har flest platser, {tal(storst.e.verifierad?.platser)}. Avstånden nedan är fågelvägen från Lindvallens parkering vid Söderåstorget.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Område</th><th class="num">Platser</th><th>Automat</th><th class="num">Från Lindvallen</th></tr></thead>
+    <tbody>{ski.map((o) => <tr><th scope="row"><a href={o.e.href}>{o.namn}</a></th><td class="num">{tal(o.e.verifierad?.platser ?? o.e.extra?.kapacitet)}</td><td>{o.automat}</td><td class="num">{o.e === lv ? "–" : avst(lv, o.e)}</td></tr>)}</tbody>
+  </table></div>
+  {ski.map((o) => <>
+    <h3><a href={o.e.href}>{o.namn}</a></h3>
+    <p>{o.extra} Adress enligt Aimo Park: {o.e.gatuadress}.</p>
+  </>)}
+  <p>Mellan områdena går SkiStars skidbuss, som är gratis med giltigt SkiPass. Tidtabellen för 2026/27 var inte publicerad den 2 december 2026. Från Högfjället går en transportlift till Lindvallen och från Tandådalen transportliftar till Hundfjället, så den som åker skidor mellan dem behöver inte flytta bilen.</p>
+  <p>Sälfjällstorget vid Curt Ewerts väg har 50 platser i gratiszonen och är bara till för korttidsparkering enligt Aimo Park. Bussar parkerar i Lindvallen vid Söderåstorget eller på östra sidan av Hemfjällsvägen, i Tandådalen längs Kalvtjärnsvägen och i Hundfjället mitt på Myrparkeringen.</p>
+
+  <Annons plats="samling-1" />
+
+  <h2 id="gratis">Så parkerar du gratis i Sälen</h2>
+  <ul>
+    <li><strong>Välj gratiszonen.</strong> SkiStar anger att ungefär hälften av platserna är gratis: i Lindvallen vid Experium och på Gustavstorget (övre), på Tandådalens stora parkering och i Hundfjället. Registrera den digitala biljetten med zonkod 2400.</li>
+    <li><strong>Kortare ärenden.</strong> Vid skidhyra, butik eller restaurang är kortare parkering ofta gratis, men du måste checka in i Aimo-appen. Står det "30 min" på skylten checkar du in och efter det blir det betalparkering.</li>
+    <li><strong>Bara P-skylt.</strong> Där skylten saknar zonkod behövs ingen incheckning, och du får stå gratis i högst 24 timmar enligt SkiStar.</li>
+    <li><strong>SkiStar All.</strong> Vuxen- och seniorkort ger gratis parkering i betalzonen 1975 under avgiftstiden. Registrera bilen på Min sida hos SkiStar. Ungdomskort ingår inte.</li>
+  </ul>
+  <p class="kalla">Källa: SkiStar, parkeringssidan, parkerings-PDF:en och sidan om SkiStar All, lästa 2 december 2026.</p>
+
+  <h2 id="langtid">Parkera flera dygn i Sälen</h2>
+  <p>Bor du i stugan hela veckan står bilen normalt på boendets egen parkering. Ska den stå på SkiStars ytor gäller zonerna. Tredygnszonerna (1982 och 1983) är gratis med digital biljett i högst 3 dygn. Längre än så finns följande alternativ i vår data från Aimo Park:</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Parkering</th><th>Taxa enligt Aimo Park</th><th class="num">Platser</th></tr></thead>
+    <tbody>
+      {["skistar-salen-vastsidan-80", "husmossvagen-8-fjallvagen-8-salen", "brf-solbacken-salen", "torggallerian-1-garage-salen"].map(hitta).filter(Boolean).map((e) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : <a href={`#${e.slug}`}>{e.namn}</a>}</td><td>{(e.extra?.taxa ?? "").split(/;\s*/).map((y) => y.trim()).filter((y) => y && !/^Alla dagar 00-24:?$/.test(y) && y !== "Torggallerian 1, garage").join(", ").replace(/:,\s*/g, ": ").replace(/ - /g, ": ")}</td><td class="num">{e.extra?.kapacitet ?? "–"}</td></tr>)}
+    </tbody>
+  </table></div>
+  <p>Västsidan 80 har en veckotaxa på 500 kr för 7 dygn. Brf Solbacken i Tandådalen är en bostadsrättsförenings parkering som Aimo Park hyr ut per timme och dygn. Torggallerian 1 är ett garage med 21 platser där de första 2 timmarna är fria med digital biljett om du kommer 08–22. Observera att vissa parkeringar har nattförbud för snöröjning, enligt SkiStar.</p>
+
+  <h2 id="husbil">Husbil och husvagn</h2>
+  <p>Husbilar och husvagnar får bara stå på anvisade platser. I Lindvallen finns nära 40 ställplatser cirka 500 meter från Experium. Alla har eluttag, men elen ingår inte och betalas på plats med kort eller app. Ekipage längre än 10 meter får inte plats. Vid Östra Tandådalstorget finns ett begränsat antal nattplatser i zon 1977 för 150 kr per natt mellan 16 och 09, som betalas i Aimo-appen. På dagparkeringarna vid torgen får husbilar inte stå nattetid, eftersom de är i vägen för snöröjning och sandning.</p>
+  <p class="kalla">Källa: SkiStar, Husbil i Sälen, och Aimo Park, Skistar Sälen Tandådalen, lästa 2 december 2026.</p>
+
+  <h2 id="elbil">Ladda elbilen</h2>
+  <p>Malung-Sälens kommun listar laddstationer i Kläppen, Sälens by (Sälengallerian), vid Hemfjällsvägen, i Lindvallen, vid Gammelgården, Högfjällshotellet, i Tandådalen, Hundfjället, Stöten och vid Scandinavian Mountains Airport. Kommunen anger inte antal laddpunkter eller pris. Aimo Park anger laddning vid ICA Högfjället och Mitt i Stöten. SkiStar skriver att elbilen bara får laddas vid laddstationer, aldrig i vanliga uttag eller motorvärmaruttag vid boendena.</p>
+
+  <h2>Flyg till Sälen: parkering vid Scandinavian Mountains Airport</h2>
+  <p>Parkeringen ligger direkt vid terminalen och är gratis för den som flyger till eller från flygplatsen, oavsett hur länge bilen står. Där finns platser för rörelsehindrade och laddare under tak (typ 2, 22 kW) som betalas via Waybler.</p>
+
+  <h2>Felparkering och kontrollavgift</h2>
+  <p>På SkiStars ytor är det Aimo Park som kontrollerar, och en avgift där är en kontrollavgift på privat mark. Beloppet står på skylten; Aimo Parks sidor för Sälen anger det inte. På kommunens gator är felparkeringsavgiften 400 kr, och 600 kr på en plats för rörelsehindrade. Kommunen skriver att det mesta av parkeringen i kommunen är gratis. Skillnaden mellan avgifterna förklaras i <a href="/guider/parkeringsbot-eller-kontrollavgift/">parkeringsbot eller kontrollavgift</a>.</p>
+
+  <h2>Bilresan till Sälen</h2>
+  <p>SkiStar anger att det är ungefär 400 km från Stockholm, 460 km från Göteborg och 740 km från Malmö, och uppmanar alla att kolla väder och väglag innan avresan. Den mest belastade tiden på parkeringarna är dagtid när liftarna är öppna, och det är då betalzonens avgift gäller.</p>
+
+  <h2 id="alla">Alla parkeringar i Sälenfjällen</h2>
+  <SamlingLista rader={rader} />
+  <p class="kalla">Pris och platser enligt Aimo Park och öppna kartdata. Rader utan länk saknar egen sida.</p>
+
+  <h2>Karta över parkeringarna i Sälen</h2>
+  <Karta punkter={punkter} id="salen" />
+
+  <Faq fragor={fragor} rubrik="Vanliga frågor om parkering i Sälen" />
+
+  <h2>Mer om parkering i {k.namn}</h2>
+  <p><a href={k.href}>Parkering i {k.namn}</a> listar alla {k.enheter.length} parkeringar i kommunen, även i Malung. Om <a href="/guider/p-skiva/">p-skiva</a> och <a href="/guider/parkeringsappar/">parkeringsappar</a> finns egna guider.</p>
+  <Metod kallor={kallor} />
+</Layout>

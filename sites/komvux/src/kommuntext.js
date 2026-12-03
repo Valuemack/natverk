@@ -88,7 +88,8 @@ function elever(k, rad, lan) {
     const n = varNte(fa);
     ut.push(fa >= 40 ? `Hela ${pc(fa)} av eleverna på gymnasial nivå kom från andra kommuner, så utbildningen i ${k.namn} används av många som bor på annat håll.`
       : fa >= 27 ? `${n ? `Ungefär ${n} elev` : `En stor andel`} på gymnasial nivå kom från en annan kommun (${pc(fa)}), fler än i riket (${pc(RK.andel_fran_annan_kommun_gymnasial)}).`
-      : fa >= RK.andel_fran_annan_kommun_gymnasial ? `Andelen elever från andra kommuner, ${pc(fa)}, ligger strax över riksnivån på ${pc(RK.andel_fran_annan_kommun_gymnasial)}.`
+      : fa === RK.andel_fran_annan_kommun_gymnasial ? `Andelen elever från andra kommuner är exakt densamma som i riket, ${pc(fa)}.`
+      : fa > RK.andel_fran_annan_kommun_gymnasial ? `Andelen elever från andra kommuner, ${pc(fa)}, ligger strax över riksnivån på ${pc(RK.andel_fran_annan_kommun_gymnasial)}.`
       : fa >= 14 ? `${n ? `Ungefär ${n} elev på gymnasial nivå` : `${pc(fa)} av eleverna på gymnasial nivå`} hade en annan hemkommun${n ? ` (${pc(fa)})` : ""}, något färre än i riket.`
       : fa >= 9 ? `Få elever kommer utifrån: ${pc(fa)} av dem på gymnasial nivå hade en annan hemkommun.`
       : fa >= 5 ? `Ytterst få elever på gymnasial nivå, ${pc(fa)}, kom från en annan kommun.`
@@ -127,7 +128,7 @@ function distans(k, rad, lan) {
       : dg > d + 5 ? `På grundläggande nivå är distans ännu vanligare, ${pc(dg)}.`
       : dg < d / 2 ? `På grundläggande nivå är andelen betydligt lägre, ${pc(dg)}.`
       : null);
-    if (d > 0 && d < r * 0.5) ut.push("Vill du läsa på distans är det därför klokt att fråga kommunens studievägledare vilka kurser som går att läsa så.");
+
   }
   const a = rad.kv.andel_annan_anordnare_gymnasial, ra = RK.andel_annan_anordnare_gymnasial;
   if (a != null) {

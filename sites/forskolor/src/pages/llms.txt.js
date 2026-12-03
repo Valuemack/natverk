@@ -6,7 +6,7 @@ export function GET() {
   const rader = [
     `# ${SITE.visningsnamn}`, "", `> ${SITE.beskrivning}`, "",
     `Uppdaterad: ${UPPDATERAD}. ${KAT.enheter.length} ${ORD.plur} i ${KAT.kommuner.length} kommuner. ${KALLA}`, "",
-    "## Guider", `- [Alla guider](${SITE.url}/guider/)`, ...GUIDER.map((g) => `- [${g.namn}](${SITE.url}${g.href}): ${g.text}`), `- [Jämför kommuner](${SITE.url}/jamfor/): barngrupper och förskollärare i alla kommuner`, "",
+    "## Guider", ...GUIDER.map((g) => `- [${g.namn}](${SITE.url}${g.href}): ${g.text}`), `- [Jämför kommuner](${SITE.url}/jamfor/): barngrupper och förskollärare i alla kommuner`, "",
     "## Län", ...KAT.lan.map((l) => `- [${l.namn}](${SITE.url}${l.href}): ${l.antal} ${ORD.plur}`), "",
     "## Största kommunerna", ...storst.map((k) => `- [${k.namn}](${SITE.url}${k.href}): ${k.enheter.length} ${ORD.plur}`), "",
     `- [Om och källor](${SITE.url}/om/)`,

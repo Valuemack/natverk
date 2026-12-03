@@ -282,6 +282,12 @@ export function rakna(lista, nyckel) {
 const KORT = { mon: "mån", tue: "tis", wed: "ons", thu: "tors", fri: "fre", sat: "lör", sun: "sön" };
 /** Kompakt veckosammanfattning: "mån–fre 08–19, lör 10–15, sön stängt". null om tider saknas. */
 export function veckoSammanfattning(oppettider) {
+  const g = veckoGrupper(oppettider);
+  return g ? g.join(", ") : null;
+}
+
+/** Samma som veckoSammanfattning men som lista med en post per dagsgrupp ("mån–fre 8–17", "lör 10–14"). */
+export function veckoGrupper(oppettider) {
   if (!oppettider) return null;
   const texter = DAGAR.map((d) => ({ d, t: dagText(oppettider[d]) }));
   if (texter.every((x) => x.t === "–")) return null;
@@ -291,8 +297,7 @@ export function veckoSammanfattning(oppettider) {
     if (g && g.t === x.t) g.till = x.d; else grupper.push({ fran: x.d, till: x.d, t: x.t });
   }
   return grupper.filter((g) => g.t !== "–")
-    .map((g) => `${KORT[g.fran]}${g.till !== g.fran ? `${DAGAR.indexOf(g.till) - DAGAR.indexOf(g.fran) > 1 ? "–" : ", "}${KORT[g.till]}` : ""} ${g.t.toLowerCase()}`)
-    .join(", ");
+    .map((g) => `${KORT[g.fran]}${g.till !== g.fran ? `${DAGAR.indexOf(g.till) - DAGAR.indexOf(g.fran) > 1 ? "–" : ", "}${KORT[g.till]}` : ""} ${g.t.toLowerCase()}`);
 }
 
 /** Kompakt lista för klientens "Hitta närmaste" (/narmaste.json). */

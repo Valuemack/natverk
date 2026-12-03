@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { laddaKatalog } from "@natverk/core/katalog.js";
 import { grindUnderlag, harEgenSida, kommunHarSida } from "./grind.js";
+import { BEHALL_BUTIKER, SLA_IHOP_KOMMUNER } from "./sammanslagning.js";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -36,11 +37,21 @@ export const KAT = laddaKatalog("data/butiker.json", {
   }; },
 });
 
-// Kommuner som inte klarar grinden (src/grind.js) får ingen egen sida: deras butiker visas på länssidan,
-// och alla länkar (kommunens och butikernas href) pekar dit. KAT.kommuner innehåller fortfarande alla kommuner
+// Sammanslagningen 2026-12-03 (src/sammanslagning.js): butikssidor utan egen efterfrågan blir kort med ankare på
+// kommunsidan, och tunna kommunsidor utan visningar blir avsnitt på länssidan.
+for (const e of KAT.enheter) {
+  if (!e.egenSida || BEHALL_BUTIKER.has(`/${e.kommunSlug}/${e.slug}/`)) continue;
+  e.egenSida = false;
+  e.href = `/${e.kommunSlug}/#${e.slug}`;
+}
+
+// Kommuner som inte klarar grinden (src/grind.js) eller som slagits ihop får ingen egen sida: deras butiker visas på
+// länssidan, och alla länkar (kommunens och butikernas href) pekar dit. KAT.kommuner innehåller fortfarande alla kommuner
 // (för grannkommuner och statistik); KAT.sidKommuner är de som har en sida.
 for (const k of KAT.kommuner) {
-  k.harSida = kommunHarSida(k);
+  k.harSida = kommunHarSida(k) && !SLA_IHOP_KOMMUNER.has(k.slug);
+  // En butik kan inte ha egen sida under en kommun som saknar sida.
+  if (!k.harSida) for (const e of k.enheter) e.egenSida = false;
   if (k.harSida) continue;
   const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
   k.href = `${lan.href}#${k.slug}`;
@@ -62,7 +73,7 @@ export const SITE = {
   beskrivning: "Alla loppisar, second hand-butiker och Kupan i Sverige med adress och öppettider – hitta loppis nära dig. Uppdateras varje natt.",
   organisation: "loppisar.nu",
   farg: "#9a4b14",
-  meny: [{"namn":"Guider","href":"/guider/"},{"namn":"Välgörenhet","href":"/valgorenhet/"},{"namn":"Alla län","href":"/#lan"},{"namn":"Om","href":"/om/"}],
+  meny: [{"namn":"Guider","href":"/guider/"},{"namn":"Välgörenhet","href":"/guider/valgorenhet-vart-gar-pengarna/"},{"namn":"Alla län","href":"/#lan"},{"namn":"Om","href":"/om/"}],
   sidfot: [
     { namn: "Om loppisar.nu", href: "/om/" },
     { namn: "Källor och metod", href: "/om/#kallor" },

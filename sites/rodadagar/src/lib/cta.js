@@ -3,6 +3,7 @@
 import { kort, veckodag } from "@natverk/core/datum.js";
 import { nastaHelgdag } from "./helgdagar.js";
 import { IDAG, AR } from "../site.js";
+import { klamHref } from "./sammanslagning.js";
 
 export const icsHref = (ar) => `/kalender/roda-dagar-${ar}.ics`;
 
@@ -21,7 +22,7 @@ export const ctaAr = (ar = AR, status = nastaRod()) => ({
 /** På årssidan själv: kalenderfilen först, sedan klämdagarna samma år. */
 export const ctaArsida = (ar) => ({
   huvud: { text: `Lägg till röda dagar ${ar} i kalendern`, href: icsHref(ar) },
-  sekundar: { text: `Klämdagar ${ar}`, href: `/klamdagar/${ar}/` },
+  sekundar: { text: `Klämdagar ${ar}`, href: klamHref(ar) },
   status: nastaRod(),
 });
 

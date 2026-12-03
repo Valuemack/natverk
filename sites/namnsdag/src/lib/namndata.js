@@ -3,7 +3,7 @@
 // Allt läses med fs vid bygget. Saknas en källa för ett namn visas inget – inget fylls i.
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { ALLA_NAMN, SAMMANSLAGNA, UTAN_NAMNSDAG, VARIANTER, SCB_ALLA, stavNyckel, slug as slugAv, namnHref } from "../site.js";
+import { ALLA_NAMN, SAMMANSLAGNA, GSC_ALM, GSC_SAMMAN, UTAN_NAMNSDAG, VARIANTER, SCB_ALLA, stavNyckel, slug as slugAv, namnHref, dagHref } from "../site.js";
 import { MEDELALDER } from "./statistik.js";
 
 const las = (f, standard = null) => {
@@ -79,9 +79,10 @@ export const ursprung = (namn) => {
 export const personer = (namn) => PERS.namn[namn] ?? [];
 
 // ---------- Liknande namn ----------
-// Alla namn som har en egen sida (almanackan + vanliga namn utan namnsdag).
+// Alla namn som har en egen sida (almanackan + vanliga namn utan namnsdag). Namn som slagits ihop efter Search Console
+// (GSC_SAMMAN) är kvar i indexet för liknande namn – de länkas till sitt avsnitt – men har ingen egen sida (SIDA_AV).
 let SIDNAMN = [
-  ...ALLA_NAMN.filter((n) => !SAMMANSLAGNA.has(n.namn)).map((n) => ({ namn: n.namn, slug: n.slug, datum: n.datum, fran: n.fran ?? null, typ: "namn" })),
+  ...ALLA_NAMN.filter((n) => !SAMMANSLAGNA.has(n.namn) || GSC_ALM.has(n.namn)).map((n) => ({ namn: n.namn, slug: n.slug, datum: n.datum, fran: n.fran ?? null, typ: "namn" })),
   ...UTAN_NAMNSDAG.map((x) => ({ namn: x.namn, slug: x.slug, datum: x.huvud?.datum ?? null, huvud: x.huvud?.namn ?? null, typ: x.huvud ? "variant" : "utan" })),
 ];
 let PER_NYCKEL, PER_WIKI;
@@ -191,6 +192,13 @@ export function farreIAlmanackan(antal) {
   let lo = 0, hi = ALM_BARARE.length;
   while (lo < hi) { const m = (lo + hi) >> 1; if (ALM_BARARE[m] < antal) lo = m + 1; else hi = m; }
   return { farre: lo, av: ALM_BARARE.length };
+}
+const ALM_LISTA = [...ALM_AV.values()].map((n) => ({ namn: n.namn, datum: n.datum, antal: scb(n.namn)?.tilltal ?? 0 })).filter((x) => x.antal > 0);
+/** Almanackans namn med närmast lika många bärare (SCB 2020): det närmast under och det närmast över antal. */
+export function almanacksgrannar(antal) {
+  const under = ALM_LISTA.filter((x) => x.antal < antal).sort((a, b) => b.antal - a.antal)[0];
+  const over = ALM_LISTA.filter((x) => x.antal >= antal).sort((a, b) => a.antal - b.antal)[0];
+  return [under, over].filter(Boolean);
 }
 
 // ---------- Dubbelnamn: delarna i almanackan ----------
@@ -317,13 +325,16 @@ export const OMDIRIGERADE = new Map();
 for (const x of UTAN_NAMNSDAG) {
   if (FORKORTNINGAR.has(x.namn)) continue; // efter loopen, när målet är känt
   if (x.huvud) {
-    OMDIRIGERADE.set(x.namn, SAMMANSLAGNA.has(x.huvud.namn)
+    OMDIRIGERADE.set(x.namn, GSC_ALM.has(x.huvud.namn)
+      ? { slug: x.slug, mal: `${dagHref(x.huvud.datum)}#${x.slug}`, skal: `stavningsvariant av ${x.huvud.namn}` }
+      : SAMMANSLAGNA.has(x.huvud.namn)
       ? { slug: x.slug, mal: namnHref(x.huvud.namn), skal: `stavningsvariant av ${x.huvud.namn}` }
       : { slug: x.slug, mal: `/namn/${x.huvud.slug}/#${x.slug}`, skal: `stavningsvariant av ${x.huvud.namn}` });
     continue;
   }
   const h = FAMILJ_HUVUD.get(x.namn);
-  if (h) { OMDIRIGERADE.set(x.namn, { slug: x.slug, mal: `/namn/${h.slug}/#${x.slug}`, skal: `annan stavning av ${h.namn}` }); continue; }
+  if (h) { OMDIRIGERADE.set(x.namn, { slug: x.slug, mal: GSC_SAMMAN[h.namn] ? `/namn-utan-namnsdag/#${x.slug}` : `/namn/${h.slug}/#${x.slug}`, skal: `annan stavning av ${h.namn}` }); continue; }
+  if (GSC_SAMMAN[x.namn]?.typ === "utan") { OMDIRIGERADE.set(x.namn, { slug: x.slug, mal: `/namn-utan-namnsdag/#${x.slug}`, skal: "inga visningar i Search Console på 90 dagar", gsc: true }); continue; }
   const b = datablock(x);
   if (skalForSida(x, b)) continue;
   const d = dubbelSida(x.namn);
@@ -333,10 +344,10 @@ for (const [f, till] of FORKORTNINGAR) {
   const x = UTAN_NAMNSDAG.find((y) => y.namn === f);
   if (x) OMDIRIGERADE.set(f, { slug: x.slug, mal: OMDIRIGERADE.get(till)?.mal ?? `/namn/${slugAv(till)}/`, skal: `förkortning av ${till}` });
 }
-SIDNAMN = SIDNAMN.filter((x) => !OMDIRIGERADE.has(x.namn));
-SIDOR_NAMN = SIDNAMN;
+SIDNAMN = SIDNAMN.filter((x) => !OMDIRIGERADE.has(x.namn) || GSC_SAMMAN[x.namn]);
+SIDOR_NAMN = SIDNAMN.filter((x) => !GSC_SAMMAN[x.namn]);
 indexera();
-SIDA_AV = new Map(SIDNAMN.map((x) => [x.namn, x]));
+SIDA_AV = new Map(SIDOR_NAMN.map((x) => [x.namn, x]));
 /** Länk till ett namn utan namnsdag: egen sida, eller dit den omdirigeras. */
 export const utanHref = (x) => OMDIRIGERADE.get(x.namn)?.mal ?? `/namn/${x.slug}/`;
 /** Har namnet en egen sida? */

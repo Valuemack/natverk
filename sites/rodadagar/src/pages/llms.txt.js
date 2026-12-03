@@ -2,6 +2,7 @@ import { lang, isoVecka } from "@natverk/core/datum.js";
 import { helgdagarAr, nastaHelgdag, klamdagarAr } from "../lib/helgdagar.js";
 import { arbetsdagarDetalj, GRUPPER } from "../lib/ledighet.js";
 import { SITE, IDAG, AR } from "../site.js";
+import { klamHref, helgArMal } from "../lib/sammanslagning.js";
 
 export function GET() {
   const n = nastaHelgdag(IDAG, "rod");
@@ -15,9 +16,9 @@ export function GET() {
     "## Viktiga sidor",
     `- [Röda dagar ${AR}](${SITE.url}/${AR}/)`,
     `- [Röda dagar ${AR + 1}](${SITE.url}/${AR + 1}/)`,
-    `- [Klämdagar ${AR + 1}](${SITE.url}/klamdagar/${AR + 1}/)`,
-    `- [Arbetsdagar ${AR + 1}](${SITE.url}/arbetsdagar/${AR + 1}/): ${arbetsdagarDetalj(AR + 1).totalt.arbetsdagar} arbetsdagar`,
-    ...GRUPPER.map((g) => `- [${g.namn} ${AR + 1}](${SITE.url}/${g.slug}/${AR + 1}/)`),
+    `- [Klämdagar ${AR + 1}](${SITE.url}${klamHref(AR + 1)})`,
+    `- [Arbetsdagar ${AR + 1}](${SITE.url}/arbetsdagar/#ar-${AR + 1}): ${arbetsdagarDetalj(AR + 1).totalt.arbetsdagar} arbetsdagar`,
+    ...GRUPPER.map((g) => `- [${g.namn} ${AR + 1}](${SITE.url}${helgArMal(g.slug, AR + 1)})`),
     `- [Vilken vecka är det?](${SITE.url}/vecka/)`,
     `- [Kalender ${AR + 1} med veckonummer](${SITE.url}/vecka/${AR + 1}/)`,
     `- [Lönedagar och bankdagar](${SITE.url}/lonedag/)`,
@@ -26,7 +27,7 @@ export function GET() {
     `- [Mors dag](${SITE.url}/mors-dag/)`,
     `- [Fars dag](${SITE.url}/fars-dag/)`,
     `- [Alla guider](${SITE.url}/guider/)`,
-    `- [Flaggdagar ${AR + 1}](${SITE.url}/flaggdagar/${AR + 1}/)`,
+    `- [Flaggdagar ${AR + 1}](${SITE.url}/flaggdagar/#ar-${AR + 1})`,
     `- [Alla helgdagar](${SITE.url}/helgdagar/)`,
     `- [Källor och metod](${SITE.url}/om/)`,
     "",

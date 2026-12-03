@@ -2,7 +2,9 @@
 // Körs automatiskt av "npm run build" (efter astro build) och i nattbygget, så filen följer alltid datan:
 // en station som får en egen sida igen tas bort ur listan samma natt som sidan kommer tillbaka.
 //
-// Underlag: data/gamla-url.txt = alla URL:er i sitemapen före sammanslagningen (2026-11-23, 3 500 st, fryst).
+// Underlag: data/gamla-url.txt = alla URL:er i sitemapen före sammanslagningen (2026-11-23, 3 500 st, fryst),
+// plus sammanslagning-utford.csv = stationssidor som slogs ihop med kommunsidan 2026-12-03 (scripts/sammanslagning.mjs).
+// Efter den sammanslagningen: 2 946 borttagna URL:er → 1 907 statiska + 100 dynamiska regler (dynamiska tar 1 039).
 // Mål:
 //   /<kommun>/<station>/  → /<kommun>/   (stationen finns kvar som rad med ankare på kommunsidan)
 //   övrigt                → närmaste befintliga föräldersida, annars startsidan
@@ -20,7 +22,14 @@ const DIST = path.join(ROT, "dist");
 const MAX_STATISKA = 2000, MAX_DYNAMISKA = 100;
 
 const finns = (u) => fs.existsSync(path.join(DIST, decodeURIComponent(u), "index.html")) || (!u.endsWith("/") && fs.existsSync(path.join(DIST, decodeURIComponent(u))));
-const gamla = fs.readFileSync(path.join(ROT, "data/gamla-url.txt"), "utf8").split(/\r?\n/).filter(Boolean);
+const lasRader = (f) => (fs.existsSync(path.join(ROT, f)) ? fs.readFileSync(path.join(ROT, f), "utf8").split(/\r?\n/).filter(Boolean) : []);
+// Sammanslagningen 2026-12-03 (sammanslagning-utford.csv, fran;till;skal): stationssidor utan egen efterfrågan → kommunsidan.
+const sammanslagna = lasRader("sammanslagning-utford.csv").slice(1).map((r) => r.split(";"));
+const gamla = [...new Set([...lasRader("data/gamla-url.txt"), ...sammanslagna.map(([fran]) => fran)])];
+for (const [fran, till] of sammanslagna) {
+  if (finns(fran)) throw new Error(`Sammanslagen sida byggs fortfarande: ${fran} (slug ändrad? se src/site.js)`);
+  if (!finns(till)) throw new Error(`Sammanslagningens mål finns inte: ${fran} → ${till}`);
+}
 
 export function malFor(u) {
   const delar = u.split("/").filter(Boolean);
@@ -54,7 +63,7 @@ for (const r of regler) {
   if (!finns(r.till)) throw new Error(`Målet finns inte: ${r.fran} → ${r.till}`);
   if (finns(r.fran)) throw new Error(`Källan finns som sida: ${r.fran}`);
 }
-if (statiska.length > MAX_STATISKA) throw new Error(`${statiska.length} statiska regler – Cloudflare Pages tillåter ${MAX_STATISKA}. Lägg resten i Bulk Redirects (scripts/drift/omdirigeringar.mjs).`);
+if (statiska.length > MAX_STATISKA) throw new Error(`${statiska.length} statiska regler – Cloudflare Pages tillåter ${MAX_STATISKA}. Inte Bulk Redirects (kräver kontoändring): flytta resten till en Pages Function med JSON-karta (deploy-steget måste då köras med sajtmappen som arbetskatalog, annars hittar wrangler inte functions/).`);
 
 const rader = [
   "# Genereras av scripts/omdirigeringar.mjs vid varje bygge – ändra inte för hand.",

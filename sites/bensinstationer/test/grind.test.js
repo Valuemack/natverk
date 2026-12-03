@@ -39,3 +39,20 @@ test("_redirects håller sig inom Cloudflares gränser och pekar på befintliga 
     if (!/[:*]/.test(fran)) assert.ok(!existsSync(new URL(`../dist${fran}index.html`, import.meta.url)), `källan finns som sida: ${r}`);
   }
 });
+
+const utford = new URL("../sammanslagning-utford.csv", import.meta.url);
+test("varje sammanslagen stationssida har 301 till kommunsidan och ett ankare där", { skip: (!existsSync(fil) || !existsSync(utford)) && "sajten är inte byggd" }, () => {
+  const rader = readFileSync(fil, "utf8").split("\n").filter((r) => r && !r.startsWith("#")).map((r) => r.split(" "));
+  const statiska = new Map(rader.filter(([f]) => !/[:*]/.test(f)).map(([f, t]) => [f, t]));
+  const dynamiska = new Map(rader.filter(([f]) => /[:*]/.test(f)).map(([f, t]) => [f.split("/")[1], t]));
+  const utan = [];
+  const alla = readFileSync(utford, "utf8").split(/\r?\n/).slice(1).filter(Boolean);
+  for (const r of alla) {
+    const [fran, till] = r.split(";");
+    const [kommun, station] = fran.split("/").filter(Boolean);
+    assert.equal(statiska.get(fran) ?? dynamiska.get(kommun), till, `ingen 301: ${fran}`);
+    if (!readFileSync(new URL(`../dist${till}index.html`, import.meta.url), "utf8").includes(`id="${station}"`)) utan.push(fran);
+  }
+  // En station som lagts ned i datan försvinner från kommunsidan; 301 går ändå dit. Fler än 5 % tyder på ändrade slugs.
+  assert.ok(utan.length <= alla.length * 0.05, `${utan.length} saknar ankare, t.ex. ${utan.slice(0, 5).join(", ")}`);
+});

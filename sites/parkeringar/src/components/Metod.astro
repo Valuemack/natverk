@@ -1,17 +1,15 @@
 ---
-// "Om uppgifterna": var datan på sidan kommer ifrån, hur den räknas och vad som inte går att lita på blint.
-// kallor: [{ namn, url?, datum? }] – extra källor för just den här sidan (kommunens taxa, operatörens sida).
+// Källor för just den här sidan. Den allmänna metoden (hur timpris och mittenvärde räknas, vilka källor sajten
+// använder) står en gång på /om/#metod i stället för på varje sida, så att sidorna inte delar samma stycke.
+// kallor: [{ namn, url?, datum? }] – källorna som sidans uppgifter faktiskt kommer från.
 const { kallor = [], text = null } = Astro.props;
+const unika = [...new Map(kallor.filter((k) => k?.namn).map((k) => [`${k.namn}|${k.url ?? ""}`, k])).values()];
 ---
 <section class="metod" id="om-uppgifterna" style="background:var(--yta);border:1px solid var(--linje);border-radius:8px;padding:.8rem 1.1rem;margin:1.2rem 0">
-  <h2 style="margin-top:.2rem">Om uppgifterna</h2>
+  <h2 style="margin-top:.2rem">Källor</h2>
   {text && <p>{text}</p>}
-  <ul>
-    <li><strong>Läge, namn, typ och antal platser:</strong> öppna kartdata och kommunernas öppna data.</li>
-    <li><strong>Pris, öppettider, höjd och laddplatser:</strong> operatörernas egna anläggningssidor (Aimo Park, APCOA, Stockholm Parkering) och kommunernas öppna data. Hämtas automatiskt och jämförs varje natt.</li>
-    <li><strong>Timpris</strong> är den ordinarie taxan för bil. MC-, boende- och abonnemangstaxor räknas inte. Där taxan anges per 20 eller 30 minuter har vi räknat om den till kronor per timme.</li>
-    <li><strong>Mittenvärde (median):</strong> hälften av parkeringarna med känt pris är billigare och hälften dyrare.</li>
-    {kallor.map((k) => <li>{k.url ? <a href={k.url} rel="nofollow noopener">{k.namn}</a> : k.namn}{k.datum && <> (kontrollerad {k.datum})</>}</li>)}
-  </ul>
-  <p class="kalla" style="margin-bottom:.2rem">Skyltningen på plats gäller alltid före våra uppgifter. Sajten är oberoende och inte knuten till någon operatör eller kommun. Stämmer inte taxan med skylten? <a href="/om/#kontakt">Rapportera det</a>.</p>
+  {unika.length > 0
+    ? <ul>{unika.map((k) => <li>{k.url ? <a href={k.url} rel="nofollow noopener">{k.namn}</a> : k.namn}{k.datum && <>, {k.datum}</>}</li>)}</ul>
+    : <p>Öppna kartdata, kommunernas öppna data och operatörernas egna sidor. Se <a href="/datakallor/">datakällor</a>.</p>}
+  <p class="kalla" style="margin-bottom:.2rem">Skylten på plats gäller alltid. <a href="/om/#metod">Så räknar vi</a> · <a href="/om/#kontakt">Rapportera fel</a></p>
 </section>

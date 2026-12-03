@@ -12,7 +12,17 @@
 //   ordning: { enhet: [...], kommun: [...], lan: [...] }  -> vilka sektioner som visas och i vilken ordning
 //   lage(c), tathet(c), utanforIntro(c), lanTathet(c)  -> sajtens egna meningar (null = ingen mening)
 //   tidNot, fel: { text, lank } | null, faq: { enhet(c), kommun(c), lan(c) } -> egna frågor, annars inga
+//   mallmeningar: true | ["lage", "tathet", ...]  -> se nedan (standard: av)
 // }
+//
+// Mallmeningar (kvalitetsgranskningen 2026-12-03, "scaled content"): lage, tathet, lanTathet, utanforIntro,
+// tidNot och fel blev samma mening på hundratals sidor. Som standard visas de därför INTE på varje sida:
+//   - siffrorna bakom lage/tathet/lanTathet visas som data (faktarad/dl) – bara om sajten skrivit funktionen
+//     (att den returnerar något är sajtens "ja" till sektionen, precis som förut);
+//   - förklaringar och uppmaningar (tidNot, fel.text, utanforIntro) hör hemma EN gång på /om/ – lägg in
+//     <KatalogMetod> (katalog/KatalogMetod.astro) där. På sidorna står bara länken fel.lank kvar.
+// En sajt som ändå vill ha meningarna på varje sida sätter mallmeningar: true (alla) eller en lista.
+const MALLMENINGAR = ["lage", "tathet", "lanTathet", "utanforIntro", "tidNot", "fel"];
 const plur = (ord) => ord.plur[0].toUpperCase() + ord.plur.slice(1);
 
 export const STANDARDORDNING = {
@@ -62,6 +72,8 @@ export function rost(site, ord) {
     tidNot: r.tidNot ?? null,
     fel: r.fel ?? null,
     faq: { enhet: () => [], kommun: () => [], lan: () => [], ...(r.faq ?? {}) },
+    // Vilka mallmeningar som ska skrivas ut på varje sida (standard: inga).
+    meningar: Object.fromEntries(MALLMENINGAR.map((k) => [k, r.mallmeningar === true || (Array.isArray(r.mallmeningar) && r.mallmeningar.includes(k))])),
   };
 }
 

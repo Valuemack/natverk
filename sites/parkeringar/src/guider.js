@@ -2,7 +2,7 @@
 // En guide läggs bara till här när sidan finns i src/pages/guider/<slug>.astro.
 export const GUIDEGRUPPER = [
   { rubrik: "Regler på gatan", guider: [
-    { slug: "p-skiva", namn: "P-skiva – regler och var den gäller", text: "Hur du ställer skivan på närmast följande halvtimme, hur du läser skylten och vad en glömd skiva kostar." },
+    { slug: "p-skiva", namn: "Parkeringsskiva (p-skiva) – regler och var den gäller", text: "Hur du ställer skivan på närmast följande halvtimme, hur du läser skylten och vad en glömd skiva kostar." },
     { slug: "parkera-pa-gatan", namn: "Parkera på gatan natt och helg", text: "24-timmarsregeln, städnätter och servicedagar, helgdagsafton och vad som gäller på söndagar." },
     { slug: "parkeringsregler", namn: "Var får man inte parkera?", text: "Avstånden till korsning, övergångsställe och busshållplats, och förbuden i trafikförordningen." },
   ] },

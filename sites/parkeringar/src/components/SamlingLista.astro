@@ -1,0 +1,23 @@
+---
+// Lista för en samlingssida: alla parkeringar som hör till samlingen (SAMLINGAR i site.js), sorterade efter avstånd
+// till platsen. Varje rad har ankaret e.slug så att interna länkar och gamla adresser kan peka hit.
+// rader: [{ e, km }]   kmRubrik: kolumnrubrik för avståndet, eller null för att dölja den.
+import { TYP, prisText, platser } from "../fakta.js";
+import { adressRad, kmText } from "@natverk/core/katalog.js";
+const { rader, kmRubrik = null, id = "lista" } = Astro.props;
+const ovrigt = (e) => [e.extra?.max_tid && !/obegränsad/i.test(e.extra.max_tid) && `max ${String(e.extra.max_tid).replace(/(\d+)\s*hours?/i, "$1 tim").replace(/(\d+)\s*days?/i, "$1 dygn")}`,
+  e.extra?.laddplatser > 0 && `${e.extra.laddplatser} laddplatser`, e.extra?.hojdbegransning && `höjd ${String(e.extra.hojdbegransning).replace(".", ",")} m`, e.kedja].filter(Boolean).join(" · ");
+---
+<div class="tabell" id={id}><table class="rader">
+  <thead><tr><th>Parkering</th><th>Typ</th><th>Pris</th><th class="num">Platser</th>{kmRubrik && <th class="num">{kmRubrik}</th>}<th>Övrigt</th></tr></thead>
+  <tbody>{rader.map(({ e, km }) => (
+    <tr id={e.slug}>
+      <td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : <strong>{e.namn}</strong>}<br /><small>{adressRad(e) || e.ort || ""}</small></td>
+      <td>{TYP[e.typ] ?? "Parkering"}</td>
+      <td>{prisText(e) ?? "–"}</td>
+      <td class="num">{platser(e) ?? "–"}</td>
+      {kmRubrik && <td class="num">{kmText(km)}</td>}
+      <td><small>{ovrigt(e) || "–"}</small></td>
+    </tr>
+  ))}</tbody>
+</table></div>

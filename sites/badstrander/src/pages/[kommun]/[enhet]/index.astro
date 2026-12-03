@@ -19,7 +19,7 @@ const nara = narmaste(e, KAT.enheter, 6, (o) => o.egenSida);
 const ovriga = kommun.enheter.filter((o) => o !== e && !nara.some((n) => n.enhet === o));
 
 const datum = (iso) => { const [y, m, d] = iso.split("-").map(Number); return `${kort(new Date(Date.UTC(y, m - 1, d)))} ${y}`; };
-const prov = (x.senaste_prov ?? []).filter((p) => p.datum);
+const prov = (x.senaste_prov ?? []).filter((p) => p.datum && p.bedomning && !/uppgift saknas/i.test(p.bedomning));
 const senaste = prov[0];
 const klass = x.klassificering && !/pågår|ej klass/i.test(x.klassificering.klass) ? x.klassificering : (x.klassificeringar ?? []).find((k) => !/pågår|ej klass/i.test(k.klass));
 const temp = x.vattentemp?.senast_uppmatt;
@@ -47,9 +47,10 @@ const fragor = [
 
 const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: kommun.namn, href: kommun.href }, { namn: e.namn, href: e.href }];
 const ld = { ...enhetLd(e, SITE, "Beach"), ...(x.beskrivning && { description: x.beskrivning }) };
+const cta = { huvud: { text: "Vägbeskrivning", href: kartLank(e) }, sekundar: { text: `Alla i ${kommun.namn}`, href: kommun.href }, status: senaste ? `Senaste prov: ${(senaste.bedomning ?? "okänt").toLowerCase()}` : null };
 const bedKlass = (b) => (/^tjänligt$/i.test(b ?? "") ? "ja" : /otjänligt/i.test(b ?? "") ? "nej" : "");
 ---
-<Layout site={SITE} titel={titel} beskrivning={beskrivning} smulor={smulor} jsonld={[ld, faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+<Layout site={SITE} titel={titel} beskrivning={beskrivning} smulor={smulor} jsonld={[ld, faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={cta}>
   <h1>{e.namn}</h1>
   <p class="svar">
     {e.namn} är ett <strong>{typText}</strong> i {e.kommun} kommun{x.eu_badplats && <> och en av Sveriges EU-badplatser</>}.

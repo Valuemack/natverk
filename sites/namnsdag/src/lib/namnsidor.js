@@ -1,5 +1,5 @@
 // Gemensamt för namnsidorna och deras kalenderfiler: vilka sidor som finns.
-import { ALLA_NAMN, SAMMANSLAGNA, VARIANTER, UTAN_VARIANT, nastaDatum, datum, delMmdd, IDAG, iso } from "../site.js";
+import { ALLA_NAMN, SAMMANSLAGNA, GSC_ALM, VARIANTER, UTAN_VARIANT, nastaDatum, datum, delMmdd, IDAG, iso, namnHref } from "../site.js";
 import { OMDIRIGERADE } from "./namndata.js";
 
 export const NAMNSIDOR = [
@@ -7,6 +7,13 @@ export const NAMNSIDOR = [
   ...VARIANTER.filter((v) => !OMDIRIGERADE.has(v.namn)).map((v) => ({ slug: v.slug, typ: "variant", v, n: v.huvud })),
   // Namn utan namnsdag och utan almanacksform: gemensam namnsdag 1 januari.
   ...UTAN_VARIANT.filter((v) => !OMDIRIGERADE.has(v.namn)).map((v) => ({ slug: v.slug, typ: "utan", v, n: { namn: v.namn, datum: "01-01" } })),
+];
+/** Kalenderfiler: alla namnsidor plus namnen som slagits ihop efter Search Console – deras .ics finns kvar på samma adress
+ *  och länkas från avsnittet på målsidan. url = sidan händelsen hänvisar till. */
+export const ICS_SIDOR = [
+  ...NAMNSIDOR.map((s) => ({ ...s, url: `/namn/${s.slug}/` })),
+  ...ALLA_NAMN.filter((n) => GSC_ALM.has(n.namn)).map((n) => ({ slug: n.slug, typ: "namn", n, url: namnHref(n.namn) })),
+  ...UTAN_VARIANT.filter((v) => OMDIRIGERADE.get(v.namn)?.gsc).map((v) => ({ slug: v.slug, typ: "utan", v, n: { namn: v.namn, datum: "01-01" }, url: OMDIRIGERADE.get(v.namn).mal })),
 ];
 /** Visningsnamnet för en namnsida. */
 export const sidNamn = (s) => (s.typ === "namn" ? s.n.namn : s.v.namn);

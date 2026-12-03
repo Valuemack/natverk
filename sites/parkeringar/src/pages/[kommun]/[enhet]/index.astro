@@ -1,19 +1,19 @@
 ---
 // Sida för en parkering. Byggs bara när parkeringen klarar grinden (src/grind.js): öppen för besökare, sökbart namn,
 // minst 20 platser och minst 5 informationspoäng. Innehåll: svar först, fakta, taxa, öppettider, prisläge mot kommunen,
-// närmaste alternativ med pris (billigare och gratis), kommunens gatutaxa, karta, metod och frågor. Ingen FAQ-schema.
+// närmaste alternativ med pris (billigare och gratis), karta och källor. Ingen FAQ-schema.
+// Sidor i SEO-testet (data/seo-v1.json) får handskriven titel, H1 och svar, och en fördjupning med verifierade fakta
+// (src/fordjupning/<kommun>--<parkering>.astro). Allmänna förklaringar står i guiderna och på /om/, inte på varje sida.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
-import Faq from "@natverk/core/Faq.astro";
 import Oppettider from "@natverk/core/katalog/Oppettider.astro";
 import OppetNu from "@natverk/core/katalog/OppetNu.astro";
 import OppetNuSkript from "@natverk/core/katalog/OppetNuSkript.astro";
 import Karta from "../../../components/Karta.astro";
-import Gatutaxa from "../../../components/Gatutaxa.astro";
 import Metod from "../../../components/Metod.astro";
 import { besk } from "@natverk/core/seo.js";
 import { enhetLd, veckoSammanfattning, kartLank, adressRad } from "@natverk/core/katalog.js";
-import { SITE, KAT, UPPDATERAD, SCHEMA_TYP } from "../../../site.js";
+import { SITE, KAT, UPPDATERAD, SCHEMA_TYP, SEO, h1For } from "../../../site.js";
 import { dygnetRunt } from "../../../grind.js";
 import { TYP, krTim, prisText, timprisAv, dygnspris, naraMedPris, prisLage, kmText, arGratis, platser, maxTid, tal } from "../../../fakta.js";
 
@@ -24,10 +24,16 @@ const k = KAT.kommuner.find((x) => x.slug === e.kommunSlug);
 const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
 const v = e.verifierad;
 const x = e.extra ?? {};
+const seo = SEO[e.href] ?? {};
+const fordjupningar = import.meta.glob("../../../fordjupning/*.astro", { eager: true });
+const Fordjupning = fordjupningar[`../../../fordjupning/${e.kommunSlug}--${e.slug}.astro`]?.default ?? null;
 const typ = TYP[e.typ] ?? "Parkering";
 const tim = timprisAv(e), dygn = dygnspris(e), p = platser(e);
-const vs = !dygnetRunt(e.oppettider) ? veckoSammanfattning(e.oppettider) : null;
-const oppetDygn = dygnetRunt(e.oppettider) || /dygnet runt/i.test(v?.oppettider ?? "");
+// Verifierade öppettider (operatörens egen sida) går före tiderna i den automatiska datan.
+const vTider = v?.oppettider ?? null;
+const vs = !vTider && !dygnetRunt(e.oppettider) ? veckoSammanfattning(e.oppettider) : null;
+const oppetDygn = vTider ? /dygnet runt|00–24|00-24/i.test(vTider) && !/infart|utfart/i.test(vTider) : dygnetRunt(e.oppettider);
+const eVisa = vTider ? { ...e, oppettider: null } : e;
 const lage = prisLage(e, k.enheter);
 const nara = naraMedPris(e, KAT.enheter, 8, 3);
 const billigare = tim ? naraMedPris(e, KAT.enheter.filter((y) => timprisAv(y) && timprisAv(y) < tim), 4, 2) : [];
@@ -35,14 +41,18 @@ const gratisNara = !arGratis(e) ? naraMedPris(e, KAT.enheter.filter(arGratis), 3
 const plats = e.ort ?? e.kommun;
 const harOrt = plats && e.namn.toLowerCase().includes(plats.toLowerCase());
 const namnOrt = `${e.titelNamn ?? e.namn}${e.skilj ? `, ${e.skilj}` : ""}${harOrt ? "" : `, ${plats}`}`;
-const titel = [`${namnOrt} – pris och öppettider`, `${namnOrt} – parkering, pris`, `${namnOrt} – parkering`, namnOrt].find((t) => t.length <= 60) ?? namnOrt;
+const titel = seo.titel ?? [`${namnOrt} – pris och öppettider`, `${namnOrt} – parkering, pris`, `${namnOrt} – parkering`, namnOrt].find((t) => t.length <= 60) ?? namnOrt;
+const h1 = h1For(e);
+const operator = v?.operator ?? e.kedja;
 
-const svar = [
-  `${e.namn} är ${["parkeringshus", "parkeringsgarage"].includes(e.typ) ? "ett" : "en"} ${typ.toLowerCase()}${e.gatuadress ? ` på ${adressRad(e)}` : ` i ${plats}`}${p ? ` med ${tal(p)} platser` : ""}.`,
-  arGratis(e) ? `Parkeringen är avgiftsfri enligt källan${x.max_tid ? `, med längsta tid ${maxTid(x.max_tid)}` : ""}.` : tim ? `En timme kostar ${krTim(tim)}${dygn ? ` och ett dygn ${tal(dygn)} kr` : ""}.` : null,
-  oppetDygn ? "Öppet dygnet runt." : vs ? `Öppet ${vs}.` : v?.oppettider ? `Öppet ${v.oppettider.toLowerCase()}.` : null,
-  (v?.operator ?? e.kedja) && `Drivs av ${v?.operator ?? e.kedja}.`,
-].filter(Boolean).join(" ");
+// Svaret först: en mening som börjar med parkeringens namn och bär läge, storlek och pris, sedan tider och operatör.
+const prisDel = arGratis(e) ? `är avgiftsfri enligt källan${x.max_tid ? ` med högst ${maxTid(x.max_tid)}` : ""}` : tim ? `kostar ${krTim(tim)}${dygn ? ` och ${tal(dygn)} kr per dygn` : ""}` : null;
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const svar = seo.svar ?? esc([
+  `${e.namn} är ${["parkeringshus", "parkeringsgarage"].includes(e.typ) ? "ett" : "en"} ${typ.toLowerCase()}${e.gatuadress ? ` på ${adressRad(e)}` : ` i ${plats}`}${p ? ` med ${tal(p)} platser` : ""}${prisDel ? ` och ${prisDel}` : ""}.`,
+  oppetDygn ? "Öppet dygnet runt." : vs ? `Öppet ${vs}.` : vTider ? `Öppettider: ${vTider.charAt(0).toLowerCase()}${vTider.slice(1)}.` : null,
+  operator && `Operatör: ${operator}.`,
+].filter(Boolean).join(" "));
 
 const fakta = [
   ...(e.fakta ?? []),
@@ -55,53 +65,68 @@ const fakta = [
   dygn && !(e.fakta ?? []).some((f) => f.namn === "Dygnspris") && { namn: "Dygnspris", varde: `${tal(dygn)} kr` },
 ].filter(Boolean);
 
-const fragor = [
-  (tim || arGratis(e)) && { fraga: `Vad kostar det att parkera på ${e.namn}?`, svar: arGratis(e) ? `${e.namn} är avgiftsfri enligt våra källor${x.max_tid ? `, men du får stå högst ${maxTid(x.max_tid)}` : ""}. Skyltningen på plats gäller.` : `Ordinarie pris är ${krTim(tim)}${dygn ? ` och ${tal(dygn)} kr per dygn` : ""}.${lage ? ` Det är ${lage.dyrare > lage.billigare ? "billigare" : "dyrare"} än de flesta av de ${lage.n} andra parkeringarna med timpris i ${k.namn}, där mittenvärdet är ${krTim(lage.median)}.` : ""}` },
-  { fraga: `Var ligger ${e.namn}?`, svar: `${e.namn} ligger ${e.gatuadress ? `på ${adressRad(e)}` : `i ${plats}`} i ${k.namn} kommun${lan ? `, ${lan.namn}` : ""}.${nara[0] ? ` Närmaste andra parkering är ${nara[0].enhet.namn}, ${kmText(nara[0].km)} bort.` : ""}` },
-  (oppetDygn || vs || v?.oppettider) && { fraga: `Vilka öppettider har ${e.namn}?`, svar: oppetDygn ? `${e.namn} är öppen dygnet runt enligt operatören.` : `${e.namn} har öppet ${vs ?? v.oppettider.toLowerCase()}. Kontrollera in- och utfartstider innan du parkerar länge.` },
-  x.hojdbegransning && { fraga: `Vilken höjdbegränsning har ${e.namn}?`, svar: `Fri höjd är ${String(x.hojdbegransning).replace(".", ",")} meter. Med takbox eller hög skåpbil kan det bli för lågt.` },
-  x.laddplatser > 0 && { fraga: `Kan man ladda elbilen på ${e.namn}?`, svar: `Ja, det finns ${x.laddplatser} laddplatser enligt ${v ? "operatören" : "våra källor"}. Laddningen betalas oftast separat från parkeringsavgiften.` },
-  billigare[0] && { fraga: `Finns det billigare parkering nära ${e.namn}?`, svar: `Ja. ${billigare[0].enhet.namn} ligger ${kmText(billigare[0].km)} bort och kostar ${krTim(timprisAv(billigare[0].enhet))}.` },
-].filter(Boolean);
-
-const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: k.namn, href: k.href }, { namn: e.namn, href: e.href }];
+const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: k.namn, href: k.href }, ...(e.samling ? [{ namn: e.samling.namn, href: e.samling.href }] : []), { namn: e.namn, href: e.href }];
 const ld = enhetLd(e, SITE, SCHEMA_TYP);
 const punkter = [e, ...nara.map((n) => n.enhet)].filter((y) => y.lat != null).map((y) => ({ namn: y.namn, lat: y.lat, lon: y.lon, href: y === e ? null : y.href, rad: prisText(y) ?? TYP[y.typ] }));
+// Källorna för den här sidans uppgifter, korta rader: "Aimo Park, 2026-11-30".
 const kallor = [
   v && { namn: v.kalla_namn, url: v.kalla_url, datum: v.hamtad },
-  e.webb && !v && { namn: `Operatörens sida för ${e.namn}`, url: e.webb, datum: e.uppdaterad },
-  ...(e.kallor ?? []).filter((s) => typeof s === "string").map((s) => (s === "OpenStreetMap" ? { namn: "Öppna kartdata", url: "/datakallor/" } : { namn: s })),
+  e.webb && !v && { namn: operator ?? "Operatörens sida", url: e.webb, datum: e.uppdaterad },
+  ...(e.kallor ?? []).filter((s) => typeof s === "string" && !/anläggningssida/.test(s)).map((s) => (s === "OpenStreetMap" ? { namn: "Öppna kartdata", url: "/datakallor/" } : { namn: s })),
+  ...(seo.kallor ?? []),
 ].filter(Boolean);
+// Taxan som tabell: varje rad delas i när/vad, pris och tid ("Besöksparkering: 60 kr / timme — Alla dagar 00-24").
+const taxaRader = v?.taxa?.length ? v.taxa : (x.taxa ? x.taxa.split(/\s*[|;]\s*/).map((y) => y.replace(/:\s*$/, "").trim()).filter((y) => y.length > 2) : []);
+const taxa = taxaRader.map((r) => r.split(/:\s+|\s+[—–]\s+|\s+-\s+/).map((c) => c.trim()).filter(Boolean));
+const bredd = Math.max(1, ...taxa.map((r) => r.length));
+const status = [prisText(e), oppetDygn ? "dygnet runt" : null].filter(Boolean).join(" · ") || typ;
 ---
 <Layout site={SITE} titel={titel}
-  beskrivning={besk(`${e.namn}${e.gatuadress ? `, ${e.gatuadress}` : ""}${harOrt ? "" : ` i ${plats}`}: ${typ.toLowerCase()}${p ? ` med ${p} platser` : ""}.`, tim && `✓ ${krTim(tim)}`, arGratis(e) && "✓ Gratis", dygn && `✓ Dygn ${dygn} kr`, (vs || oppetDygn) && "✓ Öppettider", x.laddplatser > 0 && "✓ Laddplatser", "✓ Billigare alternativ i närheten")}
-  smulor={smulor} jsonld={[ld]} uppdaterad={UPPDATERAD}>
-  <h1>{e.namn}</h1>
-  <p class="svar">{svar}</p>
-  <OppetNu enhet={e} />
+  beskrivning={seo.beskrivning ?? besk(`${e.namn}${e.gatuadress ? `, ${e.gatuadress}` : ""}${harOrt ? "" : ` i ${plats}`}: ${typ.toLowerCase()}${p ? ` med ${p} platser` : ""}.`, tim && `✓ ${krTim(tim)}`, arGratis(e) && "✓ Gratis", dygn && `✓ Dygn ${dygn} kr`, (vs || oppetDygn) && "✓ Öppettider", x.laddplatser > 0 && "✓ Laddplatser", "✓ Billigare alternativ i närheten")}
+  smulor={smulor} jsonld={[ld]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Vägbeskrivning", href: kartLank(e) }, sekundar: e.samling ? { text: e.samling.namn.replace(/^Parkering(shus)? (i|vid) /, "Alla i "), href: e.samling.href } : undefined, status }}>
+  <h1>{h1}</h1>
+  <p class="svar" set:html={svar} />
+  <OppetNu enhet={eVisa} />
   <div class="knappar">
     <a class="knapp" href={kartLank(e)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a>
     {(v?.kalla_url ?? e.webb) && <a class="knapp sekundar" href={v?.kalla_url ?? e.webb} rel="nofollow noopener" target="_blank">Operatörens sida</a>}
   </div>
+  {e.samling && <p class="lank-rad"><a href={e.samling.href}><strong>{e.samling.namn}</strong></a> – alla {e.samling.enheter.length} parkeringar jämförda med pris och avstånd.</p>}
 
   <h2>Fakta om {e.namn}</h2>
   <dl class="fakta">
     {e.gatuadress && <><dt>Adress</dt><dd>{adressRad(e)}</dd></>}
     <dt>Kommun</dt><dd><a href={k.href}>{k.namn}</a></dd>
     {e.kedja && <><dt>Drivs av</dt><dd>{e.kedja}</dd></>}
-    {fakta.map((f) => <><dt>{f.namn}</dt>{f.varde?.__html ? <dd set:html={f.varde.__html} /> : <dd>{f.varde}</dd>}</>)}
+    {fakta.filter((f) => f.namn !== "Taxa").map((f) => <><dt>{f.namn}</dt>{f.varde?.__html ? <dd set:html={f.varde.__html} /> : <dd>{f.varde}</dd>}</>)}
   </dl>
+  {taxa.length > 0 && <>
+    <h2>Taxa för {e.namn}</h2>
+    <div class="tabell"><table>
+      <tbody>{taxa.map((r) => <tr>{r.map((c, i) => (i === 0 ? <th scope="row">{c}</th> : <td>{c}</td>))}{r.length < bredd && <td colspan={bredd - r.length} />}</tr>)}</tbody>
+    </table></div>
+  </>}
   {v?.anmarkning && <p>{v.anmarkning}</p>}
+
+  {Fordjupning && <Fordjupning enhet={e} kommun={k} />}
 
   {vs && <>
     <h2>Öppettider för {e.namn}</h2>
     <Oppettider oppettider={e.oppettider} />
-    <p class="kalla">Tiderna gäller in- och utfart enligt operatören. De kan avvika vid helgdagar.</p>
+    <p class="kalla">In- och utfart enligt operatören.</p>
   </>}
 
   {lage && <>
-    <h2>Prisläge jämfört med {k.namn}</h2>
-    <p>{e.namn} kostar {krTim(tim)}. Av de {lage.n} andra parkeringarna i {k.namn} där vi har ett timpris är <strong>{lage.dyrare} dyrare</strong> och <strong>{lage.billigare} billigare</strong>. Mittenvärdet i kommunen är {krTim(lage.median)}.</p>
+    <h2>Prisläge i {k.namn}</h2>
+    <div class="tabell"><table>
+      <tbody>
+        <tr><th scope="row">{e.namn}</th><td class="num">{krTim(tim)}</td></tr>
+        <tr><th scope="row">Mittenvärde i {k.namn}</th><td class="num">{krTim(lage.median)}</td></tr>
+        <tr><th scope="row">Dyrare parkeringar</th><td class="num">{lage.dyrare} av {lage.n}</td></tr>
+        <tr><th scope="row">Billigare parkeringar</th><td class="num">{lage.billigare} av {lage.n}</td></tr>
+      </tbody>
+    </table></div>
   </>}
 
   <Annons plats="enhet-1" />
@@ -109,14 +134,14 @@ const kallor = [
   {(billigare.length > 0 || gratisNara.length > 0) && <>
     <h2>Billigare eller gratis i närheten</h2>
     <ul>
-      {billigare.map((n) => <li><a href={n.enhet.href}>{n.enhet.namn}</a> – {prisText(n.enhet)}, {kmText(n.km)} bort</li>)}
-      {gratisNara.map((n) => <li><a href={n.enhet.href}>{n.enhet.namn}</a> – {prisText(n.enhet)}, {kmText(n.km)} bort</li>)}
+      {billigare.map((n) => <li><a href={n.enhet.href}>{n.enhet.namn}</a> – {prisText(n.enhet)}, {kmText(n.km)}</li>)}
+      {gratisNara.map((n) => <li><a href={n.enhet.href}>{n.enhet.namn}</a> – {prisText(n.enhet)}, {kmText(n.km)}</li>)}
     </ul>
-    <p class="kalla">Avstånd fågelvägen. Gratisparkeringar kan ha tidsgräns och kräva p-skiva.</p>
+    <p class="kalla">Avstånd fågelvägen.</p>
   </>}
 
   {nara.length > 0 && <>
-    <h2>Närmaste parkeringar från {e.namn}</h2>
+    <h2>Parkeringar i närheten</h2>
     <div class="tabell"><table>
       <thead><tr><th>Parkering</th><th>Typ</th><th>Pris</th><th class="num">Avstånd</th></tr></thead>
       <tbody>{nara.map((n) => <tr><td><a href={n.enhet.href}>{n.enhet.namn}</a></td><td>{TYP[n.enhet.typ] ?? "Parkering"}</td><td>{prisText(n.enhet) ?? "–"}</td><td class="num">{kmText(n.km)}</td></tr>)}</tbody>
@@ -126,10 +151,9 @@ const kallor = [
   <h2>Karta</h2>
   <Karta punkter={punkter} id="enhet" hojd={300} />
 
-  {k.taxa && <Gatutaxa kommun={k} rubrik={`Gatuparkering runt omkring i ${k.namn}`} kort />}
+  {k.taxa && <p><a href={`${k.href}#gatutaxa`}>Gatutaxan i {k.namn}</a></p>}
 
   <Metod kallor={kallor} />
-  <Faq fragor={fragor} />
   <p><a href={k.href}>Alla {k.enheter.length} parkeringar i {k.namn} →</a></p>
   <OppetNuSkript slot="skript" />
 </Layout>

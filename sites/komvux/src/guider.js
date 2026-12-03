@@ -1,7 +1,7 @@
 // Gemensamma uppgifter för de långa guidesidorna. Belopp och regler är kontrollerade mot källorna 2026-11-25.
 // Ändra här, inte på varje sida.
 
-/** Guidesidorna, i den ordning de visas i hubben /guider/ och på startsidan. */
+/** Guidesidorna, i den ordning de visas på startsidan (#guider). */
 export const GUIDER = [
   { href: "/sfi/", namn: "Sfi – nivåer, kurser och resultat", text: "Studievägar, kurserna 1A–3D, nya kursplanen 2027 och resultat per kommun." },
   { href: "/komvux-eller-folkhogskola/", namn: "Komvux eller folkhögskola?", text: "Betyg eller studieomdöme, behörighet, urvalsgrupp, CSN och kostnader jämförda." },
@@ -24,6 +24,8 @@ export const CSN = {
   fribeloppHalvar: 115451, // heltid 20 veckor, kalenderhalvår 2027
 };
 export const CSN_VECKA = CSN.vanligt.bidrag + CSN.vanligt.lan;
+// Beloppen som gäller resten av 2026 (csn.se, samma källa som ovan).
+export const CSN_FORRA = { ar: 2026, vanligt: { bidrag: 1030, lan: 2368 }, fribeloppHalvar: 114676 };
 
 /** Heltid på komvux: 20 verksamhetspoäng per vecka (förordningen 2011:1108, 2 kap. 1 §). */
 export const POANG_PER_VECKA = 20;

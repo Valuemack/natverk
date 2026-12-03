@@ -9,8 +9,10 @@ import { klamdagarAr } from "../../lib/helgdagar.js";
 import { lista, st, tipsText, period, gruppLista } from "../../lib/text.js";
 import { semestertipsAr, bastaTips } from "../../lib/ledighet.js";
 import { SITE, AR_LISTA, UPPDATERAD } from "../../site.js";
+import { KLAM_EGNA, klamHref, helgdagHref } from "../../lib/sammanslagning.js";
 
-export const getStaticPaths = () => AR_LISTA.map((ar) => ({ params: { ar: String(ar) }, props: { ar } }));
+// Bara kontrollsidan /klamdagar/2027/ (seo-test.json) är kvar som egen sida; övriga år är avsnitt på /klamdagar/ sedan 2026-12-03.
+export const getStaticPaths = () => KLAM_EGNA.map((ar) => ({ params: { ar: String(ar) }, props: { ar } }));
 const { ar } = Astro.props;
 const klam = klamdagarAr(ar);
 const max = Math.max(0, ...klam.map((k) => k.ledigaDagar));
@@ -32,13 +34,13 @@ const fragor = [
   uppdaterad={UPPDATERAD}>
   <h1>Klämdagar {ar}</h1>
   <p class="svar">{klam.length ? <>{ar} finns det <strong>{st(klam.length, "klämdag", "klämdagar")}</strong> – {lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)}`))} – och den bästa ger <strong>{max} lediga dagar i rad</strong>.</> : <>{ar} finns det inga klämdagar.</>}</p>
-  <div class="lank-rad">{AR_LISTA.map((y) => <a href={`/klamdagar/${y}/`} aria-current={y === ar ? "page" : undefined}>{y}</a>)}</div>
+  <div class="lank-rad">{AR_LISTA.map((y) => <a href={klamHref(y)} aria-current={y === ar ? "page" : undefined}>{y}</a>)}</div>
   {klam.length > 0 && (
     <div class="tabell"><table>
       <thead><tr><th>Klämdag</th><th class="num">Vecka</th><th>Kläms av</th><th>Ledig period</th><th class="num">Dagar</th></tr></thead>
       <tbody>{klam.map((k) => (
         <tr><td>{versal(veckodag(k.datum))} {kort(k.datum)}</td><td class="num">{isoVecka(k.datum).vecka}</td>
-          <td><a href={`/${k.orsak.slug}/`}>{k.orsak.namn}</a></td>
+          <td><a href={helgdagHref(k.orsak.slug)}>{k.orsak.namn}</a></td>
           <td>{kp(k.ledigFran, k.ledigTill)}</td>
           <td class="num">{k.ledigaDagar}</td></tr>
       ))}</tbody>
@@ -56,7 +58,7 @@ const fragor = [
     ))}</tbody>
   </table></div>
   <p><a href={`/${ar}/`}>Röda dagar {ar} →</a></p>
-  <p><a href={`/arbetsdagar/${ar}/`}>Arbetsdagar {ar} →</a></p>
+  <p><a href={`/arbetsdagar/#ar-${ar}`}>Arbetsdagar {ar} →</a></p>
   <p class="kalla">Källa: lag (1989:253) om allmänna helgdagar; aftnarna räknas som lediga.</p>
   <Annons plats="klam-1" />
 

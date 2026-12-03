@@ -1,0 +1,117 @@
+---
+// Simhallar öppet i jul och nyår 2026: bara tider som baden själva har publicerat, per län.
+// Data: data/jul-nyar-2026.json, byggd av scripts/seo/jul-nyar.mjs ur badens avvikande tider (avlästa från badens
+// och kommunernas sidor). Rader med fjolårets veckodagar är borttagna där. Inget FAQ-schema på sidan.
+import Guide from "@natverk/core/Guide.astro";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { SITE, KAT } from "../site.js";
+
+const PUBL = "2026-12-02";
+const J = JSON.parse(readFileSync(resolve(process.cwd(), "data/jul-nyar-2026.json"), "utf8"));
+const DAG = [
+  { k: "d23", kort: "23 dec", namn: "Dagen före julafton", datum: "onsdag 23 december" },
+  { k: "d24", kort: "Julafton", namn: "Julafton", datum: "torsdag 24 december" },
+  { k: "d25", kort: "Juldagen", namn: "Juldagen", datum: "fredag 25 december" },
+  { k: "d26", kort: "Annandag", namn: "Annandag jul", datum: "lördag 26 december" },
+  { k: "d31", kort: "Nyårsafton", namn: "Nyårsafton", datum: "torsdag 31 december" },
+  { k: "d01", kort: "Nyårsdagen", namn: "Nyårsdagen", datum: "fredag 1 januari 2027" },
+  { k: "d06", kort: "Trettondagen", namn: "Trettondedag jul", datum: "onsdag 6 januari 2027" },
+];
+const doman = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return null; } };
+const rader = J.bad.map((b) => {
+  const e = KAT.enheter.find((x) => x.id === b.id);
+  return { ...b, namn: e?.namn ?? b.namn, href: e?.egenSida ? e.href : KAT.kommuner.find((k) => k.namn === b.kommun)?.href ?? null };
+});
+const n = rader.length;
+const oppen = (r, k) => r.dagar[k] && r.dagar[k].v !== "stängt";
+const stangd = (r, k) => r.dagar[k]?.v === "stängt";
+const stat = DAG.map((d) => ({ ...d, o: rader.filter((r) => oppen(r, d.k)).length, s: rader.filter((r) => stangd(r, d.k)).length }));
+const S = Object.fromEntries(stat.map((d) => [d.k, d]));
+const perLan = KAT.lan.map((l) => ({ l, r: rader.filter((r) => r.lan === l.namn) })).filter((x) => x.r.length);
+const julafton = rader.filter((r) => oppen(r, "d24"));
+const nyarsdag = rader.filter((r) => oppen(r, "d01"));
+const allaStangt = rader.filter((r) => ["d24", "d25", "d31", "d01"].every((k) => stangd(r, k)));
+const stockholm = rader.filter((r) => r.kommun === "Stockholm");
+const nyarSen = rader.filter((r) => /^\d/.test(r.dagar.d31?.v ?? "")).sort((a, b) => b.dagar.d31.v.slice(-5).localeCompare(a.dagar.d31.v.slice(-5)))[0];
+// Sluttid ur "08.00–12.00", "stänger 17.00" eller "öppet till senast 16.00"; null när badet bara skriver "öppet".
+const slut = (v) => (v?.match(/(\d{2}\.\d{2})$/) ?? [])[1] ?? null;
+const julSlut = julafton.map((r) => slut(r.dagar.d24.v)).filter(Boolean).sort().at(-1);
+const nyarTidigt = rader.filter((r) => oppen(r, "d31") && slut(r.dagar.d31.v) && slut(r.dagar.d31.v) <= "16.00").length;
+const harFlera =rader.some((r) => Object.values(r.dagar).some((x) => x.flera));
+const datum = (d) => `${Number(d.slice(8, 10))} ${["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"][Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+const avlast = [...new Set(rader.map((r) => r.avlast))].sort().at(-1);
+const cell = (x) => (x ? `${x.v}${x.flera ? " *" : ""}` : "–");
+const namnLank = (r) => (r.href ? `<a href="${r.href}">${r.namn}</a>` : r.namn);
+
+const avsnitt = [
+  { id: "dagar", rubrik: "Hur många bad har öppet dag för dag?" },
+  { id: "julafton", rubrik: "Öppet på julafton" },
+  { id: "nyarsdagen", rubrik: "Öppet på nyårsdagen" },
+  { id: "lan", rubrik: "Jul- och nyårstider län för län" },
+  { id: "metod", rubrik: "Så har vi tagit fram tiderna" },
+];
+const titel = "Vilka simhallar har öppet i jul och nyår 2026?";
+---
+<Guide site={SITE} titel={titel}
+  beskrivning={`Jul- och nyårstider 2026 för ${n} simhallar och badhus i ${perLan.length} län: ${S.d24.o} har öppet på julafton och ${S.d26.o} på annandag jul. Badens egna tider med källa.`}
+  h1="Simhallar öppet i jul och nyår 2026"
+  svar={`Av de <strong>${n} bad</strong> som har publicerat tider för helgerna har <strong>${S.d24.o} öppet på julafton</strong>, ${S.d25.o} på juldagen och ${S.d26.o} på annandag jul. På nyårsafton har ${S.d31.o} öppet, och ${nyarTidigt} av dem stänger senast klockan 16.00. På nyårsdagen har ${S.d01.o} öppet. De flesta stänger alltså julafton, juldagen och nyårsdagen. Tiderna nedan är badens egna och kommer från deras webbplatser, avlästa ${datum(avlast)}.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Jul och nyår", href: "/jul-och-nyar/" }]}
+  publicerad={PUBL} uppdaterad={PUBL} granskad={PUBL} avsnitt={avsnitt}
+  cta={{ huvud: { text: "Närmaste simhall", geo: true }, sekundar: { text: "Öppet på julafton", href: "#julafton" }, status: `${n} bad med jultider` }}
+  relaterat={[
+    { namn: "Hitta öppet nu", href: "/#sv-rubrik", text: "Ordinarie tider för alla bad" },
+    { namn: "Vad kostar simhallen?", href: "/simhall-priser/", text: "Entré i hela landet" },
+    { namn: "Äventyrsbad", href: "/aventyrsbad/", text: "Bad med rutschkana" },
+  ]}
+  kallor={[
+    { namn: "Badens och kommunernas egna webbplatser", text: `jul- och nyårstider för ${n} bad, länkade rad för rad i tabellerna`, datum: avlast },
+  ]}>
+
+  <h2 id="dagar">Hur många bad har öppet dag för dag?</h2>
+  <p>Julafton och nyårsafton 2026 infaller båda på en torsdag, och juldagen och nyårsdagen på en fredag. Tabellen räknar bara de {n} bad som själva har publicerat vad som gäller. Ett bad som inte nämner en dag räknas under ”ej angivet”. Där har badet sina vanliga tider eller har inte gett besked.</p>
+  <div class="tabell"><table>
+    <caption>Bad med publicerade helgtider, {n} st</caption>
+    <thead><tr><th>Dag</th><th>Datum</th><th class="num">Öppet</th><th class="num">Stängt</th><th class="num">Ej angivet</th></tr></thead>
+    <tbody>{stat.map((d) => <tr><td>{d.namn}</td><td>{d.datum}</td><td class="num">{d.o}</td><td class="num">{d.s}</td><td class="num">{n - d.o - d.s}</td></tr>)}</tbody>
+  </table></div>
+  <p>Annandag jul och trettondedag jul är de helgdagar då flest bad har öppet. {allaStangt.length} av baden håller stängt både julafton, juldagen, nyårsafton och nyårsdagen.{nyarSen && <> Längst öppet på nyårsafton bland baden med klockslag har {nyarSen.namn} i {nyarSen.kommun} ({nyarSen.dagar.d31.v}).</>}</p>
+
+  <h2 id="julafton">Öppet på julafton</h2>
+  <p>{julafton.length} bad har publicerat öppettider för torsdagen den 24 december. {julSlut && <>Alla som anger klockslag stänger senast {julSlut}.</>}</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Bad</th><th>Kommun</th><th>Julafton</th></tr></thead>
+    <tbody>{julafton.map((r) => <tr><td set:html={namnLank(r)} /><td>{r.kommun}</td><td>{cell(r.dagar.d24)}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="nyarsdagen">Öppet på nyårsdagen</h2>
+  <p>Nyårsdagen är den dag då minst antal bad har öppet. {nyarsdag.length} av de {n} baden anger öppettider för fredagen den 1 januari 2027.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Bad</th><th>Kommun</th><th>Nyårsdagen</th></tr></thead>
+    <tbody>{nyarsdag.map((r) => <tr><td set:html={namnLank(r)} /><td>{r.kommun}</td><td>{cell(r.dagar.d01)}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="lan">Jul- och nyårstider län för län</h2>
+  <p>Varje rad visar badets egna uppgifter. Ett streck betyder att badet inte har angett något för den dagen.{harFlera && <> En stjärna betyder att badets sida anger flera tider samma dag, till exempel för gym, relax eller olika bassänger. Då visas den första tiden på sidan, så kontrollera där innan du åker.</>}</p>
+  {stockholm.length > 0 && <p>Stockholms stads {stockholm.length} simhallar anger samma helgregler på motionera.stockholm: stängt på julafton och juldagen, öppet övriga helgdagar och öppet till senast 16.00 på nyårsafton. Klockslagen för respektive hall finns på hallens egen sida.</p>}
+  {perLan.map(({ l, r }) => (
+    <section>
+      <h3 id={`lan-${l.slug}`}>{l.namn} <small>({r.length} bad)</small></h3>
+      <div class="tabell"><table class="sim-jul">
+        <thead><tr><th>Bad</th>{DAG.map((d) => <th>{d.kort}</th>)}<th>Källa</th></tr></thead>
+        <tbody>{r.map((x) => <tr><td set:html={`${namnLank(x)}<br><small>${x.kommun}</small>`} />{DAG.map((d) => <td>{cell(x.dagar[d.k])}</td>)}<td><a href={x.kalla} rel="noopener">{doman(x.kalla)}</a></td></tr>)}</tbody>
+      </table></div>
+    </section>
+  ))}
+
+  <h2 id="metod">Så har vi tagit fram tiderna</h2>
+  <p>Uppgifterna kommer från de sidor där baden och kommunerna publicerar sina avvikande öppettider. Vi läste av dem {datum(avlast)}. Varje bad i tabellerna länkar till sin källa. Vi tar bara med dagar som badet själv anger och gissar aldrig utifrån ordinarie tider.</p>
+  <p>Flera sidor ligger kvar från förra året. När en sida anger veckodag och datum har vi därför kontrollerat att veckodagen stämmer med 2026 och 2027. {J.borttagna.length > 0 && <>{J.borttagna.length} bad hade bara tider där veckodagarna gäller ett tidigare år och finns inte med: {J.borttagna.map((t) => t.split(":")[0]).join(" och ")}.</>} Sidor utan veckodag kan vi inte kontrollera på samma sätt. Därför står avläsningsdatumet med.</p>
+  <p>Badhus som bara anger tider för en enskild avdelning, till exempel relaxen, eller bara för vissa aktiviteter under jullovet finns inte med i tabellerna. Har ditt bad inte publicerat några helgtider ännu, se badets sida under <a href="/#lan">länet och kommunen</a>.</p>
+  <p class="kalla">Källa: badens och kommunernas webbplatser enligt länkarna i tabellerna, avlästa {datum(avlast)}.</p>
+</Guide>
+<style>
+  .sim-jul th, .sim-jul td { font-size: .86rem; white-space: nowrap; }
+  .sim-jul td:first-child { white-space: normal; min-width: 9rem; }
+</style>

@@ -1,61 +1,172 @@
 ---
+// Startsidan tar de breda sökningarna (simhall, simhallen, simhallen öppettider, simhall öppet nu): frågan först i titeln,
+// svaret först på sidan och öppet nu-sökningen direkt under. Alla siffror räknas fram ur badens egna uppgifter
+// (data/simhallar.json) vid bygget; simkravet har egna källor (Skolverket, Svensk Simidrott). Ingen annan sida har en titel
+// utan ort eller tema som konkurrerar om de breda orden.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
 import { VERKTYG } from "../verktyg.js";
 import { faqLd, websiteLd } from "@natverk/core/seo.js";
-import { harOppettider, oppetHelg, talText } from "@natverk/core/katalog.js";
+import { harOppettider, oppetHelg, sentOppet, tolkaIntervall, DAGAR, talText, kommunTathet, FOLKMANGD_AR } from "@natverk/core/katalog.js";
 import { FOLKMANGD } from "@natverk/core/folkmangd.js";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
+import { readFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { SITE, KAT, ORD, UPPDATERAD } from "../site.js";
 import { GUIDER } from "../lib/guider.js";
-import { RIKS, MED_PRIS, pris, typMedian, harFac, SIMSKOLA_RIKS } from "../lib/bad.js";
+import { RIKS, MED_PRIS, pris, median, typMedian, lanMedian, harFac, arAventyr, BAD_50, bassanger, ar25, ar50, varmast, FAC_KOLUMNER, SIMSKOLA_RIKS } from "../lib/bad.js";
 
-const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
+const t = (x) => talText(x);
+const g = (x) => String(x).replace(".", ",");
 const E = KAT.enheter;
 const n = E.length;
-const medTider = E.filter(harOppettider).length;
-const sondag = E.filter((e) => oppetHelg(e, "sun") === true).length;
-const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
-const typer = (t) => E.filter((e) => e.typ === t).length;
-const aventyrMedian = typMedian("äventyrsbad");
-const dyrast = [...MED_PRIS].sort((a, b) => pris(b) - pris(a))[0] ?? null;
-const bastu = E.filter((e) => harFac(e, "bastu")).length;
-const utanBad = Object.keys(FOLKMANGD).length - KAT.kommuner.length;
+const nK = KAT.kommuner.length;
+const typer = (typ) => E.filter((e) => e.typ === typ).length;
+const utanBad = Object.keys(FOLKMANGD).length - nK;
+const href = (e) => (e.egenSida ? e.href : KAT.kommuner.find((k) => k.namn === e.kommun)?.href ?? "/");
 
+// Öppettider
+const medTider = E.filter(harOppettider);
+const vardag = (e) => DAGAR.slice(0, 5).flatMap((d) => tolkaIntervall(e.oppettider?.[d]) ?? []);
+const tidigt = medTider.filter((e) => vardag(e).some(([a]) => a <= 7 * 60));
+const sent = medTider.filter(sentOppet);
+const lordag = medTider.filter((e) => oppetHelg(e, "sat") === true);
+const sondag = medTider.filter((e) => oppetHelg(e, "sun") === true);
+const avvikande = E.filter((e) => e.extra?.avvikande_tider).length;
+const senast = E.map((e) => e.extra?.senast_kontrollerad).filter(Boolean).sort().at(-1);
+const MAN = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+const datum = (d) => (d ? `${Number(d.slice(8, 10))} ${MAN[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : "");
+
+// Entré
+const vuxen = MED_PRIS.map((e) => pris(e)).sort((a, b) => a - b);
+const kvart = (p) => vuxen[Math.min(vuxen.length - 1, Math.floor(p * vuxen.length))];
+const gratis = MED_PRIS.filter((e) => pris(e) === 0);
+const betalt = MED_PRIS.filter((e) => pris(e) > 0).sort((a, b) => pris(a) - pris(b));
+const billigast = betalt[0], dyrast = betalt.at(-1);
+const TYP = [["simhall", "Simhall"], ["badhus", "Badhus"], ["äventyrsbad", "Äventyrsbad"], ["utomhusbad", "Utomhusbad"]];
+const typRader = TYP.map(([k, namn]) => ({ namn, antal: typer(k), medPris: MED_PRIS.filter((e) => e.typ === k).length, median: typMedian(k) })).filter((r) => r.antal);
+
+// Bassänger och utbud
+const motion = E.flatMap((e) => bassanger(e).filter((b) => (ar25(b) || ar50(b)) && b.temp_c).map((b) => b.temp_c));
+const varm = varmast(E);
+const fac = FAC_KOLUMNER.map(([k, namn]) => ({ namn, antal: E.filter((e) => harFac(e, k)).length })).sort((a, b) => b.antal - a.antal);
+const aventyr = E.filter(arAventyr);
+const typUtbud = (typ, k) => { const x = E.filter((e) => e.typ === typ && e.extra?.faciliteter); return x.length ? E.filter((e) => e.typ === typ && harFac(e, k)).length / x.length : 0; };
+const pct = (x) => Math.round(100 * x);
+const medPens = E.filter((e) => pris(e, "pensionar") != null).length;
+const medStud = E.filter((e) => pris(e, "student") != null).length;
+const medFamilj = E.filter((e) => pris(e, "familj") != null).length;
+const bad25 = E.filter((e) => !bassanger(e).some(ar50) && bassanger(e).some(ar25)).length;
+const simskolaBad = E.filter((e) => harFac(e, "simskola")).length;
+const babysimBad = E.filter((e) => harFac(e, "babysim")).length;
+const kommuner50 =[...new Set(BAD_50.map((e) => e.kommun))].sort((a, b) => a.localeCompare(b, "sv"));
+
+// Län
+const lanRader = KAT.lan.map((l) => {
+  const m = lanMedian(l.namn);
+  const per = kommunTathet(KAT, l.kommuner[0], ORD).perLan;
+  return { l, antal: l.antal, median: m.antal >= 3 ? m.median : null, per };
+});
+const flest = [...lanRader].sort((a, b) => b.antal - a.antal)[0];
+const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
+
+// Jul och nyår (badens egna tider, se /jul-och-nyar/)
+const julFil = resolve(process.cwd(), "data/jul-nyar-2026.json");
+const JUL = existsSync(julFil) ? JSON.parse(readFileSync(julFil, "utf8")).bad : [];
+const julOppet = JUL.filter((b) => b.dagar.d24 && b.dagar.d24.v !== "stängt").length;
+
+// Kända bad med egen fördjupad sida, i ordning efter hur ofta deras namn söks (Keyword Planner, december 2026).
+// Länktexten är badets namn, så att startsidans länkar stöder namnsökningarna (ABC: anchors).
+const KANDA = ["stockholm/eriksdalsbadet", "vasteras/kokpunkten", "uppsala/fyrishov", "malmo/hylliebadet", "goteborg/valhallabadet",
+  "orebro/hagabadet", "stockholm/gih-badet", "varmdo/gustavsbergsbadet", "goteborg/lundbybadet", "sigtuna/midgardsbadet",
+  "burlov/burlovsbadet", "huddinge/huddingehallen", "umea/navet", "alingsas/nolhaga-parkbad", "linkoping/tinnerbacksbadet",
+  "taby/taby-simhall", "eskilstuna/munktellbadet", "enkoping/pepparrotsbadet", "karlstad/sundstabadet",
+  "kungsbacka/kungsbacka-badhus", "vasteras/logarangsbadet", "norrtalje/norrtalje-badhus", "ostersund/storsjobadet",
+  "haninge/torvalla-simhall", "stockholm/akeshovs-sim-och-idrottshall"]
+  .map((s) => E.find((e) => e.egenSida && e.href === `/${s}/`)).filter(Boolean);
+const langBana = (typ) => { const x = E.filter((e) => e.typ === typ && bassanger(e).length); return x.length ? x.filter((e) => bassanger(e).some((b) => ar25(b) || ar50(b))).length / x.length : 0; };
+const langst = (e) => Math.max(0, ...bassanger(e).map((b) => b.langd_m ?? 0));
+
+const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
 const fragor = [
-  RIKS.vuxen != null && { fraga: "Vad kostar det att bada i simhall?", svar: `En vuxenbiljett kostar i mitten ${RIKS.vuxen} kr${RIKS.barn != null ? ` och en barnbiljett ${RIKS.barn} kr` : ""}, räknat på de ${RIKS.antal} bad som publicerar priser.${aventyrMedian ? ` Äventyrsbaden ligger högre, kring ${aventyrMedian} kr för en vuxen.` : ""}` },
-  medTider > 0 && { fraga: "Har simhallarna öppet på söndagar?", svar: `${sondag} av de ${medTider} bad där vi har öppettiderna håller öppet på söndagar, ${Math.round((100 * sondag) / medTider)} procent.` },
-  SIMSKOLA_RIKS.antal > 0 && { fraga: "Vad kostar simskola för barn?", svar: `I de ${SIMSKOLA_RIKS.antal} kommuner vars prislistor vi har gått igenom kostar den billigaste simskolekursen för barn ${talText(SIMSKOLA_RIKS.barn)} kr i mittenkommunen.${SIMSKOLA_RIKS.baby ? ` Babysim ligger kring ${talText(SIMSKOLA_RIKS.baby)} kr.` : ""}` },
+  RIKS.vuxen != null && { fraga: "Vad kostar det att bada i simhall?", svar: `En vuxenbiljett kostar i mitten ${RIKS.vuxen} kr${RIKS.barn != null ? ` och en barnbiljett ${RIKS.barn} kr` : ""}, räknat på de ${RIKS.antal} bad som publicerar priser.${typMedian("äventyrsbad") ? ` Äventyrsbaden ligger högre, kring ${typMedian("äventyrsbad")} kr för en vuxen.` : ""}` },
+  medTider.length > 0 && { fraga: "Har simhallarna öppet på söndagar?", svar: `${sondag.length} av de ${medTider.length} bad där vi har öppettiderna håller öppet på söndagar, ${Math.round((100 * sondag.length) / medTider.length)} procent.` },
+  SIMSKOLA_RIKS.antal > 0 && { fraga: "Vad kostar simskola för barn?", svar: `I de ${SIMSKOLA_RIKS.antal} kommuner vars prislistor vi har gått igenom kostar den billigaste simskolekursen för barn ${t(SIMSKOLA_RIKS.barn)} kr i mittenkommunen.${SIMSKOLA_RIKS.baby ? ` Babysim ligger kring ${t(SIMSKOLA_RIKS.baby)} kr.` : ""}` },
 ].filter(Boolean);
 ---
-<Layout site={SITE} titel="Simhallar nära dig – öppettider, priser och bassänger"
-  beskrivning={`Hitta simhallar nära dig – alla ${n} simhallar, badhus och äventyrsbad i Sverige. ✓ Öppettider ✓ Entrépriser ✓ Bassänger ✓ Öppet nu.`}
-  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Hitta en simhall nära dig</h1>
-  <p class="svar">Vi har samlat <strong>{n} bad</strong> i {KAT.kommuner.length} kommuner: {typer("simhall")} simhallar, {typer("äventyrsbad")} äventyrsbad, {typer("badhus")} badhus och {typer("utomhusbad")} utomhusbad.{RIKS.vuxen != null && <> Entrén för en vuxen kostar i mitten <strong>{RIKS.vuxen} kr</strong>.</>}</p>
+<Layout site={SITE} titel="Simhall och badhus – öppet nu, öppettider och priser"
+  beskrivning={`Se vilken simhall eller vilket badhus som har öppet nu. Öppettider, entré och bassänger för ${n} bad i ${nK} kommuner, avlästa varje natt.`}
+  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste simhall från din position", geo: true }, status: `${n} bad i ${nK} kommuner` }}>
+  <h1>Simhallar och badhus i Sverige – öppettider och öppet nu</h1>
+  <p class="svar">Vilken simhall eller vilket badhus som har öppet just nu ser du i sökrutan här under. Välj din position eller skriv orten, så visas baden med <strong>öppet nu</strong> först. Vi har öppettider för <strong>{medTider.length} av {n} bad</strong> i {nK} kommuner och läser av dem från badens egna webbplatser varje natt. En vuxenbiljett kostar i mitten <strong>{RIKS.vuxen} kr</strong>. {sondag.length} bad har öppet på söndagar.</p>
 
-  <h2>Simhallarna i korthet</h2>
-  <dl class="fakta">
-    {RIKS.vuxen != null && <><dt>Entré</dt><dd>vuxen {RIKS.vuxen} kr{RIKS.barn != null && <>, barn {RIKS.barn} kr</>}{RIKS.pensionar != null && <>, pensionär {RIKS.pensionar} kr</>} (mittenvärden från {RIKS.antal} bad)</dd></>}
-    {dyrast && <><dt>Dyraste vuxenentrén</dt><dd>{pris(dyrast)} kr på {dyrast.egenSida ? <a href={dyrast.href}>{dyrast.namn}</a> : dyrast.namn} i {dyrast.kommun}</dd></>}
-    {medTider > 0 && <><dt>Söndagsöppet</dt><dd>{sondag} av {medTider} bad med kända tider</dd></>}
-    {SIMSKOLA_RIKS.antal > 0 && <><dt>Simskola för barn</dt><dd>billigaste barnkursen kostar {talText(SIMSKOLA_RIKS.barn)} kr i mittenkommunen, <a href="/simskola/">priser från {SIMSKOLA_RIKS.antal} kommuner</a></dd></>}
-    {bastu > 0 && <><dt>Bastu</dt><dd>{bastu} bad har bastu</dd></>}
-    {utanBad > 0 && <><dt>Kommuner utan bad</dt><dd>{utanBad} kommuner saknar simhall i listan</dd></>}
-  </dl>
+  <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} rubrik="Vilka simhallar och badhus har öppet nu?" />
 
-  <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
+  <h2 id="oppettider">Simhallens öppettider – så hittar du öppet</h2>
+  <p>{tidigt.length} bad öppnar senast klockan 07.00 minst en vardag för morgonsim. {sent.length} har öppet till klockan 20.00 eller senare någon vardag. På helgen har {lordag.length} öppet på lördagar och {sondag.length} på söndagar.</p>
+  <p>Sökrutan jämför badets ordinarie tider med klockan just nu. Många bad har dessutom avvikande tider under lov, röda dagar och vid underhåll, och {avvikande} bad i vår lista har publicerat sådana. Badets egen sida visar vilken period som gäller. Tiderna kan också skilja mellan delar av samma anläggning. Flera bad anger egna tider för gym, relax eller enskilda bassänger, så läs vilken del tiden gäller.</p>
+  <div class="tabell"><table>
+    <caption>Öppettider i siffror ({medTider.length} bad med kända tider)</caption>
+    <tbody>
+      <tr><th scope="row">Öppnar senast 07.00 en vardag</th><td class="num">{tidigt.length}</td></tr>
+      <tr><th scope="row">Öppet till 20.00 eller senare en vardag</th><td class="num">{sent.length}</td></tr>
+      <tr><th scope="row">Öppet på lördag</th><td class="num">{lordag.length}</td></tr>
+      <tr><th scope="row">Öppet på söndag</th><td class="num">{sondag.length}</td></tr>
+      <tr><th scope="row">Har publicerat avvikande tider</th><td class="num">{avvikande}</td></tr>
+    </tbody>
+  </table></div>
+  {JUL.length > 0 && <p>Inför helgerna har {JUL.length} bad publicerat tider för jul och nyår, och {julOppet} av dem har öppet på julafton. Alla deras tider finns samlade på <a href="/jul-och-nyar/">simhallar öppet i jul och nyår 2026</a>.</p>}
+
+  <h2 id="antal">Hur många simhallar finns det i Sverige?</h2>
+  <p>Vår lista har <strong>{n} bad</strong> i {nK} av landets {Object.keys(FOLKMANGD).length} kommuner: {typer("simhall")} simhallar, {typer("badhus")} badhus, {typer("äventyrsbad")} äventyrsbad och {typer("utomhusbad")} utomhusbad med bassäng. {utanBad} kommuner saknar bad i listan. Flest bad har {flest.l.namn} med {flest.antal}, och i den största kommunen, {storst[0].namn}, finns {storst[0].enheter.length}.</p>
+  <p>Typen är den benämning badet själv använder. Bland simhallarna har {pct(typUtbud("simhall", "varmbassang"))} procent varmvattenbassäng och {pct(typUtbud("simhall", "bastu"))} procent bastu. Bland badhusen är andelarna {pct(typUtbud("badhus", "varmbassang"))} och {pct(typUtbud("badhus", "bastu"))} procent, och bland äventyrsbaden har {pct(typUtbud("äventyrsbad", "rutschkana"))} procent rutschkana.</p>
+
+  <h2 id="badhus">Badhus eller simhall – och de kända baden</h2>
+  <p>Ordet badhus använder {typer("badhus")} anläggningar i listan om sig själva, medan {typer("simhall")} kallar sig simhall. Skillnaden i innehåll är liten: bland badhusen med känd bassänglista har {pct(langBana("badhus"))} procent en 25- eller 50-metersbassäng, bland simhallarna {pct(langBana("simhall"))} procent. Badhusen tar i mitten {typMedian("badhus") ?? "–"} kr för en vuxen, simhallarna {typMedian("simhall") ?? "–"} kr. Tabellen visar de bad vars namn flest söker efter, med pris och längsta bassäng enligt badets egen sida. Varje bad har en egen sida med öppettider, priser, bassänger och hur du tar dig dit.</p>
+  {KANDA.length > 0 && <div class="tabell"><table>
+    <caption>Kända badhus och simhallar ({KANDA.length} st)</caption>
+    <thead><tr><th>Bad</th><th>Kommun</th><th>Typ</th><th class="num">Vuxenentré</th><th class="num">Längsta bassäng</th></tr></thead>
+    <tbody>{KANDA.map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.kommun}</td><td>{e.typ ? e.typ[0].toUpperCase() + e.typ.slice(1) : "–"}</td><td class="num">{pris(e) != null ? `${pris(e)} kr` : "–"}</td><td class="num">{langst(e) ? `${langst(e)} m` : "–"}</td></tr>)}</tbody>
+  </table></div>}
+
+  <h2 id="priser">Vad kostar det att bada i simhallen?</h2>
+  <p>{RIKS.antal} bad publicerar en prislista som vi kan läsa av. Hälften av dem tar mellan <strong>{kvart(0.25)} och {kvart(0.75)} kr</strong> för en vuxen, och mittvärdet är {RIKS.vuxen} kr.{RIKS.barn != null && <> För barn är mittvärdet {RIKS.barn} kr</>}{RIKS.pensionar != null && <> och för pensionärer {RIKS.pensionar} kr</>}.{billigast && dyrast && <> Lägst betald entré har <a href={href(billigast)}>{billigast.namn}</a> i {billigast.kommun} med {pris(billigast)} kr. Högst har <a href={href(dyrast)}>{dyrast.namn}</a> i {dyrast.kommun} med {pris(dyrast)} kr.</>}{gratis.length > 0 && <> {gratis.length} bad har fri entré för vuxna.</>}</p>
+  <div class="tabell"><table>
+    <caption>Vuxenentré efter typ av bad</caption>
+    <thead><tr><th>Typ</th><th class="num">Antal bad</th><th class="num">Med pris</th><th class="num">Mittvärde vuxen</th></tr></thead>
+    <tbody>{typRader.map((r) => <tr><td>{r.namn}</td><td class="num">{r.antal}</td><td class="num">{r.medPris}</td><td class="num">{r.median != null ? `${r.median} kr` : "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p>{medPens} bad anger ett eget pris för pensionärer, {medStud} för studerande och {medFamilj} en familjebiljett. <a href="/simhall-priser/">Entrépriserna län för län</a> visar var det är billigast.</p>
+
+  <h2 id="bassanger">Bassänger, vattentemperatur och långbana</h2>
+  <p>{BAD_50.length} bad har en <a href="/50-meter/">50-metersbassäng</a>, alltså långbana. De finns i {kommuner50.length} kommuner: {kommuner50.join(", ")}. {bad25} bad har en 25-metersbassäng som längsta bassäng.{motion.length > 0 && <> Bland de {motion.length} motionsbassänger som anger temperatur är mittvärdet {g(median(motion))} grader.</>}{varm && <> Varmast i listan är {varm.b.namn.toLowerCase()} på {varm.e.namn} i {varm.e.kommun} med {g(varm.b.temp_c)} grader.</>}</p>
+  <p>{aventyr.length} bad har rutschkana eller kallar sig äventyrsbad.{typMedian("äventyrsbad") && <> Vuxenentrén på äventyrsbaden är i mitten {typMedian("äventyrsbad")} kr.</>} Åldersgränsen för att bada utan vuxen anger varje bad själv. <a href="/aventyrsbad/">Äventyrsbaden</a> listas län för län.</p>
+  <div class="tabell"><table>
+    <caption>Det här finns på baden enligt deras egna sidor</caption>
+    <thead><tr><th>Utbud</th><th class="num">Antal bad</th></tr></thead>
+    <tbody>{fac.map((f) => <tr><td>{f.namn}</td><td class="num">{f.antal}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="simskola">Simskola och simkravet i skolan</h2>
+  <p>{simskolaBad} bad anger att de har simskola och {babysimBad} att de har babysim. I de {SIMSKOLA_RIKS.antal} kommuner vars prislistor vi har gått igenom kostar den billigaste kursen för barn {t(SIMSKOLA_RIKS.barn)} kr i mittenkommunen.{SIMSKOLA_RIKS.baby && <> Babysim kostar kring {t(SIMSKOLA_RIKS.baby)} kr per kurs.</>}{SIMSKOLA_RIKS.vuxen && <> En simkurs för vuxna kostar kring {t(SIMSKOLA_RIKS.vuxen)} kr.</>}</p>
+  <p>Skolan har ett simkrav för betyget E i idrott och hälsa i årskurs 6. Eleven ska simma 200 meter i en följd, varav 50 meter i ryggläge, och kunna hantera nödsituationer vid vatten. Så beskriver <a href="https://svensksimidrott.se/download/18.8bdc0bc18cb8e33eb581d63/1704359231842/Svenska%20Simf%C3%B6rbundets%20f%C3%B6rtydligande%20till%20Lgr%2022%20240103.pdf" rel="noopener">Simförbundets förtydligande av Lgr22</a> kravet. Svensk Simidrott räknar den som simkunnig som efter att ha fallit i djupt vatten kan simma 200 meter, varav 50 på rygg. <a href="/simskola/">Simskolans nivåer och kursavgifter</a> finns kommun för kommun.</p>
 
   <h2>Kommuner med flest bad</h2>
   <div class="kort">{storst.map((k) => <a href={k.href}><strong>{Plur} i {k.namn}</strong><small>{k.enheter.length} st</small></a>)}</div>
 
   <h2>Guider om bad och simning</h2>
-  <div class="kort sim-guide-kort">{GUIDER.map((g) => <a href={g.href}><strong>{g.namn}</strong><small>{g.text}</small></a>)}</div>
+  <div class="kort sim-guide-kort">{GUIDER.map((x) => <a href={x.href}><strong>{x.namn}</strong><small>{x.text}</small></a>)}</div>
 
   <Annons plats="start-1" />
 
   <h2 id="lan">Simhallar och bad per län</h2>
+  <div class="tabell"><table>
+    <caption>Bad, entré och invånare per bad i varje län</caption>
+    <thead><tr><th>Län</th><th class="num">Bad</th><th class="num">Mittvärde vuxen</th><th class="num">Invånare per bad</th></tr></thead>
+    <tbody>{lanRader.map((r) => <tr><td><a href={r.l.href}>{r.l.namn}</a></td><td class="num">{r.antal}</td><td class="num">{r.median != null ? `${r.median} kr` : "–"}</td><td class="num">{r.per ? t(r.per) : "–"}</td></tr>)}</tbody>
+  </table></div>
   {KAT.lan.map((l) => (
     <>
       <h3><a href={l.href}>{l.namn}</a> <small>({l.antal})</small></h3>
@@ -65,5 +176,5 @@ const fragor = [
 
   <Annons plats="start-2" />
   <Faq fragor={fragor} />
-  <p class="kalla">{KALLA}</p>
+  <p class="kalla">Källor: öppettider, entré, bassänger och utbud från badens och kommunernas webbplatser, avlästa varje natt (senast {datum(senast)}); folkmängd 31 december {FOLKMANGD_AR} enligt SCB; simkravet enligt <a href="https://www.skolverket.se/download/18.64ce3790183ff475a6413df/1669965670875/pdf10534.pdf" rel="noopener">Skolverket</a> och <a href="https://svensksimidrott.se/simkunnighet" rel="noopener">Svensk Simidrott</a>.</p>
 </Layout>

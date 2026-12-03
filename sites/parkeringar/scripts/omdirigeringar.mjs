@@ -4,7 +4,8 @@
 //
 // Underlag: data/gamla-url.txt = alla HTML-sidor i dist före rensningen (2026-11-27, 5 112 st, fryst).
 // Mål:
-//   /<kommun>/<parkering>/      → /<kommun>/ om kommunsidan finns, annars länssidan /lan/<län>/ (raden finns där med ankare)
+//   /<kommun>/<parkering>/      → samlingssidan om parkeringen hör till en (SAMLINGAR i site.js, SEO-test v1),
+//                                 annars /<kommun>/ om kommunsidan finns, annars länssidan /lan/<län>/ (raden finns där med ankare)
 //   /<kommun>/                  → /lan/<län>/ (kommunen har en egen sektion där)
 //   /flygplatsparkering/<x>/    → /flygplatsparkering/
 //   övrigt                      → närmaste befintliga föräldersida, annars /
@@ -23,15 +24,18 @@ const ROT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROT, "dist");
 const MAX_STATISKA = 2000, MAX_DYNAMISKA = 100, MAX_ROUTES = 100, MARGINAL = 100;
 process.chdir(ROT); // site.js läser data relativt sajtmappen
-const { KAT } = await import(pathToFileURL(path.join(ROT, "src/site.js")).href);
+const { KAT, SAMLINGAR } = await import(pathToFileURL(path.join(ROT, "src/site.js")).href);
 
 const finns = (u) => fs.existsSync(path.join(DIST, decodeURIComponent(u), "index.html"));
 const gamla = fs.readFileSync(path.join(ROT, "data/gamla-url.txt"), "utf8").split(/\r?\n/).filter(Boolean);
 const lanFor = new Map(KAT.kommuner.map((k) => [k.slug, `/lan/${k.lanSlug}/`]));
+// Parkeringar som hör till en samlingssida: den gamla adressen pekar dit i stället för till kommunsidan.
+const samlingFor = new Map(SAMLINGAR.flatMap((s) => s.enheter.map(({ e }) => [e.href, s.href])));
 
 export function malFor(u) {
   const d = u.split("/").filter(Boolean);
   if (d[0] === "flygplatsparkering") return "/flygplatsparkering/";
+  if (samlingFor.has(u) && finns(samlingFor.get(u))) return samlingFor.get(u);
   if (lanFor.has(d[0])) {
     if (d.length >= 2 && finns(`/${d[0]}/`)) return `/${d[0]}/`;
     if (finns(lanFor.get(d[0]))) return lanFor.get(d[0]);

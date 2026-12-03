@@ -18,7 +18,7 @@ export const VERKTYG = {
   rad: (e) => [e.kedja ?? e.organisation, valg(e) && "välgörenhet"].filter(Boolean).join(" · ") || null,
   siffror: [
     { varde: t(E.length), text: "loppisar och second hand" },
-    { varde: t(antal(valg)), text: "drivs för välgörenhet", href: "/valgorenhet/" },
+    { varde: t(antal(valg)), text: "drivs för välgörenhet", href: "/guider/valgorenhet-vart-gar-pengarna/" },
     { varde: t(antal((e) => oppetHelg(e, "sat") === true)), text: "har lördagsöppet" },
     { varde: t(antal((e) => oppetHelg(e, "sun") === true)), text: "har söndagsöppet" },
   ],

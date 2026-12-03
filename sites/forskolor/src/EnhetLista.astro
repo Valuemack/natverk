@@ -1,0 +1,26 @@
+---
+// Förskolelistan på kommunsidan. Som core/katalog/EnhetLista, men förskolor utan egen sida visar också webbplats
+// och antal platser – efter sammanslagningen 2026-12-03 är raden här deras enda plats (ankare = id, /kommun/#slug).
+import OppetNu from "@natverk/core/katalog/OppetNu.astro";
+import { adressRad, veckoSammanfattning, telLank } from "@natverk/core/katalog.js";
+const { enheter } = Astro.props;
+const doman = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return null; } };
+---
+<ul class="enheter">
+  {enheter.map((e) => {
+    const vs = veckoSammanfattning(e.oppettider);
+    const webb = !e.egenSida && e.webb && /^https?:\/\//.test(e.webb) ? doman(e.webb) : null;
+    return (
+      <li id={e.egenSida ? undefined : e.slug}>
+        <h3 class="namn" style="margin:0;font-size:1.05rem">{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</h3>
+        {e.listaRad && <span class="rad">{e.listaRad}</span>}
+        {(adressRad(e) || e.ort) && <span class="rad">{adressRad(e) || e.ort}</span>}
+        {vs && <span class="rad">Öppet {vs}</span>}
+        {!e.egenSida && e.extra?.osm_kapacitet && <span class="rad">{e.extra.osm_kapacitet} platser</span>}
+        {!e.egenSida && e.telefon && <span class="rad">Telefon <a href={telLank(e.telefon)}>{e.telefon}</a></span>}
+        {webb && <span class="rad">Webb <a href={e.webb} rel="nofollow noopener">{webb}</a></span>}
+        <OppetNu enhet={e} />
+      </li>
+    );
+  })}
+</ul>

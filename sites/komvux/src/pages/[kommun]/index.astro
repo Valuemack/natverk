@@ -1,36 +1,33 @@
 ---
-// Komvux och sfi i en kommun: enheter per utbildningsform + Skolverkets jämförelsetal mot riket och grannkommuner.
+// Komvux och sfi i en kommun – huvudsidan för "komvux <kommun>". Sedan sammanslagningen 2026-12-03 står varje
+// skolenhet här som ett eget avsnitt med ankare (#slug): adress, telefon, e-post, webb, utbildningar, huvudman och
+// anordnare. Skolenheter med egen efterfrågan har dessutom kvar sin egen sida (länkas från avsnittet).
+// Ingen mallmening som upprepas på alla kommunsidor: texten räknas ur kommunens egna värden (kommuntext.js).
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
-import Faq from "@natverk/core/Faq.astro";
-import EnhetLista from "@natverk/core/katalog/EnhetLista.astro";
-import { rost } from "@natverk/core/rost.js";
-import KommunTathet from "@natverk/core/katalog/KommunTathet.astro";
-import { faqLd, besk } from "@natverk/core/seo.js";
-import { grannkommuner, kommunTathet } from "@natverk/core/katalog.js";
-import { SITE, KAT, UPPDATERAD, KALLA, RIKET, statFor, grupp, ORD } from "../../site.js";
+import { besk } from "@natverk/core/seo.js";
+import { grannkommuner, adressRad, telLank, talText, kommunTathet, kmText } from "@natverk/core/katalog.js";
+import { SITE, KAT, ORD, UPPDATERAD, KALLA, RIKET, statFor, grupp, nivaer, NIVA } from "../../site.js";
 import { kommunText } from "../../kommuntext.js";
 
 export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
 const { kommun: k } = Astro.props;
-const tt = kommunTathet(KAT, k, ORD);
 const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
 const n = k.enheter.length;
 const har = (niva) => k.enheter.some((e) => e.extra?.nivaer?.includes(niva));
-const GRUPPER = [
-  { id: "komvux", rubrik: `Komvux i ${k.namn}`, enheter: k.enheter.filter((e) => grupp(e) === "komvux") },
-  { id: "sfi", rubrik: `Sfi i ${k.namn}`, enheter: k.enheter.filter((e) => grupp(e) === "sfi") },
-  { id: "anpassad", rubrik: `Anpassad utbildning för vuxna i ${k.namn}`, enheter: k.enheter.filter((e) => grupp(e) === "anpassad") },
-].filter((g) => g.enheter.length);
+const GRUPPNAMN = { komvux: "Komvux", sfi: "Sfi", anpassad: "Anpassad utbildning" };
+const ordning = { komvux: 0, sfi: 1, anpassad: 2 };
+const enheter = [...k.enheter].sort((a, b) => ordning[grupp(a)] - ordning[grupp(b)] || a.namn.localeCompare(b.namn, "sv"));
 const s = statFor(k);
 const kv = s?.komvux, sf = s?.sfi;
 const grannar = grannkommuner(k, KAT.kommuner, 6);
+const utanfor = kommunTathet(KAT, k, ORD).utanfor;
+const egenNamn = `${k.namn} kommun`;
 // Utbildningsanordnare som kommunen anlitar på entreprenad (unika namn).
-const anordnare = [...new Map(k.enheter.flatMap((e) => e.extra?.entreprenad_anordnare ?? []).filter((a) => a.anordnare !== `${k.namn} kommun`).map((a) => [a.anordnare, a])).values()]
+const anordnare = [...new Map(k.enheter.flatMap((e) => e.extra?.entreprenad_anordnare ?? []).filter((a) => a.anordnare !== egenNamn).map((a) => [a.anordnare, a])).values()]
   .sort((a, b) => a.anordnare.localeCompare(b.anordnare, "sv"));
 const T = kommunText(k, { kat: KAT, lan, grannar, anordnare });
 const P = (xs) => xs.join(" ");
-const gen = (x) => (/[sxz]$/i.test(x) ? x : `${x}s`);
 const tal = (v, d = 1) => (v == null ? "–" : Number(v).toLocaleString("sv-SE", { maximumFractionDigits: d }));
 const jmf = (v, r, hogreBattre) => {
   if (v == null || r == null || v === r || hogreBattre === undefined) return "";
@@ -42,7 +39,7 @@ const KOMVUX = kv ? [
   rad("Elever, gymnasial nivå", kv.elever_gymnasial, null, { antal: true }),
   rad("Studerar på distans, gymnasial", kv.andel_distans_gymnasial, RIKET.komvux?.andel_distans_gymnasial, { pct: true }),
   rad("Studerar på distans, grundläggande", kv.andel_distans_grundlaggande, RIKET.komvux?.andel_distans_grundlaggande, { pct: true }),
-  rad("Hos annan anordnare än kommunen, gymnasial", kv.andel_annan_anordnare_gymnasial, RIKET.komvux?.andel_annan_anordnare_gymnasial, { pct: true }),
+  rad("Annan anordnare, gymnasial", kv.andel_annan_anordnare_gymnasial, RIKET.komvux?.andel_annan_anordnare_gymnasial, { pct: true }),
   rad("Kvinnor, gymnasial nivå", kv.andel_kvinnor_gymnasial, RIKET.komvux?.andel_kvinnor_gymnasial, { pct: true }),
   rad("Elever från annan kommun, gymnasial", kv.andel_fran_annan_kommun_gymnasial, RIKET.komvux?.andel_fran_annan_kommun_gymnasial, { pct: true }),
 ].filter((x) => x.v != null) : [];
@@ -51,41 +48,82 @@ const SFI = sf ? [
   rad("Godkända av avslutade kurser", sf.andel_godkanda_av_avslutade_eller_avbrutna, RIKET.sfi?.andel_godkanda_av_avslutade_eller_avbrutna, { pct: true, hb: true }),
   rad("Avbrutna kurser", sf.andel_avbrutna, RIKET.sfi?.andel_avbrutna, { pct: true, hb: false }),
   rad("Studerar på distans", sf.andel_distans, RIKET.sfi?.andel_distans, { pct: true }),
-  rad("Hos annan anordnare än kommunen", sf.andel_annan_anordnare, RIKET.sfi?.andel_annan_anordnare, { pct: true }),
+  rad("Annan anordnare", sf.andel_annan_anordnare, RIKET.sfi?.andel_annan_anordnare, { pct: true }),
   rad("Kvinnor", sf.andel_kvinnor, RIKET.sfi?.andel_kvinnor, { pct: true }),
 ].filter((x) => x.v != null) : [];
 
 const vad = [har("grundläggande") || har("gymnasial") ? "komvux" : null, har("sfi") ? "sfi" : null].filter(Boolean);
 const vadText = vad.length ? vad.join(" och ") : "vuxenutbildning";
-const titel = [`Komvux i ${k.namn} – ${vadText}, skolor och statistik`, `Komvux i ${k.namn} – ${vadText} och statistik`, `Komvux i ${k.namn} – ${n} skolor`].find((t) => t.length <= 60);
-const fragor = [
-  { fraga: `Var finns komvux i ${k.namn}?`, svar: `Skolverket har ${n} registrerade skolenheter för vuxenutbildning i ${k.namn}: ${GRUPPER.map((g) => `${g.enheter.length} för ${g.id === "anpassad" ? "anpassad utbildning" : g.id}`).join(", ")}. Adresserna finns i listan på sidan.` },
-  { fraga: `Hur söker man komvux i ${k.namn}?`, svar: `Du söker till komvux och sfi hos din hemkommun, oftast via ${gen(k.namn)} e-tjänst för vuxenutbildning. Kommunen bestämmer vilken anordnare du får läsa hos. Det är gratis att studera, men du kan behöva köpa kurslitteratur.` },
-  kv?.andel_distans_gymnasial != null && { fraga: `Kan man läsa komvux på distans i ${k.namn}?`, svar: `${kv.andel_distans_gymnasial > 0 ? "Ja. " : ""}${tal(kv.andel_distans_gymnasial)} % av eleverna på gymnasial nivå i ${k.namn} läste på distans (riket ${tal(RIKET.komvux?.andel_distans_gymnasial)} %, ${kv.ar}).` },
-  sf?.andel_godkanda_av_avslutade_eller_avbrutna != null && { fraga: `Hur många klarar sfi i ${k.namn}?`, svar: `Av de sfi-kurser som avslutades eller avbröts i ${k.namn} ${sf.ar} blev ${tal(sf.andel_godkanda_av_avslutade_eller_avbrutna)} % godkända, jämfört med ${tal(RIKET.sfi?.andel_godkanda_av_avslutade_eller_avbrutna)} % i hela riket.` },
-  { fraga: "Vem har rätt att läsa på komvux?", svar: "Du har rätt att läsa på komvux från den 1 juli det år du fyller 20, eller tidigare om du redan har gått klart gymnasiet. Sfi kan du läsa från den 1 juli det år du fyller 16, om du bor i Sverige och saknar grundläggande kunskaper i svenska." },
-].filter(Boolean);
-const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: k.namn, href: k.href }];
+// "statistik" i titeln bara där Skolverket redovisar jämförelsetal för kommunen.
+const slut = KOMVUX.length || SFI.length ? " och statistik" : " och utbildningar";
+const titel = [
+  `Komvux ${k.namn} – ${n === 1 ? "adress, telefon" : `${n} skolor, ${vad.includes("sfi") ? "sfi, " : ""}kontakt`}${slut}`,
+  `Komvux ${k.namn} – ${n === 1 ? "skolan" : `${n} skolor`}, kontakt${slut}`,
+  `Komvux ${k.namn} – ${n === 1 ? "skolan" : `${n} skolor`} och kontakt`,
+  `Komvux i ${k.namn}`,
+].find((t) => t.length <= 60);
+
+// Klistrad CTA: kommunens egen vuxenutbildning (webbplats + telefon från Skolenhetsregistret), annars närmaste.
+const egen = k.enheter.filter((e) => e.webb && ["kommunal", "kommunalförbund", "region"].includes(e.extra?.huvudmanstyp))
+  .sort((a, b) => (b.kedja === egenNamn) - (a.kedja === egenNamn) || (b.extra?.nivaer?.length ?? 0) - (a.extra?.nivaer?.length ?? 0) || a.namn.length - b.namn.length)[0];
+const cta = egen
+  ? { huvud: { text: egen.extra.huvudmanstyp === "kommunal" ? "Kommunens vuxenutbildning" : "Vuxenutbildningens webbplats", href: egen.webb },
+      sekundar: egen.telefon ? { text: "Ring", href: telLank(egen.telefon) } : null, status: `${egen.namn}, ${egen.ort ?? k.namn}` }
+  : { huvud: { text: "Komvux nära mig", geo: true }, status: `${n} skolenheter i ${k.namn}` };
+
+const huvudmanText = (e) => {
+  const t = e.extra?.huvudmanstyp;
+  return t === "kommunal" ? (e.kedja ?? "kommunen") : t === "kommunalförbund" ? `${e.kedja} (kommunalförbund)` : t === "region" ? `${e.kedja} (region)` : t === "enskild" ? `${e.kedja ?? "enskild huvudman"} (fristående)` : e.kedja;
+};
+const webbText = (u) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+const nyckel = (e) => `${e.extra?.huvudman_kommuner?.join(",") ?? ""}`;
+const smulor = [{ namn: "Start", href: "/" }, { namn: k.namn, href: k.href }];
 ---
-<Layout site={SITE} titel={titel ?? `Komvux i ${k.namn}`}
-  beskrivning={besk(`Komvux och sfi i ${k.namn}: ${n} ${n === 1 ? "skolenhet" : "skolenheter"} med adress och utbildningar.${kv?.elever_gymnasial ? ` ✓ ${tal(kv.elever_gymnasial, 0)} elever på gymnasial nivå` : ""}${sf?.andel_godkanda_av_avslutade_eller_avbrutna != null ? ` ✓ ${tal(sf.andel_godkanda_av_avslutade_eller_avbrutna, 0)} % godkända i sfi` : ""} ✓ Så söker du.`, `${k.namn} kommun, ${KAT.lan.find((l) => l.slug === k.lanSlug)?.namn ?? ""}.`, "Uppdateras varje natt.")}
-  smulor={smulor} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+<Layout site={SITE} titel={titel}
+  beskrivning={besk(`Komvux i ${k.namn}: ${n} ${n === 1 ? "skolenhet" : "skolenheter"} med adress, telefon och utbildningar.${kv?.elever_gymnasial ? ` ${tal(kv.elever_gymnasial, 0)} elever på gymnasial nivå ${kv.ar}.` : ""}${sf?.andel_godkanda_av_avslutade_eller_avbrutna != null ? ` ${tal(sf.andel_godkanda_av_avslutade_eller_avbrutna, 0)} % godkända i sfi.` : ""}`, `${k.namn} kommun, ${lan?.namn ?? ""}.`, "Källa: Skolverket.")}
+  smulor={smulor} uppdaterad={UPPDATERAD} cta={cta}>
   <h1>Komvux i {k.namn}</h1>
   <p class="svar">
     I {k.namn} finns <strong>{n} {n === 1 ? "skolenhet" : "skolenheter"}</strong> för vuxenutbildning{vad.length > 0 && <> med {vadText}</>}.
-    {kv?.elever_gymnasial != null && <> {tal(kv.elever_gymnasial, 0)} personer läste på gymnasial nivå och {tal(kv.elever_grundlaggande, 0)} på grundläggande nivå ({kv.ar}).</>}
-    {" "}Du söker alltid via din hemkommun.
+    {egen && <> Kommunens vuxenutbildning är <a href={`#${egen.slug}`}>{egen.namn}</a>{egen.telefon && <>, telefon <a href={telLank(egen.telefon)}>{egen.telefon}</a></>}.</>}
+    {kv?.elever_gymnasial != null && <> {tal(kv.elever_gymnasial, 0)} personer läste på gymnasial nivå och {tal(kv.elever_grundlaggande, 0)} på grundläggande nivå {kv.ar}.</>}
   </p>
   {T.intro.length > 0 && <p set:html={P(T.intro)} />}
 
-  {GRUPPER.map((g, i) => <>
-    <h2 id={g.id}>{g.rubrik}</h2>
-    <EnhetLista enheter={g.enheter} />
-    {i === 0 && <Annons plats="kommun-1" />}
-  </>)}
+  <h2 id="skolor">{n === 1 ? `Skolenheten i ${k.namn}` : `Alla ${n} skolenheter i ${k.namn}`}</h2>
+  {n > 1 && <div class="tabell"><table>
+    <thead><tr><th>Skolenhet</th><th>Utbildningar</th><th>Huvudman</th></tr></thead>
+    <tbody>{enheter.map((e) => <tr><td><a href={`#${e.slug}`}>{e.namn}</a></td><td>{nivaer(e).join(", ") || "–"}</td><td>{e.extra?.huvudmanstyp === "enskild" ? "fristående" : e.extra?.huvudmanstyp ?? "–"}</td></tr>)}</tbody>
+  </table></div>}
+
+  {enheter.map((e, i) => {
+    const ann = (e.extra?.entreprenad_anordnare ?? []).filter((a) => a.anordnare !== e.kedja);
+    return <>
+      <section id={e.slug} class="skolenhet">
+        <h3>{e.namn}{n > 1 && <small> · {GRUPPNAMN[grupp(e)]}</small>}</h3>
+        <dl class="fakta">
+          {e.gatuadress && <><dt>Adress</dt><dd>{adressRad(e)}</dd></>}
+          {e.telefon && <><dt>Telefon</dt><dd><a href={telLank(e.telefon)}>{e.telefon}</a></dd></>}
+          {e.epost && <><dt>E-post</dt><dd><a href={`mailto:${e.epost}`}>{e.epost}</a></dd></>}
+          {e.webb && <><dt>Webbplats</dt><dd><a href={e.webb} rel="nofollow noopener" target="_blank">{webbText(e.webb)}</a></dd></>}
+          {nivaer(e).length > 0 && <><dt>Utbildningar</dt><dd set:html={nivaer(e).map((v) => NIVA[v]).join("<br>")} /></>}
+          {e.kedja && <><dt>Huvudman</dt><dd>{huvudmanText(e)}</dd></>}
+          {e.extra?.skolnamn && e.extra.skolnamn !== e.namn && <><dt>Del av</dt><dd>{e.extra.skolnamn}</dd></>}
+          {e.extra?.huvudman_kommuner?.some((x) => x !== k.namn) && <><dt>Huvudmannens kommun</dt><dd>{nyckel(e).replace(/,/g, ", ")}</dd></>}
+          {ann.length > 0 && ann.length <= 6 && <><dt>Anordnare på entreprenad</dt><dd set:html={ann.map((a) => `${a.anordnare}${a.nivaer?.length ? ` <small>(${a.nivaer.join(", ")})</small>` : ""}`).join("<br>")} /></>}
+          {ann.length > 6 && <><dt>Anordnare på entreprenad</dt><dd>{ann.length} företag och organisationer, se <a href="#anordnare">tabellen över anordnare</a></dd></>}
+          {e.extra?.skolenhetskod && <><dt>Skolenhetskod</dt><dd>{e.extra.skolenhetskod}</dd></>}
+          {e.extra?.startdatum && <><dt>I registret sedan</dt><dd>{e.extra.startdatum.slice(0, 4)}</dd></>}
+        </dl>
+        {e.egenSida && <p><a href={e.href}>Mer om {e.namn} →</a></p>}
+      </section>
+      {i === 0 && <Annons plats="kommun-1" />}
+    </>;
+  })}
+  <p class="kalla">Källa: Skolverket, Skolenhetsregistret (uppgifter {k.enheter[0]?.uppdaterad ?? UPPDATERAD}).</p>
 
   {KOMVUX.length > 0 && <>
-    <h2>Komvux i {k.namn} jämfört med riket</h2>
+    <h2 id="statistik">Komvux i {k.namn} mot riket</h2>
     {T.komvux.length > 0 && <p set:html={P(T.komvux)} />}
     {T.distans.length > 0 && <p set:html={P(T.distans)} />}
     <div class="tabell"><table>
@@ -95,39 +133,44 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
   </>}
 
   {SFI.length > 0 && <>
-    <h2>Sfi i {k.namn} jämfört med riket</h2>
+    <h2 id="sfi">Sfi i {k.namn} mot riket</h2>
     {T.sfi.length > 0 && <p set:html={P(T.sfi)} />}
     <div class="tabell"><table>
       <thead><tr><th>Nyckeltal ({sf.ar})</th><th class="num">{k.namn}</th><th class="num">Riket</th><th></th></tr></thead>
       <tbody>{SFI.map((x) => <tr><td>{x.namn}</td><td class="num"><strong>{tal(x.v, x.antal ? 0 : 1)}{x.pct && " %"}</strong></td><td class="num">{x.r == null ? "" : <>{tal(x.r)}{x.pct && " %"}</>}</td><td><small>{jmf(x.v, x.r, x.hb)}</small></td></tr>)}</tbody>
     </table></div>
   </>}
-  {(KOMVUX.length > 0 || SFI.length > 0) && <p class="kalla">Källa: Skolverket, kommunala jämförelsetal. Värdena gäller kommunens vuxenutbildning sammantaget, inte enskilda skolor.</p>}
+  {(KOMVUX.length > 0 || SFI.length > 0) && <p class="kalla">Källa: Skolverket, kommunala jämförelsetal {kv?.ar ?? sf?.ar} – värdena gäller hela kommunens vuxenutbildning, inte enskilda skolor.</p>}
 
   {anordnare.length > 0 && <>
-    <h2>Anordnare som {k.namn} anlitar</h2>
+    <h2 id="anordnare">Anordnare som {k.namn} anlitar</h2>
     {T.anordnare.length > 0 && <p set:html={P(T.anordnare)} />}
     <div class="tabell"><table>
       <thead><tr><th>Anordnare</th><th>Utbildningar</th></tr></thead>
       <tbody>{anordnare.map((a) => <tr><td>{a.anordnare}</td><td>{(a.nivaer ?? []).join(", ")}</td></tr>)}</tbody>
     </table></div>
+    <p class="kalla">Källa: Skolverket, Skolenhetsregistret (entreprenadavtal).</p>
   </>}
 
-  <p>Läs mer: <a href="/ansoka/">så ansöker du till komvux</a>, <a href="/distans/">komvux på distans i alla kommuner</a>, <a href="/csn/">CSN för komvux</a> och <a href="/guider/">alla guider</a>.</p>
-
-  <KommunTathet t={tt} kommun={k} ord={ORD} R={rost(SITE, ORD)} />
-
+  {utanfor.length > 0 && <>
+    <h2 id="narmast">Komvux nära {k.namn}</h2>
+    <ul>{utanfor.map((x) => <li><a href={x.enhet.href}>{x.enhet.namn}</a>, {x.enhet.kommun} – {kmText(x.km)}{nivaer(x.enhet).length > 0 && <small> ({nivaer(x.enhet).join(", ")})</small>}</li>)}</ul>
+    <p class="kalla">Avstånd fågelvägen från kommunens skolenheter. Källa: Skolverket, Skolenhetsregistret.</p>
+  </>}
 
   {grannar.length > 0 && <>
-    <h2>Jämför med grannkommunerna</h2>
+    <h2 id="grannar">Komvux i grannkommunerna</h2>
     {T.grannar.length > 0 && <p set:html={P(T.grannar)} />}
     <div class="tabell"><table>
       <thead><tr><th>Kommun</th><th class="num">Skolenheter</th><th class="num">Elever gymn.</th><th class="num">Sfi godkända</th></tr></thead>
-      <tbody>{[k, ...grannar].map((g) => { const gs = statFor(g); return <tr class:list={{ markerad: g === k }}><td>{g === k ? g.namn : <a href={g.href}>{g.namn}</a>}</td><td class="num">{g.enheter.length}</td><td class="num">{tal(gs?.komvux?.elever_gymnasial, 0)}</td><td class="num">{gs?.sfi?.andel_godkanda_av_avslutade_eller_avbrutna != null ? `${tal(gs.sfi.andel_godkanda_av_avslutade_eller_avbrutna, 0)} %` : "–"}</td></tr>; })}</tbody>
+      <tbody>{[k, ...grannar].map((g) => { const gs = statFor(g); return <tr class:list={{ markerad: g === k }}><td>{g === k ? g.namn : <a href={g.href}>Komvux {g.namn}</a>}</td><td class="num">{g.enheter.length}</td><td class="num">{tal(gs?.komvux?.elever_gymnasial, 0)}</td><td class="num">{gs?.sfi?.andel_godkanda_av_avslutade_eller_avbrutna != null ? `${tal(gs.sfi.andel_godkanda_av_avslutade_eller_avbrutna, 0)} %` : "–"}</td></tr>; })}</tbody>
     </table></div>
+    {k.folk && <p class="kalla">{k.namn} har {talText(k.folk)} invånare (SCB). Elevtal: Skolverket, kommunala jämförelsetal.</p>}
   </>}
 
   <Annons plats="kommun-2" />
-  <Faq fragor={fragor} />
+  <nav class="guidelankar" aria-label="Guider om komvux">
+    <a href="/ansoka/">Ansöka till komvux</a> · <a href="/csn/">CSN för komvux</a> · <a href="/sfi/">Sfi</a> · <a href="/yrkesvux/">Yrkesvux</a> · <a href="/distans/">Komvux på distans</a> · <a href="/hogskolebehorighet/">Högskolebehörighet</a>
+  </nav>
   <p class="kalla">{KALLA}</p>
 </Layout>

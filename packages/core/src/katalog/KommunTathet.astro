@@ -1,16 +1,30 @@
 ---
 // Två sektioner för kommunsidor: antal per invånare (SCB) och närmaste enheter utanför kommunen.
 // `t` = resultatet av kommunTathet(kat, kommun, ord). `R` = rost(SITE, ORD): sajtens egna rubriker och meningar.
-// Utan R.tathet(...) visas ingen täthetssektion – core skriver inga egna meningar (likhetsgranskningen 2026-11-30).
+// Utan R.tathet(...) visas ingen täthetssektion – sajtens funktion är dess "ja" till sektionen.
+// Siffrorna visas som data (dl), inte som mening: samma mening med nya siffror på hundratals kommunsidor
+// är mallinnehåll (kvalitetsgranskningen 2026-12-03). Sajten kan få tillbaka meningen med rost.mallmeningar.
 import EnhetLista from "./EnhetLista.astro";
-import { FOLKMANGD_AR } from "../katalog.js";
+import { FOLKMANGD_AR, talText } from "../katalog.js";
 const { t, kommun: k, ord, R } = Astro.props;
 const tathet = R && t.per ? R.tathet({ t, k, ord, ar: FOLKMANGD_AR }) : null;
-const intro = R ? R.utanforIntro({ t, k, ord }) : null;
+const M = R?.meningar ?? {};
+const intro = R && M.utanforIntro ? R.utanforIntro({ t, k, ord }) : null;
+const Plur = ord.plur[0].toUpperCase() + ord.plur.slice(1);
 ---
 {tathet && <>
   <h2>{R.rubrik.tathet(k)}</h2>
-  <p>{tathet}</p>
+  {M.tathet ? <p>{tathet}</p> : <>
+    <dl class="fakta">
+      <dt>Invånare</dt><dd>{talText(t.folk)}</dd>
+      <dt>{Plur}</dt><dd>{talText(t.n)}</dd>
+      <dt>Invånare per {ord.sing}</dt><dd>{talText(t.per)}</dd>
+      {t.perLan && t.lan && <><dt>{t.lan.namn}</dt><dd>{talText(t.perLan)} per {ord.sing}</dd></>}
+      {t.perRiket && <><dt>Hela landet</dt><dd>{talText(t.perRiket)} per {ord.sing}</dd></>}
+      {t.plats > 0 && <><dt>Plats per invånare</dt><dd>{t.plats} av {t.antal}</dd></>}
+    </dl>
+    <p class="kalla">Folkmängd 31 december {FOLKMANGD_AR}: SCB.</p>
+  </>}
 </>}
 {R && t.utanfor.length > 0 && <>
   <h2>{R.rubrik.utanfor(k)}</h2>

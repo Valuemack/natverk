@@ -1,15 +1,43 @@
 ---
 import KatalogKommun from "@natverk/core/katalog/KatalogKommun.astro";
 import KommunBad from "../../components/KommunBad.astro";
+import Fordjupning from "../../components/Fordjupning.astro";
 import { SITE, KAT, ORD, UPPDATERAD, TITEL_ORD, kallaFor } from "../../site.js";
+import { fordjupning, beskDelar } from "../../lib/fordjupning.js";
+import { kartLank, telLank, harOppettider } from "@natverk/core/katalog.js";
 
 export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
 const { kommun } = Astro.props;
 // Många söker "badhus" + ort; i små kommuner med en enda anläggning namnges den i titeln.
-const kommunTitlar = (k, n) => n === 1
-  ? [`Badhus i ${k.namn} – ${k.enheter[0].namn}, öppettider och priser`, `Badhus i ${k.namn} – ${k.enheter[0].namn}, öppettider`, `Badhus och simhall i ${k.namn} – öppettider och priser`]
-  : [`Simhallar och badhus i ${k.namn} – ${n} st, öppettider`, `Simhallar och badhus i ${k.namn} – ${n} st`];
+// Där badets egen sida tar sökningen "simhallen <ort>" (Search Console: Motala, Tranås) får kommunsidan en titel utan
+// "simhall", så att bara en sida konkurrerar om frågan. Kommunsidan länkar till badets sida i listan.
+const OVERSIKT = { motala: "Badhus i Motala kommun – två bad, öppettider och priser", tranas: "Badhus i Tranås kommun – två bad, öppettider och priser" };
+const kommunTitlar = (k, n) => [
+  ...(F ? [F.titel] : []),
+  ...(OVERSIKT[k.slug] ? [OVERSIKT[k.slug]] : []),
+  ...(n === 1
+    ? [`Badhus i ${k.namn} – ${k.enheter[0].namn}, öppettider och priser`, `Badhus i ${k.namn} – ${k.enheter[0].namn}, öppettider`, `Badhus och simhall i ${k.namn} – öppettider och priser`]
+    : [`Simhallar och badhus i ${k.namn} – ${n} st, öppettider`, `Simhallar och badhus i ${k.namn} – ${n} st`]),
+];
+// Sidor med fördjupning (SEO-plan våg 1, spår B): egen titel, svaret först med kommunens viktigaste fakta,
+// badtiderna före fördjupningen och ett avsnitt per bad med ankare. Övriga kommunsidor är oförändrade.
+const F = fordjupning(`/${kommun.slug}/`);
+const site = F ? {
+  ...SITE,
+  rost: {
+    ...SITE.rost,
+    kommunSvar: (c) => `${SITE.rost.kommunSvar(c)} ${F.ingress}`,
+    kommunBesk: () => beskDelar(F.beskrivning),
+    ordning: { ...SITE.rost.ordning, kommun: ["lista", "tidtabell", "slot", "tathet", "grannar"] },
+  },
+} : SITE;
+// Klistrad CTA (planens tabell 4.2). Ett bad: vägbeskrivning, ring och öppet nu. Flera: öppet nu i listan + närmaste.
+const n = kommun.enheter.length, e0 = kommun.enheter[0];
+const cta = n === 1
+  ? { huvud: { text: "Vägbeskrivning", href: kartLank(e0) }, sekundar: e0.telefon ? { text: "Ring", href: telLank(e0.telefon) } : null, tider: harOppettider(e0) ? e0.oppettider : null }
+  : { huvud: { text: `Öppet nu i ${kommun.namn}`, href: "#alla" }, sekundar: { text: "Närmaste bad", href: "/#sv-rubrik" }, status: `${n} bad i ${kommun.namn}` };
 ---
-<KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={kallaFor(kommun.enheter)} titelOrd={TITEL_ORD} kommunTitlar={kommunTitlar}>
+<KatalogKommun site={site} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={kallaFor(kommun.enheter)} titelOrd={TITEL_ORD} kommunTitlar={kommunTitlar} cta={cta}>
   <KommunBad kommun={kommun} />
+  {F && <Fordjupning f={F} kommun={kommun} namn={`baden i ${kommun.namn}`} />}
 </KatalogKommun>

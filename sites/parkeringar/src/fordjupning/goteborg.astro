@@ -1,0 +1,80 @@
+---
+// Fördjupning för Göteborg (SEO-test v3, 2026-12-03): "parkering göteborg" 49 500 sök/mån. Gatutaxan står i Gatutaxa-
+// komponenten (data/kommuntaxor.json). Här: avgiftsfria tider, Parkering Göteborgs p-hus, platskoder, boendeparkering
+// i detalj, laddning, pendelparkering, felparkering och december. Källor: Göteborgs Stad, Parkering Göteborg och
+// Nordstan, lästa 2026-12-03. Inga uppgifter utan källa.
+const { kommun: k } = Astro.props;
+const hitta = (slug) => k.enheter.find((e) => e.slug === slug);
+const lank = (slug) => { const e = hitta(slug); return e ? (e.egenSida ? e.href : `#${e.ankare ?? e.slug}`) : null; };
+// Parkering Göteborgs p-hus (parkeringgoteborg.se/vara-anlaggningar/<namn>/), dagtaxa 08–22, övrig tid 2 kr/tim.
+const HUS = [
+  { namn: "Liseberg Södra", adress: "Nellickevägen 18", platser: 1548, ladd: 157, pris: 32, hojd: "2,1", slug: "liseberg-sodra-orgryte" },
+  { namn: "Focus", adress: "Åvägen 40–42", platser: 1401, ladd: 63, pris: 30, hojd: "2,05", slug: "focus-parkeringhus-orgryte" },
+  { namn: "Centralen", adress: "Bergslagsgatan 6", platser: 756, ladd: 52, pris: 26, hojd: "2,5", slug: null },
+  { namn: "Heden", adress: "Sten Sturegatan 1P", platser: 735, ladd: 40, pris: 32, hojd: "2,1", slug: null },
+  { namn: "Masthugget Väst", adress: "Hälsingegatan 9", platser: 670, ladd: 165, pris: 30, hojd: "2,1", slug: "masthugget-vast" },
+  { namn: "Koffen", adress: "Masthamnsgatan 17", platser: 483, ladd: 73, pris: 32, hojd: "2,6 / 2,0", slug: "koffen-p-hus-masthugget" },
+  { namn: "Johan på Gårda", adress: "Johan på Gårdas gata", platser: 465, ladd: 4, pris: 32, hojd: "1,9 / 2,1", slug: null },
+  { namn: "Tomtegatan", adress: "Fabriksgatan 36", platser: 464, ladd: 50, pris: 32, hojd: "1,9", slug: null },
+  { namn: "Kvilletorget", adress: "Vågmästaregatan 3", platser: 332, ladd: 49, pris: 10, hojd: "2,0", slug: null },
+  { namn: "Skolgatan", adress: "Haga Östergata 12", platser: 301, ladd: 64, pris: 32, hojd: "2,05", slug: "parkeringshus-vid-skolgatan-goteborg" },
+  { namn: "Lorensberg", adress: "vid Lorensbergsteatern", platser: 287, ladd: 18, pris: 32, hojd: "1,9 / 1,8", slug: "lorensberg" },
+];
+const summaPlatser = HUS.reduce((a, h) => a + h.platser, 0);
+const summaLadd = HUS.reduce((a, h) => a + h.ladd, 0);
+const flestLadd = [...HUS].sort((a, b) => b.ladd - a.ladd)[0];
+const tal = (n) => String(n).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+const andra = ["p-hus-nordstan-goteborg", "p-hus-city-goteborg", "kungsgaraget-goteborg", "citygate-goteborg", "p-hus-burgarden-goteborg"].map(hitta).filter((e) => e?.egenSida);
+---
+<h2 id="gratis-tider">Finns det gratis parkering i Göteborg på kvällar och helger?</h2>
+<p>På Göteborgs Stads avgiftsplatser på gatan är svaret i praktiken nej. De taxor som gäller sedan 1 februari 2026 tar ut avgift alla veckodagar mellan 8 och 22, även lördag, söndag och helgdag. Övrig tid kostar det 2 kr i timmen. Den enda taxan där tabellen inte anger något pris utanför 8–22 är taxa 8 (platskod 800), som kostar 6 kr i timmen och högst 30 kr per dag.</p>
+<p>Gratis står du i stället på pendelparkeringarna, som enligt Parkering Göteborg i regel är avgiftsfria dygnet runt, och med parkeringstillstånd för rörelsehindrade på stadens avgiftsplatser. Även i p-husen kostar natten pengar: 2 kr i timmen hos Parkering Göteborg och 5 kr i Nordstan, där kvällen 18–20 däremot är gratis.</p>
+
+<h2 id="p-hus">Parkering Göteborgs p-hus</h2>
+<p>Parkering Göteborg ägs av Göteborgs Stad och har enligt bolaget cirka 100 000 platser, varav ungefär 10 400 i p-hus, och cirka 2 500 laddpunkter. Bolagets anläggningslista har 27 anläggningar. De elva största husen med besöksparkering har tillsammans {tal(summaPlatser)} platser och {tal(summaLadd)} laddplatser:</p>
+<div class="tabell"><table>
+  <thead><tr><th>P-hus</th><th>Adress</th><th class="num">Platser</th><th class="num">Laddplatser</th><th class="num">Kr/tim 08–22</th><th class="num">Höjd, m</th></tr></thead>
+  <tbody>{HUS.map((h) => { const l = h.slug && lank(h.slug); return <tr><th scope="row">{l ? <a href={l}>{h.namn}</a> : h.namn}</th><td>{h.adress}</td><td class="num">{tal(h.platser)}</td><td class="num">{h.ladd}</td><td class="num">{h.pris}</td><td class="num">{h.hojd}</td></tr>; })}</tbody>
+</table></div>
+<p class="kalla">Källa: Parkering Göteborg, Våra anläggningar och varje anläggnings egen sida, lästa 3 december 2026. Övrig tid kostar 2 kr i timmen i alla husen. Två höjder betyder olika höjd på olika våningar.</p>
+<p>Alla husen utom Tomtegatan har öppet dygnet runt och en längsta parkeringstid på 7 dagar. Tomtegatan är öppet 06–01, och därefter behövs nyckel. Inget av husen anger något maxpris per dygn. Billigast dagtid är Kvilletorget på Hisingen med 10 kr i timmen, och vid centralen kostar P-hus Centralen 26 kr. {flestLadd.namn} har flest laddplatser, {flestLadd.ladd}. Lägst i tak är Lorensberg med 1,8 meter på våning 2, och högst är Centralen med 2,5 meter.</p>
+<p>Månadstillstånd kostar 1 440 kr i Centralen, 1 790–1 890 kr i Focus, 1 880 kr i Heden och 1 060–1 730 kr i Tomtegatan. Dubbeldäckaren med 644 platser är personalparkering för Sahlgrenska och har ingen publik parkering. Bergsgatan med 298 platser kräver nyckel och hyrs bara ut med tillstånd, för 1 120–1 660 kr i månaden.</p>
+{andra.length > 0 && <p>Andra stora anläggningar i centrum som har egen sida här: {andra.map((e, i) => <>{i > 0 && (i === andra.length - 1 ? " och " : ", ")}<a href={e.egenSida ? e.href : `#${e.ankare ?? e.slug}`}>{e.namn}</a></>)}. P-hus Nordstan, som inte tillhör Parkering Göteborg, kostar 30 kr i timmen 06–18 och högst 199 kr per dygn.</p>}
+
+<h2 id="platskod">Så betalar du med platskoden</h2>
+<p>Varje avgiftsplats på gatan har en platskod på skylten eller automaten, till exempel 801 för taxa 1 eller 808 för den dyra halvtimmesparkeringen taxa A. Med sms skickar du platskoden till 72 430 när du parkerar och ordet "avsluta" till samma nummer när du åker. Det kräver ett konto hos Parkering Göteborg, och parkeringen faktureras. I automaten fungerar bara kort med chip, och Göteborgs Stad ber dig låta kortet sitta kvar under hela köpet. Fungerar inte automaten ska du först försöka i en annan automat med samma taxa och annars felanmäla den på numret som står där.</p>
+
+<h2 id="boende">Boendeparkering i Göteborg – områden och regler</h2>
+<p>Tillståndet gäller på platser märkta med ditt områdes bokstav och samma eller högre taxanummer. Har du taxa 5 får du alltså också stå på taxa 6 och 7 i ditt område. Områdena hör till taxorna så här:</p>
+<div class="tabell"><table>
+  <thead><tr><th>Boendetaxa</th><th class="num">Kr/månad 2026</th><th>Områden</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">4</th><td class="num">1 010</td><td>C, M</td></tr>
+    <tr><th scope="row">5</th><td class="num">830</td><td>M, S, V, Ö, H</td></tr>
+    <tr><th scope="row">6</th><td class="num">695</td><td>S, V, Ö, H</td></tr>
+    <tr><th scope="row">7</th><td class="num">530</td><td>S, V, Ö, H</td></tr>
+    <tr><th scope="row">8</th><td class="num">410</td><td>Anges inte</td></tr>
+    <tr><th scope="row">9</th><td class="num">305</td><td>G, L, K, Ä</td></tr>
+  </tbody>
+</table></div>
+<p class="kalla">Källa: Göteborgs Stad, Avgift för boendeparkering och Regler för ansökan om boendeparkering, lästa 3 december 2026.</p>
+<ul>
+  <li><strong>Pris över tid:</strong> avgiften räknas upp varje år med KPI plus 2,5 procent. Väljer du ingen taxa får du den högsta i ditt område.</li>
+  <li><strong>Betalning:</strong> hela kalendermånader i efterskott, med faktura eller autogiro. Pengarna ska vara framme den 27:e månaden efter, annars upphör tillståndet.</li>
+  <li><strong>Fordon:</strong> personbil, lätt lastbil eller MC på högst 3,5 ton, i trafik och utan körförbud. Förmånsbil kräver lönespecifikation eller tjänstebilsintyg och leasingbil intyg från leasingbolaget. Ett tillstånd per person.</li>
+  <li><strong>N-skyltar:</strong> där får du som boende parkera vardagar 18–09, och dagen före sön- och helgdag från klockan 15.</li>
+  <li><strong>Ansökan och ändringar:</strong> e-tjänst på goteborg.se. Tillståndet är digitalt och gäller från beslutsdatum. Du kan pausa i högst 3 kalendermånader, och byte av taxa anmäls senast sista dagen i månaden före. Studenter och tillfälligt anställda kan få tidsbegränsat tillstånd.</li>
+</ul>
+<p>Parkering Göteborg påpekar att tillståndet inte ger någon egen plats, och att vakterna kontrollerar det via registreringsskylten. Jämförelse med Stockholm och Malmö finns i guiden om <a href="/guider/boendeparkering/">boendeparkering</a>.</p>
+
+<h2 id="laddning-goteborg">Ladda elbilen i Göteborg</h2>
+<p>På Parkering Göteborgs besöksparkeringar kostar laddning 5 kr per kWh. Vissa platser har normalladdning upp till 22 kW, men där effekten delas mellan bilarna får varje bil 0,9–3,7 kW. Sedan 5 oktober 2026 kostar nattladdning 20–07 3,90 kr per kWh för den som har tillstånd. Har du tillstånd från en annan kommunal aktör behöver du det kostnadsfria tillståndet Elladdning Natt. Bolaget har cirka 2 500 laddpunkter, och tabellen ovan visar hur de fördelas i de stora husen.</p>
+
+<h2 id="pendel">Pendelparkering i Göteborg</h2>
+<p>Pendelparkeringarna drivs gemensamt av Parkering Göteborg, Västtrafik och stadsmiljöförvaltningen, men Parkering Göteborg äger ingen av dem. De är i regel gratis dygnet runt, men undantag finns, så läs skylten. Västtrafik skriver att kommunen bestämmer tider och avgifter och visar platserna på sin hållplatskarta. Ska du flyga i stället för att pendla finns priserna för Landvetter på <a href="/harryda/parkering-landvetter/">parkering vid Landvetter</a>.</p>
+
+<h2 id="bestrida">Bestrida en parkeringsbot i Göteborg</h2>
+<p>En parkeringsanmärkning på stadens gata bestrider du hos Polisen inom 6 månader, men du måste betala den ändå. Enligt Parkering Göteborg ska den betalas till Transportstyrelsen inom 8 dagar. Får du i stället en kontrollavgift på Parkering Göteborgs egen mark ska du bestrida den inom 10 dagar och inte betala innan du har bestridit. Beloppen för felparkering står i taxetabellen nedan.</p>
+
+<h2 id="december">Julhandel i december</h2>
+<p>Varken Göteborgs Stad eller Parkering Göteborg har publicerat några särskilda parkeringsregler för julhandeln. Gatutaxan gäller som vanligt alla dagar 8–22. I P-hus Nordstan försvinner de tre fria söndagstimmarna i december, och söndagar kostar då 30 kr i timmen 06–18. Taket på 199 kr per dygn gäller året runt. Mer om huset finns på <a href={lank("p-hus-nordstan-goteborg") ?? "/goteborg/p-hus-nordstan-goteborg/"}>parkering i Nordstan</a>.</p>

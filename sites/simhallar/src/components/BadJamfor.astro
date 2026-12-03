@@ -1,29 +1,45 @@
 ---
-// Enhetssidans ruta: badets entré mot kommun, län och land, och bassängerna i korthet. Text från SITE.rost.sim.
+// Enhetssidans ruta: badets entré mot kommun, län och land, och långbana i närheten. Tabellrader med data i stället
+// för mallmeningar (kvalitetsspärren). Rubrik från SITE.rost.sim.
 import { SITE } from "../site.js";
-import { avstandKm } from "@natverk/core/katalog.js";
+import { avstandKm, talText } from "@natverk/core/katalog.js";
 import { RIKS, pris, lanMedian, narmastPris, bassanger, ar50, ar25, BAD_50 } from "../lib/bad.js";
 const { enhet: e, kommun } = Astro.props;
 const S = SITE.rost.sim;
 const p = pris(e);
 const andra = kommun.enheter.filter((x) => x !== e && pris(x) != null);
-const kommunMin = andra.length ? Math.min(...andra.map((x) => pris(x))) : null;
-const prisText = p != null
-  ? S.enhetPris({ e, p, riks: RIKS, lan: { namn: e.lan, ...lanMedian(e.lan) }, kommunMin, nKommun: kommun.enheter.length })
-  : S.enhetUtanPris({ e, nara: e.lat != null ? narmastPris(e, 1)[0] : null });
+const billigare = andra.filter((x) => pris(x) < (p ?? Infinity)).sort((a, b) => pris(a) - pris(b))[0] ?? null;
+const lan = { namn: e.lan, ...lanMedian(e.lan) };
+const nara = p == null && e.lat != null ? narmastPris(e, 1)[0] : null;
 const b = bassanger(e);
-const lang = e.lat == null ? null : BAD_50.filter((x) => x !== e && x.lat != null).map((x) => ({ e: x, km: avstandKm(e, x) })).sort((a, c) => a.km - c.km)[0] ?? null;
-const bassText = S.enhetBass({ e, n50: b.filter(ar50).length, n25: b.filter(ar25).length, antal: b.length, lang: lang && lang.km <= 150 ? lang : null });
+const har50 = b.some(ar50);
+const lang = har50 || e.lat == null ? null : BAD_50.filter((x) => x !== e && x.lat != null).map((x) => ({ e: x, km: avstandKm(e, x) })).sort((a, c) => a.km - c.km)[0] ?? null;
+const skillnad = (x, m) => (x === m ? "lika" : x < m ? `${m - x} kr lägre` : `${x - m} kr högre`);
+const rader = [
+  p != null && ["Vuxenentré här", `${p} kr`],
+  p != null && RIKS.vuxen != null && [`Mittvärde i Sverige (${talText(RIKS.antal)} bad)`, `${RIKS.vuxen} kr`],
+  p != null && RIKS.vuxen != null && ["Här jämfört med Sverige", skillnad(p, RIKS.vuxen)],
+  p != null && lan.median != null && lan.antal >= 3 && [`Mittvärde i ${lan.namn}`, `${lan.median} kr (${lan.antal} bad)`],
+  p != null && andra.length > 0 && (billigare ? [`Billigare i ${e.kommun}`, `${billigare.namn}, ${pris(billigare)} kr`] : [`Billigast i ${e.kommun}`, `ja (av ${andra.length + 1})`]),
+  nara && ["Närmast med pris", `${nara.e.namn}, ${nara.e.extra.priser.vuxen} kr, ${Math.round(nara.km)} km`],
+  har50 && ["Långbana", "50-metersbassäng"],
+  har50 && ["Bad med 50 m i Sverige", String(BAD_50.length)],
+  !har50 && b.some(ar25) && ["Längsta bassängen", "25 meter"],
+  lang && lang.km <= 150 && ["Närmaste 50-metersbassäng", `${lang.e.namn}, ${lang.e.kommun}, cirka ${Math.round(lang.km)} km`],
+].filter(Boolean);
 ---
-{(prisText || bassText) && (
+{rader.length > 0 && (
   <aside class="sim-jamfor-ruta">
     <h2 class="sim-jamfor-ruta-h">{S.enhetRubrik(e)}</h2>
-    {prisText && <p>{prisText} <a href="/simhall-priser/">Alla priser</a></p>}
-    {bassText && <p>{bassText}{b.some(ar50) && <> Se <a href="/50-meter/">alla 50-metersbassänger</a>.</>}</p>}
+    <table class="sim-jamfor-tab"><tbody>{rader.map(([a, v]) => <tr><th scope="row">{a}</th><td>{v}</td></tr>)}</tbody></table>
+    <p class="sim-jamfor-lank"><a href="/simhall-priser/">Alla entrépriser</a>{har50 ? <> · <a href="/50-meter/">Alla 50-metersbassänger</a></> : null}</p>
   </aside>
 )}
 <style>
   .sim-jamfor-ruta { border-left: 4px solid var(--farg, #007c91); padding: .4rem 1rem; margin-block: 1.2rem; background: color-mix(in srgb, var(--farg, #007c91) 6%, transparent); }
   .sim-jamfor-ruta-h { font-size: 1.05rem; margin: .2rem 0 .4rem; }
-  .sim-jamfor-ruta p { margin: .3rem 0; }
+  .sim-jamfor-tab { border-collapse: collapse; }
+  .sim-jamfor-tab th { text-align: left; font-weight: 500; padding: .15rem 1rem .15rem 0; vertical-align: top; }
+  .sim-jamfor-tab td { padding: .15rem 0; }
+  .sim-jamfor-lank { margin: .4rem 0 .2rem; font-size: .9rem; }
 </style>

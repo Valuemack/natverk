@@ -15,6 +15,7 @@ import { ctaArsida, icsHref } from "../lib/cta.js";
 import { KOMMUNER, HAMTAD as SKOL_HAMTAD } from "../lib/skollov.js";
 import { franIso } from "@natverk/core/datum.js";
 import { SITE, IDAG, AR_LISTA, HELG_AR, UPPDATERAD } from "../site.js";
+import { arbetsHref, flaggHref, klamHref, helgArMal, helgdagHref } from "../lib/sammanslagning.js";
 
 const { ar } = Astro.props;
 const alla = helgdagarAr(ar);
@@ -51,8 +52,8 @@ const bastaTips = (g) => {
   return t.length ? [...t].sort((a, b) => b.dagar / b.semesterdagar - a.dagar / a.semesterdagar || b.dagar - a.dagar)[0] : null;
 };
 const g = (slug) => GRUPPER.find((x) => x.slug === slug);
-const helgLank = (slug) => (harHelgsidor ? `/${slug}/${ar}/` : `/${slug}/`);
-
+// Helgen samma år: avsnitt på ämnessidan (/pask/#ar-2027); finns avsnittet på den här sidan länkas ämnessidan.
+const helgLank = (slug) => { const m = harHelgsidor ? helgArMal(slug, ar) : null; return m && !m.startsWith(`/${ar}/`) ? m : `/${slug}/`; };
 // Påsk
 const pask = paskdagen(ar);
 const paskTidig = dagarMellan(datum(ar, 3, 22), pask);
@@ -201,17 +202,17 @@ const avsnitt = [
   <p>Julafton {ar} infaller en <strong>{vd(jul)}</strong>, juldagen en {vd(hd("juldagen"))} och annandag jul en {vd(hd("annandag-jul"))}; nyårsafton blir en {vd(nyafton)} och nyårsdagen {ar + 1} en {vd(nyar)}.
     {" "}För den som är ledig på aftnarna blir julen {ar} {julLedig} {julLedig === 1 ? "dag" : "dagar"} i rad{nyarLedig && nyarLedig !== julLedig ? ` och nyåret ${nyarLedig} dagar` : ""}.
 </p>
-  <div class="lank-rad"><a href="/julafton/">Är julafton en röd dag?</a><a href="/nyarsafton/">Är nyårsafton en röd dag?</a>{HELG_AR.includes(ar) && <a href={`/julafton/${ar}/`}>Jul {ar}</a>}</div>
+  <div class="lank-rad"><a href="/julafton/">Är julafton en röd dag?</a><a href="/nyarsafton/">Är nyårsafton en röd dag?</a></div>
   <div class="tabell"><table>
     <thead><tr><th>Helgafton {ar}</th><th>Datum</th><th>Som söndag i semesterlagen</th></tr></thead>
-    <tbody>{aftnar.map((h) => <tr><td><a href={`/${h.slug}/`}>{h.namn}</a></td><td>{versal(vd(h.datum))} {kort(h.datum)}</td><td>{h.id === "paskafton" ? "Nej (alltid lördag)" : "Ja"}</td></tr>)}</tbody>
+    <tbody>{aftnar.map((h) => <tr><td><a href={helgdagHref(h.slug)}>{h.namn}</a></td><td>{versal(vd(h.datum))} {kort(h.datum)}</td><td>{h.id === "paskafton" ? "Nej (alltid lördag)" : "Ja"}</td></tr>)}</tbody>
   </table></div>
 
   <h2 id="jamfor">Röda dagar {ar - 1}, {ar} och {ar + 1}</h2>
   <div class="tabell"><table>
     <thead><tr><th>Helgdag</th><th>{ar - 1}</th><th>{ar}</th><th>{ar + 1}</th></tr></thead>
     <tbody>{HELGDAGAR.map((h) => (
-      <tr><td><a href={`/${h.slug}/`}>{h.namn}</a></td>
+      <tr><td><a href={helgdagHref(h.slug)}>{h.namn}</a></td>
         {[ar - 1, ar, ar + 1].map((y) => { const d = h.berakna(y); return <td>{AR_LISTA.includes(y) && y !== ar ? <a href={`/${y}/`}>{vd(d).slice(0, 3)} {dm(d)}</a> : <>{vd(d).slice(0, 3)} {dm(d)}</>}</td>; })}</tr>
     ))}</tbody>
   </table></div>
@@ -250,7 +251,7 @@ const avsnitt = [
       </table></div>
     </>
   ) : <p>Inga vardagar {ar} kläms in mellan en helgdag och en helg.</p>}
-  <p><a href={`/klamdagar/${ar}/`}>Klämdagar {ar} →</a></p>
+  <p><a href={klamHref(ar)}>Klämdagar {ar} →</a></p>
 
   <h2 id="semestertips">Semestertips {ar}</h2>
   <div class="tabell"><table>
@@ -280,7 +281,7 @@ const avsnitt = [
   <p>{versal(MANADER[flestM])} har flest arbetsdagar {ar} ({arbete.manader[flestM]}) och {MANADER[farstM]} färst ({arbete.manader[farstM]}).
     {" "}{veckor === 53 ? `${ar} är ett av de ovanliga åren med 53 veckor` : `${ar} har 52 veckor`}{skottar ? ` och är skottår med 29 februari` : ""}.
     {val.length > 0 && <> {ar} är också valår: {lista(val.map((f) => `${f.namn.replace("Valdagen (val till ", "val till ").replace(")", "")} ${vd(f.datum)} ${kort(f.datum)}`))}, som är allmän flaggdag men ingen röd dag.</>}
-    {" "}<a href={`/arbetsdagar/${ar}/`}>Arbetsdagar {ar} →</a> · <a href={`/flaggdagar/${ar}/`}>Flaggdagar {ar} →</a></p>
+    {" "}<a href={arbetsHref(ar)}>Arbetsdagar {ar} →</a> · <a href={flaggHref(ar)}>Flaggdagar {ar} →</a></p>
 
   {harHelgsidor && (
     <>
@@ -288,7 +289,7 @@ const avsnitt = [
       <div class="kort">
         {GRUPPER.map((gr) => {
           const d = gruppDagar(gr, ar).find((x) => x.id === gr.huvud).datum;
-          return <a href={`/${gr.slug}/${ar}/`}><strong>{gr.namn} {ar}</strong><small>{versal(vd(d))} {kort(d)}</small></a>;
+          return <a href={helgArMal(gr.slug, ar)}><strong>{gr.namn} {ar}</strong><small>{versal(vd(d))} {kort(d)}</small></a>;
         })}
       </div>
     </>

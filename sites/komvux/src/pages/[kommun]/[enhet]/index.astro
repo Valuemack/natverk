@@ -1,9 +1,111 @@
 ---
-import KatalogEnhet from "@natverk/core/katalog/KatalogEnhet.astro";
-import { SITE, KAT, ORD, SCHEMA_TYP, UPPDATERAD, KALLA, TITEL_ORD } from "../../../site.js";
+// Egen sida för skolenheter med egen efterfrågan i Search Console (data/behall-enheter.json, sammanslagningen
+// 2026-12-03). Allt på sidan kommer ur Skolenhetsregistret och Skolverkets jämförelsetal för kommunen.
+// Rubriken får kommunen när namnet inte redan säger var skolan ligger ("Vuxenutbildningen" finns i många kommuner).
+import Layout from "@natverk/core/Layout.astro";
+import Annons from "@natverk/core/Annons.astro";
+import { besk } from "@natverk/core/seo.js";
+import { enhetLd, adressRad, telLank, kartLank, narmaste, kmText } from "@natverk/core/katalog.js";
+import { SITE, KAT, SCHEMA_TYP, UPPDATERAD, KALLA, RIKET, statFor, grupp, nivaer, NIVA } from "../../../site.js";
 
 export const getStaticPaths = () => KAT.enheter.filter((e) => e.egenSida)
   .map((e) => ({ params: { kommun: e.kommunSlug, enhet: e.slug }, props: { enhet: e } }));
-const { enhet } = Astro.props;
+const { enhet: e } = Astro.props;
+const k = KAT.kommuner.find((x) => x.slug === e.kommunSlug);
+const x = e.extra ?? {};
+const niv = nivaer(e);
+const harOrt = [e.kommun, e.ort].filter(Boolean).some((o) => e.namn.toLowerCase().includes(o.toLowerCase()));
+const namnPlats = harOrt ? e.namn : `${e.namn}, ${e.ort && e.ort !== e.kommun ? e.ort : e.kommun}`;
+const h1 = e.skilj && !harOrt ? `${e.namn}, ${e.skilj}` : namnPlats;
+const titel = [`${namnPlats} – adress, telefon och utbildningar`, `${namnPlats} – kontakt och utbildningar`, `${namnPlats} – vuxenutbildning`, namnPlats].find((t) => t.length <= 60) ?? namnPlats.slice(0, 60);
+const ann = (x.entreprenad_anordnare ?? []).filter((a) => a.anordnare !== e.kedja);
+const ovriga = k.enheter.filter((o) => o !== e);
+const orgNamn = ann.length >= 1 && ann.length <= 3 ? ann.map((a) => a.anordnare) : x.huvudmanstyp === "enskild" && e.kedja ? [e.kedja] : [];
+const ocksa = orgNamn.map((o) => ({ o, kommuner: KAT.kommuner.filter((kk) => kk !== k && kk.enheter.some((u) => u.kedja === o || (u.extra?.entreprenad_anordnare ?? []).some((a) => a.anordnare === o))) }))
+  .filter((y) => y.kommuner.length > 0);
+const nara = narmaste(e, KAT.enheter.filter((o) => o.kommun !== e.kommun), 4);
+const s = statFor(k), kv = s?.komvux, sf = s?.sfi;
+const tal = (v, d = 1) => (v == null ? "–" : Number(v).toLocaleString("sv-SE", { maximumFractionDigits: d }));
+const typText = { kommunal: e.kedja ?? "kommunen", kommunalförbund: `${e.kedja} (kommunalförbund)`, region: `${e.kedja} (region)`, enskild: `${e.kedja ?? "enskild huvudman"} (fristående)` }[x.huvudmanstyp] ?? e.kedja;
+const andraKommuner = (x.huvudman_kommuner ?? []).filter((o) => o !== e.kommun);
+const cta = {
+  huvud: { text: "Vägbeskrivning", href: kartLank(e) },
+  sekundar: e.telefon ? { text: "Ring", href: telLank(e.telefon) } : e.webb ? { text: "Webbplats", href: e.webb } : null,
+  status: niv.length ? niv.join(", ") : null,
+};
+const smulor = [{ namn: "Start", href: "/" }, { namn: k.namn, href: k.href }, { namn: e.namn, href: e.href }];
 ---
-<KatalogEnhet site={SITE} kat={KAT} enhet={enhet} ord={ORD} schemaTyp={SCHEMA_TYP} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} />
+<Layout site={SITE} titel={titel} cta={cta} smulor={smulor} uppdaterad={UPPDATERAD}
+  beskrivning={besk(`${e.namn}${e.gatuadress ? `, ${adressRad(e)}` : ""}.`, e.telefon ? `Telefon ${e.telefon}.` : "", niv.length ? `Utbildningar: ${niv.join(", ")}.` : "", "Källa: Skolverket.")}
+  jsonld={[enhetLd(e, SITE, SCHEMA_TYP)]}>
+  <h1>{h1}</h1>
+  <p class="svar">
+    {e.gatuadress ? <><strong>{adressRad(e)}</strong></> : <>{e.ort ?? e.kommun}</>}
+    {e.telefon && <> · telefon <a href={telLank(e.telefon)}>{e.telefon}</a></>}
+    {e.epost && <> · <a href={`mailto:${e.epost}`}>{e.epost}</a></>}.
+  </p>
+  <div class="knappar">
+    {e.telefon && <a class="knapp" href={telLank(e.telefon)}>Ring {e.telefon}</a>}
+    <a class="knapp sekundar" href={kartLank(e)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a>
+    {e.webb && <a class="knapp sekundar" href={e.webb} rel="nofollow noopener" target="_blank">Webbplats</a>}
+  </div>
+
+  <h2>Kontakt och adress</h2>
+  <dl class="fakta">
+    {e.gatuadress && <><dt>Besöksadress</dt><dd>{adressRad(e)}</dd></>}
+    {e.telefon && <><dt>Telefon</dt><dd><a href={telLank(e.telefon)}>{e.telefon}</a></dd></>}
+    {e.epost && <><dt>E-post</dt><dd><a href={`mailto:${e.epost}`}>{e.epost}</a></dd></>}
+    {e.webb && <><dt>Webbplats</dt><dd><a href={e.webb} rel="nofollow noopener" target="_blank">{e.webb.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a></dd></>}
+    <dt>Kommun</dt><dd><a href={k.href}>Komvux i {k.namn}</a></dd>
+    {x.skolenhetskod && <><dt>Skolenhetskod</dt><dd>{x.skolenhetskod}</dd></>}
+    {x.startdatum && <><dt>I registret sedan</dt><dd>{x.startdatum}</dd></>}
+  </dl>
+
+  <h2>Utbildningar och huvudman</h2>
+  {niv.length > 0 && <ul>{niv.map((v) => <li>{NIVA[v]}{v === "sfi" ? <> – <a href="/sfi/">kurserna</a></> : v === "gymnasial" ? <> – <a href="/hogskolebehorighet/">behörighet via komvux</a></> : null}</li>)}</ul>}
+  <p>
+    Huvudman är {typText}.
+    {x.skolnamn && x.skolnamn !== e.namn && <> Skolenheten hör till {x.skolnamn}.</>}
+    {andraKommuner.length > 0 && <> Huvudmannen finns i {andraKommuner.join(", ")}, inte i {e.kommun}.</>}
+    {grupp(e) === "sfi" && <> Enheten har enbart sfi enligt registret.</>}
+  </p>
+  {ann.length > 0 && <>
+    <div class="tabell"><table>
+      <thead><tr><th>Anordnare på entreprenad</th><th>Utbildningar</th></tr></thead>
+      <tbody>{ann.map((a) => <tr><td>{a.anordnare}</td><td>{(a.nivaer ?? []).join(", ")}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+  <p class="kalla">Källa: Skolverket, Skolenhetsregistret (uppgifter {e.uppdaterad ?? UPPDATERAD}).</p>
+
+  <Annons plats="enhet-1" />
+
+  {(kv || sf) && <>
+    <h2>Vuxenutbildningen i {k.namn} i siffror</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>{k.namn} ({kv?.ar ?? sf?.ar})</th><th class="num">Kommunen</th><th class="num">Riket</th></tr></thead>
+      <tbody>
+        {kv?.elever_gymnasial != null && <tr><td>Elever, gymnasial nivå</td><td class="num">{tal(kv.elever_gymnasial, 0)}</td><td class="num">{tal(RIKET.komvux?.elever_gymnasial, 0)}</td></tr>}
+        {kv?.elever_grundlaggande != null && <tr><td>Elever, grundläggande nivå</td><td class="num">{tal(kv.elever_grundlaggande, 0)}</td><td class="num">{tal(RIKET.komvux?.elever_grundlaggande, 0)}</td></tr>}
+        {kv?.andel_distans_gymnasial != null && <tr><td>Distans, gymnasial nivå</td><td class="num">{tal(kv.andel_distans_gymnasial)} %</td><td class="num">{tal(RIKET.komvux?.andel_distans_gymnasial)} %</td></tr>}
+        {sf?.elever != null && <tr><td>Elever i sfi</td><td class="num">{tal(sf.elever, 0)}</td><td class="num">{tal(RIKET.sfi?.elever, 0)}</td></tr>}
+        {sf?.andel_godkanda_av_avslutade_eller_avbrutna != null && <tr><td>Godkända sfi-kurser</td><td class="num">{tal(sf.andel_godkanda_av_avslutade_eller_avbrutna)} %</td><td class="num">{tal(RIKET.sfi?.andel_godkanda_av_avslutade_eller_avbrutna)} %</td></tr>}
+      </tbody>
+    </table></div>
+    <p class="kalla">Källa: Skolverket, kommunala jämförelsetal – talen gäller hela kommunen, inte bara {e.namn}.</p>
+  </>}
+
+  {ovriga.length > 0 && <>
+    <h2>Fler skolenheter i {k.namn}</h2>
+    <ul>{ovriga.map((o) => <li><a href={o.href}>{o.namn}</a>{nivaer(o).length > 0 && <small> – {nivaer(o).join(", ")}</small>}</li>)}</ul>
+  </>}
+  {ocksa.map((y) => <>
+    <h2>{y.o} i andra kommuner</h2>
+    <ul class="kolumner">{y.kommuner.map((kk) => <li><a href={kk.href}>Komvux {kk.namn}</a></li>)}</ul>
+    <p class="kalla">Källa: Skolverket, Skolenhetsregistret (huvudmän och entreprenadavtal), {y.kommuner.length} kommuner.</p>
+  </>)}
+  {nara.length > 0 && <>
+    <h2>Närmast i andra kommuner</h2>
+    <ul>{nara.map((n) => <li><a href={n.enhet.href}>{n.enhet.namn}</a>, {n.enhet.kommun} ({kmText(n.km)})</li>)}</ul>
+  </>}
+  <p class="kalla">{KALLA}</p>
+</Layout>

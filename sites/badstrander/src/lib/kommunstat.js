@@ -29,21 +29,23 @@ const nej = (ord) => new RegExp(`(ingen|inga|inget|saknar|ej|inte)\\s+(\\S+\\s+)
 const har = (re, neg) => (e) => re.test(text(e)) && !(neg && nej(neg).test(text(e)));
 export const SAKER = [
   { id: "sand", namn: "Sandstrand", test: har(/sandstrand|sandig strand|sandbotten/i) },
-  { id: "klippor", namn: "Klippor eller klippbad", test: har(/klippbad|klippor|klipphällar|berghällar|hällar/i) },
+  { id: "klippor", namn: "Klippbad", test: har(/klippbad|klippor|klipphällar|berghällar|hällar/i) },
   { id: "brygga", namn: "Brygga", test: har(/brygga|bryggor/i, "brygg") },
   { id: "hopptorn", namn: "Hopptorn", test: har(/hopptorn/i, "hopptorn") },
   { id: "langgrunt", namn: "Långgrunt", test: har(/långgrund|grunt vatten|grund strand|barnvänlig/i) },
   { id: "toalett", namn: "Toalett", test: har(/toalett|wc\b|torrdass|utedass|dass/i, "toalett") },
-  { id: "tillganglig", namn: "Tillgänglighetsanpassad", test: har(/tillgänglighetsanpassad|handikappanpassad|rullstol|ramp|badrullstol|tillgänglig för/i) },
+  { id: "tillganglig", namn: "Tillgänglighetsanpassad", test: har(/tillgänglighetsanpassad|handikappanpassad|rullstol|\bramp(en|er)?\b|badramp|badrullstol|tillgänglig för (rörelsehindrade|funktionsnedsatta|personer med|rullstol)/i) },
   { id: "grill", namn: "Grillplats", test: har(/grill/i, "grill") },
-  { id: "servering", namn: "Kiosk eller servering", test: har(/kiosk|servering|kafé|café|restaurang/i, "kiosk") },
-  { id: "livboj", namn: "Livboj eller räddningsutrustning", test: har(/livboj|räddningsstege|livräddningsutrustning|räddningsutrustning|hjärtstartare/i) },
-  { id: "camping", namn: "Camping intill", test: har(/camping/i) },
+  { id: "servering", namn: "Kiosk/servering", test: har(/kiosk|servering|kafé|café|restaurang/i, "kiosk") },
+  { id: "livboj", namn: "Räddningsutrustning", test: har(/livboj|räddningsstege|livräddningsutrustning|räddningsutrustning|hjärtstartare/i) },
+  { id: "camping", namn: "Camping", test: har(/camping/i) },
   { id: "bastu", namn: "Bastu", test: har(/bastu/i, "bastu") },
 ];
 export const HUNDBAD = /hundbad|hundstrand|hundbadplats|badplats för hundar|hundar får bada|kopplade hundar är välkomna/i;
 export const HUNDFORBUD = /hundförbud|förbud för hundar|hundar (är )?(förbjudna|inte tillåtna|ej tillåtna)|förbjudet att (bada|ta med|rasta) hund|hundar får (ej|inte)|inga hundar/i;
-export const NAKEN = /nakenbad|naturistbad|nudistbad|naturister/i;
+// Kommunens text nämner Blå flagg (Håll Sverige Rents miljömärkning). Året står oftast inte, så det redovisas bara som omnämnande.
+export const BLAFLAGG = /blå flagg|blue flag/i;
+export const NAKEN =/nakenbad|naturistbad|nudistbad|naturister/i;
 export const KALLBADHUS = /kallbadhus|kallis\b/i;
 export const LIVRADDARE = (e) => /livräddare|badvakter|havslivräddare|livräddarbevakad|livräddarbevakning/i.test(text(e)) && !/förekommer ej|obevakad/i.test(text(e));
 
@@ -99,7 +101,7 @@ export function kommunData(k) {
   const typ = (v) => E.filter((e) => e.extra?.vattentyp === v).length;
   const eu = E.filter((e) => e.extra?.eu_badplats);
   // Klassning per badplats, senaste tre åren.
-  const rader = E.map((e) => ({ e, kl: tre.map((y) => klassAr(e, y)), senaste: prov(e).sort((a, b) => b.datum.localeCompare(a.datum))[0] ?? null }));
+  const rader = E.map((e) => ({ e, kl: tre.map((y) => klassAr(e, y)), senaste: prov(e).filter((p) => p.bedomning && !/uppgift saknas/i.test(p.bedomning)).sort((a, b) => b.datum.localeCompare(a.datum))[0] ?? null }));
   const forbattrad = rader.filter((r) => r.kl[0] && r.kl[1] && RIKTIG.test(r.kl[0]) && RIKTIG.test(r.kl[1]) && rang(r.kl[0]) < rang(r.kl[1]));
   const forsamrad = rader.filter((r) => r.kl[0] && r.kl[1] && RIKTIG.test(r.kl[0]) && RIKTIG.test(r.kl[1]) && rang(r.kl[0]) > rang(r.kl[1]));
   const utmTre = rader.filter((r) => r.kl.length === 3 && r.kl.every((x) => /utmärkt/i.test(x ?? "")));

@@ -1,15 +1,74 @@
 ---
+// Sajtens enda om- och metodsida (2026-12-03): källor, definitioner och vad statistiken gäller samlas här,
+// i stället för att upprepas på kommun- och förskolesidorna.
 import Layout from "@natverk/core/Layout.astro";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
+import { FOLKMANGD_AR } from "@natverk/core/katalog.js";
+import { SITE, KAT, UPPDATERAD, RIKET } from "../site.js";
+import { RIKTMARKE, SKOLVERKET_PM_2025, SKOLVERKET_JMF } from "../guider.js";
+
+const sv = (x) => Number(x).toLocaleString("sv-SE");
+const andel = (d) => Math.round((d / KAT.enheter.length) * 1000) / 10;
+const n = KAT.enheter.length;
+const kommunala = KAT.enheter.filter((e) => e.typ === "kommunal förskola").length;
+const egna = KAT.enheter.filter((e) => e.egenSida).length;
+const webb = andel(KAT.enheter.filter((e) => e.webb).length);
+const tel = andel(KAT.enheter.filter((e) => e.telefon).length);
+const inr = andel(KAT.enheter.filter((e) => e.extra?.inriktning).length);
+const enheterSkv = RIKET ? RIKET.forskoleenheter_kommunal + RIKET.forskoleenheter_enskild : null;
 ---
-<Layout site={SITE} titel={`Om ${SITE.visningsnamn} – källor och metod`}
-  beskrivning={`Så samlar ${SITE.visningsnamn} in uppgifter om ${ORD.plur} i Sverige: källor, uppdatering och rättelser.`}
-  smulor={[{ namn: "Start", href: "/" }, { namn: "Om", href: "/om/" }]} uppdaterad={UPPDATERAD}>
+<Layout site={SITE} titel={`Om ${SITE.visningsnamn} – källor, metod och statistik`}
+  beskrivning={`Så bygger ${SITE.visningsnamn} sin förskolekatalog: SCB:s förskoleregister, Skolverkets kommunala jämförelsetal och öppna kartdata, vad siffrorna betyder och hur ofta de uppdateras.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Om", href: "/om/" }]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste förskola", geo: true }, status: `${sv(n)} förskolor i ${KAT.kommuner.length} kommuner` }}>
   <h1>Om {SITE.visningsnamn}</h1>
-  <p class="ingress">{SITE.beskrivning}</p>
-  <h2 id="kallor">Källor och metod</h2>
-  <p>{KALLA}</p>
-  <p>Just nu listar vi {KAT.enheter.length} {ORD.plur} i {KAT.kommuner.length} kommuner. Uppgifterna hämtas och kontrolleras automatiskt varje natt. Öppettider kan avvika vid helgdagar – kontrollera gärna med verksamheten innan du åker.</p>
+  <p class="svar">{SITE.visningsnamn} är en oberoende katalog över Sveriges förskolor. Här finns <strong>{sv(n)} förskolor i {KAT.kommuner.length} kommuner</strong>, {sv(kommunala)} kommunala och {sv(n - kommunala)} fristående, och för varje kommun Skolverkets officiella siffror om barngrupper och personal. Sidan beskriver var uppgifterna kommer ifrån, vad de betyder och var de har sina gränser.</p>
+
+  <h2 id="kallor">Källor</h2>
+  <h3>SCB: förskolorna</h3>
+  <p>Listan över förskolor kommer från SCB:s öppna geodata <a href="https://www.scb.se/vara-tjanster/oppna-data/oppna-geodata/forskolor/" rel="nofollow noopener">Förskolor</a>. SCB tar fram filen ur Företagsregistret: varje arbetsställe med branschkoden för förskoleutbildning (SNI 85100) blir en rad med namn, huvudman, adress, kommun och koordinat. Filen är en ögonblicksbild från december och kommer en gång om året, så en förskola som öppnar eller läggs ned syns först i nästa årsfil. Uppgifterna är fria att använda (CC0).</p>
+  <p>Huvudmannen bestämmer om en förskola räknas som kommunal eller fristående. När huvudmannen är en enskild firma är företagsnamnet en persons namn. Det visar vi inte, utan skriver "Enskild huvudman".</p>
+
+  <h3>Skolverket: barngrupper och personal</h3>
+  <p>Siffrorna om barngrupper, personaltäthet och förskollärare kommer från <a href={SKOLVERKET_JMF.url} rel="nofollow noopener">Skolverkets statistikdatabas</a>, tabellerna med kommunala jämförelsetal för förskolan (Barn och grupper samt Personal). Skolverket samlar in uppgifterna på hösten och publicerar dem året efter. Riksstatistiken för hösten 2025 kom i <a href={SKOLVERKET_PM_2025.url} rel="nofollow noopener">PM Barn och personal i förskola 2025</a> den 16 april 2026. Sajten hämtar tabellerna varje natt och visar alltid den senaste hösten, just nu {RIKET?.ar ?? "–"}.</p>
+
+  <h3>Öppna kartdata: webb, telefon och platser</h3>
+  <p>SCB:s fil saknar telefon och webbplats. De uppgifterna hämtar vi från OpenStreetMap när en förskola där kan matchas mot SCB:s rad: liknande namn inom 250 meter, eller inom 40 meter för kartobjekt utan namn. Det ger webbplats för {sv(webb)} procent av förskolorna och telefon för {sv(tel)} procent. Saknas uppgiften hos oss får du vända dig till kommunen eller huvudmannen. Kartdata: © OpenStreetMap-bidragsgivare, ODbL.</p>
+
+  <h3>SCB: folkmängd och tätorter</h3>
+  <p>Hur många invånare det går på varje förskola räknas på SCB:s folkmängd per kommun den 31 december {FOLKMANGD_AR}. Vilken ort en förskola ligger i avgörs med SCB:s tätortsgränser (2023), så att förskolor kan listas ort för ort på kommunsidan.</p>
+
+  <h2 id="statistik">Vad statistiken gäller</h2>
+  <p><strong>Skolverkets siffror gäller hela kommunen, inte enskilda förskolor.</strong> Skolverket publicerar inga uppgifter om barngrupper eller personal per förskoleenhet. Därför står samma siffror för alla förskolor i en kommun, och de ska läsas som kommunens snitt. En förskola kan ha både större och mindre grupper än snittet, och ett kommunsnitt kan ligga inom Skolverkets riktmärke även om enskilda grupper är större. Vill du veta hur det ser ut på en viss förskola får du fråga förskolan eller kommunen.</p>
+  <dl>
+    <dt>Barn per barngrupp</dt>
+    <dd>Antalet inskrivna barn delat med antalet barngrupper i kommunens förskolor. Skolverket redovisar också grupper med de yngsta (1–3 år) och de äldre (4–5 år) för sig. Riktmärket i Skolverkets allmänna råd är {RIKTMARKE.yngre[0]}–{RIKTMARKE.yngre[1]} barn för de yngsta och {RIKTMARKE.aldre[0]}–{RIKTMARKE.aldre[1]} för de äldre.</dd>
+    <dt>Barn per heltidstjänst</dt>
+    <dd>Personaltätheten: antalet barn delat med personalen omräknad till heltidstjänster. Ett lägre tal betyder fler vuxna per barn. I hela landet var det {RIKET ? sv(RIKET.barn_per_heltidstjanst) : "–"} barn per heltidstjänst hösten {RIKET?.ar}.</dd>
+    <dt>Andel med förskollärarexamen och legitimation</dt>
+    <dd>Hur stor del av personalens heltidstjänster som har förskollärarexamen respektive förskollärarlegitimation. Hösten {RIKET?.ar} hade {RIKET?.andel_forskollarexamen} procent av heltidstjänsterna i landet förskollärarexamen.</dd>
+    <dt>Andel barn i fristående förskola</dt>
+    <dd>Skolverkets andel av de inskrivna barnen som går i förskola med enskild huvudman. Den bygger på barn, inte på antal förskolor, och skiljer sig därför från andelen fristående förskolor i vår lista.</dd>
+    <dt>Andel barn 1–5 år i förskola</dt>
+    <dd>Inskrivna barn som andel av alla barn i åldern i kommunen. I hela landet var andelen {RIKET?.andel_barn_1_5_inskrivna} procent hösten {RIKET?.ar}.</dd>
+  </dl>
+  <p>När sajten jämför kommuner gäller placeringarna landets {KAT.kommuner.length} kommuner i Skolverkets jämförelsetal för samma höst. En del topplistor tar bara med kommuner med minst 300 inskrivna barn, så att några få barngrupper i en liten kommun inte avgör placeringen. Det står i så fall vid tabellen. Länssiffror är ett snitt av länets kommuner, viktat med hur många barn som går i förskola i varje kommun, så att en stor kommun väger tyngre än en liten.</p>
+
+  <h2 id="antal">Varför antalet förskolor skiljer sig från Skolverkets</h2>
+  <p>Vi listar {sv(n)} förskolor{enheterSkv && <>, medan Skolverket räknade {sv(enheterSkv)} förskoleenheter hösten {RIKET.ar}</>}. Skillnaden beror på hur man räknar. SCB utgår från arbetsställen, där varje adress blir en egen rad. Hos Skolverket kan en förskoleenhet omfatta flera hus på olika adresser. Skolverket har inget öppet register över enskilda förskolor, så SCB:s fil är den mest fullständiga öppna listan.</p>
+
+  <h2 id="inriktning">Inriktning och huvudman</h2>
+  <p>För {sv(inr)} procent av förskolorna visar vi en inriktning, till exempel Montessori, Waldorf, I Ur och Skur, föräldrakooperativ eller kristen profil. Den är härledd ur förskolans namn, huvudmannens namn och kartdata, och är alltså ingen officiell uppgift. Många förskolor arbetar med en inriktning utan att det syns i namnet, så det finns fler än vi kan visa. Fristående huvudmän räknas per bolag, så en koncern med flera bolag kan stå under flera namn.</p>
+
+  <h2 id="sidor">Kommunsidor och förskolesidor</h2>
+  <p>Varje kommun har en sida med alla förskolor i kommunen, ort för ort, och kommunens siffror jämförda med riket och grannkommunerna. Varje förskola står där med adress, huvudman och de kontaktuppgifter vi har, och kan länkas direkt med kommunsidans adress och förskolans namn efter #-tecknet. {sv(egna)} förskolor som många söker efter har dessutom en egen sida med vägbeskrivning och de närmaste förskolorna, även i grannkommunerna.</p>
+
+  <h2 id="uppdatering">Uppdatering</h2>
+  <p>Katalogen byggs om varje natt. SCB:s förskolefil kontrolleras varje vecka men byts bara ut när SCB publicerar en ny årsfil. Kartdata hämtas om ungefär var sjätte dag och Skolverkets tabeller varje natt. Senaste uppdatering: {UPPDATERAD}.</p>
+
+  <h2 id="integritet">Personuppgifter</h2>
+  <p>Vi publicerar inga namn på rektorer eller annan personal. E-postadresser visas bara när de är funktionsadresser, inte personliga adresser. Mer om cookies och statistik finns under <a href="/integritet/">integritet och cookies</a>.</p>
+
   <h2 id="kontakt">Kontakt och rättelser</h2>
-  <p>Har du hittat ett fel eller saknas något? Hör av dig så rättar vi det.</p>
+  <p>Har du hittat ett fel, eller saknas en förskola? Hör av dig så rättar vi det. Uppgifter som kommer från SCB:s fil, som namn och adress, ändras här när nästa årsfil kommer.</p>
+  <p class="kalla">Källor: SCB (öppna geodata Förskolor, folkmängd {FOLKMANGD_AR}, tätorter 2023), Skolverket (kommunala jämförelsetal hösten {RIKET?.ar}, PM Barn och personal i förskola 2025) och © OpenStreetMap-bidragsgivare.</p>
 </Layout>

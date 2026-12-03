@@ -1,17 +1,28 @@
 ---
-import { ctaAr, cta, icsHref } from "../../lib/cta.js";
+// Samlingssida för arbetsdagar. Årssidorna /arbetsdagar/2027/ slogs ihop hit 2026-12-03 (src/lib/sammanslagning.js):
+// varje år är ett eget avsnitt med ankare (#ar-2027) och 301 från den gamla adressen.
+import { ctaAr } from "../../lib/cta.js";
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd, besk } from "@natverk/core/seo.js";
-import { MANADER, versal } from "@natverk/core/datum.js";
+import { kort, veckodag, MANADER, versal } from "@natverk/core/datum.js";
 import { arbetsdagarDetalj } from "../../lib/ledighet.js";
+import { lista, smaNamn } from "../../lib/text.js";
 import { SITE, IDAG, AR, AR_LISTA, UPPDATERAD } from "../../site.js";
 
 const rader = AR_LISTA.map((y) => ({ y, t: arbetsdagarDetalj(y).totalt }));
 const iAr = arbetsdagarDetalj(AR);
 const nasta = arbetsdagarDetalj(AR + 1).totalt;
 const manad = IDAG.getUTCMonth();
+const dagNamn = (h) => `${smaNamn(h.namn)} (${veckodag(h.datum)} ${kort(h.datum)})`;
+const arData = AR_LISTA.map((y) => {
+  const a = arbetsdagarDetalj(y);
+  const flest = a.manader.reduce((b, m, i) => (m.arbetsdagar > a.manader[b].arbetsdagar ? i : b), 0);
+  const minst = a.manader.reduce((b, m, i) => (m.arbetsdagar < a.manader[b].arbetsdagar ? i : b), 0);
+  const fore = AR_LISTA.includes(y - 1) ? arbetsdagarDetalj(y - 1).totalt.arbetsdagar : null;
+  return { y, a, T: a.totalt, flest, minst, fore, roda: a.manader.flatMap((m) => m.rodaVardag), aftnar: a.manader.flatMap((m) => m.aftnarVardag) };
+});
 const fragor = [
   { fraga: `Hur många arbetsdagar är det ${AR + 1}?`, svar: `${AR + 1} har ${nasta.arbetsdagar} arbetsdagar (${nasta.inklAftnar} om midsommarafton, julafton och nyårsafton räknas som arbetsdagar).` },
   { fraga: `Hur många arbetsdagar är det i ${MANADER[manad]} ${AR}?`, svar: `${versal(MANADER[manad])} ${AR} har ${iAr.manader[manad].arbetsdagar} arbetsdagar.` },
@@ -27,12 +38,45 @@ const fragor = [
   <div class="tabell"><table>
     <thead><tr><th>År</th><th class="num">Arbetsdagar</th><th class="num">Timmar (8 h/dag)</th><th class="num">Aftnar som arbetsdag</th><th class="num">Röda dagar på vardag</th></tr></thead>
     <tbody>{rader.map(({ y, t }) => (
-      <tr class:list={{ markerad: y === AR }}><td><a href={`/arbetsdagar/${y}/`}>Arbetsdagar {y}</a></td><td class="num">{t.arbetsdagar}</td>
+      <tr class:list={{ markerad: y === AR }}><td><a href={`#ar-${y}`}>Arbetsdagar {y}</a></td><td class="num">{t.arbetsdagar}</td>
         <td class="num">{t.arbetsdagar * 8}</td><td class="num">{t.inklAftnar}</td><td class="num">{t.roda}</td></tr>
     ))}</tbody>
   </table></div>
   <p>Antalet arbetsdagar varierar mellan åren eftersom röda dagar ibland hamnar på en lördag eller söndag. Då ger de ingen ledig vardag.</p>
+  <p class="kalla">Källa: lag (1989:253) om allmänna helgdagar och semesterlagen (1977:480) för helgaftnarna. <a href="/om/#metod">Så räknar vi</a>.</p>
   <p><a href="/lonedag/">Lönedagar och bankdagar – när kommer lönen? →</a></p>
   <Annons plats="arbetsdagar-hub" />
+
+  {arData.map(({ y, a, T, flest, minst, fore, roda, aftnar }) => (
+    <>
+      <h2 id={`ar-${y}`}>Arbetsdagar {y}</h2>
+      <p>{y} har <strong>{T.arbetsdagar} arbetsdagar</strong>{fore !== null && (T.arbetsdagar === fore ? `, lika många som ${y - 1},` : `, ${Math.abs(T.arbetsdagar - fore)} ${T.arbetsdagar > fore ? "fler" : "färre"} än ${y - 1},`)} med flest i {MANADER[flest]} ({a.manader[flest].arbetsdagar}) och färst i {MANADER[minst]} ({a.manader[minst].arbetsdagar}).
+        Med aftnarna som arbetsdagar: <strong>{T.inklAftnar}</strong>. Med 8 timmar per dag blir det {T.arbetsdagar * 8} arbetstimmar.</p>
+      <div class="tabell"><table>
+        <thead><tr><th>Månad</th><th class="num">Vardagar</th><th class="num">Röda dagar på vardag</th><th class="num">Aftnar på vardag</th>
+          <th class="num">Arbetsdagar</th><th class="num">Timmar (8 h/dag)</th><th class="num">Aftnar som arbetsdag</th></tr></thead>
+        <tbody>
+          {a.manader.map((m, i) => (
+            <tr><td>{versal(MANADER[i])}</td><td class="num">{m.vardagar}</td><td class="num">{m.rodaVardag.length}</td>
+              <td class="num">{m.aftnarVardag.length}</td><td class="num"><strong>{m.arbetsdagar}</strong></td>
+              <td class="num">{m.arbetsdagar * 8}</td><td class="num">{m.inklAftnar}</td></tr>
+          ))}
+          <tr class="markerad"><td>Hela {y}</td><td class="num">{T.vardagar}</td><td class="num">{T.roda}</td><td class="num">{T.aftnar}</td>
+            <td class="num"><strong>{T.arbetsdagar}</strong></td><td class="num">{T.arbetsdagar * 8}</td><td class="num">{T.inklAftnar}</td></tr>
+        </tbody>
+      </table></div>
+      <div class="tabell"><table>
+        <thead><tr><th>Kvartal {y}</th><th class="num">Kalenderdagar</th><th class="num">Arbetsdagar</th><th class="num">Timmar (8 h/dag)</th></tr></thead>
+        <tbody>{a.kvartal.map((q, i) => (
+          <tr><td>Kvartal {i + 1} ({MANADER[i * 3]}–{MANADER[i * 3 + 2]})</td><td class="num">{q.kalenderdagar}</td>
+            <td class="num">{q.arbetsdagar}</td><td class="num">{q.arbetsdagar * 8}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <p>{roda.length ? <>Röda dagar på en vardag {y}: {lista(roda.map(dagNamn))}.</> : <>Inga röda dagar infaller på en vardag {y}.</>}
+        {" "}{aftnar.length ? <>Helgaftnar på en vardag: {lista(aftnar.map(dagNamn))}.</> : <>Inga helgaftnar infaller på en vardag {y}.</>}
+        {" "}<a href={`/${y}/`}>Röda dagar {y} →</a></p>
+    </>
+  ))}
+
   <Faq fragor={fragor} />
 </Layout>

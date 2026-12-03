@@ -15,13 +15,18 @@ const las = (f, std) => {
   const p = join(process.cwd(), f);
   return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : std;
 };
-const TEST = las("seo-test.json", []).find((t) => t.namn === "namnsdag-v1") ?? { test: [] };
+const TEST = las("seo-test.json", []).find((t) => t.namn === "namnsdag-v1") ?? { test: [], kontroll: [] };
 const vag = (u) => new URL(u).pathname;
 /** Slugs för namnsidorna i testgruppen. */
 export const VAG1_NAMN = new Set(TEST.test.map(vag).map((p) => p.match(/^\/namn\/([^/]+)\/$/)?.[1]).filter(Boolean));
 /** Dagar (mm-dd) för datumsidorna i testgruppen. */
 export const VAG1_DAGAR = new Set(TEST.test.map(vag).map((p) => p.match(/^\/(\d+)-([a-z]+)\/$/)).filter(Boolean)
   .map((m) => `${String(MANADER.indexOf(m[2]) + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`));
+
+const dagNyckel = (m) => `${String(MANADER.indexOf(m[2]) + 1).padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+/** Kontrollsidorna i testgruppen: ska inte ändras (de renderas som före omskrivningen 2026-12-03). */
+export const KONTROLL_NAMN = new Set(TEST.kontroll.map(vag).map((p) => p.match(/^\/namn\/([^/]+)\/$/)?.[1]).filter(Boolean));
+export const KONTROLL_DAGAR = new Set(TEST.kontroll.map(vag).map((p) => p.match(/^\/(\d+)-([a-z]+)\/$/)).filter(Boolean).map(dagNyckel));
 
 const ISOF = las("data/isof-namn.json", { namn: {} });
 const HIST = las("data/wikipedia-namnsdagshistorik.json", { dagar: {} });

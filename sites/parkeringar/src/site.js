@@ -1,5 +1,5 @@
 import { idagStockholm, iso } from "@natverk/core/datum.js";
-import { laddaKatalog } from "@natverk/core/katalog.js";
+import { laddaKatalog, avstandKm } from "@natverk/core/katalog.js";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -115,6 +115,44 @@ for (const k of KAT.kommuner) {
 }
 export const MED_SIDA = KAT.kommuner.filter((k) => k.harSida);
 export { maxTid, platser };
+
+/** Handskrivna titlar, H1, svar och beskrivningar för sidor i SEO-testet (våg 1), nyckel = sidans sökväg. */
+export const SEO = lasJson("data/seo-v1.json", {});
+
+// Samlingssidor (SEO-plan 3.2 och 10.1 spår B): en sida för ett sökbehov som i dag sprids över många adressidor.
+// medlem(e, km) avgör vilka parkeringar som listas där; de får e.samling så att kommunsidan, parkeringssidan och
+// omdirigeringarna (scripts/omdirigeringar.mjs) pekar dit. Koordinaterna är platsens mittpunkt för avstånd och vägbeskrivning.
+export const SAMLINGAR = [
+  { kommun: "malung-salen", slug: "parkering-salen", href: "/malung-salen/parkering-salen/", namn: "Parkering i Sälen", plats: "Sälenfjällen",
+    lat: 61.15042, lon: 13.21043, medlem: (e) => e.lat != null && e.lat > 61.1 && e.lat < 61.3 && e.lon < 13.4 },
+  { kommun: "sigtuna", slug: "parkering-marsta-station", href: "/sigtuna/parkering-marsta-station/", namn: "Parkering vid Märsta station", plats: "Märsta station",
+    lat: 59.6276, lon: 17.8607, medlem: (e, km) => km <= 3.1 && !/sigtuna$/i.test(e.ort ?? "") },
+  { kommun: "lulea", slug: "parkeringshus", href: "/lulea/parkeringshus/", namn: "Parkeringshus i Luleå", plats: "Luleå centrum",
+    lat: 65.585758, lon: 22.152556, medlem: (e, km) => ["parkeringshus", "parkeringsgarage"].includes(e.typ) && km <= 4 },
+  // Flygplatshubbar (2026-12-03): alla parkeringar som flygplatsFor() knyter till flygplatsen. Koordinaterna är terminalens läge.
+  { kommun: "sigtuna", slug: "parkering-arlanda", href: "/sigtuna/parkering-arlanda/", namn: "Parkering vid Arlanda", plats: "Arlandas terminaler",
+    lat: 59.6498, lon: 17.9305, medlem: (e) => flygplatsFor(e) === "Stockholm Arlanda Airport" },
+  { kommun: "harryda", slug: "parkering-landvetter", href: "/harryda/parkering-landvetter/", namn: "Parkering vid Landvetter flygplats", plats: "Landvetters terminal",
+    lat: 57.6685, lon: 12.2925, medlem: (e) => flygplatsFor(e) === "Göteborg Landvetter Airport" },
+];
+for (const s of SAMLINGAR) {
+  const k = KAT.kommuner.find((x) => x.slug === s.kommun);
+  s.k = k;
+  s.enheter = (k?.enheter ?? []).map((e) => ({ e, km: avstandKm(s, e) })).filter(({ e, km }) => s.medlem(e, km)).sort((a, b) => a.km - b.km);
+  for (const { e } of s.enheter) e.samling = s;
+}
+export const samlingFor = (kommunSlug) => SAMLINGAR.filter((s) => s.kommun === kommunSlug);
+
+// H1 måste vara unik på sajten: parkeringar med samma namn (två "Brinken P-hus", "Arenagaraget" i två städer)
+// får gatuadress, ort eller kommun efter namnet.
+const h1Antal = new Map();
+for (const e of KAT.enheter.filter((x) => x.egenSida)) h1Antal.set(e.namn, (h1Antal.get(e.namn) ?? 0) + 1);
+export const h1For = (e) => {
+  if (SEO[e.href]?.h1) return SEO[e.href].h1;
+  if ((h1Antal.get(e.namn) ?? 0) < 2) return e.namn;
+  const tillagg = e.skilj ?? e.gatuadress ?? (e.ort && !e.namn.includes(e.ort) ? e.ort : e.kommun);
+  return `${e.namn}, ${tillagg}`;
+};
 
 export const SITE = {
   tema: "trafik",

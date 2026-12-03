@@ -1,20 +1,32 @@
 ---
-import { ctaAr, cta, icsHref } from "../../lib/cta.js";
+// Samlingssida för klämdagar. Årssidorna /klamdagar/2028/ m.fl. slogs ihop hit 2026-12-03 (src/lib/sammanslagning.js):
+// varje år är ett eget avsnitt med ankare (#ar-2028) och 301 från den gamla adressen. /klamdagar/2027/ är kvar
+// som egen sida (kontrollsida i seo-test.json) och länkas härifrån.
+import { ctaAr } from "../../lib/cta.js";
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
-import { kort, veckodag, versal } from "@natverk/core/datum.js";
+import { kort, veckodag, versal, isoVecka } from "@natverk/core/datum.js";
 import { klamdagarAr } from "../../lib/helgdagar.js";
+import { semestertipsAr } from "../../lib/ledighet.js";
+import { lista, st, gruppLista } from "../../lib/text.js";
+import { KLAM_EGNA, klamHref, helgdagHref } from "../../lib/sammanslagning.js";
 import { SITE, IDAG, AR, AR_LISTA, UPPDATERAD } from "../../site.js";
 
 const kommande = [...klamdagarAr(AR), ...klamdagarAr(AR + 1), ...klamdagarAr(AR + 2)].filter((k) => k.datum >= IDAG);
 const nasta = kommande[0];
+const kp = (a, b) => `${veckodag(a).slice(0, 3)} ${a.getUTCDate()}/${a.getUTCMonth() + 1}–${veckodag(b).slice(0, 3)} ${b.getUTCDate()}/${b.getUTCMonth() + 1}`;
+const ar = AR_LISTA.map((y) => {
+  const klam = klamdagarAr(y);
+  return { y, klam, max: Math.max(0, ...klam.map((k) => k.ledigaDagar)), tips: semestertipsAr(y), egen: KLAM_EGNA.includes(y) };
+});
 ---
 <Layout site={SITE} cta={ctaAr()} titel={`Klämdagar ${AR + 1} och framåt – alla kommande klämdagar`}
   beskrivning={`Nästa klämdag är ${nasta ? `${veckodag(nasta.datum)} ${kort(nasta.datum)} ${nasta.datum.getUTCFullYear()}` : "–"}. Alla kommande klämdagar i Sverige, hur många dagar i rad du blir ledig och semestertips år för år.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Klämdagar", href: "/klamdagar/" }]} uppdaterad={UPPDATERAD}>
   <h1>Klämdagar</h1>
   {nasta && <p class="svar">Nästa klämdag är <strong>{veckodag(nasta.datum)} {kort(nasta.datum)} {nasta.datum.getUTCFullYear()}</strong> ({nasta.orsak.namn.toLowerCase()}). Ta ledigt och bli ledig {nasta.ledigaDagar} dagar i rad.</p>}
-  <div class="lank-rad">{AR_LISTA.map((y) => <a href={`/klamdagar/${y}/`}>Klämdagar {y}</a>)}</div>
+  <p>En klämdag är en vardag som ligger mellan en röd dag (eller helgafton) och en helg. Den är en vanlig arbetsdag enligt lag, men tar du ledigt den dagen blir ledigheten sammanhängande.</p>
+  <div class="lank-rad">{AR_LISTA.map((y) => <a href={klamHref(y)}>Klämdagar {y}</a>)}</div>
   <h2>Kommande klämdagar</h2>
   <div class="tabell"><table>
     <thead><tr><th>Klämdag</th><th>Kläms av</th><th class="num">Lediga dagar i rad</th></tr></thead>
@@ -22,5 +34,36 @@ const nasta = kommande[0];
       <tr><td>{versal(veckodag(k.datum))} {kort(k.datum)} {k.datum.getUTCFullYear()}</td><td>{k.orsak.namn}</td><td class="num">{k.ledigaDagar}</td></tr>
     ))}</tbody>
   </table></div>
+  <p class="kalla">Källa: lag (1989:253) om allmänna helgdagar och semesterlagen (1977:480); midsommarafton, julafton och nyårsafton räknas som lediga.</p>
   <Annons plats="klam-hub" />
+
+  {ar.map(({ y, klam, max, tips, egen }) => egen ? (
+    <>
+      <h2 id={`ar-${y}`}>Klämdagar {y}</h2>
+      <p>{klam.length ? <>{y} finns det {st(klam.length, "klämdag", "klämdagar")}: {lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)}`))}.</> : <>{y} finns det inga klämdagar.</>}
+        {" "}<a href={klamHref(y)}>Klämdagar och semestertips {y} →</a></p>
+    </>
+  ) : (
+    <>
+      <h2 id={`ar-${y}`}>Klämdagar {y}</h2>
+      <p>{klam.length ? <>{y} finns det <strong>{st(klam.length, "klämdag", "klämdagar")}</strong> – {lista(klam.map((k) => `${veckodag(k.datum)} ${kort(k.datum)}`))} – och den bästa ger <strong>{max} lediga dagar i rad</strong>.</> : <>{y} finns det inga klämdagar, eftersom ingen vardag hamnar mellan en helgdag och en helg.</>}</p>
+      {klam.length > 0 && (
+        <div class="tabell"><table>
+          <thead><tr><th>Klämdag {y}</th><th class="num">Vecka</th><th>Kläms av</th><th>Ledig period</th><th class="num">Dagar</th></tr></thead>
+          <tbody>{klam.map((k) => (
+            <tr><td>{versal(veckodag(k.datum))} {kort(k.datum)}</td><td class="num">{isoVecka(k.datum).vecka}</td>
+              <td><a href={helgdagHref(k.orsak.slug)}>{k.orsak.namn}</a></td><td>{kp(k.ledigFran, k.ledigTill)}</td><td class="num">{k.ledigaDagar}</td></tr>
+          ))}</tbody>
+        </table></div>
+      )}
+      <div class="tabell"><table>
+        <thead><tr><th>Semestertips {y}</th><th class="num">Semesterdagar</th><th>Ledig period</th><th class="num">Lediga dagar</th><th class="num">Dagar per semesterdag</th></tr></thead>
+        <tbody>{tips.map((t) => (
+          <tr><td>{gruppLista(t.grupper)}</td><td class="num">{t.semesterdagar}</td><td>{kp(t.fran, t.till)}</td>
+            <td class="num">{t.dagar}</td><td class="num">{(t.dagar / t.semesterdagar).toFixed(1).replace(".", ",")}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <p><a href={`/${y}/`}>Röda dagar {y} →</a></p>
+    </>
+  ))}
 </Layout>

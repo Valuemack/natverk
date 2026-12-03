@@ -11,9 +11,9 @@ export const UPPDATERAD = iso(IDAG);
 export const ORD = {"sing":"komvuxskola","plur":"komvuxskolor","art":"en"};
 export const SCHEMA_TYP = "EducationalOrganization";
 export const TITEL_ORD = "adress och utbildningar";
-export const KALLA = "Källor: Skolverket (Skolenhetsregistret och kommunala jämförelsetal). Ansökan till komvux görs alltid hos din hemkommun.";
+export const KALLA = "Källor: Skolverket (Skolenhetsregistret och kommunala jämförelsetal).";
 
-const NIVA = { "grundläggande": "Grundläggande nivå", "gymnasial": "Gymnasial nivå", "sfi": "Sfi (svenska för invandrare)", "anpassad grundläggande": "Anpassad utbildning, grundläggande", "anpassad gymnasial": "Anpassad utbildning, gymnasial" };
+export const NIVA = { "grundläggande": "Grundläggande nivå", "gymnasial": "Gymnasial nivå", "sfi": "Sfi (svenska för invandrare)", "anpassad grundläggande": "Anpassad utbildning, grundläggande", "anpassad gymnasial": "Anpassad utbildning, gymnasial" };
 const ORDNING = Object.keys(NIVA);
 export const nivaer = (e) => ORDNING.filter((n) => e.extra?.nivaer?.includes(n));
 /** Grupp i kommunlistan: sfi, anpassad eller komvux. */
@@ -41,8 +41,16 @@ const EGEN = new Set();
   for (const e of per.values()) EGEN.add(e.id);
 }
 
+// Sammanslagningen 2026-12-03: bara skolenheter med egen efterfrågan i Search Console behåller sin sida
+// (data/behall-enheter.json, fryst lista – se scripts/valj-sidor.mjs). Övriga blir avsnitt med ankare på
+// kommunsidan och får 301 dit (scripts/omdirigeringar.mjs). Nya skolenheter i registret får ingen egen sida.
+// STEG1: under provet slogs bara dessa kommuner ihop (tom lista = alla kommuner).
+const STEG1 = []; // steg 1 (2026-12-03): ["goteborg", "harnosand"] – kontrollerat, sedan alla
+const BEHALL = new Set(JSON.parse(readFileSync(resolve(process.cwd(), "data/behall-enheter.json"), "utf8")).enheter.map((x) => x.id));
+const behalls = (e) => (STEG1.length && !STEG1.includes(e.kommunSlug)) || BEHALL.has(e.id);
+
 export const KAT = laddaKatalog("../skolor/data/komvux.json", {
-  harEgenSida: (e) => EGEN.has(e.id) && !!(e.telefon || e.webb),
+  harEgenSida: (e) => EGEN.has(e.id) && !!(e.telefon || e.webb) && behalls(e),
   forbered: (e) => {
     const x = e.extra ?? {};
     const n = nivaer(e);
@@ -77,15 +85,15 @@ export const SITE = {
   namn: "Komvux",
   visningsnamn: "komvux.nu",
   url: "https://komvux.nu",
-  beskrivning: "Komvux och sfi i alla Sveriges kommuner – skolor, utbildningsnivåer, distansstudier och statistik från Skolverket. Uppdateras varje natt.",
+  beskrivning: "Komvux och sfi i alla Sveriges kommuner – skolor, utbildningsnivåer, distansstudier och statistik från Skolverket.",
   organisation: "komvux.nu",
   farg: "#3b3f8f",
-  meny: [{"namn":"Guider","href":"/guider/"},{"namn":"CSN","href":"/csn/"},{"namn":"Sfi","href":"/sfi/"},{"namn":"Alla län","href":"/#lan"},{"namn":"Om","href":"/om/"}],
+  meny: [{"namn":"Guider","href":"/#guider"},{"namn":"CSN","href":"/csn/"},{"namn":"Sfi","href":"/sfi/"},{"namn":"Alla kommuner","href":"/#lan"},{"namn":"Om","href":"/om/"}],
   sidfot: [
     { namn: "Om komvux.nu", href: "/om/" },
     { namn: "Källor", href: "/om/#kallor" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
-  sidfotText: "Källor: Skolverket (Skolenhetsregistret och kommunala jämförelsetal). Ansökan till komvux görs alltid hos din hemkommun.",
+  sidfotText: "Källor: Skolverket (Skolenhetsregistret och kommunala jämförelsetal), CSN och skollagen.",
   natverk: [],
 };
