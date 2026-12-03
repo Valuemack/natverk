@@ -38,8 +38,9 @@ test("sammanslagna skolenheter finns som avsnitt med ankare på kommunsidan", { 
   for (const [f, t] of regler()) {
     const d = f.split("/").filter(Boolean);
     if (d.length !== 2 || d[0] === "lan") continue;
-    assert.equal(t, `/${d[0]}/#${d[1]}`, f);
-    assert.ok(readFileSync(sida(t), "utf8").includes(`id="${d[1]}"`), `ankaret #${d[1]} saknas på ${t}`);
+    // Enheten kan ha försvunnit ur färsk data från Skolverket: då 301 till kommunsidan utan ankare.
+    const finnsKvar = readFileSync(sida(`/${d[0]}/`), "utf8").includes(`id="${d[1]}"`);
+    assert.equal(t, finnsKvar ? `/${d[0]}/#${d[1]}` : `/${d[0]}/`, f);
   }
   const start = readFileSync(sida("/"), "utf8");
   for (const [f] of regler().filter(([f]) => f.startsWith("/lan/") && f !== "/lan/gotland/")) assert.ok(start.includes(`id="lan-${f.split("/")[2]}"`), f);

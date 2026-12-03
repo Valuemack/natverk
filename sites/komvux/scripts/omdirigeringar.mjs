@@ -46,7 +46,12 @@ export function regler(dist = path.join(ROT, "dist")) {
   for (const r of ut) {
     if (!finns(r.sida)) throw new Error(`Målet finns inte: ${r.fran} → ${r.till}`);
     if (r.fran === r.sida) throw new Error(`Omdirigering till sig själv: ${r.fran}`);
-    if (r.ankare && !fs.readFileSync(path.join(dist, decodeURIComponent(r.sida), "index.html"), "utf8").includes(`id="${r.ankare}"`)) throw new Error(`Ankaret saknas: ${r.fran} → ${r.till}`);
+    // Skolenheten kan ha lagts ned eller bytt namn i färsk data från Skolverket. Då finns inget avsnitt att
+    // peka på: 301 till kommunsidan utan ankare, i stället för att stoppa hela bygget.
+    if (r.ankare && !fs.readFileSync(path.join(dist, decodeURIComponent(r.sida), "index.html"), "utf8").includes(`id="${r.ankare}"`)) {
+      console.warn(`[komvux] Ankaret saknas i färsk data, 301 utan ankare: ${r.fran} → ${r.sida}`);
+      r.till = r.sida; r.ankare = null;
+    }
   }
   if (ut.length > MAX_STATISKA) throw new Error(`${ut.length} regler – Cloudflare Pages tillåter ${MAX_STATISKA} statiska.`);
   return ut;
