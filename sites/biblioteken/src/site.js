@@ -62,7 +62,7 @@ export const SITE = {
   organisation: "biblioteken.nu",
   // Utgivar-ID från AdSense ("ca-pub-" + 16 siffror). När det fylls i laddas AdSense-skriptet,
   // ads.txt skapas och länken "Cookieinställningar" visas i sidfoten.
-  adsense: null,
+  adsense: "ca-pub-8625943466316201",
   kontakt: "info@biblioteken.nu",
   ansvar: "Fristående tjänst utan koppling till Kungliga biblioteket, kommuner eller bibliotek.",
   farg: "#7a3e9d",
