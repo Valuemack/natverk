@@ -1,0 +1,225 @@
+---
+// Startsidan: "bankomat", "atm", "uttagsautomat", "bankomat nära mig".
+// Allt i siffror räknas ur PTS-utdraget (data/uttag.json) vid bygget.
+import Sida from "../komponenter/Sida.astro";
+import { UTTAG, INSATTNING, KOMMUNER, LAN, META, aktorer, automater, dygn, gruppera, kommunHref, FORMNAMN } from "../lib/data.js";
+import { tal, kr, procent, antal, uppraknat } from "../lib/text.js";
+import { SAJTNAMN, SAJT_URL, DATA_HAMTAD_TEXT, absolut } from "../konfig.js";
+
+const rader = automater(UTTAG);
+const medUttag = KOMMUNER.filter((k) => k.uttag.length);
+const utanUttag = KOMMUNER.filter((k) => !k.uttag.length);
+const utanDygn = KOMMUNER.filter((k) => k.uttag.length && !dygn(k.uttag));
+const ak = aktorer(UTTAG);
+const A = Object.fromEntries(ak.map((a) => [a.namn, a]));
+const raderAv = (pred) => UTTAG.filter(pred).reduce((s, x) => s + x.antal, 0);
+const former = ["automat", "ombud", "bankkassa"].map((f) => {
+  const p = UTTAG.filter((x) => x.form === f);
+  const timmar = p.map((x) => x.timmar).sort((a, b) => a - b);
+  return { f, namn: FORMNAMN[f], stallen: p.length, rader: automater(p), dygn: dygn(p), median: timmar[Math.floor(timmar.length / 2)] };
+});
+const F = Object.fromEntries(former.map((f) => [f.f, f]));
+
+// Aktörsdetaljer som texterna nedan bygger på (låses i test/data.test.js)
+const ica = { ombud: raderAv((x) => x.aktor === "ICA Banken" && x.form === "ombud"), automat: raderAv((x) => x.aktor === "ICA Banken" && x.form === "automat") };
+const nokasNoll = UTTAG.filter((x) => x.aktor === "Nokas" && x.avgift.text === "0 kr");
+const nokasBingo = nokasNoll.filter((x) => /bingo/i.test(x.namn)).length;
+const forex = { automater: raderAv((x) => x.aktor === "FOREX Bank" && x.form === "automat"), automatAdr: UTTAG.filter((x) => x.aktor === "FOREX Bank" && x.form === "automat").length, butiker: raderAv((x) => x.aktor === "FOREX Bank" && x.form === "ombud") };
+const sparPoster = A["Sparbanker m.fl."]?.poster ?? [];
+const sparbanker = new Set(sparPoster.map((x) => x.aktor));
+const sparEgnaKunder = sparPoster.filter((x) => /kund/i.test(`${x.avgift.kommentar} ${x.maxKommentar} ${x.hinderKommentar}`)).length;
+const sparMax = [...new Set(sparPoster.filter((x) => x.form === "bankkassa" && x.max).map((x) => x.max))].sort((a, b) => a - b);
+const sparAvgift = sparPoster.filter((x) => x.avgift.text !== "0 kr");
+const euronetStangt = UTTAG.filter((x) => x.aktor === "Euronet" && x.veckorStangt === 12).length;
+const sasong = UTTAG.filter((x) => /sommarbutik|vinterbutik/i.test(x.oppetKommentar));
+const liseberg = UTTAG.filter((x) => /liseberg/i.test(`${x.namn} ${x.hinderKommentar}`));
+const flygHinder = UTTAG.filter((x) => /boardingpass/i.test(x.hinderKommentar)).length;
+
+const lanRader = LAN.map((l) => ({ ...l, d: dygn(l.uttag), k: l.kommuner.filter((k) => k.uttag.length).length })).sort((a, b) => b.uttag.length - a.uttag.length);
+const toppKommuner = [...medUttag].sort((a, b) => b.uttag.length - a.uttag.length).slice(0, 20);
+const maxText = (a) => a.max.map((m) => (m ? kr(m) : "inget fast")).join(" / ");
+
+const titel = `Bankomat nära mig – ${tal(UTTAG.length)} uttagsställen i Sverige`;
+const beskrivning = `Hitta närmaste bankomat och uttagsautomat: ${tal(UTTAG.length)} uttagsställen, ${tal(dygn(UTTAG))} öppna dygnet runt. Avgift och maxbelopp per aktör, alla län och kommuner.`;
+const jsonld = [
+  { "@context": "https://schema.org", "@type": "WebSite", name: SAJTNAMN, url: absolut("/"), inLanguage: "sv-SE" },
+  { "@context": "https://schema.org", "@type": "Organization", name: SAJTNAMN, url: absolut("/") },
+];
+---
+<Sida titel={titel} beskrivning={beskrivning} sokvag="/" jsonld={jsonld}>
+  <h1>Bankomat och uttagsautomat nära dig</h1>
+  <p class="kg-ingress">
+    Kontantguiden visar var du kan ta ut kontanter i Sverige. Grunden är PTS kartläggning av betaltjänster:
+    {tal(rader)} rapporterade uttagsmöjligheter på {tal(UTTAG.length)} adresser i {medUttag.length} av landets {KOMMUNER.length} kommuner.
+    {tal(F.automat.rader)} av dem är uttagsautomater, {tal(F.ombud.rader)} är uttag över disk i en butik och {tal(F.bankkassa.rader)} är kassor på bankkontor.
+  </p>
+
+  <section class="kg-sok" id="narmast" aria-labelledby="narmast-rubrik">
+    <h2 id="narmast-rubrik">Närmaste uttag från där du står</h2>
+    <p>Tryck på knappen och godkänn att webbläsaren läser din position. Avståndet räknas på din egen enhet; positionen skickas inte till oss.</p>
+    <button type="button" data-narmast>Visa de 10 närmaste</button>
+    <p class="kg-sok-status" id="narmast-status" role="status" aria-live="polite"></p>
+    <ol id="narmast-lista" class="kg-kvitto" hidden></ol>
+    <noscript><p>Sökningen kräver javascript. Välj i stället län eller stad i listan.</p></noscript>
+  </section>
+
+  <dl class="kg-tal">
+    <div><dt>Uttagsställen</dt><dd>{tal(UTTAG.length)}</dd></div>
+    <div><dt>Dygnet runt</dt><dd>{tal(dygn(UTTAG))}</dd></div>
+    <div><dt>Uttagsautomater</dt><dd>{tal(F.automat.rader)}</dd></div>
+    <div><dt>Insättningsställen</dt><dd>{tal(INSATTNING.length)}</dd></div>
+  </dl>
+
+  <h2>Avgift och maxbelopp hos varje aktör</h2>
+  <p class="kg-text">
+    {ak.length - 1} aktörer och {sparbanker.size} lokala banker står för alla uttag i utdraget. Avgift och maxbelopp är de som aktören själv har rapporterat.
+    Din egen bank kan ha andra gränser för hur mycket du får ta ut med kortet.
+  </p>
+  <div class="kg-tabell-ram">
+    <table class="kg-tabell">
+      <thead><tr><th>Aktör</th><th class="kg-n">Adresser</th><th class="kg-n">Uttag</th><th class="kg-n">Dygnet runt</th><th>Maxbelopp</th><th>Avgift</th></tr></thead>
+      <tbody>
+        {ak.map((a) => (
+          <tr>
+            <td>{a.namn}</td><td class="kg-n">{tal(a.stallen)}</td><td class="kg-n">{tal(a.automater)}</td><td class="kg-n">{tal(a.dygn)}</td>
+            <td>{maxText(a)}</td>
+            <td>{a.avgifter.map((v) => `${v.text}${a.avgifter.length > 1 ? ` (${tal(v.antal)})` : ""}`).join("; ")}</td>
+          </tr>
+        ))}
+      </tbody>
+      <caption>Källa: PTS, utdrag hämtat {DATA_HAMTAD_TEXT}. "Uttag" räknar varje rapporterad automat eller kassa; flera kan stå på samma adress.</caption>
+    </table>
+  </div>
+
+  <h3 id="bankomat-ab">Bankomat AB</h3>
+  <p class="kg-text">
+    Bankomat AB har flest uttagsautomater: {tal(A.Bankomat.automater)} automater på {tal(A.Bankomat.stallen)} adresser, och {tal(A.Bankomat.dygn)} av adresserna är öppna alla veckans 168 timmar.
+    Maxbeloppet är {kr(20000)} per uttag. Bolaget anger själv att det motsvarar 40 sedlar och är automatens tekniska gräns.
+    Ingen uttagsavgift är rapporterad.
+  </p>
+  <h3 id="ica-banken">ICA Banken</h3>
+  <p class="kg-text">
+    ICA Banken har {tal(ica.ombud)} uttag över disk i ICA-butiker, med högst {kr(2000)} per gång, och {tal(ica.automat)} uttagsautomater med högst {kr(5000)}.
+    Avgiften är 0 kronor. Riksbanken beskriver i sin betalningsrapport 2024 att uttag i ICA-butikernas kassor görs av ICA Bankens och Swedbanks kunder i mån av kontanter i kassan.
+    Butikens öppettider styr: ingen av ICA Bankens kassor är rapporterad som öppen dygnet runt, medan {tal(A["ICA Banken"].dygn)} av automaterna är det.
+  </p>
+  <h3 id="nokas">Nokas</h3>
+  <p class="kg-text">
+    Nokas har {tal(A.Nokas.automater)} uttagsautomater på {tal(A.Nokas.stallen)} adresser. Maxbeloppet är {kr(2000)}.
+    Avgiften beror på beloppet enligt bolagets rapport: 15 kronor för uttag på 100–200 kronor, 20 kronor för 300–1 000 kronor och 25 kronor för 1 100–2 000 kronor.
+    På {nokasNoll.length} adresser är avgiften rapporterad som 0 kronor; {nokasBingo} av dem är bingohallar.
+  </p>
+  <h3 id="forex">FOREX Bank</h3>
+  <p class="kg-text">
+    FOREX Bank har {tal(forex.automater)} automater på {forex.automatAdr} adresser och uttag över disk i {forex.butiker} butiker. Bolaget tar ingen avgift, men skriver att kortutgivande bank kan ta en avgift av kunden.
+    I automaterna går det att ta ut {kr(5000)} per uttag, och fler uttag går bra inom den gräns banken bakom kortet har satt.
+    Över disk finns inget eget maxbelopp, men FOREX anger att underlag kan krävas från första kronan. Läs mer på sidan om <a href="/valutavaxling/">valutaväxling</a>.
+  </p>
+  <h3 id="changegroup">ChangeGroup</h3>
+  <p class="kg-text">
+    ChangeGroup har {A.ChangeGroup.stallen} butiker med uttag över disk. Avgiften är 50 kronor eller en procentsats av beloppet, och enligt bolagets kommentar gäller det högsta av de två.
+    Procentsatsen är 4,5 % på alla butiker utom en, där den är 3,5 %. Maxbeloppet är {kr(10000)} per person och vecka.
+  </p>
+  <h3 id="euronet">Euronet</h3>
+  <p class="kg-text">
+    Euronet har {A.Euronet.automater} automater, i Stockholmsområdet, Malmö och Tanumshede. Avgiften är 35 kronor och maxbeloppet {kr(20000)}.
+    Alla {euronetStangt} är rapporterade som stängda 12 veckor per år.
+  </p>
+  <h3 id="sparbanker">Sparbanker och Ölands Bank</h3>
+  <p class="kg-text">
+    {sparbanker.size} lokala banker har uttag i bankkassa på {sparPoster.length} kontor, och Sölvesborg-Mjällby Sparbank har dessutom en egen automat.
+    Kassorna har kortast öppettider av alla: medianen är {F.bankkassa.median} timmar i veckan. På {sparEgnaKunder} av kontoren skriver banken att tjänsten gäller, eller är gratis, för bankens egna kunder.
+    Avgift för den som inte är kund finns rapporterad på {sparAvgift.length} kontor: {uppraknat([...new Set(sparAvgift.map((x) => `${x.aktor} (${x.avgift.text})`))])}.
+    Maxbeloppen i kassorna ligger mellan {kr(sparMax[0])} och {kr(sparMax[sparMax.length - 1])}, och flera banker skriver att större belopp kan beställas i förväg.
+  </p>
+
+  <h2>Automat, butik eller bankkassa</h2>
+  <div class="kg-tabell-ram">
+    <table class="kg-tabell">
+      <thead><tr><th>Form</th><th class="kg-n">Uttag</th><th class="kg-n">Adresser</th><th class="kg-n">Dygnet runt</th><th class="kg-n">Andel</th><th class="kg-n">Median h/vecka</th></tr></thead>
+      <tbody>
+        {former.map((f) => <tr><td>{f.namn}</td><td class="kg-n">{tal(f.rader)}</td><td class="kg-n">{tal(f.stallen)}</td><td class="kg-n">{tal(f.dygn)}</td><td class="kg-n">{procent(f.dygn, f.stallen)}</td><td class="kg-n">{f.median}</td></tr>)}
+      </tbody>
+    </table>
+  </div>
+  <p class="kg-text">
+    Skillnaden syns tydligast i öppettiderna. En uttagsautomat har medianen {F.automat.median} timmar i veckan, alltså dygnet runt, och {procent(F.automat.dygn, F.automat.stallen)} av automatadresserna är öppna hela tiden.
+    Uttag över disk följer butikens tider, med medianen {F.ombud.median} timmar, och ingen butik är rapporterad som öppen dygnet runt.
+    Bankkassorna är öppna minst, ofta några timmar per dag på vardagar. Maxbeloppet är också olika: över disk i ICA-butik {kr(2000)}, i automat {kr(2000)}–{kr(20000)} beroende på aktör, och i bankkassa upp till {kr(20000)}.
+  </p>
+
+  <h2 id="lan">Uttagsställen per län</h2>
+  <div class="kg-tabell-ram">
+    <table class="kg-tabell">
+      <thead><tr><th>Län</th><th class="kg-n">Uttagsställen</th><th class="kg-n">Dygnet runt</th><th class="kg-n">Andel</th><th class="kg-n">Kommuner med uttag</th><th class="kg-n">Insättning</th></tr></thead>
+      <tbody>
+        {lanRader.map((l) => (
+          <tr><td><a href={`/lan/${l.slug}/`}>{l.namn}</a></td><td class="kg-n">{tal(l.uttag.length)}</td><td class="kg-n">{tal(l.d)}</td><td class="kg-n">{procent(l.d, l.uttag.length)}</td><td class="kg-n">{l.k} av {l.kommuner.length}</td><td class="kg-n">{tal(l.ins.length)}</td></tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2>Kommunerna med flest uttagsställen</h2>
+  <ol class="kg-ortlista">
+    {toppKommuner.map((k) => <li><a href={kommunHref(k.namn)}>{k.namn}</a> {tal(k.uttag.length)} ({tal(dygn(k.uttag))} dygnet runt)</li>)}
+  </ol>
+
+  <h2>Där det är glest</h2>
+  <p class="kg-text">
+    {utanUttag.length === 1
+      ? <>En kommun saknar uttagsställe i utdraget: <a href={kommunHref(utanUttag[0].namn)}>{utanUttag[0].namn}</a>.</>
+      : <>{utanUttag.length} kommuner saknar uttagsställe i utdraget: {uppraknat(utanUttag.map((k) => k.namn))}.</>}
+    {" "}I {utanDygn.length} kommuner finns uttag men inget som är rapporterat som öppet dygnet runt:
+    {" "}{uppraknat(utanDygn.map((k) => k.namn))}. Där gäller butikernas och bankkontorens öppettider.
+  </p>
+  <p class="kg-text">
+    Några ställen är bara öppna en del av året. {new Set(sasong.map((x) => x.namn)).size} ICA-butiker är rapporterade som sommar- eller vinterbutiker:
+    {" "}{uppraknat([...new Set(sasong.map((x) => x.namn))])}. På Liseberg i Göteborg finns {liseberg.length} uttag som kräver entrébiljett.
+    På flygplatserna kräver {flygHinder} av FOREX Banks adresser att du har boardingkort; se <a href="/valutavaxling/#flygplatser">flygplatserna</a>.
+  </p>
+
+  <h2 id="kommuner">Bankomat i alla kommuner, A–Ö</h2>
+  <p class="kg-text">Antal uttagsställen och, inom parentes, hur många av dem som är öppna dygnet runt.</p>
+  <ul class="kg-ortlista">
+    {[...KOMMUNER].sort((a, b) => a.namn.localeCompare(b.namn, "sv")).map((k) => <li><a href={kommunHref(k.namn)}>{k.namn}</a> {k.uttag.length} ({dygn(k.uttag)})</li>)}
+  </ul>
+
+  <h2>Så läser du uppgifterna</h2>
+  <p class="kg-text">
+    Varje rad i listorna är en adress. Står det flera automater på samma adress visas antalet under raden. "Dygnet runt" betyder att aktören har rapporterat 168 öppna timmar i veckan.
+    Ingen av de {tal(META.raderUttag + META.raderInsattning)} raderna i utdraget är markerad som bekräftad av PTS, så uppgifterna är aktörernas egna och kan ha ändrats sedan de lämnades.
+    Läs mer om källan och metoden på <a href="/om/">om-sidan</a>.
+  </p>
+  <p class="kg-kalla">Källa: PTS (Post- och telestyrelsen), kartläggning av betaltjänster, utdrag hämtat {DATA_HAMTAD_TEXT}. Riksbanken, Betalningsrapport 2024, om uttag i ICA-butiker.</p>
+
+  <script is:inline>
+  (() => {
+    const status = document.getElementById("narmast-status");
+    const lista = document.getElementById("narmast-lista");
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const rad = Math.PI / 180;
+    const avst = (a, b, c, d) => { const h = Math.sin((c - a) * rad / 2) ** 2 + Math.cos(a * rad) * Math.cos(c * rad) * Math.sin((d - b) * rad / 2) ** 2; return 12742000 * Math.asin(Math.sqrt(h)); };
+    const km = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace(".", ",")} km`);
+    const krt = (n) => (n ? `${n.toLocaleString("sv-SE")} kr` : "inget fast");
+    let data = null;
+    async function sok() {
+      document.getElementById("narmast").scrollIntoView({ behavior: "smooth" });
+      if (!("geolocation" in navigator)) { status.textContent = "Webbläsaren kan inte ange position."; return; }
+      status.textContent = "Väntar på din position …";
+      navigator.geolocation.getCurrentPosition(async (pos) => {
+        const { latitude: la, longitude: lo } = pos.coords;
+        try { data ??= await (await fetch("/platser.json")).json(); } catch { status.textContent = "Listan kunde inte hämtas. Försök igen."; return; }
+        const topp = data.map((r) => [avst(la, lo, r[0], r[1]), r]).sort((a, b) => a[0] - b[0]).slice(0, 10);
+        lista.innerHTML = topp.map(([m, r]) => `<li><div class="kg-r-vem"><span class="kg-avst">${km(m)}</span> ${esc(r[2])}${r[3] ? `<span> – ${esc(r[3])}</span>` : ""}</div><div class="kg-r-var">${esc(r[4])}</div><dl class="kg-r-fakta"><div><dt>Form</dt><dd>${esc(r[5])}</dd></div><div><dt>Öppet</dt><dd>${r[6] === "Dygnet runt" ? '<span class="kg-dygn">Dygnet runt</span>' : esc(r[6])}</dd></div><div><dt>Max</dt><dd>${krt(r[7])}</dd></div><div><dt>Avgift</dt><dd>${esc(r[8])}</dd></div></dl>${r[9] ? `<div class="kg-r-not">${esc(r[9])}</div>` : ""}</li>`).join("");
+        lista.hidden = false;
+        status.textContent = "De 10 närmaste uttagsställena, fågelvägen.";
+      }, (fel) => {
+        status.textContent = fel.code === 1 ? "Du har inte gett webbläsaren lov att läsa positionen. Välj län eller stad i listan i stället." : "Positionen kunde inte bestämmas just nu.";
+      }, { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
+    }
+    document.querySelectorAll("[data-narmast]").forEach((b) => b.addEventListener("click", sok));
+    if (location.hash === "#narmast") document.getElementById("narmast").focus?.();
+  })();
+  </script>
+</Sida>

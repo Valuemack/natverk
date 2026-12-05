@@ -45,5 +45,12 @@ Varje ombyggd sajt använder INTE core-komponenterna Layout, Guide, Katalog*, En
 | sites/komvux | komvux.nu | **Studera som vuxen**: hur man söker, CSN, behörighet, kurser och kommunens komvux. | Vägledande handbok | Iowan Old Style/Cambria i text + system-ui i rubriker | djup marin + koppar | Steg-för-steg-guider med innehållsförteckning |
 | sites/rodadagar | rödadagar.nu | **Röda dagar, klämdagar och ledighetsplanering** per år. | Minimalistisk almanacka | Helvetica Neue/Arial i versaler, tabellsiffror | vitt + kardinalröd | Årskalender i rutnät, få sidor, ingen kommundimension |
 
+## Nya sajter
+
+| Mapp | Arbetsnamn | Inriktning | Uttryck | Typsnitt (systemtypsnitt) | Färg | Layoutmönster |
+|---|---|---|---|---|---|---|
+| sites/kontanter | Kontantguiden (domän ej köpt) | **Var man tar ut, sätter in och växlar kontanter**: uttagsautomater, ombud, insättning/dagskassa, växlingsställen, sedlar och mynt. Data: PTS register över betaltjänster. | Praktiskt verktyg, sök först | Rockwell/slab-serif i rubriker + Tahoma/Verdana i text | sedelgrön + mässing på ljust mintpapper | Sökruta "närmast mig" överst, kvittoliknande listrader, länsindex i sidokolumn; städer på toppnivå `/<stad>/`, län under `/lan/<lan>/` |
+
 ## Ändringslogg
 - 2026-12-04: registret skapat; sju sajter nedlagda och tilldelade nya identiteter.
+- 2026-12-05: sites/kontanter (kontantsajten) tillagd med egen identitet.

@@ -1,0 +1,82 @@
+---
+// Kontantguidens ram: valörband, sidhuvud med meny, innehåll + länsindex, sidfot och fast "Närmast mig"-knapp.
+import "../stil/kontant.css";
+import { SAJTNAMN, DATA_HAMTAD_TEXT, absolut } from "../konfig.js";
+import { LAN, STADER } from "../lib/data.js";
+import { tal } from "../lib/text.js";
+
+const { titel, beskrivning, sokvag, jsonld = [], spar = [] } = Astro.props;
+const canonical = absolut(sokvag);
+const meny = [
+  { namn: "Uttag", href: "/" },
+  { namn: "Insättning", href: "/insattning/" },
+  { namn: "Valutaväxling", href: "/valutavaxling/" },
+  { namn: "Sedlar och mynt", href: "/sedlar-och-mynt/" },
+  { namn: "Om guiden", href: "/om/" },
+];
+const pastart = sokvag === "/";
+---
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{titel}</title>
+  <meta name="description" content={beskrivning} />
+  <link rel="canonical" href={canonical} />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#1d5c3f" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="sv_SE" />
+  <meta property="og:site_name" content={SAJTNAMN} />
+  <meta property="og:title" content={titel} />
+  <meta property="og:description" content={beskrivning} />
+  <meta property="og:url" content={canonical} />
+  {jsonld.map((j) => <script type="application/ld+json" set:html={JSON.stringify(j)} />)}
+</head>
+<body class="kg">
+  <a class="kg-skip" href="#innehall">Till innehållet</a>
+  <div class="kg-valor" aria-hidden="true"></div>
+  <header class="kg-huvud">
+    <div class="kg-huvud-rad">
+      <a class="kg-marke" href="/">Kontant<b>guiden</b><small>Uttag · insättning · växling</small></a>
+      <nav aria-label="Huvudmeny">
+        <ul class="kg-meny">
+          {meny.map((m) => <li><a href={m.href} aria-current={sokvag === m.href ? "page" : undefined}>{m.namn}</a></li>)}
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <div class="kg-yta">
+    <main class="kg-innehall" id="innehall">
+      {spar.length > 0 && (
+        <p class="kg-spar"><a href="/">Start</a>{spar.map((s) => <> › {s.href ? <a href={s.href}>{s.namn}</a> : s.namn}</>)}</p>
+      )}
+      <slot />
+    </main>
+    <aside class="kg-index" aria-label="Län och städer">
+      <h2>Städer</h2>
+      <ul>
+        {STADER.map((s) => <li><a href={`/${s.slug}/`}>{s.kommun}</a><span>{tal(s.k.uttag.length)}</span></li>)}
+      </ul>
+      <h2>Län</h2>
+      <ul>
+        {LAN.map((l) => <li><a href={`/lan/${l.slug}/`}>{l.namn.replace(/ län$/, "")}</a><span>{tal(l.uttag.length)}</span></li>)}
+      </ul>
+    </aside>
+  </div>
+  <footer class="kg-fot">
+    <div class="kg-fot-rad">
+      <strong class="kg-fot-namn">{SAJTNAMN}</strong>
+      <span>Uppgifter från PTS, hämtade {DATA_HAMTAD_TEXT}</span>
+      <ul class="kg-fot-lankar">
+        <li><a href="/om/">Källa, metod och kontakt</a></li>
+        <li><a href="/integritet/">Integritet</a></li>
+      </ul>
+    </div>
+  </footer>
+  {pastart
+    ? <button type="button" class="kg-knapp kg-fast" id="sticky-cta" data-narmast>Närmast mig</button>
+    : <a class="kg-knapp kg-fast" id="sticky-cta" href="/#narmast">Närmast mig</a>}
+</body>
+</html>

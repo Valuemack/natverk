@@ -1,0 +1,136 @@
+---
+// Insättning: "insättningsautomat", "bankomat insättning", "sätta in kontanter".
+import Sida from "../komponenter/Sida.astro";
+import { UTTAG, INSATTNING, KOMMUNER, LAN, aktorer, automater, dygn, gruppera, kommunHref, INSFORMNAMN } from "../lib/data.js";
+import { tal, kr, procent, uppraknat } from "../lib/text.js";
+import { DATA_HAMTAD_TEXT } from "../konfig.js";
+
+const I = INSATTNING;
+const rader = automater(I);
+const ak = aktorer(I);
+const A = Object.fromEntries(ak.map((a) => [a.namn, a]));
+const former = ["automat", "servicebox", "bankkassa", "ombud"].map((f) => {
+  const p = I.filter((x) => x.form === f);
+  return { f, namn: INSFORMNAMN[f], stallen: p.length, rader: automater(p), dygn: dygn(p), medMax: p.filter((x) => x.max).length, medVecka: p.filter((x) => x.maxVecka).length };
+});
+const F = Object.fromEntries(former.map((f) => [f.f, f]));
+const kommunerMed = KOMMUNER.filter((k) => k.ins.length);
+const utan = KOMMUNER.filter((k) => !k.ins.length);
+const sparPoster = A["Sparbanker m.fl."]?.poster ?? [];
+const sparbanker = new Set(sparPoster.map((x) => x.aktor));
+const sparVecka = sparPoster.filter((x) => x.maxVecka);
+const sparMed100k = sparPoster.filter((x) => x.max === 100000).length;
+const sparLoomis = sparPoster.filter((x) => /loomis/i.test(`${x.maxKommentar} ${x.oppetKommentar} ${x.hinderKommentar}`)).length;
+const sparAvtal = sparPoster.filter((x) => /avtal/i.test(`${x.maxKommentar} ${x.oppetKommentar} ${x.hinderKommentar}`)).length;
+const uttagAdr = new Set(UTTAG.filter((x) => x.aktor === "Bankomat").map((x) => x.adress.toLowerCase() + x.postnr));
+const samma = I.filter((x) => x.aktor === "Bankomat" && uttagAdr.has(x.adress.toLowerCase() + x.postnr)).length;
+const medKod = I.filter((x) => /kod/i.test(`${x.oppetKommentar} ${x.hinderKommentar} ${x.maxKommentar}`)).length;
+const loomisDygn = A.Loomis?.dygn ?? 0;
+
+// Ortlistan: per län, per postort.
+const lanListor = LAN.map((l) => ({
+  ...l,
+  orter: gruppera(l.ins, (x) => `${x.ort}|${x.kommun}`).map((g) => {
+    const [ort, kommun] = g.namn.split("|");
+    const n = (f) => g.poster.filter((x) => x.form === f).length;
+    return { ort, kommun, automat: n("automat"), box: n("servicebox"), kassa: n("bankkassa") + n("ombud"), dygn: dygn(g.poster) };
+  }).sort((a, b) => a.ort.localeCompare(b.ort, "sv")),
+}));
+const antalOrter = lanListor.reduce((s, l) => s + l.orter.length, 0);
+
+const titel = `Insättningsautomat – ${tal(I.length)} ställen att sätta in kontanter`;
+const beskrivning = `Var finns insättningsautomater och serviceboxar? ${tal(I.length)} ställen för dagskasseinsättning i ${kommunerMed.length} kommuner, maxbelopp per insättning och vecka.`;
+---
+<Sida titel={titel} beskrivning={beskrivning} sokvag="/insattning/" spar={[{ namn: "Insättning" }]}>
+  <h1>Insättningsautomat och dagskasseinsättning</h1>
+  <p class="kg-ingress">
+    I PTS kartläggning finns {tal(rader)} rapporterade ställen för att sätta in kontanter, på {tal(I.length)} adresser i {antalOrter} orter och {kommunerMed.length} kommuner.
+    PTS kallar tjänsten dagskasseinsättning, och lagens krav handlar om att näringsidkare och föreningar ska kunna sätta in sina dagskassor.
+    Hälften av adresserna är insättningsautomater från Bankomat AB; resten är serviceboxar, bankkassor och butiker.
+  </p>
+  <dl class="kg-tal">
+    <div><dt>Insättningsställen</dt><dd>{tal(I.length)}</dd></div>
+    <div><dt>Dygnet runt</dt><dd>{tal(dygn(I))}</dd></div>
+    <div><dt>Insättningsautomater</dt><dd>{tal(F.automat.rader)}</dd></div>
+    <div><dt>Serviceboxar</dt><dd>{tal(F.servicebox.rader)}</dd></div>
+  </dl>
+
+  <h2>Fyra sätt att sätta in pengar</h2>
+  <div class="kg-tabell-ram">
+    <table class="kg-tabell">
+      <thead><tr><th>Form</th><th class="kg-n">Adresser</th><th class="kg-n">Dygnet runt</th><th class="kg-n">Andel</th><th class="kg-n">Med maxbelopp</th></tr></thead>
+      <tbody>
+        {former.map((f) => <tr><td>{f.namn}</td><td class="kg-n">{tal(f.stallen)}</td><td class="kg-n">{tal(f.dygn)}</td><td class="kg-n">{procent(f.dygn, f.stallen)}</td><td class="kg-n">{tal(f.medMax)}</td></tr>)}
+      </tbody>
+      <caption>Källa: PTS, utdrag hämtat {DATA_HAMTAD_TEXT}. "Över disk" är ChangeGroups butiker.</caption>
+    </table>
+  </div>
+
+  <h3 id="insattningsautomat">Insättningsautomat</h3>
+  <p class="kg-text">
+    Alla {tal(A.Bankomat.automater)} insättningsautomater i utdraget tillhör Bankomat AB och står på {tal(A.Bankomat.stallen)} adresser. På var och en av dem finns också en uttagsautomat från Bankomat{samma === A.Bankomat.stallen ? "" : ` (på ${samma} av dem)`}.
+    {tal(A.Bankomat.dygn)} av adresserna är öppna dygnet runt. Maxbeloppet är {kr(100000)} per insättning, vilket Bankomat beskriver som 100 sedlar och automatens tekniska gräns.
+    Något veckotak har bolaget inte, men det skriver att ett eventuellt veckobelopp bestäms av den som har gett ut kortet.
+    Enligt Riksbankens betalningsrapport 2024 tar automaterna bara emot sedlar, inte mynt.
+  </p>
+  <h3 id="servicebox">Servicebox</h3>
+  <p class="kg-text">
+    Till en servicebox lämnas kontanterna i påsar som enligt aktörernas kommentarer räknas senare. Loomis har {tal(A.Loomis.stallen)} boxar, och {tal(loomisDygn)} av dem är öppna dygnet runt.
+    Loomis har inget maxbelopp och ingen gräns för antalet påsar, och kunden betalar i efterskott för de påsar som lämnats in.
+    Sparbankerna har ytterligare {tal(F.servicebox.stallen - (A.Loomis?.stallen ?? 0))} serviceboxar. I kommentarerna skriver bankerna på {sparAvtal} adresser att det krävs avtal, och på {sparLoomis} att boxen sköts av eller via Loomis.
+    På {medKod} adresser anges att boxen öppnas med en kod som kunden får.
+  </p>
+  <h3 id="bankkassa">Bankkassa</h3>
+  <p class="kg-text">
+    {F.bankkassa.stallen} bankkontor hos sparbanker tar emot insättning över disk. Ingen av dem är öppen dygnet runt.
+    {sparVecka.length > 0 && <>Bara {sparVecka.length} kontor har ett veckotak: {uppraknat([...new Set(sparVecka.map((x) => x.aktor))])} med {kr(sparVecka[0].maxVecka)} per vecka. </>}
+    Flera banker skriver att större belopp kräver underlag om var pengarna kommer ifrån, och att insättningarna ska stämma med vad banken vet om kunden.
+  </p>
+  <h3 id="changegroup">Över disk hos ChangeGroup</h3>
+  <p class="kg-text">
+    Valutaväxlaren ChangeGroup tar emot dagskassor i {A.ChangeGroup?.stallen ?? 0} butiker, men bara med individuella avtal. Inget maxbelopp är rapporterat.
+    Ingen av butikerna är öppen dygnet runt; se <a href="/valutavaxling/">valutaväxling</a> för adresserna.
+  </p>
+
+  <h2>Maxbelopp per insättning och per vecka</h2>
+  <div class="kg-tabell-ram">
+    <table class="kg-tabell">
+      <thead><tr><th>Aktör</th><th class="kg-n">Adresser</th><th class="kg-n">Dygnet runt</th><th>Max per insättning</th><th>Max per vecka</th></tr></thead>
+      <tbody>
+        {ak.map((a) => {
+          const vecka = [...new Set(a.poster.map((x) => x.maxVecka).filter(Boolean))];
+          return <tr><td>{a.namn}</td><td class="kg-n">{tal(a.stallen)}</td><td class="kg-n">{tal(a.dygn)}</td><td>{a.max.map((m) => (m ? kr(m) : "inget fast")).join(" / ")}</td><td>{vecka.length ? vecka.map(kr).join(" / ") : "inget fast"}</td></tr>;
+        })}
+      </tbody>
+    </table>
+  </div>
+  <p class="kg-text">
+    Bland sparbankernas serviceboxar har {sparMed100k} adresser ett tak på {kr(100000)} per insättning; några banker skriver att det beror på vilket företag man har avtal om dagskassa med.
+    {sparbanker.size} sparbanker finns med i insättningsdelen av utdraget.
+  </p>
+
+  <h2>Uttag och insättning är olika nät</h2>
+  <p class="kg-text">
+    Det finns färre ställen för insättning än för uttag: {tal(I.length)} mot drygt 3 000. {utan.length} kommuner saknar insättningsställe i utdraget:
+    {" "}{uppraknat(utan.map((k) => k.namn))}. PTS skrev i juni 2025 att antalet platser för dagskasseinsättning minskade med 12 % mellan 2020 och 2025,
+    och att de flesta platserna numera är automater, som ofta inte passar företagens och föreningarnas behov.
+  </p>
+
+  <h2>Alla orter med insättning</h2>
+  <p class="kg-text">Siffrorna visar antal adresser per form. Klicka på kommunen för adresserna.</p>
+  <p class="kg-text">{lanListor.map((l, i) => <>{i > 0 && " · "}<a href={`#${l.slug}`}>{l.namn.replace(/ län$/, "")}</a></>)}</p>
+  {lanListor.map((l) => (
+    <section>
+      <h3 id={l.slug}>{l.namn} – {l.ins.length}</h3>
+      <div class="kg-tabell-ram">
+        <table class="kg-tabell">
+          <thead><tr><th>Ort</th><th>Kommun</th><th class="kg-n">Automat</th><th class="kg-n">Servicebox</th><th class="kg-n">Kassa/disk</th><th class="kg-n">Dygnet runt</th></tr></thead>
+          <tbody>
+            {l.orter.map((o) => <tr><td>{o.ort}</td><td><a href={`${kommunHref(o.kommun)}${kommunHref(o.kommun).includes("#") ? "" : "#insattning"}`}>{o.kommun}</a></td><td class="kg-n">{o.automat || ""}</td><td class="kg-n">{o.box || ""}</td><td class="kg-n">{o.kassa || ""}</td><td class="kg-n">{o.dygn || ""}</td></tr>)}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  ))}
+  <p class="kg-kalla">Källor: PTS, kartläggning av betaltjänster, utdrag hämtat {DATA_HAMTAD_TEXT}; PTS, Återrapportering av PTS tillsyn av kontanttjänster (PTS-ER-2025-11, juni 2025); Riksbanken, Betalningsrapport 2024.</p>
+</Sida>

@@ -1,0 +1,64 @@
+---
+// Länssida: varje kommun i länet som avsnitt med ankare (#kommun-slug).
+import Sida from "../../komponenter/Sida.astro";
+import Kvitto from "../../komponenter/Kvitto.astro";
+import { LAN, aktorer, dygn, stadSida, kommunHref } from "../../lib/data.js";
+import { tal, uppraknat } from "../../lib/text.js";
+import { DATA_HAMTAD_TEXT, absolut, SAJTNAMN } from "../../konfig.js";
+
+export const getStaticPaths = () => LAN.map((l) => ({ params: { lan: l.slug }, props: { l } }));
+const { l } = Astro.props;
+const medUttag = l.kommuner.filter((k) => k.uttag.length);
+const kommuner = [...l.kommuner].sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
+const ak = aktorer(l.uttag);
+const storst = [...l.kommuner].sort((a, b) => b.uttag.length - a.uttag.length)[0];
+const titel = `Bankomat i ${l.namn} – ${l.uttag.length} uttagsställen i ${medUttag.length} ${medUttag.length === 1 ? "kommun" : "kommuner"}`;
+const beskrivning = `Uttagsautomater och uttag i butik i ${l.namn}: ${l.uttag.length} ställen, ${dygn(l.uttag)} dygnet runt, ${l.ins.length} för insättning. Adresser för varje kommun.`;
+const sokvag = `/lan/${l.slug}/`;
+const jsonld = [{
+  "@context": "https://schema.org", "@type": "BreadcrumbList",
+  itemListElement: [
+    { "@type": "ListItem", position: 1, name: SAJTNAMN, item: absolut("/") },
+    { "@type": "ListItem", position: 2, name: l.namn, item: absolut(sokvag) },
+  ],
+}];
+---
+<Sida titel={titel} beskrivning={beskrivning} sokvag={sokvag} jsonld={jsonld} spar={[{ namn: l.namn }]}>
+  <h1>Bankomat i {l.namn}</h1>
+  <dl class="kg-tal">
+    <div><dt>Uttagsställen</dt><dd>{tal(l.uttag.length)}</dd></div>
+    <div><dt>Dygnet runt</dt><dd>{tal(dygn(l.uttag))}</dd></div>
+    <div><dt>Insättning</dt><dd>{tal(l.ins.length)}</dd></div>
+    <div><dt>Kommuner</dt><dd>{medUttag.length}/{l.kommuner.length}</dd></div>
+  </dl>
+  <p class="kg-ingress">
+    Flest uttagsställen har {storst.namn}: {storst.uttag.length}.
+    {" "}Aktörer i länet: {uppraknat(ak.map((a) => `${a.namn} ${a.stallen}`))}.
+  </p>
+
+  <div class="kg-tabell-ram">
+    <table class="kg-tabell">
+      <thead><tr><th>Kommun</th><th class="kg-n">Uttag</th><th class="kg-n">Dygnet runt</th><th class="kg-n">Insättning</th></tr></thead>
+      <tbody>
+        {kommuner.map((k) => <tr><td><a href={kommunHref(k.namn)}>{k.namn}</a></td><td class="kg-n">{k.uttag.length}</td><td class="kg-n">{dygn(k.uttag)}</td><td class="kg-n">{k.ins.length}</td></tr>)}
+      </tbody>
+    </table>
+  </div>
+
+  {kommuner.map((k) => {
+    const stad = stadSida(k.namn);
+    return (
+      <section>
+        <h2 id={k.slug}>{k.namn}</h2>
+        {stad
+          ? <><dl class="kg-mini"><div><dt>Uttag</dt><dd>{k.uttag.length}</dd></div><div><dt>Dygnet runt</dt><dd>{dygn(k.uttag)}</dd></div><div><dt>Insättning</dt><dd>{k.ins.length}</dd></div></dl><p class="kg-text"><a href={`/${stad.slug}/`}>Alla adresser i {k.namn}</a></p></>
+          : <>
+              <dl class="kg-mini"><div><dt>Uttag</dt><dd>{k.uttag.length || "inget i utdraget"}</dd></div><div><dt>Dygnet runt</dt><dd>{dygn(k.uttag)}</dd></div><div><dt>Insättning</dt><dd>{k.ins.length || "inget i utdraget"}</dd></div></dl>
+              {k.uttag.length > 0 && <Kvitto poster={k.uttag} />}
+              {k.ins.length > 0 && <><h3>Insättning i {k.namn}</h3><Kvitto poster={k.ins} typ="insattning" /></>}
+            </>}
+      </section>
+    );
+  })}
+  <p class="kg-kalla">Källa: PTS, kartläggning av betaltjänster, utdrag hämtat {DATA_HAMTAD_TEXT}.</p>
+</Sida>

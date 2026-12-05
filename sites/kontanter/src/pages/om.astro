@@ -1,0 +1,92 @@
+---
+// Om-sidan: vem, källa, metod, hur siffrorna ska läsas, beredskap och kontakt. Den enda sidan med metodtext.
+import Sida from "../komponenter/Sida.astro";
+import { META, UTTAG, INSATTNING } from "../lib/data.js";
+import { tal } from "../lib/text.js";
+import { AGARE, KONTAKT_EPOST, SAJTNAMN, DATA_HAMTAD_TEXT } from "../konfig.js";
+
+const narmast = META.metoder.narmast ?? 0;
+const mcf = "https://www.mcf.se/sv/rad-till-privatpersoner/hemberedskap---preppa-for-en-vecka/betalningar-och-kontanter-i-kris/";
+const pts1 = "https://pts.se/om-oss/grundlaggande-betaltjanster/aterrapportering-av-pts-tillsyn-av-kontanttjanster---pts-er-2025-11/";
+const pts2 = "https://pts.se/nyheter-och-pressmeddelanden/tillgang-till-kontanttjanster-uppfyller-lagens-krav/";
+---
+<Sida titel={`Om ${SAJTNAMN} – källa, metod och kontakt`} beskrivning="Vem som står bakom Kontantguiden, varifrån uppgifterna om uttag och insättning kommer, hur de bearbetas och hur avgifter och maxbelopp ska läsas." sokvag="/om/" spar={[{ namn: "Om guiden" }]}>
+  <h1>Om {SAJTNAMN}</h1>
+  <p class="kg-ingress">
+    {SAJTNAMN} samlar var i Sverige det går att ta ut, sätta in och växla kontanter. Allt om uttag och insättning kommer från en enda källa,
+    Post- och telestyrelsen (PTS), och allt om sedlar och mynt från Sveriges riksbank.
+  </p>
+
+  <h2 id="vem">Vem står bakom</h2>
+  <dl class="kg-text">
+    <dt>Ansvarig utgivare</dt><dd>{AGARE || <span class="kg-saknas">saknas – fylls i före publicering</span>}</dd>
+    <dt>Kontakt</dt><dd>{KONTAKT_EPOST ? <a href={`mailto:${KONTAKT_EPOST}`}>{KONTAKT_EPOST}</a> : <span class="kg-saknas">saknas – fylls i före publicering</span>}</dd>
+  </dl>
+
+  <h2 id="kalla">Källan: PTS kartläggning av betaltjänster</h2>
+  <p class="kg-text">
+    PTS har tillsyn över att vissa större banker erbjuder kontantuttag och insättning av dagskassor i hela landet. Enligt PTS får högst 0,3 % av befolkningen ha mer än 25 kilometer till närmaste plats för kontantuttag,
+    och högst 1,22 % till närmaste plats för dagskasseinsättning. För att kunna följa det samlar PTS in uppgifter från aktörerna om varje plats.
+  </p>
+  <p class="kg-text">
+    Kontantguiden bygger på ett utdrag ur den kartläggningen som hämtades den {DATA_HAMTAD_TEXT}: {tal(META.raderUttag)} rader för kontantuttag och {tal(META.raderInsattning)} för dagskasseinsättning.
+    Varje rad innehåller aktör, adress, form (automat, butik, bankkassa eller servicebox), öppna timmar per vecka, maxbelopp, avgifter och aktörens egna kommentarer, samt koordinater.
+  </p>
+  <div class="kg-ruta">
+    <p>
+      <strong>Uppgifterna är inte kontrollerade av PTS.</strong> Fältet "bekräftat" är "Nej" på alla {tal(META.bekraftatNej)} rader. Det som står här är alltså vad bankerna och automatbolagen själva har rapporterat,
+      och det kan ha ändrats sedan dess. Några kommentarer i datan visar det: ett sparbankskontor anger att kontanthanteringen upphör i september 2026, och en servicebox är felanmäld i väntan på reservdel.
+    </p>
+  </div>
+  <p class="kg-text">
+    PTS bedömde i juni 2025 att aktörerna uppfyller lagens krav med marginal, men att antalet platser för kontantuttag minskade med 20 % och platserna för dagskasseinsättning med 12 % mellan 2020 och 2025.
+    PTS skrev också att bara 34 platser i landet låter den som saknar bankkonto betala räkningar med kontanter.
+  </p>
+
+  <h2 id="metod">Så bearbetas datan</h2>
+  <ol class="kg-text">
+    <li><strong>Inläsning.</strong> CSV-filerna läses som de är. Inga rader tas bort och inga värden läggs till.</li>
+    <li><strong>Stavning.</strong> Postorterna står i versaler i källan och skrivs om till vanlig form (VÄSTRA FRÖLUNDA blir Västra Frölunda). Adresser i versaler och ett uppenbart stavfel (Aiport) rättas på samma sätt.</li>
+    <li><strong>Kommun.</strong> Koordinaterna är i SWEREF 99 TM. Varje punkt läggs mot SCB:s kommungränser. {tal(META.placeradeUttag + META.placeradeInsattning - narmast)} rader hamnade inne i en kommun direkt; {narmast} punkter på öar och vid stränder låg strax utanför de förenklade gränserna och fick närmaste kommun. {META.oplacerade === 0 ? "Alla rader fick en kommun." : `${META.oplacerade} rader kunde inte placeras och visas inte.`}</li>
+    <li><strong>Adresser.</strong> Flera automater hos samma aktör på samma adress slås ihop till en rad med antal. Så blir {tal(META.raderUttag)} uttagsrader {tal(UTTAG.length)} adresser och {tal(META.raderInsattning)} insättningsrader {tal(INSATTNING.length)} adresser.</li>
+    <li><strong>Karta och avstånd.</strong> Koordinaterna räknas om till latitud och longitud med Lantmäteriets formler för transversal Mercator. "Närmast mig" mäter fågelvägen, inte gångväg.</li>
+  </ol>
+
+  <h2 id="lasa">Så läser du avgift, maxbelopp och öppettider</h2>
+  <dl class="kg-text">
+    <dt>Avgift</dt>
+    <dd>Det aktören tar för uttaget. Källan har fyra fält: fast och rörlig avgift, lägsta och högsta. "15–25 kr" betyder att avgiften beror på beloppet. "50 kr eller 4,5 %" betyder en fast avgift eller en procentsats; står det "det högsta" har aktören skrivit att den största av dem gäller. Din egen bank kan ta en avgift utöver den.</dd>
+    <dt>Maxbelopp</dt>
+    <dd>Det högsta belopp aktören tillåter per uttag eller insättning. "Inget fast" betyder att aktören inte har angett något tak; banken bakom ditt kort kan ändå ha ett eget.</dd>
+    <dt>Dygnet runt</dt>
+    <dd>Aktören har rapporterat 168 öppna timmar per vecka. Andra ställen visas med antal timmar per vecka, eftersom källan inte har klockslag för de flesta.</dd>
+    <dt>Tillträdeshinder</dt>
+    <dd>Till exempel att det krävs boardingkort eller entrébiljett. Aktörens egen förklaring visas under raden.</dd>
+  </dl>
+
+  <h2 id="beredskap">Kontanter i beredskapen</h2>
+  <p class="kg-text">
+    Myndigheten för civilt försvar hänvisar till Riksbankens rekommendation att varje hushåll har ungefär 1 000 kronor i kontanter per vuxen hemma, gärna i flera valörer, för att klara en veckas inköp av det nödvändigaste.
+    Myndigheten påpekar att de flesta uttagsautomater ger 100-, 200- och 500-kronorssedlar, att banken bestämmer hur mycket du får ta ut och att kontanter även kan fås som kontantuttag vid kortköp i butik eller hos en växlingsbutik.
+  </p>
+  <p class="kg-text">
+    Sedan den 1 juli 2026 ska det enligt myndigheten gå att betala livsnödvändiga varor som mat, medicin och drivmedel med kort även när datakommunikationen inte fungerar, så det är bra att kunna sin pinkod.
+    Kontanterna bör förvaras så att de inte skadas eller kommer bort, på en plats du minns.
+  </p>
+
+  <h2 id="kontakt">Kontakt och rättelser</h2>
+  <p class="kg-text">
+    Hittar du ett ställe som har stängt eller fått nya tider? Skriv till {KONTAKT_EPOST ? <a href={`mailto:${KONTAKT_EPOST}`}>{KONTAKT_EPOST}</a> : <span class="kg-saknas">e-postadress saknas</span>}.
+  </p>
+
+  <h2>Källor</h2>
+  <ul class="kg-text">
+    <li>PTS, utdrag ur kartläggningen av betaltjänster (kontantuttag och dagskasseinsättning), hämtat {DATA_HAMTAD_TEXT}.</li>
+    <li><a href={pts1} rel="noopener">PTS: Återrapportering av PTS tillsyn av kontanttjänster, PTS-ER-2025-11</a> (23 juni 2025).</li>
+    <li><a href={pts2} rel="noopener">PTS: Tillgång till kontanttjänster uppfyller lagens krav</a> (22 maj 2024).</li>
+    <li>SCB, kommungränser (CC0), för att placera varje ställe i en kommun.</li>
+    <li><a href={mcf} rel="noopener">Myndigheten för civilt försvar: Betalningar och kontanter i kris</a> (uppdaterad 1 oktober 2026).</li>
+    <li><a href="https://www.riksbank.se/sv/betalningar--kontanter/sedlar--mynt/" rel="noopener">Sveriges riksbank: Sedlar och mynt</a>, se även <a href="/sedlar-och-mynt/">sedlar och mynt</a>.</li>
+  </ul>
+  <p class="kg-kalla">Källor enligt listan ovan. Senast uppdaterad med data hämtad {DATA_HAMTAD_TEXT}.</p>
+</Sida>

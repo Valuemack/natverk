@@ -1,0 +1,95 @@
+---
+// Storstadssida: alla uttag och insättningar i kommunen, grupperade efter postort.
+import Sida from "../komponenter/Sida.astro";
+import Kvitto from "../komponenter/Kvitto.astro";
+import { STADER, aktorer, automater, dygn, perOrt, gruppera, VAXLARE, KOMMUNER } from "../lib/data.js";
+import { STADSTEXT } from "../data/stader.js";
+import { tal, kr, slug, uppraknat } from "../lib/text.js";
+import { DATA_HAMTAD_TEXT, absolut, SAJTNAMN } from "../konfig.js";
+
+export const getStaticPaths = () => STADER.map((s) => ({ params: { stad: s.slug }, props: { s } }));
+const { s } = Astro.props;
+const k = s.k;
+const u = k.uttag, ins = k.ins;
+const ak = aktorer(u);
+const A = Object.fromEntries(ak.map((a) => [a.namn, a]));
+const orter = perOrt(u);
+const c = {
+  n: tal(u.length), dygn: tal(dygn(u)), orter: orter.length,
+  a: (namn) => tal(A[namn]?.stallen ?? 0), d: (namn) => tal(A[namn]?.dygn ?? 0),
+  ort: (namn) => tal(orter.find((o) => o.namn === namn)?.poster.length ?? 0),
+  valuta: u.filter((x) => VAXLARE.includes(x.aktor)).length,
+  nokasAvgift: u.filter((x) => x.aktor === "Nokas" && x.avgift.text !== "0 kr").length,
+};
+const text = STADSTEXT[s.slug];
+// Stora postorter delas upp efter postnummerområde (de tre första siffrorna).
+const delar = orter.map((o) => ({
+  ...o, id: slug(o.namn),
+  under: o.poster.length > 25 ? gruppera(o.poster, (x) => x.postnr.slice(0, 3)).sort((a, b) => a.namn.localeCompare(b.namn)) : null,
+}));
+const dygnLista = u.filter((x) => x.dygnetRunt).sort((a, b) => a.ort.localeCompare(b.ort, "sv") || a.adress.localeCompare(b.adress, "sv"));
+const valuta = u.filter((x) => VAXLARE.includes(x.aktor));
+const lanSlug = slug(k.lan);
+const titel = `Bankomat i ${k.namn} – ${u.length} uttagsställen, ${dygn(u)} dygnet runt`;
+const beskrivning = `${u.length} uttagsställen och ${ins.length} insättningsställen i ${k.namn}: adresser per stadsdel och postort, ${dygn(u)} öppna dygnet runt, maxbelopp och avgift.`;
+const sokvag = `/${s.slug}/`;
+const jsonld = [{
+  "@context": "https://schema.org", "@type": "BreadcrumbList",
+  itemListElement: [
+    { "@type": "ListItem", position: 1, name: SAJTNAMN, item: absolut("/") },
+    { "@type": "ListItem", position: 2, name: k.lan, item: absolut(`/lan/${lanSlug}/`) },
+    { "@type": "ListItem", position: 3, name: `Bankomat i ${k.namn}`, item: absolut(sokvag) },
+  ],
+}];
+---
+<Sida titel={titel} beskrivning={beskrivning} sokvag={sokvag} jsonld={jsonld} spar={[{ namn: k.lan, href: `/lan/${lanSlug}/` }, { namn: k.namn }]}>
+  <h1>Bankomat i {k.namn}</h1>
+  <p class="kg-ingress">{text.ingress(c)}</p>
+  <dl class="kg-tal">
+    <div><dt>Uttagsställen</dt><dd>{tal(u.length)}</dd></div>
+    <div><dt>Dygnet runt</dt><dd>{tal(dygn(u))}</dd></div>
+    <div><dt>Automater</dt><dd>{tal(automater(u.filter((x) => x.form === "automat")))}</dd></div>
+    <div><dt>Insättning</dt><dd>{tal(ins.length)}</dd></div>
+  </dl>
+  <ul class="kg-text">
+    {text.noter(c).map((n) => <li>{n}</li>)}
+  </ul>
+
+  <h2>Aktörer i {k.namn}</h2>
+  <div class="kg-tabell-ram">
+    <table class="kg-tabell">
+      <thead><tr><th>Aktör</th><th class="kg-n">Adresser</th><th class="kg-n">Dygnet runt</th><th>Maxbelopp</th><th>Avgift</th></tr></thead>
+      <tbody>
+        {ak.map((a) => <tr><td>{a.namn}</td><td class="kg-n">{tal(a.stallen)}</td><td class="kg-n">{tal(a.dygn)}</td><td>{a.max.map((m) => (m ? kr(m) : "inget fast")).join(" / ")}</td><td>{a.avgifter.map((v) => v.text).join(" / ")}</td></tr>)}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="dygnet-runt">Dygnet runt i {k.namn}</h2>
+  <ul class="kg-ortlista">
+    {dygnLista.map((x) => <li>{x.adress}, {x.ort} <small>({x.aktor})</small></li>)}
+  </ul>
+
+  <h2 id="uttag">Uttag per postort</h2>
+  <p class="kg-text">{orter.length} postorter: {delar.map((o, i) => <>{i > 0 && ", "}<a href={`#${o.id}`}>{o.namn}</a> {o.poster.length}</>)}</p>
+  {delar.map((o) => (
+    <section>
+      <h3 id={o.id}>{o.namn} – {o.poster.length}</h3>
+      {o.under
+        ? o.under.map((g) => <><h4>Postnummer {g.namn} xx</h4><Kvitto poster={g.poster} /></>)
+        : <Kvitto poster={o.poster} />}
+    </section>
+  ))}
+
+  <h2 id="insattning">Insättning i {k.namn}</h2>
+  {ins.length
+    ? <><p class="kg-text">{uppraknat(aktorer(ins).map((a) => `${a.namn} ${a.stallen}`))} · <a href={`/insattning/#${lanSlug}`}>Villkor för insättning</a></p><Kvitto poster={ins} typ="insattning" /></>
+    : <p class="kg-text">Inga insättningsställen i utdraget.</p>}
+
+  {valuta.length > 0 && <>
+    <h2 id="valuta">Valutaväxlare</h2>
+    <ul class="kg-ortlista">{valuta.map((x) => <li>{x.aktor}, {x.adress}, {x.ort}</li>)}</ul>
+    <p class="kg-text"><a href={`/valutavaxling/#${k.slug}`}>Alla valutaväxlare per ort</a></p>
+  </>}
+  <p class="kg-kalla">Källa: PTS, kartläggning av betaltjänster, utdrag hämtat {DATA_HAMTAD_TEXT}.</p>
+</Sida>

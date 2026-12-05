@@ -1,0 +1,22 @@
+---
+// En kvittolista med ställen. typ = "uttag" | "insattning".
+import { informativtNamn, noter, uttagFakta, insFakta } from "../lib/rad.js";
+const { poster: osorterade, typ = "uttag", visaKommun = false } = Astro.props;
+const poster = [...osorterade].sort((a, b) => a.ort.localeCompare(b.ort, "sv") || a.adress.localeCompare(b.adress, "sv", { numeric: true }));
+---
+<ul class="kg-kvitto">
+  {poster.map((x) => {
+    const fakta = typ === "uttag" ? uttagFakta(x) : insFakta(x);
+    const n = noter(x);
+    return (
+      <li>
+        <div class="kg-r-vem">{x.aktor}{informativtNamn(x) && <span> – {x.namn}</span>}</div>
+        <div class="kg-r-var">{x.adress}, {x.postnr} {x.ort}{visaKommun && x.kommun !== x.ort ? ` (${x.kommun})` : ""}</div>
+        <dl class="kg-r-fakta">
+          {fakta.map(([k, v]) => <div><dt>{k}</dt><dd>{v === "Dygnet runt" ? <span class="kg-dygn">Dygnet runt</span> : v}</dd></div>)}
+        </dl>
+        {n.length > 0 && <ul class="kg-r-not">{n.map((t) => <li>{t}</li>)}</ul>}
+      </li>
+    );
+  })}
+</ul>

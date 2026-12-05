@@ -1,0 +1,94 @@
+---
+// Valutaväxling: "växla pengar", "valutaväxling", "forex <stad>". Bara det PTS-utdraget belägger:
+// uttagsställen hos valutaväxlarna FOREX Bank och ChangeGroup, plus alla uttag på flygplatserna.
+import Sida from "../komponenter/Sida.astro";
+import Kvitto from "../komponenter/Kvitto.astro";
+import { UTTAG, INSATTNING, VALUTA, aktorer, automater, dygn, gruppera, flygplats, kommunHref } from "../lib/data.js";
+import { tal, kr, slug, uppraknat } from "../lib/text.js";
+import { DATA_HAMTAD_TEXT } from "../konfig.js";
+
+const forex = VALUTA.filter((x) => x.aktor === "FOREX Bank");
+const cg = VALUTA.filter((x) => x.aktor === "ChangeGroup");
+const forexAutomat = forex.filter((x) => x.form === "automat");
+const forexButik = forex.filter((x) => x.form === "ombud");
+const flyg = gruppera(UTTAG.filter(flygplats), flygplats);
+const flygRader = automater(UTTAG.filter(flygplats));
+const boarding = UTTAG.filter((x) => flygplats(x) && /boardingpass/i.test(x.hinderKommentar));
+const landside = UTTAG.filter((x) => flygplats(x) && !x.hinder);
+const perKommun = gruppera(VALUTA, (x) => x.kommun).sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
+const cgIns = INSATTNING.filter((x) => x.aktor === "ChangeGroup").length;
+const cgTimmar = cg.map((x) => x.timmar).sort((a, b) => a - b);
+const skavsta = cg.find((x) => /skavsta/i.test(x.namn));
+
+const titel = `Växla pengar – FOREX och ChangeGroup på ${VALUTA.length} adresser`;
+const beskrivning = `Var kan man växla pengar och ta ut kontanter hos en valutaväxlare? FOREX Bank och ChangeGroup ort för ort, och alla uttag på ${flyg.length} flygplatser.`;
+---
+<Sida titel={titel} beskrivning={beskrivning} sokvag="/valutavaxling/" spar={[{ namn: "Valutaväxling" }]}>
+  <h1>Växla pengar och ta ut hos valutaväxlare</h1>
+  <p class="kg-ingress">
+    Två valutaväxlare finns med i PTS kartläggning av betaltjänster: FOREX Bank med {forex.length} adresser och ChangeGroup med {cg.length}.
+    De finns i {perKommun.length} kommuner. Här står var de ligger, vad uttaget kostar och vilka uttag som finns på flygplatserna.
+  </p>
+  <div class="kg-ruta">
+    <p>
+      PTS kartlägger uttag och insättning, inte växling. Uppgifterna nedan visar därför var FOREX Bank och ChangeGroup erbjuder kontantuttag i kronor.
+      Om just den adressen också säljer utländsk valuta, och till vilken kurs, framgår inte av datan; fråga butiken eller se bolagets webbplats.
+    </p>
+  </div>
+  <dl class="kg-tal">
+    <div><dt>FOREX-butiker</dt><dd>{forexButik.length}</dd></div>
+    <div><dt>FOREX-automater</dt><dd>{automater(forexAutomat)}</dd></div>
+    <div><dt>ChangeGroup</dt><dd>{cg.length}</dd></div>
+    <div><dt>Flygplatser</dt><dd>{flyg.length}</dd></div>
+  </dl>
+
+  <h2>FOREX Bank och ChangeGroup jämförda</h2>
+  <div class="kg-tabell-ram">
+    <table class="kg-tabell">
+      <thead><tr><th></th><th>FOREX Bank</th><th>ChangeGroup</th></tr></thead>
+      <tbody>
+        <tr><td>Adresser</td><td>{forex.length} ({forexButik.length} butiker, {forexAutomat.length} med automat)</td><td>{cg.length} butiker</td></tr>
+        <tr><td>Dygnet runt</td><td>{dygn(forex)} adresser, alla med automat</td><td>ingen</td></tr>
+        <tr><td>Avgift för uttag</td><td>0 kr; kortutgivande bank kan ta avgift</td><td>50 kr eller 4,5 % av beloppet, det högsta gäller (en butik 3,5 %)</td></tr>
+        <tr><td>Maxbelopp</td><td>automat {kr(5000)} per uttag; över disk inget eget tak</td><td>{kr(10000)} per person och vecka</td></tr>
+        <tr><td>Öppettider i butik</td><td>{tal(forexButik[0]?.timmar ?? 0)} timmar i veckan enligt rapporten</td><td>{cgTimmar[0]}–{cgTimmar[cgTimmar.length - 1]} timmar i veckan</td></tr>
+        <tr><td>Dagskassa</td><td>finns inte i utdraget</td><td>{cgIns} butiker, bara med individuellt avtal</td></tr>
+      </tbody>
+      <caption>Källa: aktörernas egna uppgifter till PTS, utdrag hämtat {DATA_HAMTAD_TEXT}.</caption>
+    </table>
+  </div>
+  <p class="kg-text">
+    Skillnaden i avgift är stor för små belopp. Hos ChangeGroup kostar ett uttag på {kr(1000)} 50 kronor, eftersom 4,5 % av {kr(1000)} bara är 45 kronor.
+    Vid {kr(2000)} blir procentsatsen 90 kronor och då gäller den. FOREX Bank tar inget, men skriver att kortutgivande bank kan ta en avgift.
+    Hos FOREX över disk kan underlag krävas från första kronan, enligt bolagets kommentar till PTS.
+  </p>
+
+  <h2 id="flygplatser">Kontanter på flygplatsen</h2>
+  <p class="kg-text">
+    På {flyg.length} flygplatser finns sammanlagt {flygRader} rapporterade uttag. {boarding.length} av adresserna ligger efter säkerhetskontrollen och kräver boardingkort; för {landside.length} är inget tillträdeshinder rapporterat.
+    Arlanda ligger i Sigtuna kommun, Landvetter i Härryda och Malmö Airport i Svedala.
+  </p>
+  <ul class="kg-ortlista">
+    {flyg.map((g) => <li><a href={`#${slug(g.namn)}`}>{g.namn}</a> {g.poster.length} adresser</li>)}
+  </ul>
+  {flyg.map((g) => (
+    <section>
+      <h3 id={slug(g.namn)}>{g.namn}</h3>
+      <Kvitto poster={g.poster} visaKommun />
+    </section>
+  ))}
+  {skavsta && <p class="kg-text">ChangeGroup på Skavsta har enligt rapporten reducerade öppettider och öppnar bara inför ett begränsat antal flyg: två timmar före avgång och 45 minuter efter ankomst.</p>}
+
+  <h2 id="orter">Valutaväxlare ort för ort</h2>
+  <p class="kg-text">{perKommun.map((g, i) => <>{i > 0 && ", "}<a href={`#${slug(g.namn)}`}>{g.namn}</a></>)}</p>
+  {perKommun.map((g) => (
+    <section>
+      <h3 id={slug(g.namn)}>{g.namn} <small>– {uppraknat(aktorer(g.poster).map((a) => `${a.namn} ${a.stallen}`))}</small></h3>
+      {g.poster.some((x) => !flygplats(x)) && <Kvitto poster={g.poster.filter((x) => !flygplats(x))} />}
+      {g.poster.some(flygplats) && <p class="kg-text">Flygplatsen: se <a href={`#${slug(flygplats(g.poster.find(flygplats)))}`}>{flygplats(g.poster.find(flygplats))}</a>.</p>}
+      <p class="kg-text"><a href={kommunHref(g.namn)}>Alla uttag i {g.namn}</a></p>
+    </section>
+  ))}
+
+  <p class="kg-kalla">Källa: PTS, kartläggning av betaltjänster, utdrag hämtat {DATA_HAMTAD_TEXT}.</p>
+</Sida>
