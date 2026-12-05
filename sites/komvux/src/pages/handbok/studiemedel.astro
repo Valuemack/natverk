@@ -1,0 +1,194 @@
+---
+// Kapitel: studiemedel från CSN för komvux. Alla belopp och regler kommer från fakta.js (CSN, kontrollerat).
+import Ram from "../../komponenter/Ram.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import { kronor, tal, absolut } from "../../grund.js";
+import { KONTROLLERAD, CSN, CSN_NU, CSN_NASTA, VECKOR, LANEVECKOR_ALDER, STUDIERESULTAT_PER_VECKA, POANG_VECKA, veckorFor } from "../../fakta.js";
+
+const nu = CSN[CSN_NU], nasta = CSN[CSN_NASTA];
+const vecka = (c) => c.bidrag + c.lan;
+// Räkneexempel: undersköterskepaketet (1 500 poäng) på heltid med 2027 års belopp.
+const uskVeckor = veckorFor(1500);
+const exVanligt = { bidrag: nasta.bidrag * uskVeckor, lan: nasta.lan * uskVeckor };
+const exHogre = { bidrag: nasta.hogreBidrag * uskVeckor, lan: nasta.hogreLan * uskVeckor };
+const halvVeckor = veckorFor(1500, 0.5);
+
+const innehall = [
+  { id: "kort", namn: "Beloppen i korthet" },
+  { id: "belopp", namn: "Bidrag och lån per vecka" },
+  { id: "raknare", namn: "Räkna på din studietid" },
+  { id: "takt", namn: "Heltid, deltid och poäng" },
+  { id: "hogre", namn: "Högre bidraget" },
+  { id: "veckor", namn: "Hur många veckor du får" },
+  { id: "alder", namn: "Åldersgränser" },
+  { id: "barn", namn: "Tillägg för barn" },
+  { id: "jobba", namn: "Jobba under studietiden" },
+  { id: "ansok", namn: "Ansökan och studieresultat" },
+  { id: "kallor", namn: "Källor" },
+];
+const smulor = [{ namn: "Start", href: "/" }, { namn: "Studiemedel från CSN", href: "/handbok/studiemedel/" }];
+const titel = `CSN på komvux ${CSN_NASTA} – belopp, högre bidrag och räknare`;
+const beskrivning = `Studiemedel på komvux: ${kronor(vecka(nu))} i veckan på heltid ${CSN_NU} och ${kronor(vecka(nasta))} från januari ${CSN_NASTA}. Högre bidraget, veckor, åldersgränser och räknare.`;
+const data = JSON.stringify({ [CSN_NU]: nu, [CSN_NASTA]: nasta });
+---
+<Ram {titel} {beskrivning} {smulor} {innehall} kapitel="Kapitel 3 · Försörjning" uppdaterad={KONTROLLERAD}
+  genvag={{ text: "Räkna ut bidrag och lån för din studieperiod", knapp: "Öppna räknaren", href: "#raknare" }}
+  jsonld={[{ "@context": "https://schema.org", "@type": "Article", headline: titel, description: beskrivning, dateModified: KONTROLLERAD, inLanguage: "sv", mainEntityOfPage: absolut("/handbok/studiemedel/") }]}>
+  <h1>Studiemedel från CSN när du läser på komvux</h1>
+  <p class="hb-ingress" id="kort">På heltid får du <strong>{kronor(vecka(nu))} i veckan</strong> {CSN_NU}, varav {kronor(nu.bidrag)} är bidrag och resten lån. Från 1 januari {CSN_NASTA} blir det <strong>{kronor(vecka(nasta))}</strong>. Du kan få studiemedel från andra halvåret det år du fyller 20, och du måste läsa minst halvtid i minst tre veckor. Saknar du gymnasieexamen kan en större del vara bidrag genom <a href="#hogre">högre bidraget</a>.</p>
+
+  <h2 id="belopp">Bidrag och lån per vecka</h2>
+  <p>Studiemedlet består av två delar. <strong>Bidraget</strong> behåller du, medan <strong>lånet</strong> betalas tillbaka. Du kan välja att bara ta bidraget. Beloppen anges per vecka.</p>
+  <div class="hb-tabell"><table>
+    <caption>Heltid, kronor per vecka</caption>
+    <thead><tr><th>Del</th><th class="hb-tal">{CSN_NU}</th><th class="hb-tal">{CSN_NASTA}</th></tr></thead>
+    <tbody>
+      <tr><td>Vanliga bidraget</td><td class="hb-tal">{kronor(nu.bidrag)}</td><td class="hb-tal">{kronor(nasta.bidrag)}</td></tr>
+      <tr><td>Lån till vanliga bidraget</td><td class="hb-tal">{kronor(nu.lan)}</td><td class="hb-tal">{kronor(nasta.lan)}</td></tr>
+      <tr><td><strong>Summa med vanliga bidraget</strong></td><td class="hb-tal"><strong>{kronor(vecka(nu))}</strong></td><td class="hb-tal"><strong>{kronor(vecka(nasta))}</strong></td></tr>
+      <tr><td>Högre bidraget</td><td class="hb-tal">{kronor(nu.hogreBidrag)}</td><td class="hb-tal">{kronor(nasta.hogreBidrag)}</td></tr>
+      <tr><td>Lån till högre bidraget</td><td class="hb-tal">{kronor(nu.hogreLan)}</td><td class="hb-tal">{kronor(nasta.hogreLan)}</td></tr>
+      <tr><td><strong>Summa med högre bidraget</strong></td><td class="hb-tal"><strong>{kronor(nu.hogreBidrag + nu.hogreLan)}</strong></td><td class="hb-tal"><strong>{kronor(nasta.hogreBidrag + nasta.hogreLan)}</strong></td></tr>
+    </tbody>
+  </table></div>
+  <p>Summan per vecka är alltså densamma i båda varianterna. Skillnaden är hur mycket du behöver låna: med högre bidraget är {Math.round((nasta.hogreBidrag / vecka(nasta)) * 100)} procent av pengarna bidrag {CSN_NASTA}, mot {Math.round((nasta.bidrag / vecka(nasta)) * 100)} procent med det vanliga.</p>
+  <p class="hb-kalla">Källa: CSN:s beloppsblad för {CSN_NU} och {CSN_NASTA} och sidan om studiemedel (uppdaterad 4 december 2026).</p>
+  <p>Höjningen till {CSN_NASTA} är liten. Bidraget ökar med {kronor(nasta.bidrag - nu.bidrag)} och lånet med {kronor(nasta.lan - nu.lan)} i veckan, alltså {kronor(vecka(nasta) - vecka(nu))} sammanlagt. Under 20 veckors heltidsstudier blir skillnaden {kronor((vecka(nasta) - vecka(nu)) * 20)}.</p>
+  <div class="hb-tabell"><table>
+    <caption>Vad 20 veckor ger {CSN_NASTA}, efter studietakt</caption>
+    <thead><tr><th>Studietakt</th><th class="hb-tal">Bidrag, vanliga</th><th class="hb-tal">Lån, vanliga</th><th class="hb-tal">Bidrag, högre</th><th class="hb-tal">Lån, högre</th></tr></thead>
+    <tbody>{[[1, "Heltid"], [0.75, "75 %"], [0.5, "Halvtid"]].map(([a, n]) => <tr><td>{n}</td><td class="hb-tal">{kronor(nasta.bidrag * a * 20)}</td><td class="hb-tal">{kronor(nasta.lan * a * 20)}</td><td class="hb-tal">{kronor(nasta.hogreBidrag * a * 20)}</td><td class="hb-tal">{kronor(nasta.hogreLan * a * 20)}</td></tr>)}</tbody>
+  </table></div>
+  <p>På halvtid halveras beloppen, men varje studievecka förbrukar också bara en halv vecka av de veckor med studiemedel du har rätt till, eftersom CSN räknar om deltid till heltidsveckor. Den som kombinerar studier med arbete får alltså räcka längre med sina veckor.</p>
+
+  <h2 id="raknare">Räkna på din studietid</h2>
+  <p>Räknaren multiplicerar CSN:s veckobelopp med din studietakt och antalet veckor. Den räknar inte med fribeloppet eller med veckor du redan har använt, och CSN fattar alltid det slutliga beslutet.</p>
+  <div class="hb-kalk">
+    <form id="csn-form" onsubmit="return false">
+      <label>Kalenderår<select name="ar"><option value={CSN_NU}>{CSN_NU}</option><option value={CSN_NASTA} selected>{CSN_NASTA}</option></select></label>
+      <label>Verksamhetspoäng per vecka<input name="poang" type="number" min="0" max="40" value="20" inputmode="numeric" /></label>
+      <label>Antal veckor<input name="veckor" type="number" min="1" max="120" value="20" inputmode="numeric" /></label>
+      <label>Typ av bidrag<select name="typ"><option value="vanligt">Vanliga bidraget</option><option value="hogre">Högre bidraget</option></select></label>
+      <label>Barn som du får tillägg för<select name="barn"><option value="0">Inga</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+      <label>Låna också?<select name="lan"><option value="ja">Ja, ta lånet</option><option value="nej">Nej, bara bidrag</option></select></label>
+    </form>
+    <output id="csn-ut" for="csn-form" aria-live="polite">Fyll i uppgifterna ovan.</output>
+  </div>
+  <script type="application/json" id="csn-data" set:html={data}></script>
+  <script is:inline>
+  (() => {
+    const f = document.getElementById("csn-form"), ut = document.getElementById("csn-ut");
+    const D = JSON.parse(document.getElementById("csn-data").textContent);
+    const kr = (n) => Math.round(n).toLocaleString("sv-SE") + " kr";
+    const rakna = () => {
+      const v = Object.fromEntries(new FormData(f));
+      const p = +v.poang, w = Math.max(0, Math.round(+v.veckor)), c = D[v.ar];
+      const andel = p >= 20 ? 1 : p >= 15 ? 0.75 : p >= 10 ? 0.5 : 0;
+      if (!andel) { ut.innerHTML = "Under 10 poäng i veckan ger inget studiemedel. Lägsta studietakt är halvtid."; return; }
+      const hogre = v.typ === "hogre";
+      const bidrag = (hogre ? c.hogreBidrag : c.bidrag) * andel;
+      const lan = v.lan === "ja" ? (hogre ? c.hogreLan : c.lan) * andel : 0;
+      const barn = andel === 1 ? (c.barn[+v.barn] || 0) : 0;
+      const barnNot = andel < 1 && +v.barn > 0 ? "<br>Tilläggsbidraget för barn vid deltid följer en egen tabell hos CSN och ingår inte här." : "";
+      const per = bidrag + lan + barn;
+      ut.innerHTML = `Studietakt <b>${andel * 100} %</b>. Per vecka: <b>${kr(per)}</b> (bidrag ${kr(bidrag)}${lan ? `, lån ${kr(lan)}` : ""}${barn ? `, barntillägg ${kr(barn)}` : ""}).<br>För ${w} veckor: <b>${kr(per * w)}</b>, varav ${kr((bidrag + barn) * w)} behöver du inte betala tillbaka.${barnNot}`;
+    };
+    f.addEventListener("input", rakna); rakna();
+  })();
+  </script>
+
+  <h3>Exempel: undersköterska på heltid</h3>
+  <p>Yrkespaketet för undersköterska omfattar 1 500 gymnasiepoäng. Med {POANG_VECKA} poäng i veckan tar det {uskVeckor} veckor. Med {CSN_NASTA} års belopp blir det {kronor(exVanligt.bidrag)} i bidrag och {kronor(exVanligt.lan)} i lån med vanliga bidraget. Har du rätt till högre bidraget blir fördelningen {kronor(exHogre.bidrag)} i bidrag och {kronor(exHogre.lan)} i lån för samma period. Läser du paketet på halvtid tar det {halvVeckor} veckor, och beloppen per vecka halveras. Mer om paketen finns i <a href="/handbok/yrkesvux/">kapitlet om yrkesvux</a>.</p>
+
+  <h2 id="takt">Heltid, deltid och poäng</h2>
+  <p>CSN räknar studietakten på komvux i <strong>verksamhetspoäng per vecka</strong>. Det är samma mått som kommunen använder när den lägger upp din studieplan.</p>
+  <div class="hb-tabell"><table>
+    <caption>Studietakt på komvux enligt CSN</caption>
+    <thead><tr><th>Poäng per vecka</th><th>Studietakt</th><th class="hb-tal">Summa {CSN_NASTA}, vanliga bidraget</th></tr></thead>
+    <tbody>
+      <tr><td>20 eller fler</td><td>Heltid, 100 %</td><td class="hb-tal">{kronor(vecka(nasta))}</td></tr>
+      <tr><td>15–19</td><td>75 %</td><td class="hb-tal">{kronor(vecka(nasta) * 0.75)}</td></tr>
+      <tr><td>10–14</td><td>Halvtid, 50 %</td><td class="hb-tal">{kronor(vecka(nasta) * 0.5)}</td></tr>
+      <tr><td>Under 10</td><td>Inget studiemedel</td><td class="hb-tal">0 kr</td></tr>
+    </tbody>
+  </table></div>
+  <p>Läser du 18 poäng i veckan får du alltså 75 procent, inte 90. Det lönar sig att planera kurserna så att du hamnar precis på en gräns. Halvtid är den lägsta takten som ger studiemedel, och perioden måste vara minst tre veckor lång.</p>
+
+  <h2 id="hogre">Högre bidraget</h2>
+  <p>Högre bidraget är till för den som läser på grundskole- eller gymnasienivå på komvux eller folkhögskola och har kort utbildning sedan tidigare. Du behöver inte söka det särskilt. Du ansöker om studiemedel som vanligt och CSN prövar själv om du uppfyller villkoren.</p>
+  <div class="hb-regel">
+    <p class="hb-regel-rubrik">Villkor enligt CSN</p>
+    <ul>
+      <li><strong>Du är 25 år eller äldre:</strong> du kan få det för studier på grundskolenivå. För gymnasienivå krävs dessutom att du saknar treårig gymnasieutbildning eller motsvarande.</li>
+      <li><strong>Du är 20–24 år:</strong> du ska vara inskriven på Arbetsförmedlingen och delta i jobbgarantin för ungdomar eller jobb- och utvecklingsgarantin när studierna börjar. Du ska också sakna slutbetyg från grundskolan respektive gymnasieexamen, beroende på vilken nivå du läser.</li>
+      <li><strong>Hinder:</strong> du kan inte få det om du har haft studiehjälp för gymnasiestudier eller studiemedel med vanliga bidraget under de senaste sex månaderna, eller om du har klarat minst 120 högskolepoäng.</li>
+    </ul>
+  </div>
+  <p>Pengarna till högre bidraget är en ram som riksdagen beslutar om varje år, och ramen kan ta slut. Den som redan studerar med högre bidraget prioriteras när ramen är trång, men inte ens då finns någon garanti. Ett beslut som CSN redan har fattat gäller.</p>
+
+  <h2 id="veckor">Hur många veckor du får</h2>
+  <p>Antalet veckor beror på vilken nivå du läser och vilken utbildning du redan har. Deltid räknas om till heltidsveckor, så 20 veckor på halvtid förbrukar 10 veckor.</p>
+  <div class="hb-tabell"><table>
+    <caption>Veckor med studiemedel enligt CSN</caption>
+    <thead><tr><th>Nivå och förkunskaper</th><th class="hb-tal">Veckor</th></tr></thead>
+    <tbody>
+      <tr><td>Grundskolenivå, du har grundskoleutbildning</td><td class="hb-tal">{VECKOR.grundskola.med}</td></tr>
+      <tr><td>Grundskolenivå, du saknar grundskoleutbildning</td><td class="hb-tal">{VECKOR.grundskola.utan}</td></tr>
+      <tr><td>Grundskolenivå, utan grundskola och med behov av träning i att läsa, skriva och räkna</td><td class="hb-tal">{VECKOR.grundskola.lasSkriv}</td></tr>
+      <tr><td>Gymnasienivå, du har treårig gymnasieutbildning</td><td class="hb-tal">{VECKOR.gymnasium.med}</td></tr>
+      <tr><td>Gymnasienivå, du saknar treårig gymnasieutbildning</td><td class="hb-tal">{VECKOR.gymnasium.utan}</td></tr>
+    </tbody>
+  </table></div>
+  <p>Ett slutbetyg från komvux räknas som treårig utbildning, även om alla betyg inte är godkända. Fler veckor än tabellen visar ges bara vid synnerliga skäl, eller vid särskilda skäl om du är över 40. CSN skriver att prövningen är restriktiv. Med 120 veckor på gymnasienivå ryms ungefär {Math.floor((120 * POANG_VECKA) / 100) * 100} verksamhetspoäng på heltid, vilket räcker till en hel gymnasieexamen på 2 400 poäng.</p>
+
+  <h2 id="alder">Åldersgränser</h2>
+  <p>Den nedre gränsen är andra halvåret det år du fyller 20. Innan dess får du studiehjälp, till och med första halvåret det år du fyller 20.</p>
+  <p>Bidraget kan du få till och med det år du fyller 60. Rätten att låna börjar trappas ned det år du fyller 51, och från det år du fyller 61 kan du varken få bidrag eller lån.</p>
+  <div class="hb-tabell"><table>
+    <caption>Högsta antal veckor med lån efter ålder</caption>
+    <thead><tr><th>Det år du fyller</th>{LANEVECKOR_ALDER.map((x) => <th class="hb-tal">{x.alder}</th>)}</tr></thead>
+    <tbody><tr><td>Veckor med lån</td>{LANEVECKOR_ALDER.map((x) => <td class="hb-tal">{x.veckor}</td>)}</tr></tbody>
+  </table></div>
+
+  <h2 id="barn">Tillägg för barn</h2>
+  <p>Har du barn kan du få <strong>tilläggsbidrag</strong> utöver studiemedlet. Det är ett bidrag och betalas inte tillbaka. Beloppet beror på antalet barn och på studietakten. Tabellen visar heltid; för deltid har CSN egna belopp.</p>
+  <div class="hb-tabell"><table>
+    <caption>Tilläggsbidrag per vecka på heltid</caption>
+    <thead><tr><th>Antal barn</th><th class="hb-tal">{CSN_NU}</th><th class="hb-tal">{CSN_NASTA}</th></tr></thead>
+    <tbody>{[1, 2, 3, 4].map((n) => <tr><td>{n}</td><td class="hb-tal">{kronor(nu.barn[n])}</td><td class="hb-tal">{kronor(nasta.barn[n])}</td></tr>)}</tbody>
+  </table></div>
+  <p>Den som har två barn och läser på heltid {CSN_NASTA} med vanliga bidraget får alltså {kronor(vecka(nasta) + nasta.barn[2])} i veckan, varav {kronor(nasta.bidrag + nasta.barn[2])} är bidrag.</p>
+
+  <h2 id="jobba">Jobba under studietiden</h2>
+  <p>Du får tjäna pengar samtidigt som du har studiemedel, upp till ett <strong>fribelopp</strong> per kalenderhalvår. Fribeloppet beror på hur många veckor med studiemedel du har under halvåret. Tjänar du mer minskar studiemedlet.</p>
+  <div class="hb-tabell"><table>
+    <caption>Fribelopp per kalenderhalvår, heltid</caption>
+    <thead><tr><th>Veckor med studiemedel under halvåret</th><th class="hb-tal">{CSN_NU}</th><th class="hb-tal">{CSN_NASTA}</th></tr></thead>
+    <tbody>
+      <tr><td>20 veckor</td><td class="hb-tal">{kronor(nu.fribelopp20)}</td><td class="hb-tal">{kronor(nasta.fribelopp20)}</td></tr>
+      <tr><td>26 veckor</td><td class="hb-tal">{kronor(nu.fribelopp26)}</td><td class="hb-tal">{kronor(nasta.fribelopp26)}</td></tr>
+    </tbody>
+  </table></div>
+  <p>Eftersom komvux pågår året runt kan en studieperiod omfatta fler veckor per halvår än en högskoletermin. Fler studieveckor ger ett lägre fribelopp, vilket syns i tabellen. Räkna därför på hela halvårets inkomster innan du tar extrajobb.</p>
+
+  <h2 id="ansok">Ansökan och studieresultat</h2>
+  <ol class="hb-steg">
+    <li><strong>Sök tidigt</strong>Det finns ingen sista ansökningsdag, men studiemedel betalas bara ut för fyra veckor bakåt räknat från den vecka CSN får din ansökan. Du kan söka innan du har fått besked från kommunen.</li>
+    <li><strong>Sök för rätt period</strong>En ansökan kan gälla högst 53 veckor. Läser du längre söker du igen.</li>
+    <li><strong>Klara poängen</strong>För att få studiemedel igen behöver du ha klarat {STUDIERESULTAT_PER_VECKA} poäng per heltidsvecka med studiestöd. Har du läst 18 veckor på halvtid motsvarar det 9 heltidsveckor, och kravet blir då {9 * STUDIERESULTAT_PER_VECKA} poäng.</li>
+  </ol>
+  <p>Började din senaste period med studiemedel före 16 juli 2020 gäller en mildare övergångsregel för studieresultatet. Kontrollera den hos CSN om du gör ett längre uppehåll och sedan börjar igen.</p>
+
+  <Kallor poster={[
+    { k: "csnStudiemedel", om: "vanliga beloppen, minst halvtid i tre veckor, fyra veckor bakåt, 53 veckor per ansökan" },
+    { k: "csnBelopp2026", om: `alla belopp för ${CSN_NU}` },
+    { k: "csnBelopp2027", om: `alla belopp för ${CSN_NASTA}` },
+    { k: "csnHogre", om: "villkor, hinder och ramen för högre bidraget" },
+    { k: "csnTakt", om: "poäng per vecka och studietakt" },
+    { k: "csnVeckor", om: "antal veckor per nivå" },
+    { k: "csnAlder", om: "nedre och övre åldersgräns, nedtrappning av lån" },
+    { k: "csnBarn", om: "tilläggsbidrag per antal barn" },
+    { k: "csnFribelopp", om: "fribelopp vid 20 och 26 veckor" },
+    { k: "csnResultat", om: "krav på klarade poäng och övergångsregeln från 2020" },
+  ]} />
+</Ram>

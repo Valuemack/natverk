@@ -1,0 +1,127 @@
+---
+// Egen kommunsida – bara för kommuner med efterfrågan i Search Console och tillräckligt eget underlag
+// (src/data.js, EGNA_KOMMUNSIDOR_KRAV). Förskolorna står ordnade efter postort med ankare (#o-ort, #f-slug).
+import Ram from "../../components/Ram.astro";
+import Faktakort from "../../components/Faktakort.astro";
+import Fragedel from "../../components/Fragedel.astro";
+import Forskolelista from "../../components/Forskolelista.astro";
+import { data, plats, perPostort, storstaHuvudman, inriktningar } from "../../data.js";
+import { tal, dec1, pct, kr, skillnad } from "../../format.js";
+import { HOGSTA_AVGIFT, AVGIFTSAR } from "../../avgift.js";
+
+export function getStaticPaths() {
+  return data().kommuner.filter((k) => k.egenSida).map((k) => ({ params: { kommun: k.slug }, props: { s: k.slug } }));
+}
+const d = data();
+const k = d.kommuner.find((x) => x.slug === Astro.props.s);
+const S = k.stat, R = d.riket;
+const kom = k.forskolor.filter((f) => f.kommunal).length;
+const orter = perPostort(k.forskolor);
+const huvudman = storstaHuvudman(k.forskolor);
+const inr = inriktningar(k.forskolor);
+const rad = (namn, falt, lag, fmt) => ({ namn, v: S?.[falt], r: R?.[falt], p: plats(d.kommuner, k, falt, lag), fmt });
+const grupper = [
+  rad("Barn per grupp, alla", "barn_per_grupp", true, dec1),
+  rad("Kommunala förskolor", "barn_per_grupp_kommunal", true, dec1),
+  rad("Fristående förskolor", "barn_per_grupp_enskild", true, dec1),
+  rad("Grupper med 1–3-åringar", "barn_per_grupp_1_3_ar", true, dec1),
+  rad("Grupper med 4–5-åringar", "barn_per_grupp_4_5_ar", true, dec1),
+  rad("Barn per anställd, alla", "barn_per_heltidstjanst", true, dec1),
+  rad("Barn per anställd, kommunala", "barn_per_heltidstjanst_kommunal", true, dec1),
+  rad("Barn per anställd, fristående", "barn_per_heltidstjanst_enskild", true, dec1),
+];
+const personal = [
+  rad("Förskollärarexamen, alla", "andel_forskollarexamen", false, pct),
+  rad("Förskollärarexamen, kommunala", "andel_forskollarexamen_kommunal", false, pct),
+  rad("Förskollärarexamen, fristående", "andel_forskollarexamen_enskild", false, pct),
+  rad("Förskollärarlegitimation", "andel_forskollarlegitimation", false, pct),
+  rad("Pedagogisk högskoleexamen", "andel_pedagogisk_hogskoleexamen", false, pct),
+];
+const lan = d.lan.find((l) => l.slug === k.lanSlug);
+const titel = `Förskola i ${k.namn} – ${tal(k.forskolor.length)} förskolor, kö och barngrupper`;
+---
+<Ram titel={titel.length <= 65 ? titel : `Förskola i ${k.namn} – ${tal(k.forskolor.length)} förskolor`}
+  beskrivning={`Alla ${tal(k.forskolor.length)} förskolor i ${k.namn} efter ort, med huvudman. Barngruppernas storlek och andel förskollärare enligt Skolverket ${d.ar}, jämfört med riket.`}
+  stig={[{ namn: k.lan, href: lan.href }, { namn: k.namn, href: k.href }]}
+  hjalp={{ text: "Närmaste förskola", geo: true, rad: `${tal(k.forskolor.length)} förskolor i ${k.namn}` }}>
+  <h1>Förskola i {k.namn}</h1>
+
+  <ul class="kortrad" aria-label={`${k.namn} i siffror`}>
+    <Faktakort etikett="Förskolor" varde={tal(k.forskolor.length)} jamfor={`${tal(kom)} kommunala, ${tal(k.forskolor.length - kom)} fristående`} />
+    <Faktakort etikett={`Inskrivna barn ${d.ar}`} varde={tal(S?.barn_inskrivna)} jamfor={S && `${pct(S.andel_barn_1_5_inskrivna)} av 1–5-åringarna`} />
+    <Faktakort etikett="Barn per grupp" varde={dec1(S?.barn_per_grupp)} jamfor={skillnad(S?.barn_per_grupp, R.barn_per_grupp, { fler: "fler", farre: "färre" })} />
+    <Faktakort etikett="Förskollärarexamen" varde={pct(S?.andel_forskollarexamen)} jamfor={`riket ${pct(R.andel_forskollarexamen)}`} />
+  </ul>
+
+  <Fragedel id="sok" fraga="Hur söker vi plats?">
+    <ul>
+      <li>Kommunal förskola: anmäl till kommunen</li>
+      <li>Fristående: fråga förskolan</li>
+      <li>Kommunens frist: 4 månader</li>
+      <li>Högsta avgift {AVGIFTSAR}: {kr(HOGSTA_AVGIFT[0])}/mån</li>
+    </ul>
+    <ul><li><a href="/sok-forskoleplats/">Regler för kö</a></li><li><a href="/maxtaxa/">Avgiftsräknare</a></li></ul>
+  </Fragedel>
+
+  <Fragedel id="barngrupper" fraga="Hur stora är barngrupperna?">
+    <div class="tabellram">
+      <table>
+        <caption>Grupper, hösten {d.ar}</caption>
+        <thead><tr><th>Mått</th><th class="tal">{k.namn}</th><th class="tal">Riket</th><th class="tal">Plats (minst först)</th></tr></thead>
+        <tbody>{grupper.map((g) => <tr><td>{g.namn}</td><td class="tal">{g.fmt(g.v)}</td><td class="tal">{g.fmt(g.r)}</td><td class="tal">{g.p ? `${g.p.plats} av ${g.p.av}` : "–"}</td></tr>)}</tbody>
+      </table>
+    </div>
+  </Fragedel>
+
+  <Fragedel id="personal" fraga="Hur utbildad är personalen?">
+    <div class="tabellram">
+      <table>
+        <caption>Utbildning, hösten {d.ar}</caption>
+        <thead><tr><th>Mått</th><th class="tal">{k.namn}</th><th class="tal">Riket</th><th class="tal">Plats (högst först)</th></tr></thead>
+        <tbody>{personal.map((g) => <tr><td>{g.namn}</td><td class="tal">{g.fmt(g.v)}</td><td class="tal">{g.fmt(g.r)}</td><td class="tal">{g.p ? `${g.p.plats} av ${g.p.av}` : "–"}</td></tr>)}</tbody>
+      </table>
+    </div>
+  </Fragedel>
+
+  <Fragedel id="huvudman" fraga="Vem driver förskolorna?">
+    <ul class="kommundel-siffror">
+      <li><strong>{tal(kom)}</strong> kommunala</li>
+      <li><strong>{tal(k.forskolor.length - kom)}</strong> fristående</li>
+      {S && <li><strong>{pct(S.andel_barn_enskild_regi)}</strong> av barnen i fristående</li>}
+    </ul>
+    {huvudman.length > 0 && (
+      <div class="tabellram">
+        <table>
+          <caption>Större fristående huvudmän</caption>
+          <thead><tr><th>Huvudman</th><th class="tal">Förskolor</th></tr></thead>
+          <tbody>{huvudman.map(([h, n]) => <tr><td>{h}</td><td class="tal">{tal(n)}</td></tr>)}</tbody>
+        </table>
+      </div>
+    )}
+    {inr.length > 0 && (
+      <div class="tabellram">
+        <table>
+          <caption>Inriktning eller driftsform</caption>
+          <thead><tr><th>Inriktning</th><th class="tal">Förskolor</th></tr></thead>
+          <tbody>{inr.map(([i, n]) => <tr><td>{i}</td><td class="tal">{tal(n)}</td></tr>)}</tbody>
+        </table>
+      </div>
+    )}
+  </Fragedel>
+
+  <Fragedel id="orter" fraga={`Var ligger förskolorna i ${k.namn}?`}>
+    {orter.length > 1 && (
+      <ul class="ortlankar" aria-label="Orter">
+        {orter.map((o) => <li><a href={`#o-${o.slug}`}>{o.ort} ({tal(o.lista.length)})</a></li>)}
+      </ul>
+    )}
+    {orter.map((o) => (
+      <div class="ortgrupp" id={`o-${o.slug}`}>
+        <h3>{o.ort}</h3>
+        <Forskolelista forskolor={o.lista} visaOrt={false} />
+      </div>
+    ))}
+  </Fragedel>
+
+  <p class="kalla">Källor: SCB, öppna geodata Förskolor (adress, postort och huvudman, uppdaterad {d.uppdaterad}); Skolverket, kommunala jämförelsetal för förskolan, mätning 15 oktober {d.ar}; <a href="/om/#metod">metod</a></p>
+</Ram>

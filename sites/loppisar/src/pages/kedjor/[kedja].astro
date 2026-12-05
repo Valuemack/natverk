@@ -1,0 +1,86 @@
+---
+// Kedjesida: en per stor kedja (Röda Korset, Erikshjälpen, PMU, Stadsmissionen, Myrorna). Alla kedjans butiker
+// med tider och adress står här, och sökningar som "<kedja> <ort>" landar på ortens ankare.
+import Tidning from "../../components/Tidning.astro";
+import Butikslista from "../../components/Butikslista.astro";
+import Veckoprofil from "../../components/Veckoprofil.astro";
+import Gavoregler from "../../components/Gavoregler.astro";
+import Kallista from "../../components/Kallista.astro";
+import { KEDJOR_MED_BUTIKER, perLanOchOrt, datumText, HAMTAD } from "../../data.js";
+import { profil, procent } from "../../statistik.js";
+import { listaLd } from "../../ld.js";
+import { talText } from "@natverk/core/katalog.js";
+
+export function getStaticPaths() {
+  return KEDJOR_MED_BUTIKER.filter((k) => k.egenSida).map((k) => ({ params: { kedja: k.slug }, props: { k } }));
+}
+const { k } = Astro.props;
+const B = k.butiker;
+const sokvag = `/kedjor/${k.slug}/`;
+const p = profil(B);
+const grupper = perLanOchOrt(B);
+const orter = grupper.flatMap((g) => g.orter);
+const n = B.length;
+const titel = k.titel(n);
+const beskrivning = `${k.fullNamn}: adress och öppettider för ${n} butiker i ${grupper.length} län, vad butikerna tar emot och vart pengarna går. Tider ur ${k.gen} egen butikslista.`;
+const mobler = B.filter((e) => e.mobler != null);
+---
+<Tidning titel={titel} beskrivning={beskrivning.length > 160 ? beskrivning.slice(0, 157) + "…" : beskrivning} sokvag={sokvag} avdelning="/kedjor/"
+  smulor={[{ namn: "Förstasidan", href: "/" }, { namn: "Kedjorna", href: "/kedjor/" }, { namn: k.namn, href: sokvag }]}
+  jsonld={[listaLd(k.h1, sokvag, B)]}
+  remsa={{ text: `Närmaste ${k.namn}-butik`, status: `${n} butiker · ${p.lordag} har lördagsöppet`, kedja: k.slug }}>
+  <p class="vinjett">Kedjorna</p>
+  <h1>{k.h1}</h1>
+  <p class="byline">Källa: {k.gen} butikslista, hämtad {datumText(HAMTAD)}</p>
+  <div class="uppslag">
+    <div>
+      <p class="ingress">{k.lead}</p>
+      <div class="storsiffra">
+        <div><b>{talText(n)}</b><span>butiker i registret</span></div>
+        <div><b>{orter.length}</b><span>orter</span></div>
+        <div><b>{procent(p.lordag, p.medTider)} %</b><span>öppet på lördag</span></div>
+        <div><b>{p.sondag}</b><span>öppet på söndag</span></div>
+      </div>
+      <h2>Vem driver butikerna?</h2>
+      {k.vem.map((t) => <p>{t}</p>)}
+      <h2>Vart går pengarna?</h2>
+      {k.pengar.map((t) => <p>{t}</p>)}
+      {k.siffror && (
+        <div class="tabellram">
+          <table class="tabell">
+            <caption class="not">{k.siffror.rubrik}</caption>
+            <thead><tr>{k.siffror.kolumner.map((c) => <th scope="col" class={c ? "tal" : undefined}>{c}</th>)}</tr></thead>
+            <tbody>{k.siffror.rader.map((r) => <tr><th scope="row">{r[0]}</th>{r.slice(1).map((c) => <td class="tal">{c}</td>)}</tr>)}</tbody>
+          </table>
+          <p class="not">{k.siffror.not} Källa: {k.siffror.kalla}.</p>
+        </div>
+      )}
+      <h2>Att skänka till {k.namn}</h2>
+      {k.regler
+        ? k.regler.map((r) => (<><h3>{r.namn}</h3><Gavoregler tar={r.tar} tarInte={r.tarInte} hamtning={r.hamtning} kalla={r.kalla} rubrikNiva="h4" /></>))
+        : <Gavoregler tar={k.tar} tarInte={k.tarInte} hamtning={k.hamtning} inlamning={k.inlamning} kalla={k.kallor.find((x) => /sk[aä]nk|g[aå]vo|l[aä]mna/i.test(x.namn))} />}
+      {mobler.length > 0 && (
+        <p>I butikslistan anger {k.namn} för {mobler.length} butiker om de tar emot möbler: {mobler.filter((e) => e.mobler).length} gör det och {mobler.filter((e) => !e.mobler).length} gör det inte. Svaret står vid varje butik längre ned.</p>
+      )}
+    </div>
+    <aside class="faktaruta">
+      <h2>I korthet</h2>
+      <dl>
+        <dt>Enligt {k.namn}</dt><dd>{k.anger}</dd>
+        <dt>I vårt register</dt><dd>{n} butiker i {grupper.length} län</dd>
+        <dt>Med kända tider</dt><dd>{p.medTider} butiker</dd>
+        <dt>Öppna dagar</dt><dd>typiskt {p.dagarIVeckan} per vecka</dd>
+        <dt>Öppettimmar</dt><dd>median {p.timmar} i veckan</dd>
+        <dt>Stängt måndag</dt><dd>{p.mandagStangt} butiker</dd>
+        <dt>Kväll efter 18</dt><dd>{p.kvall} butiker</dd>
+      </dl>
+      <h3>Hitta orten</h3>
+      <ul class="ortindex">{orter.map((o) => <li><a href={`#${o.slug}`}>{o.ort}</a> ({o.butiker.length})</li>)}</ul>
+    </aside>
+  </div>
+  <h2>Tiderna dag för dag</h2>
+  <Veckoprofil p={p} />
+  <h2 id="butikerna">Alla {k.gen} butiker</h2>
+  <Butikslista butiker={B} />
+  <Kallista kallor={k.kallor} text={`${k.gen} butikslista (adresser och tider) samt organisationens egna sidor och rapporter`} />
+</Tidning>

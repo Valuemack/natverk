@@ -1,0 +1,58 @@
+---
+// Snabbvalet: en klistrad list längst ned (en per sida). Samma mål som tidigare: hitta närmaste station och se dagens pris.
+// Huvudknappen tar fram de tre närmaste stationerna ur /stationer.json med webbläsarens position (positionen lämnar aldrig
+// webbläsaren) och visar kedjans listpris när kedjan publicerar ett. Andra knappen leder till en prissida.
+// Fast höjd + reserverad utfyllnad i body ⇒ inget layoutskift. Kan stängas för sessionen.
+import { KEDJOR_LP, snitt, tal } from "../data/priser.js";
+
+const { rad, lank = { text: "Dieselpris idag", href: "/diesel/" } } = Astro.props;
+const listpris = Object.fromEntries(KEDJOR_LP.map((c) => [c.kedja, { b: c.priser?.bensin95?.pris ?? null, d: c.priser?.diesel?.pris ?? null }]));
+const status = rad ?? `95: <b>${tal(snitt("bensin95"))}</b> · diesel: <b>${tal(snitt("diesel"))}</b> kr/l`;
+---
+<aside class="bp-snabbval" id="sticky-cta" aria-label="Snabbval" hidden>
+  <div class="bp-snabbval-rad">
+    <p class="bp-snabbval-tal" style="margin:0" set:html={status}></p>
+    <button type="button" class="bp-knapp" data-narmast>Närmaste stationer</button>
+    <a class="bp-knapp bp-andra" href={lank.href}>{lank.text}</a>
+    <button type="button" class="bp-stang" aria-label="Stäng snabbvalet" data-stang>×</button>
+  </div>
+  <div class="bp-narmast" data-lista hidden></div>
+</aside>
+<script is:inline define:vars={{ listpris }}>
+(() => {
+  const el = document.getElementById("sticky-cta");
+  if (!el) return;
+  try { if (sessionStorage.getItem("bp-snabbval") === "stangd") return; } catch {}
+  el.hidden = false;
+  document.body.classList.add("bp-med-snabbval");
+  el.querySelector("[data-stang]").addEventListener("click", () => {
+    el.hidden = true; document.body.classList.remove("bp-med-snabbval");
+    try { sessionStorage.setItem("bp-snabbval", "stangd"); } catch {}
+  });
+  const knapp = el.querySelector("[data-narmast]");
+  const lista = el.querySelector("[data-lista]");
+  if (!("geolocation" in navigator)) { knapp.hidden = true; return; }
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const km = (a, b) => { const r = Math.PI / 180, x = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+  const kr = (v) => v == null ? null : v.toFixed(2).replace(".", ",");
+  const text = knapp.textContent;
+  knapp.addEventListener("click", () => {
+    if (!lista.hidden) { lista.hidden = true; knapp.textContent = text; return; }
+    knapp.textContent = "Hämtar position …";
+    navigator.geolocation.getCurrentPosition(async (p) => {
+      try {
+        const data = await (await fetch("/stationer.json")).json();
+        const jag = [p.coords.latitude, p.coords.longitude];
+        const tre = data.map((s) => ({ s, d: km(jag, [s[3], s[4]]) })).sort((a, b) => a.d - b.d).slice(0, 3);
+        lista.innerHTML = "<ol>" + tre.map(({ s, d }) => {
+          const lp = listpris[s[1]];
+          const pris = lp && (lp.b || lp.d) ? ` · kedjans listpris 95 ${kr(lp.b) ?? "–"}, diesel ${kr(lp.d) ?? "–"} kr/l` : "";
+          const karta = `https://www.openstreetmap.org/?mlat=${s[3]}&mlon=${s[4]}#map=16/${s[3]}/${s[4]}`;
+          return `<li><b>${esc(s[0])}</b> <span>${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(1).replace(".", ",") + " km"}</span><br><span>${esc(s[2])}${s[5] ? " · " + esc(s[5]) : ""}${esc(pris)}</span> <a href="${karta}" rel="nofollow noopener" target="_blank">karta</a></li>`;
+        }).join("") + "</ol>";
+        lista.hidden = false; knapp.textContent = "Dölj listan";
+      } catch { knapp.textContent = text; }
+    }, () => { knapp.textContent = "Tillåt platsåtkomst och försök igen"; }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  });
+})();
+</script>

@@ -1,134 +1,85 @@
 ---
-// Startsidan svarar på "badplats", "badplatser", "badstrand" och "badplats nära mig": närmaste badplats först
-// (sökverktyget + klistrad CTA), sedan storstäderna och fördjupning ur HaV:s öppna data. Allt räknas vid bygget.
-// December: inga nya prov tas, så sidan säger vilken säsong provsvaren gäller i stället för att låtsas vara aktuell.
-import Layout from "@natverk/core/Layout.astro";
-import Annons from "@natverk/core/Annons.astro";
-import Faq from "@natverk/core/Faq.astro";
-import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
-import { VERKTYG } from "../verktyg.js";
-import { faqLd, websiteLd } from "@natverk/core/seo.js";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA, CTA_NARMASTE } from "../site.js";
-import { GUIDER } from "../lib/guider.js";
-import { globalt, kommunData, klassAr, grad, pct, tal, datumText, text, SAKER, HUNDBAD, HUNDFORBUD, KALLBADHUS, BLAFLAGG } from "../lib/kommunstat.js";
+// Startsidan: kartan över alla provpunkter först, säsongsöversikten bredvid, sedan länen och säsongerna.
+import Ram from "../components/Ram.astro";
+import Vattenkarta from "../components/Vattenkarta.astro";
+import { SAJT_NAMN, SAJT_URL } from "../konfig.js";
+import { BADPLATSER, LAN, SASONGER, SENASTE, KLASS_AR, KLASS_SENAST, sasongStat, klassStat, klass, siffra, decimal, andel, datum, HAMTAD } from "../lib/data.js";
 
-const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
-const E = KAT.enheter;
-const n = E.length;
-const eu = E.filter((e) => e.extra?.eu_badplats).length;
-const vatten = (t) => E.filter((e) => e.extra?.vattentyp === t).length;
-
-const G = globalt();
-const klass = G.riket.u;
-const provAr = G.senasteProvAr;
-const prov = provAr ? G.otjAr[provAr] : null;
-const lanJuli = KAT.lan.map((l) => ({ l, t: G.lan[l.slug]?.juli })).filter((x) => x.t != null).sort((a, b) => b.t - a.t);
-const varmast = lanJuli[0], kallast = lanJuli.at(-1);
-
-// Storstäderna: kommunerna med flest sökningar på "badplats <ort>" (Googles sökordsplanerare, snitt per månad).
-const STADER = ["Stockholm", "Göteborg", "Uppsala", "Örebro", "Linköping", "Sandviken", "Norrköping", "Karlskrona", "Karlstad", "Västerås", "Gävle", "Jönköping", "Västervik", "Borås", "Eskilstuna", "Kalmar", "Nyköping", "Växjö", "Malmö", "Umeå", "Helsingborg", "Sundsvall"];
-const stader = STADER.map((s) => KAT.kommuner.find((k) => k.namn === s)).filter(Boolean).map((k) => kommunData(k));
-
-// Klassningen i riket, tre senaste åren.
-const tre = G.klassAren.slice(0, 3);
-const klassRad = (y) => {
-  const kl = E.map((e) => klassAr(e, y)).filter((k) => k && /utmärkt|bra kval|tillfred|dålig/i.test(k));
-  const c = (re) => kl.filter((k) => re.test(k)).length;
-  return { y, n: kl.length, utm: c(/utmärkt/i), bra: c(/^bra/i), tf: c(/tillfred/i), dalig: c(/dålig/i) };
-};
-const klassTabell = tre.map(klassRad);
-
-// Provtagningen senaste säsongen.
-const allaProv = E.flatMap((e) => (e.extra?.senaste_prov ?? []).filter((p) => p.datum?.startsWith(String(provAr)) && p.bedomning && !/uppgift saknas/i.test(p.bedomning)));
-const iSommar = allaProv.filter((p) => ["06", "07", "08"].includes(p.datum.slice(5, 7))).length;
-const sasonger = Object.entries(E.reduce((m, e) => { const s = e.extra?.badsasong; if (s?.start) { const k = `${s.start.slice(5)}|${s.slut.slice(5)}`; m[k] = (m[k] ?? 0) + 1; } return m; }, {})).sort((a, b) => b[1] - a[1]);
-const md = (x) => datumText(`2000-${x}`).replace(" 2000", "");
-const avradNu = E.filter((e) => (e.extra?.avradan ?? []).length > 0).length;
-
-// Det kommunerna själva skriver om badplatserna.
-const rakna = (f) => E.filter(f);
-const sak = (id) => rakna(SAKER.find((s) => s.id === id).test);
-const hundbad = rakna((e) => HUNDBAD.test(text(e)));
-const hundforbud = rakna((e) => HUNDFORBUD.test(text(e)));
-const kallbad = rakna((e) => KALLBADHUS.test(`${e.namn} ${text(e)}`));
-const bastu = sak("bastu");
-const tillg = sak("tillganglig");
-const blaflagg = rakna((e) => BLAFLAGG.test(text(e)));
-const sand = sak("sand");
-const namn = (v, max = 4) => v.slice(0, max);
-
-const fragor = [
-  G.riket.juli != null && { fraga: "Hur varmt är vattnet på badplatserna?", svar: `Mittenvärdet för proven är ${grad(G.riket.juli)} i juli, ${grad(G.riket.juni)} i juni och ${grad(G.riket.aug)} i augusti.${varmast && kallast ? ` Varmast i juli var det i ${varmast.l.namn} och kallast i ${kallast.l.namn}.` : ""}` },
-  prov?.n > 0 && { fraga: "Hur ofta är badvattnet otjänligt?", svar: `Av ${tal(prov.n)} prov under ${provAr} bedömdes ${tal(prov.otj)} som otjänliga, ${pct(prov.otj, prov.n, 1)}. Då är halten tarmbakterier så hög att kommunen ska varna dem som badar.` },
-  { fraga: "Vad är en EU-badplats?", svar: `En badplats där kommunen tar regelbundna vattenprover under hela badsäsongen och rapporterar dem till Havs- och vattenmyndigheten. Av badplatserna här är ${tal(eu)} EU-badplatser.` },
-].filter(Boolean);
+const nu = sasongStat(BADPLATSER, SENASTE);
+const eu = BADPLATSER.filter((b) => b.eu);
+const ks = klassStat(eu, KLASS_SENAST);
+const fastStat = (bp) => bp.filter((b) => klass(b.klass[KLASS_SENAST]).kod === "utm").length;
+const lanRader = LAN.map((l) => ({ l, s: sasongStat(l.badplatser, SENASTE), eu: l.badplatser.filter((b) => b.eu).length, utm: fastStat(l.badplatser) }));
+const basta = [...lanRader].filter((r) => r.s.prov >= 50).sort((a, b) => a.s.O / a.s.prov - b.s.O / b.s.prov)[0];
+const samsta = [...lanRader].filter((r) => r.s.prov >= 50).sort((a, b) => b.s.O / b.s.prov - a.s.O / a.s.prov)[0];
+const sasonger = SASONGER.map((ar) => sasongStat(BADPLATSER, ar));
+const kommuner = LAN.flatMap((l) => l.kommuner.map((k) => ({ l, k, s: sasongStat(k.badplatser, SENASTE), eu: k.badplatser.filter((b) => b.eu).length })))
+  .sort((a, b) => a.k.namn.localeCompare(b.k.namn, "sv"));
+const euHav = eu.filter((b) => b.typ === "Havsbad").length, euSjo = eu.filter((b) => b.typ === "Sjöbad").length;
+const typer = ["Havsbad", "Sjöbad", "Bad i vattendrag"].map((t) => ({ t, n: BADPLATSER.filter((b) => b.typ === t).length }));
+const jsonld = [{ "@context": "https://schema.org", "@type": "WebSite", name: SAJT_NAMN, url: SAJT_URL, inLanguage: "sv-SE" }];
 ---
-<Layout site={SITE} titel="Badplatser och badstränder i Sverige – vattenkvalitet"
-  beskrivning={`Alla ${tal(n)} badplatser i Sverige med vattenkvalitet, provsvar och badtemperatur. ✓ Närmaste badplats ✓ EU-bad ✓ Hundbad ✓ Från HaV:s öppna data.`}
-  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={CTA_NARMASTE}>
-  <h1>Badplatser och badstränder i Sverige</h1>
-  <p class="svar">Sverige har <strong>{tal(n)} registrerade badplatser</strong> i {KAT.kommuner.length} kommuner, enligt Havs- och vattenmyndighetens register: {tal(vatten("Sjö"))} vid sjöar, {tal(vatten("Hav"))} vid havet och {tal(vatten("Vattendrag"))} i älvar och åar. Närmaste badplats hittar du med knappen <strong>Närmaste badplats</strong> eller i sökrutan nedan. På <strong>{tal(eu)} EU-bad</strong> provtar kommunen vattnet varje sommar. Provsvaren på sajten är från badsäsongen {provAr}; nästa prov tas inför sommaren {provAr + 1}.</p>
+<Ram titel={`Badvattenkvalitet i Sverige – karta med provsvar ${SENASTE}`}
+  beskrivning={`Karta över Sveriges ${siffra(BADPLATSER.length)} badplatser med kommunernas provsvar: ${siffra(nu.prov)} prov säsongen ${SENASTE}, ${nu.O} otjänliga. Klassning, tidslinje och avrådan per län.`}
+  jsonld={jsonld} bred>
+  <h1>Badvattnet i Sverige, badplats för badplats</h1>
+  <p class="ingress">Kartan visar alla {siffra(BADPLATSER.length)} badplatser som kommunerna har anmält till Havs- och vattenmyndigheten. Färgen är den senaste klassningen av vattnet. Klicka på ett län för att se varje badplats med sina provsvar.</p>
 
-  <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
+  <div class="kustlinje">
+    <Vattenkarta badplatser={BADPLATSER} lage="land" lan={LAN} etikett="Sverigekarta med alla badplatser, färgade efter senaste klassning; varje län är en länk" />
+    <section class="sasongspanel" aria-labelledby="sasong">
+      <h2 id="sasong">Säsongen {SENASTE} i siffror</h2>
+      <dl class="siffror">
+        <div><dt>Prov tagna</dt><dd>{siffra(nu.prov)}</dd></div>
+        <div><dt>Badplatser provtagna</dt><dd>{siffra(nu.badplatser)}</dd></div>
+        <div><dt>Tjänliga prov</dt><dd>{andel(nu.T, nu.prov)}<small>{siffra(nu.T)} st</small></dd></div>
+        <div><dt>Tjänliga med anmärkning</dt><dd>{siffra(nu.A)}</dd></div>
+        <div><dt>Otjänliga prov</dt><dd>{siffra(nu.O)}<small>vid {new Set(nu.otjanliga.map((x) => x.b.id)).size} badplatser</small></dd></div>
+        <div><dt>Algblomning noterad</dt><dd>{siffra(nu.blomning)}<small>gånger vid provtagning</small></dd></div>
+        <div><dt>Medeltemperatur i proven</dt><dd>{decimal(nu.medTemp)} °C</dd></div>
+        {nu.varmast && <div><dt>Varmaste prov</dt><dd>{decimal(nu.varmast.p.t)} °C<small><a href={nu.varmast.b.href}>{nu.varmast.b.namn}</a>, {nu.varmast.b.kommun}, {datum(nu.varmast.p.d, false)}</small></dd></div>}
+      </dl>
+      <div class="fordelning" aria-hidden="true">{["T", "A", "O", "U"].map((k) => nu[k] > 0 && <span class={`b-${k}`} style={`width:${(nu[k] / nu.prov) * 100}%`}></span>)}</div>
+      <p>Det första provet togs {datum(nu.forst)} och det sista {datum(nu.sist)}. {basta && samsta && <>Lägst andel otjänliga prov hade {basta.l.namn} ({andel(basta.s.O, basta.s.prov)}), högst {samsta.l.namn} ({andel(samsta.s.O, samsta.s.prov)}).</>}</p>
+      <p><a href={`/sasong/${SENASTE}/`}>Alla otjänliga prov och varmaste vattnet {SENASTE}</a></p>
+    </section>
+  </div>
 
-  <h2 id="stader">Badplatser i de största städerna</h2>
-  <p>Stockholm, Göteborg och Uppsala är de orter som oftast söks ihop med ordet badplats. Tabellen visar hur många badplatser varje kommun har, hur många som är EU-bad och hur vattnet klassades {G.ar}.</p>
-  <div class="tabell"><table>
-    <thead><tr><th>Kommun</th><th class="num">Badplatser</th><th class="num">EU-bad</th><th class="num">Utmärkt {G.ar}</th><th class="num">Juli, °C</th></tr></thead>
-    <tbody>{stader.map((d) => <tr><td><a href={d.k.href}>Badplatser i {d.k.namn}</a></td><td class="num">{d.n}</td><td class="num">{d.eu.length}</td><td class="num">{d.u.n ? `${d.u.utm} av ${d.u.n}` : "–"}</td><td class="num">{d.juli != null ? grad(d.juli).replace(" °C", "") : "–"}</td></tr>)}</tbody>
+  <h2 id="lan">Länen</h2>
+  <p>Utmärkt avser klassningen {KLASS_SENAST}, som bygger på flera säsongers prov. Prov och otjänliga gäller säsongen {SENASTE}.</p>
+  <div class="tabellram"><table>
+    <thead><tr><th>Län</th><th class="tal">Badplatser</th><th class="tal">EU-bad</th><th class="tal">Utmärkt {KLASS_SENAST}</th><th class="tal">Prov {SENASTE}</th><th class="tal">Otjänliga</th><th class="tal">Andel</th></tr></thead>
+    <tbody>{lanRader.map(({ l, s, eu, utm }) => <tr><td><a href={l.href}>{l.namn}</a></td><td class="tal">{l.badplatser.length}</td><td class="tal">{eu}</td><td class="tal">{utm}</td><td class="tal">{siffra(s.prov)}</td><td class="tal">{s.O}</td><td class="tal">{andel(s.O, s.prov)}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Källa: HaV; juli = mittvärdet av kommunens temperaturmätningar vid provtagningen {G.provAr[0]}–{G.provAr.at(-1)}.</p>
 
-  <h2 id="vattenkvalitet">Så bra är badvattnet</h2>
-  <p>Vid EU-baden klassas vattnet varje år som utmärkt, bra, tillfredsställande eller dålig kvalitet. Betyget bygger på halterna av E. coli och intestinala enterokocker i proven från de fyra senaste badsäsongerna, enligt badvattenförordningen (2008:218). Det säger alltså hur vattnet brukar vara, inte hur det är en viss dag.</p>
-  {klass.n > 0 && <p>I klassningen för {G.ar} fick <strong>{tal(klass.utm)} av {tal(klass.n)}</strong> klassade badplatser utmärkt kvalitet, {pct(klass.utm, klass.n)}. {klass.dalig} fick omdömet dålig. Listan över alla med toppbetyg finns under <a href="/basta-vattenkvalitet/">bäst vattenkvalitet</a>, och sandstränder med utmärkt vatten flera år i rad under <a href="/basta-strander/">Sveriges bästa stränder</a>.</p>}
-  <div class="tabell"><table>
-    <thead><tr><th>Klassning</th><th class="num">Utmärkt</th><th class="num">Bra</th><th class="num">Tillfredsställande</th><th class="num">Dålig</th><th class="num">Andel utmärkt</th></tr></thead>
-    <tbody>{klassTabell.map((r) => <tr><td>{r.y}</td><td class="num">{tal(r.utm)}</td><td class="num">{r.bra}</td><td class="num">{r.tf}</td><td class="num">{r.dalig}</td><td class="num">{pct(r.utm, r.n)}</td></tr>)}</tbody>
+  <h2 id="kommuner">Kommunerna</h2>
+  <p>Alla {kommuner.length} kommuner med anmälda badplatser. Kommunnamnet leder till kommunens badplatser på länssidan.</p>
+  <div class="tabellram"><table>
+    <thead><tr><th>Kommun</th><th>Län</th><th class="tal">Badplatser</th><th class="tal">EU-bad</th><th class="tal">Prov {SENASTE}</th><th class="tal">Otjänliga</th></tr></thead>
+    <tbody>{kommuner.map(({ l, k, s, eu }) => <tr><td><a href={`${l.href}#kommun-${k.slug}`}>{k.namn}</a></td><td>{l.kortnamn}</td><td class="tal">{k.badplatser.length}</td><td class="tal">{eu}</td><td class="tal">{siffra(s.prov)}</td><td class="tal">{s.O}</td></tr>)}</tbody>
   </table></div>
 
-  <h3>Vattenkvalitet och badtemperatur per län</h3>
-  <div class="tabell"><table>
-    <thead><tr><th>Län</th><th class="num">Badplatser</th><th class="num">Utmärkt {G.ar}</th><th class="num">Juli, °C</th></tr></thead>
-    <tbody>{KAT.lan.map((l) => { const x = G.lan[l.slug]; return <tr><td><a href={l.href}>{l.namn}</a></td><td class="num">{l.antal}</td><td class="num">{pct(x.u.utm, x.u.n)}</td><td class="num">{x.juli != null ? grad(x.juli).replace(" °C", "") : "–"}</td></tr>; })}</tbody>
+  <h2 id="eu">EU-baden {KLASS_SENAST}</h2>
+  <p>{siffra(eu.length)} av badplatserna är EU-bad, alltså platser där kommunen räknar med många badande och därför följer EU:s regler för provtagning och klassning. Så här klassades de efter säsongen {KLASS_SENAST}:</p>
+  <dl class="siffror">
+    <div><dt>Utmärkt</dt><dd>{ks.utm}</dd></div>
+    <div><dt>Bra</dt><dd>{ks.bra}</dd></div>
+    <div><dt>Tillfredsställande</dt><dd>{ks.tfs}</dd></div>
+    <div><dt>Dålig</dt><dd>{ks.dal}</dd></div>
+    <div><dt>Ny eller ej klassad</dt><dd>{ks.ny + ks.ejk + ks.otp}</dd></div>
+  </dl>
+  <p>De övriga {siffra(BADPLATSER.length - eu.length)} badplatserna provtas också av de flesta kommuner, men klassas oftast inte. På kartan står de som utan klass. <a href="/provsvar-och-klassning/">Så läser du provsvar och klassning</a>.</p>
+
+  <h2 id="sasonger">Säsongerna i arkivet</h2>
+  <div class="tabellram"><table>
+    <thead><tr><th>Säsong</th><th class="tal">Prov</th><th class="tal">Badplatser</th><th class="tal">Tjänliga</th><th class="tal">Otjänliga</th><th class="tal">Medel °C</th></tr></thead>
+    <tbody>{sasonger.map((s) => <tr><td><a href={`/sasong/${s.ar}/`}>{s.ar}</a></td><td class="tal">{siffra(s.prov)}</td><td class="tal">{siffra(s.badplatser)}</td><td class="tal">{andel(s.T, s.prov)}</td><td class="tal">{s.O}</td><td class="tal">{decimal(s.medTemp)}</td></tr>)}</tbody>
   </table></div>
-  {G.riket.juli != null && <p>Badtemperaturen i proven ligger i mitten på {grad(G.riket.juni)} i juni och {grad(G.riket.juli)} i juli.{varmast && kallast && <> Varmast i juli var vattnet i {varmast.l.namn} ({grad(varmast.t)}), kallast i {kallast.l.namn} ({grad(kallast.t)}).</>} Mer i guiden om <a href="/badtemperatur/">badtemperatur</a>.</p>}
+  <p>Arkivet sparar varje provsvar som hämtas, så äldre säsonger finns kvar även när myndighetens tjänst bara visar de senaste. Nästa säsong fylls på här när kommunerna börjar rapportera i juni.</p>
 
-  <h2 id="provtagning">Provtagning och badsäsong</h2>
-  {prov?.n > 0 && <p>Under {provAr} rapporterade kommunerna <strong>{tal(prov.n)} bedömda prov</strong>, och {tal(prov.otj)} av dem var otjänliga ({pct(prov.otj, prov.n, 1)}). {pct(iSommar, allaProv.length)} av proven togs i juni, juli eller augusti. Vid ett otjänligt prov är halten tarmbakterier så hög att kommunen ska varna dem som badar.</p>}
-  {sasonger.length > 0 && <p>Badsäsongen bestäms per län. Vanligast i datan är {md(sasonger[0][0].split("|")[0])} till {md(sasonger[0][0].split("|")[1])} ({tal(sasonger[0][1])} badplatser){sasonger[1] && <>, följt av {md(sasonger[1][0].split("|")[0])} till {md(sasonger[1][0].split("|")[1])} ({tal(sasonger[1][1])})</>}{sasonger[2] && <> och {md(sasonger[2][0].split("|")[0])} till {md(sasonger[2][0].split("|")[1])} ({tal(sasonger[2][1])})</>}. Vid EU-baden tas också ett prov före säsongen. Hur många prov som krävs och hur du läser ett provsvar står i guiden om <a href="/badvattenkvalitet/">badvattenkvalitet</a>.</p>}
-  {G.riket.alg.n > 0 && <p>Vid provtagningen noteras också algblomning. Det skedde vid {tal(G.riket.alg.b)} av {tal(G.riket.alg.n)} tillfällen, {pct(G.riket.alg.b, G.riket.alg.n, 1)}. Se <a href="/algblomning/">algblomning och bad</a>.{avradNu > 0 && <> {avradNu} badplatser har en avrådan registrerad i datan.</>}</p>}
+  <h2 id="vatten">Hav, sjö och älv</h2>
+  <ul class="fakta">{typer.map(({ t, n }) => <li>{t}: {siffra(n)}</li>)}</ul>
+  <p>Bland EU-baden är fördelningen en annan: {euHav} havsbad och {euSjo} sjöbad av {eu.length}. Vattentemperaturen i proven är den kommunen mätte när provet togs, inte en dagsprognos.</p>
 
-  <Annons plats="start-1" />
-
-  <h2 id="hundbad">Hundbad, tillgänglighet, bastu och Blå flagg</h2>
-  <p>Det här bygger på vad kommunerna själva skriver om sina badplatser i HaV:s register. En badplats kan ha mer än vad som står där, men det som står är belagt.</p>
-  <div class="tabell"><table>
-    <thead><tr><th>Kommunen nämner</th><th class="num">Badplatser</th><th>Till exempel</th></tr></thead>
-    <tbody>
-      {[["Hundbad", hundbad, "/hundbad/"], ["Hundförbud", hundforbud, "/hundbad/"], ["Tillgänglighetsanpassad", tillg, null], ["Sandstrand", sand, "/basta-strander/"], ["Kallbadhus", kallbad, "/kallbad/"], ["Bastu", bastu, "/kallbad/"], ["Blå flagg", blaflagg, null]].filter((r) => r[1].length).map(([rubrik, lista, href]) => (
-        <tr><td>{href ? <a href={href}>{rubrik}</a> : rubrik}</td><td class="num">{tal(lista.length)}</td><td>{namn(lista, 3).map((e, i) => <>{i > 0 && "; "}<a href={e.href}>{e.namn}</a> ({e.kommun})</>)}</td></tr>
-      ))}
-    </tbody>
-  </table></div>
-  <p>Söker du vinterbad nu i december? {kallbad.length > 0 && <>Kallbadhus nämns vid {kallbad.length} badplatser och bastu vid {bastu.length}. </>}Om de har öppet under vintern står inte i registret, så kontrollera med anläggningen. Råd om köldchock och isvett finns i guiden om <a href="/kallbad/">kallbad och vinterbad</a>.</p>
-  {blaflagg.length > 0 && <p>Blå flagg är Håll Sverige Rents miljömärkning för stränder och hamnar. Kommunen nämner Blå flagg i beskrivningen av {blaflagg.length} badplatser, men året anges oftast inte, så det säger inte säkert att utmärkelsen gäller i år.</p>}
-
-  <h2 id="kommuner">Kommuner med flest badplatser</h2>
-  <div class="kort">{[...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12).map((k) => <a href={k.href}><strong>{Plur} i {k.namn}</strong><small>{k.enheter.length} st</small></a>)}</div>
-
-  <h2 id="guider">Guider om bad</h2>
-  <div class="kort">{GUIDER.map((g) => <a href={g.href}><strong>{g.namn}</strong><small>{g.text}</small></a>)}</div>
-
-  <h2 id="lan">{Plur} per län och kommun</h2>
-  {KAT.lan.map((l) => (
-    <>
-      <h3><a href={l.href}>{l.namn}</a> <small>({l.antal})</small></h3>
-      <ul class="kolumner">{l.kommuner.map((k) => <li><a href={k.href}>{k.namn}</a> ({k.enheter.length})</li>)}</ul>
-    </>
-  ))}
-
-  <Annons plats="start-2" />
-  <Faq fragor={fragor} />
-  <p class="kalla">{KALLA}</p>
-</Layout>
+  <p class="kalla">Källa: Havs- och vattenmyndigheten, öppna data Badplatser och badvatten (version 2), hämtad {datum(HAMTAD)}. Kommunerna tar proven och rapporterar dem. Läs om <a href="/om/">metod och arkiv</a>.</p>
+</Ram>

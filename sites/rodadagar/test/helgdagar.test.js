@@ -50,7 +50,6 @@ test("ISO-veckor", () => {
 // --- Utökade kontroller (årssidor, helgsidor, arbetsdagar) ---
 import { plusDagar } from "@natverk/core/datum.js";
 import { mandagIVecka } from "@natverk/core/datum.js";
-import { arbetsdagarDetalj, semestertips, semestertipsAr, gruppDagar, gruppBySlug, helgArHref } from "../src/lib/ledighet.js";
 
 /** Gauss påskformel (oberoende av Meeus-varianten i motorn). */
 function gaussPask(y) {
@@ -101,52 +100,6 @@ test("midsommar och alla helgon faller på rätt veckodag inom rätt datumspann 
     assert.equal(m["langfredagen"].getUTCDay(), 5);
     assert.equal(m["pingstdagen"].getUTCDay(), 0);
   }
-});
-
-test("arbetsdagar räknade för hand 2025–2027", () => {
-  // 2025: 261 vardagar − 9 röda på vardag − 3 aftnar = 249
-  // 2026: 261 − 7 − 3 = 251 · 2027: 261 − 5 − 3 = 253
-  const fasit = { 2025: [261, 9, 3, 249], 2026: [261, 7, 3, 251], 2027: [261, 5, 3, 253] };
-  for (const [y, [v, r, a, n]] of Object.entries(fasit)) {
-    const t = arbetsdagarDetalj(Number(y)).totalt;
-    assert.deepEqual([t.vardagar, t.roda, t.aftnar, t.arbetsdagar], [v, r, a, n], y);
-    assert.equal(t.inklAftnar, v - r);
-  }
-  const m27 = arbetsdagarDetalj(2027).manader;
-  assert.equal(m27[0].arbetsdagar, 19); // jan: 21 vardagar − nyårsdagen − trettondedag jul
-  assert.equal(m27[2].arbetsdagar, 21); // mars: 23 vardagar − långfredagen − annandag påsk
-  assert.equal(m27[11].arbetsdagar, 21); // dec: 23 vardagar − julafton − nyårsafton
-  // summan av månaderna = totalen, och lika med den äldre funktionen
-  for (const y of [2024, 2025, 2026, 2027, 2028, 2029, 2030]) {
-    const d = arbetsdagarDetalj(y);
-    assert.equal(d.manader.reduce((s, m) => s + m.arbetsdagar, 0), d.totalt.arbetsdagar);
-    assert.equal(d.kvartal.reduce((s, q) => s + q.arbetsdagar, 0), d.totalt.arbetsdagar);
-    assert.equal(d.totalt.kalenderdagar, y % 4 === 0 ? 366 : 365);
-  }
-});
-
-test("semestertips 2027", () => {
-  const pask = semestertips(gruppDagar(gruppBySlug("pask"), 2027));
-  assert.deepEqual(pask.map((t) => [t.semesterdagar, t.dagar]), [[4, 10]]);
-  const kristi = semestertips(gruppDagar(gruppBySlug("kristi-himmelsfardsdag"), 2027));
-  assert.deepEqual(kristi.map((t) => [t.semesterdagar, t.dagar, iso(t.fran), iso(t.till)]),
-    [[1, 4, "2027-05-06", "2027-05-09"], [4, 9, "2027-05-01", "2027-05-09"]]);
-  // Nationaldagen 2027 är en söndag: inga tips
-  assert.equal(semestertips(gruppDagar(gruppBySlug("nationaldagen"), 2027)).length, 0);
-  // Trettondedag jul (onsdag): ta 4 dagar 4–8 jan (utom 6:e), ledig 31 dec 2026–10 jan 2027
-  const tr = semestertipsAr(2027).find((t) => t.grupper.includes("Trettondedag jul") && t.semesterdagar === 4 && !t.grupper.some((g) => g.startsWith("Nyår")));
-  assert.equal(iso(tr.fran), "2026-12-31"); assert.equal(iso(tr.till), "2027-01-10"); assert.equal(tr.dagar, 11);
-  // Varje tips: ledigheten innehåller exakt k arbetsdagar
-  for (const t of semestertipsAr(2027)) assert.equal(t.ta.length, t.semesterdagar);
-});
-
-test("helgsidor länkas rätt", () => {
-  const ar = [2025, 2026, 2027];
-  assert.equal(helgArHref("langfredagen", 2027, ar), "/pask/2027/");
-  assert.equal(helgArHref("midsommardagen", 2027, ar), "/midsommar/2027/");
-  assert.equal(helgArHref("annandag-jul", 2026, ar), "/julafton/2026/");
-  assert.equal(helgArHref("nyarsdagen", 2027, ar), "/nyarsafton/2026/");
-  assert.equal(helgArHref("pask", 2031, ar), null);
 });
 
 test("ISO-veckor 2025–2030: antal och vecka 1", () => {

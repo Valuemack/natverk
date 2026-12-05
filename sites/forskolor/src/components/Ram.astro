@@ -1,0 +1,74 @@
+---
+// Sidramen för Förskolefakta: head, namnskylt, meny, sidfot och den klistrade hjälpknappen (en per sida).
+import "../styles/forskolefakta.css";
+import Hjalpknapp from "./Hjalpknapp.astro";
+import { SAJT_NAMN, SAJT_UNDERTITEL, absolut } from "../sajt.js";
+
+const { titel, beskrivning, stig = [], hjalp, schema = [], indexera = true } = Astro.props;
+const sokvag = Astro.url.pathname;
+const canonical = absolut(sokvag);
+const meny = [
+  { namn: "Söka plats", href: "/sok-forskoleplats/" },
+  { namn: "Avgift 2027", href: "/maxtaxa/" },
+  { namn: "Jämför kommuner", href: "/kommuner/" },
+  { namn: "Om sajten", href: "/om/" },
+];
+const brod = stig.length ? {
+  "@context": "https://schema.org", "@type": "BreadcrumbList",
+  itemListElement: [{ namn: "Start", href: "/" }, ...stig].map((s, i) => ({ "@type": "ListItem", position: i + 1, name: s.namn, item: absolut(s.href) })),
+} : null;
+const allaSchema = [...schema, brod].filter(Boolean);
+---
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{titel}</title>
+  <meta name="description" content={beskrivning} />
+  {!indexera && <meta name="robots" content="noindex" />}
+  <link rel="canonical" href={canonical} />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#4f6f8c" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="sv_SE" />
+  <meta property="og:site_name" content={SAJT_NAMN} />
+  <meta property="og:title" content={titel} />
+  <meta property="og:description" content={beskrivning} />
+  <meta property="og:url" content={canonical} />
+  {allaSchema.map((s) => <script type="application/ld+json" set:html={JSON.stringify(s)} />)}
+</head>
+<body class={hjalp ? "med-hjalp" : undefined}>
+  <a class="hopp" href="#innehall">Hoppa till innehållet</a>
+  <header class="skylt">
+    <div class="skylt-inre">
+      <a class="namnskylt" href="/">
+        <span class="namnskylt-tecken" aria-hidden="true">F</span>
+        <span><span class="namnskylt-namn">{SAJT_NAMN}</span><span class="namnskylt-under">{SAJT_UNDERTITEL}</span></span>
+      </a>
+      <nav class="huvudmeny" aria-label="Huvudmeny">
+        <ul>{meny.map((m) => <li><a href={m.href} aria-current={sokvag === m.href ? "page" : undefined}>{m.namn}</a></li>)}</ul>
+      </nav>
+    </div>
+  </header>
+  <main id="innehall" class="innehall">
+    {stig.length > 0 && (
+      <nav class="stig" aria-label="Du är här">
+        <ol><li><a href="/">Start</a></li>{stig.map((s, i) => <li>{i === stig.length - 1 ? <span aria-current="page">{s.namn}</span> : <a href={s.href}>{s.namn}</a>}</li>)}</ol>
+      </nav>
+    )}
+    <slot />
+  </main>
+  <footer class="sidfot">
+    <div class="sidfot-inre">
+      <ul>
+        <li><a href="/om/">Om {SAJT_NAMN}, källor och metod</a></li>
+        <li><a href="/om/#kontakt">Kontakt och rättelser</a></li>
+        <li><a href="/integritet/">Integritet</a></li>
+      </ul>
+      <p>Siffrorna kommer från Skolverket och SCB. {SAJT_NAMN} är fristående och företräder ingen kommun eller förskola.</p>
+    </div>
+  </footer>
+  {hjalp && <Hjalpknapp {...hjalp} />}
+</body>
+</html>

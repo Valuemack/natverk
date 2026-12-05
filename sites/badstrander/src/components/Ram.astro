@@ -1,0 +1,64 @@
+---
+// Sajtens ram: <head>, sidhuvud med vågmärket, stig (brödsmulor), innehåll, sidfot och den klistrade knappen.
+import "../styles/strand.css";
+import Livboj from "./Livboj.astro";
+import { SAJT_URL, SAJT_NAMN, FARG } from "../konfig.js";
+import { breadcrumbLd, kortaBesk } from "@natverk/core/seo.js";
+import { SENASTE, HAMTAD, datum } from "../lib/data.js";
+const { titel, beskrivning, stig = [], jsonld = [], bred = false } = Astro.props;
+const sokvag = Astro.url.pathname;
+const canonical = new URL(sokvag, SAJT_URL).href;
+const ld = [...(stig.length > 1 ? [breadcrumbLd({ url: SAJT_URL }, stig)] : []), ...jsonld];
+const MENY = [
+  { namn: "Kartan", href: "/" },
+  { namn: `Säsong ${SENASTE}`, href: `/sasong/${SENASTE}/` },
+  { namn: "Provsvar och klassning", href: "/provsvar-och-klassning/" },
+  { namn: "Om", href: "/om/" },
+];
+---
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{titel}</title>
+  <meta name="description" content={kortaBesk(beskrivning)} />
+  <link rel="canonical" href={canonical} />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content={SAJT_NAMN} />
+  <meta property="og:locale" content="sv_SE" />
+  <meta property="og:title" content={titel} />
+  <meta property="og:description" content={kortaBesk(beskrivning)} />
+  <meta property="og:url" content={canonical} />
+  <meta name="theme-color" content={FARG} />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  {ld.map((x) => <script type="application/ld+json" set:html={JSON.stringify(x)} />)}
+</head>
+<body>
+  <a class="hopp" href="#sidan">Hoppa till innehållet</a>
+  <header class="strandkant">
+    <div class="strandkant-inre">
+      <a class="vagmarke" href="/" aria-label={`${SAJT_NAMN}, startsidan`}>
+        <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#f3e6c8"/><path d="M3 18c4-4 7 4 11 0s7 4 11 0 4-2 4-2v6a13 13 0 0 1-26 0z" fill={FARG}/></svg>
+        <span>{SAJT_NAMN}</span>
+      </a>
+      <nav aria-label="Huvudmeny" class="strandmeny">
+        {MENY.map((m) => <a href={m.href} aria-current={sokvag === m.href ? "page" : undefined}>{m.namn}</a>)}
+      </nav>
+    </div>
+  </header>
+  {stig.length > 1 && (
+    <nav class="stig" aria-label="Du är här">
+      <ol>{stig.map((s, i) => <li>{i < stig.length - 1 ? <a href={s.href}>{s.namn}</a> : <span aria-current="page">{s.namn}</span>}</li>)}</ol>
+    </nav>
+  )}
+  <main id="sidan" class:list={["sida", { "sida-bred": bred }]}>
+    <slot />
+  </main>
+  <footer class="tangrand">
+    <p>Provsvar och klassningar: Havs- och vattenmyndighetens öppna data, inrapporterade av kommunerna. Data hämtad {datum(HAMTAD)}.</p>
+    <p><a href="/om/">Om {SAJT_NAMN}, källor och kontakt</a></p>
+  </footer>
+  <Livboj />
+</body>
+</html>

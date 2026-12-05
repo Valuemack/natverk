@@ -1,0 +1,44 @@
+---
+// Klistrad remsa längst ned (på bred skärm ett kort nere till höger). Samma mål på alla sidor: ta besökaren till
+// närmaste second hand-butik. Knappen ber om position i webbläsaren, läser /narmaste.json och går till butikens
+// notis. Positionen lämnar aldrig webbläsaren. På en kedjesida söks bara den kedjans butiker.
+const { text = "Visa närmaste second hand-butik", status = "", kedja = "" } = Astro.props;
+---
+<aside class="remsa" id="sticky-cta" aria-label="Närmaste butik">
+  <p class="remsa-text">{status}</p>
+  <button type="button" class="remsa-knapp" data-narmast data-kedja={kedja}>{text}</button>
+  <button type="button" class="remsa-stang" aria-label="Dölj remsan" data-dolj>×</button>
+</aside>
+<script>
+  const remsa = document.getElementById("sticky-cta");
+  if (remsa) {
+    const dolj = () => { remsa.hidden = true; document.body.classList.remove("med-remsa"); };
+    try { if (sessionStorage.getItem("remsa-dold") === "1") dolj(); } catch {}
+    remsa.querySelector("[data-dolj]")?.addEventListener("click", () => { dolj(); try { sessionStorage.setItem("remsa-dold", "1"); } catch {} });
+    const knapp = remsa.querySelector<HTMLButtonElement>("[data-narmast]");
+    if (knapp && !("geolocation" in navigator)) knapp.hidden = true;
+    knapp?.addEventListener("click", () => {
+      const ursprung = knapp.textContent;
+      knapp.textContent = "Söker din position …";
+      const km = (a: number[], b: number[]) => {
+        const r = Math.PI / 180;
+        const x = Math.sin(((b[0] - a[0]) * r) / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(((b[1] - a[1]) * r) / 2) ** 2;
+        return 12742 * Math.asin(Math.sqrt(x));
+      };
+      navigator.geolocation.getCurrentPosition(async (p) => {
+        try {
+          const lista: { h: string; a: number; o: number; k: string }[] = await (await fetch("/narmaste.json")).json();
+          const kedja = knapp.dataset.kedja;
+          const jag = [p.coords.latitude, p.coords.longitude];
+          let bast: { h: string } | null = null, min = Infinity;
+          for (const b of lista) {
+            if (kedja && b.k !== kedja) continue;
+            const d = km(jag, [b.a, b.o]);
+            if (d < min) { min = d; bast = b; }
+          }
+          if (bast) location.href = bast.h; else knapp.textContent = ursprung;
+        } catch { knapp.textContent = ursprung; }
+      }, () => { knapp.textContent = "Tillåt platsåtkomst och försök igen"; }, { timeout: 10000, maximumAge: 300000 });
+    });
+  }
+</script>

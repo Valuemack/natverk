@@ -1,0 +1,22 @@
+---
+// Butikerna län för län och ort för ort, med ett ankare per ort (#<prefix>ort-<ort>) och per butik (#<butikens id>).
+// prefix behövs när flera listor står på samma sida (kedjeöversikten).
+import Notis from "./Notis.astro";
+import { perLanOchOrt, kommun } from "../data.js";
+const { butiker, visaKedja = false, prefix = "" } = Astro.props;
+const grupper = perLanOchOrt(butiker, prefix);
+---
+{grupper.map((g) => (
+  <section>
+    <h3 id={g.slug}>{g.lan}</h3>
+    {g.orter.map((o) => {
+      const k = kommun(o.butiker[0].kommun);
+      return (
+        <>
+          <p class="ortrubrik" id={o.slug}>{o.ort}{k?.guide && <> · <a href={`/stader/${k.slug}/`}>stadsguiden för {k.namn}</a></>}</p>
+          <div class="notiser tre">{o.butiker.map((e) => <Notis e={e} niva="h4" visaKedja={visaKedja} />)}</div>
+        </>
+      );
+    })}
+  </section>
+))}

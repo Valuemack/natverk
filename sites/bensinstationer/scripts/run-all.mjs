@@ -1,4 +1,4 @@
-// Nattlig körning för bensinstationer.nu.
+// Nattlig körning för sites/bensinstationer (Bränslepanelen).
 //   node scripts/run-all.mjs              # kedjornas stationssök + listpriser + EU-veckopriser + daglig prishistorik + sammanslagning (~1-2 min med varm cache, ~20 min kall)
 //   node scripts/run-all.mjs --priser     # bara listpriser -> data/listpriser.json (3 anrop; kan köras flera gånger/dygn)
 //   node scripts/run-all.mjs --merge      # bara sammanslagning (t.ex. efter att osm-data byggts om)

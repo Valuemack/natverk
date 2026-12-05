@@ -1,0 +1,144 @@
+---
+import Ram from "../komponenter/Ram.astro";
+import { klamdagar, bryggor } from "../lib/almanacka.js";
+import { dm, spann, tagna, VD, ord, tal } from "../lib/form.js";
+import { helgEtikett } from "../lib/etiketter.js";
+import { tillAr } from "../lib/fast.js";
+import { AR_SIDOR, AKTUELLT_AR, SAJTNAMN, absolut } from "../konfig.js";
+import { iso } from "@natverk/core/datum.js";
+
+const perAr = AR_SIDOR.map((ar) => ({ ar, klam: klamdagar(ar), bro: bryggor(ar) }));
+// Data till planeraren: alla bryggor per år, kompakt.
+const planData = Object.fromEntries(perAr.map(({ ar, bro }) => [ar, bro.map((b) => ({
+  h: helgEtikett(b.helger), k: b.k, d: b.dagar, f: iso(b.fran), t: iso(b.till), ta: tagna(b.ta), s: spann(b.fran, b.till),
+}))]));
+const effektiva = (bro) => [...bro].sort((a, b) => b.dagar / b.k - a.dagar / a.k || b.dagar - a.dagar).slice(0, 5);
+const sokvag = "/klamdagar/";
+const framat = Array.from({ length: 10 }, (_, i) => AR_SIDOR[0] + i).map((ar) => ({ ar, klam: klamdagar(ar) }));
+const flest = framat.reduce((a, b) => (b.klam.length > a.klam.length ? b : a));
+const kristiVarje = framat.every(({ klam }) => klam.some((k) => k.orsak === "Kristi himmelsfärdsdag"));
+---
+<Ram titel={`Klämdagar ${AR_SIDOR[0]}–${AR_SIDOR.at(-1)} och planerare för semesterbryggor`}
+  beskrivning={`Alla klämdagar ${AR_SIDOR.join(", ")} och en planerare som fördelar dina semesterdagar runt röda dagar så att du får flest lediga dagar i rad.`}
+  sokvag={sokvag} fast={tillAr(AKTUELLT_AR)}
+  jsonld={[{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: SAJTNAMN, item: absolut("/") },
+    { "@type": "ListItem", position: 2, name: "Klämdagar", item: absolut(sokvag) }] }]}>
+  <p class="al-overrad">Planering · {AR_SIDOR[0]}–{AR_SIDOR.at(-1)}</p>
+  <h1>Klämdagar och semesterbryggor</h1>
+  <p class="al-ingress">Klämdag kallas en arbetsdag som hamnar <strong>mellan två lediga dagar</strong>, till exempel fredagen efter Kristi himmelsfärdsdag. {perAr.map(({ ar, klam }, i) => <>{i > 0 && (i === perAr.length - 1 ? " och " : ", ")}{ar} har {ord(klam.length)}</>)}. Längre ned finns en planerare som lägger ut dina semesterdagar där de ger mest ledighet.</p>
+
+  <h2 id="alla">Alla klämdagar {AR_SIDOR[0]}–{AR_SIDOR.at(-1)}</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>År</th><th>Klämdag</th><th>Intill</th><th>Ledig med klämdagen</th><th class="al-tal">Dagar</th></tr></thead>
+      <tbody>
+        {perAr.flatMap(({ ar, klam }) => klam.map((k) => <tr><td><a href={`/${ar}/`}>{ar}</a></td><td>{VD[k.datum.getUTCDay()]} {dm(k.datum)}</td><td>{k.orsak}</td><td>{spann(k.fran, k.till)}</td><td class="al-tal">{k.dagar}</td></tr>))}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="varfor">När uppstår en klämdag?</h2>
+  <div class="al-spalt">
+    <p>Almanackan räknar en vardag som klämdag när dagarna på båda sidor om den är lediga: lördag, söndag, röd dag eller midsommar-, jul- och nyårsafton. Det kan bara hända på två sätt.</p>
+    <p><strong>En röd dag på en tisdag eller torsdag.</strong> Måndagen före respektive fredagen efter blir klämd mot helgen. Det gäller röda dagar med fast datum, som nyårsdagen, trettondedag jul, första maj och nationaldagen, och det gäller Kristi himmelsfärdsdag, som enligt lagen alltid är en torsdag. Fredagen efter Kristi himmelsfärd är därför en klämdag varje år.</p>
+    <p><strong>Två lediga dagar med en vardag emellan.</strong> Det är ovanligare. 2028 ligger pingstdagen på söndag 4 juni och nationaldagen på tisdag 6 juni, och måndagen mellan dem blir klämd.</p>
+    <p>Röda dagar som alltid infaller på helger, alltså påskdagen, pingstdagen, midsommardagen och alla helgons dag, kan aldrig ensamma ge en klämdag.</p>
+  </div>
+
+  <h2 id="framat">Klämdagar tio år framåt</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>År</th><th class="al-tal">Antal</th><th>Klämdagar</th></tr></thead>
+      <tbody>{framat.map(({ ar, klam }) => <tr><td>{AR_SIDOR.includes(ar) ? <a href={`/${ar}/`}>{ar}</a> : ar}</td><td class="al-tal">{klam.length}</td><td>{klam.map((k) => `${VD[k.datum.getUTCDay()]} ${dm(k.datum)} (${k.orsak.toLowerCase()})`).join(", ")}</td></tr>)}</tbody>
+    </table>
+  </div>
+  <p class="al-spalt">Under de tio åren har {flest.ar} flest klämdagar, {ord(flest.klam.length)} stycken. {kristiVarje ? "Fredagen efter Kristi himmelsfärdsdag finns med varje år, som väntat. " : ""}Övriga klämdagar beror på var de fasta röda dagarna hamnar, och de flyttar en veckodag per år (två efter skottår).</p>
+
+  <h2 id="lagen">Vad semesterlagen säger</h2>
+  <div class="al-spalt">
+    <p>Klämdagar är inga lediga dagar i sig. Vill du vara ledig får du ta semester, komp eller annan ledighet. Fyra regler i semesterlagen avgör hur långt dagarna räcker:</p>
+    <ul>
+      <li><strong>25 semesterdagar per år</strong> är lagens grund (4 §). Kollektivavtal kan ge fler.</li>
+      <li><strong>Lördag och söndag räknas inte som semesterdagar</strong>, och inte heller röda dagar eller midsommar-, jul- och nyårsafton (3 a §). En vecka med en röd dag på en vardag kostar därför fyra dagar.</li>
+      <li><strong>Fyra veckor i följd under juni–augusti</strong> har du rätt till om inget annat avtalats (12 §). Det lämnar ungefär fem dagar till resten av året, och det är de dagarna bryggorna nedan handlar om.</li>
+      <li><strong>Dagar utöver 20 får sparas</strong> och ska tas ut inom fem år (18 §). Den som sparar kan alltså lägga fler dagar på en lång jul eller påsk ett senare år.</li>
+    </ul>
+  </div>
+
+  <h2 id="planerare">Planeraren</h2>
+  <p class="al-spalt">Välj år och hur många semesterdagar du vill lägga runt helgerna. Planeraren prövar alla kombinationer av bryggor som inte överlappar och visar den som ger flest lediga dagar totalt. Inget skickas någonstans; allt räknas i din webbläsare.</p>
+  <div class="al-planerare">
+    <form id="plan" onsubmit="return false">
+      <label>År<select name="ar">{AR_SIDOR.map((a) => <option value={a} selected={a === AKTUELLT_AR}>{a}</option>)}</select></label>
+      <label>Semesterdagar<input name="dagar" type="number" min="1" max="25" value="10" inputmode="numeric" /></label>
+    </form>
+    <output id="plan-svar" aria-live="polite">Planeraren behöver JavaScript. Utan det kan du använda tabellerna nedan.</output>
+    <div class="al-tabell-ram">
+      <table class="al-tabell"><thead><tr><th>Helg</th><th>Ta ledigt</th><th class="al-tal">Dagar</th><th>Ledig</th><th class="al-tal">I rad</th></tr></thead><tbody id="plan-rader"></tbody></table>
+    </div>
+  </div>
+  <script type="application/json" id="plan-data" set:html={JSON.stringify(planData)} />
+  <script>
+    const data = JSON.parse(document.getElementById("plan-data").textContent);
+    const form = document.getElementById("plan");
+    const svar = document.getElementById("plan-svar");
+    const rader = document.getElementById("plan-rader");
+    // Viktad intervallplanering med budget: välj bryggor som inte överlappar, max lediga dagar.
+    function basta(lista, budget) {
+      const b = [...lista].sort((x, y) => (x.t < y.t ? -1 : 1));
+      const forra = b.map((x, i) => { for (let j = i - 1; j >= 0; j--) if (b[j].t < x.f) return j; return -1; });
+      const dp = Array.from({ length: b.length + 1 }, () => Array(budget + 1).fill(0));
+      for (let i = 1; i <= b.length; i++) for (let k = 0; k <= budget; k++) {
+        dp[i][k] = dp[i - 1][k];
+        const x = b[i - 1];
+        if (x.k <= k) dp[i][k] = Math.max(dp[i][k], dp[forra[i - 1] + 1][k - x.k] + x.d);
+      }
+      const val = [];
+      let i = b.length, k = budget;
+      while (i > 0) {
+        const x = b[i - 1];
+        if (dp[i][k] !== dp[i - 1][k] && x.k <= k) { val.unshift(x); k -= x.k; i = forra[i - 1] + 1; } else i--;
+      }
+      return val;
+    }
+    function rakna() {
+      const ar = form.ar.value, budget = Math.max(1, Math.min(25, Number(form.dagar.value) || 1));
+      const val = basta(data[ar], budget);
+      const ta = val.reduce((s, x) => s + x.k, 0), ledigt = val.reduce((s, x) => s + x.d, 0);
+      svar.textContent = val.length
+        ? `${ar}: ${ta} semesterdagar ger ${ledigt} lediga dagar fördelade på ${val.length} ${val.length === 1 ? "ledighet" : "ledigheter"}.`
+        : `Ingen brygga ryms inom ${budget} dagar ${ar}.`;
+      rader.replaceChildren(...val.map((x) => {
+        const tr = document.createElement("tr");
+        for (const [v, n] of [[x.h], [x.ta], [x.k, 1], [x.s], [x.d, 1]]) { const td = document.createElement("td"); td.textContent = v; if (n) td.className = "al-tal"; tr.append(td); }
+        return tr;
+      }));
+    }
+    form.addEventListener("input", rakna);
+    rakna();
+  </script>
+
+  <h2 id="effektiva">Bryggorna som ger mest per semesterdag</h2>
+  <p class="al-spalt">Sorterat efter hur många lediga dagar varje uttagen semesterdag ger. En klämdag ger nästan alltid fyra dagar för en, och det slår allt annat i kvot. Den som hellre vill ha en lång ledighet än många korta bör titta på påsken och julen, där åtta till nio dagar kan ge drygt två veckor.</p>
+  {perAr.map(({ ar, bro }) => (
+    <>
+      <h3>{ar}</h3>
+      <div class="al-tabell-ram">
+        <table class="al-tabell">
+          <thead><tr><th>Helg</th><th>Ta ledigt</th><th class="al-tal">Semesterdagar</th><th>Ledig</th><th class="al-tal">Dagar i rad</th></tr></thead>
+          <tbody>{effektiva(bro).map((b) => <tr><td>{helgEtikett(b.helger)}</td><td>{tagna(b.ta)}</td><td class="al-tal">{b.k}</td><td>{spann(b.fran, b.till)}</td><td class="al-tal">{b.dagar}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </>
+  ))}
+  <p class="al-spalt">Alla bryggor för ett år, inte bara de fem effektivaste, står i årsuppslagen: {AR_SIDOR.map((a, i) => <>{i > 0 && " · "}<a href={`/${a}/#klamdagar`}>{a}</a></>)}.</p>
+
+  <h2 id="definition">Hur bryggorna räknas</h2>
+  <div class="al-spalt">
+    <p>För varje följd av en till nio arbetsdagar i rad räknar almanackan ut hur lång den sammanhängande ledigheten blir om just de dagarna tas lediga. Bara ledigheter som innehåller en röd dag eller afton på en vardag räknas, och för varje helg sparas den längsta ledigheten per antal semesterdagar.</p>
+    <p>Sedan rensas allt bort där den sista semesterdagen bara ger en dag till, för då är det vanlig semester och ingen brygga. Kvar blir också bara de bryggor där du får minst dubbelt så många lediga dagar som du tar ut. Arbetsveckan antas vara måndag–fredag med ledigt på röda dagar och de tre aftnarna; arbetar du skift eller helger gäller inte tabellerna.</p>
+  </div>
+
+  <p class="al-lag">Källor: semesterlagen (1977:480) 3 a §, 4 §, 12 § och 18 §, lag (1989:253) om allmänna helgdagar.</p>
+</Ram>

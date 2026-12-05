@@ -1,0 +1,68 @@
+---
+// Sajtens enda sidskal: head, sidhuvud med flikar, stig, sidfot och knappen "Närmaste apotek" (exakt en per sida).
+import "../styles/uppslag.css";
+import NarmasteApotek from "./NarmasteApotek.astro";
+import { SAJT_URL, SAJT_NAMN } from "../konfig.js";
+import { DATA_DATUM } from "../data.js";
+
+interface Props { titel: string; beskrivning: string; sokvag: string; stig?: { namn: string; href: string }[]; schema?: object[]; utanCanonical?: boolean }
+const { titel, beskrivning, sokvag, stig = [], schema = [], utanCanonical = false } = Astro.props;
+const canonical = new URL(sokvag, SAJT_URL).href;
+const FLIKAR = [
+  { namn: "Kedjor", href: "/kedjor/" },
+  { namn: "Tjänster", href: "/tjanster/" },
+  { namn: "Apotek i matbutiker", href: "/apotek-i-matbutiker/" },
+  { namn: "Om uppgifterna", href: "/om/" },
+];
+const aktiv = (href: string) => (sokvag === href || (href !== "/" && sokvag.startsWith(href)) ? "page" : undefined);
+const brodsmulor = stig.length ? [{
+  "@context": "https://schema.org", "@type": "BreadcrumbList",
+  itemListElement: [{ namn: "Start", href: "/" }, ...stig].map((s, i) => ({ "@type": "ListItem", position: i + 1, name: s.namn, item: new URL(s.href, SAJT_URL).href })),
+}] : [];
+const ld = [...brodsmulor, ...schema];
+---
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{titel}</title>
+  <meta name="description" content={beskrivning} />
+  {!utanCanonical && <link rel="canonical" href={canonical} />}
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#2a2e31" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content={titel} />
+  <meta property="og:description" content={beskrivning} />
+  <meta property="og:url" content={canonical} />
+  <meta property="og:locale" content="sv_SE" />
+  {ld.map((x) => <script type="application/ld+json" set:html={JSON.stringify(x)} />)}
+</head>
+<body>
+  <header class="uppslag-huvud">
+    <div class="spalt">
+      <a class="ordmarke" href="/">{SAJT_NAMN} <span>· apotekens register</span></a>
+      <nav class="flikar" aria-label="Huvudmeny">
+        {FLIKAR.map((f) => <a href={f.href} aria-current={aktiv(f.href)}>{f.namn}</a>)}
+      </nav>
+    </div>
+  </header>
+  <div class="salviarand"></div>
+  <main class="spalt">
+    {stig.length > 0 && (
+      <nav class="stig" aria-label="Du är här">
+        <a href="/">Start</a>{stig.map((s, i) => <> › {i === stig.length - 1 ? <span>{s.namn}</span> : <a href={s.href}>{s.namn}</a>}</>)}
+      </nav>
+    )}
+    <slot />
+  </main>
+  <footer class="uppslag-fot">
+    <div class="spalt">
+      <p>{SAJT_NAMN} är en oberoende sammanställning och hör inte till någon apotekskedja eller myndighet.
+        Registret bygger på Läkemedelsverkets förteckning över apotek med tillstånd, senast avstämd {DATA_DATUM}.</p>
+      <p><a href="/om/">Om uppgifterna och kontakt</a> · <a href="/integritet/">Integritet</a></p>
+    </div>
+  </footer>
+  <NarmasteApotek />
+</body>
+</html>

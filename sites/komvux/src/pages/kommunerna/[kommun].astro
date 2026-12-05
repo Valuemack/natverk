@@ -1,0 +1,156 @@
+---
+// Kommunsida – bara för kommuner som klarar regeln i grund.js (efterfrågan i Search Console och minst 10 skolenheter).
+// All text räknas fram ur kommunens egna data; meningarna byter form efter hur kommunen ligger mot riket.
+import Ram from "../../komponenter/Ram.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import { KOMMUNSIDOR, KOMMUNER, RIKET, STAT_AR, DATA_HAMTAD, NIVANAMN, HUVUDMAN, FOLKMANGD_AR, PER_TUSEN_RIKET, perTusen, tal, procent, dag, telHref, absolut } from "../../grund.js";
+
+export function getStaticPaths() {
+  return KOMMUNSIDOR.map((k) => ({ params: { kommun: k.slug }, props: { k } }));
+}
+const { k } = Astro.props;
+const kv = k.komvux, sf = k.sfi, rk = RIKET.komvux, rs = RIKET.sfi;
+const n = k.enheter.length;
+const lan = KOMMUNER.filter((x) => x.lan === k.lan);
+const lanRang = [...lan].sort((a, b) => b.enheter.length - a.enheter.length);
+const plats = lanRang.indexOf(k) + 1;
+const elever = kv ? kv.elever_gymnasial + kv.elever_grundlaggande : null;
+const tathet = perTusen(k);
+const rikesRang = kv ? [...KOMMUNER].filter((x) => x.komvux).sort((a, b) => b.komvux.elever_gymnasial - a.komvux.elever_gymnasial).indexOf(k) + 1 : null;
+
+// Jämförelse i procentenheter: skillnad under 2 räknas som "i nivå med".
+const jfr = (v, r, [over, under, lika]) => (v == null || r == null ? null : Math.abs(v - r) < 2 ? lika : v > r ? over : under);
+const pe = (v, r) => tal(Math.abs(v - r));
+
+const perNiva = Object.keys(NIVANAMN).map((nv) => ({ nv, antal: k.enheter.filter((e) => e.nivaer.includes(nv)).length })).filter((x) => x.antal > 0);
+const huvudmanTyper = Object.entries(k.enheter.reduce((m, e) => ({ ...m, [e.huvudmanstyp]: (m[e.huvudmanstyp] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]);
+const egna = k.enheter.filter((e) => e.huvudmanstyp === "kommunal");
+// Kommunens egen vuxenutbildning: den webbadress som flest kommunala enheter anger.
+const webbar = Object.entries(egna.filter((e) => e.webb).reduce((m, e) => ({ ...m, [e.webb]: (m[e.webb] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]);
+const kommunWebb = webbar[0]?.[0] ?? null;
+const medEntreprenad = k.enheter.filter((e) => e.anordnare.length > 0).length;
+const startar = k.enheter.map((e) => e.startar).filter(Boolean).sort();
+
+const titel = `Komvux i ${k.namn} – ${n} skolenheter och statistik ${STAT_AR}`;
+const beskrivning = `${n} skolenheter med komvux och sfi i ${k.namn}: adress, telefon, nivåer och anordnare. ${kv ? `${tal(elever, 0)} elever ${STAT_AR}, distans och sfi-resultat jämfört med riket.` : ""}`;
+const innehall = [
+  { id: "kort", namn: "Komvux i korthet" },
+  { id: "siffror", namn: `${k.namn} jämfört med riket` },
+  { id: "enheter", namn: "Skolenheterna" },
+  { id: "anordnare", namn: "Anordnare och huvudmän" },
+  { id: "lanet", namn: `Kommunerna i ${k.lan}` },
+  { id: "kallor", namn: "Källor" },
+];
+const smulor = [{ namn: "Start", href: "/" }, { namn: "Kommunerna", href: "/kommunerna/" }, { namn: k.namn, href: k.href }];
+---
+<Ram {titel} {beskrivning} {smulor} {innehall}
+  genvag={{ text: `${n} skolenheter i ${k.namn} – visa den som ligger närmast dig`, knapp: "Komvux nära mig" }}
+  jsonld={[{ "@context": "https://schema.org", "@type": "ItemList", name: `Skolenheter med komvux i ${k.namn}`, numberOfItems: n, itemListElement: k.enheter.map((e, i) => ({ "@type": "ListItem", position: i + 1, item: { "@type": "EducationalOrganization", name: e.namn, address: e.adress, telephone: e.telefon ?? undefined, url: e.webb ?? undefined } })) }]}>
+  <h1>Komvux i {k.namn}</h1>
+  <div class="hb-ingress" id="kort">
+    <p>Skolverkets register har <strong>{n} skolenheter</strong> med kommunal vuxenutbildning i {k.namn}{plats === 1 ? `, flest av alla kommuner i ${k.lan}` : `, och kommunen ligger på plats ${plats} av ${lan.length} i ${k.lan}`}. {egna.length === n ? `Alla drivs av kommunen själv.` : `${egna.length} av dem drivs av kommunen och ${n - egna.length === 1 ? "en av en annan huvudman" : `${n - egna.length} av andra huvudmän`}.`}</p>
+    {kv && <p>{STAT_AR} hade {k.namn} {tal(elever, 0)} komvuxelever{tathet && PER_TUSEN_RIKET ? <>, eller {tal(tathet)} per 1 000 invånare mot {tal(PER_TUSEN_RIKET)} i hela landet</> : null}. Räknat på gymnasial nivå är det den {["största", "näst största", "tredje största"][rikesRang - 1] ?? `${rikesRang}:e största`} kommunen i landet.</p>}
+    <p>Ansökan görs hos {k.namn}s vuxenutbildning{kommunWebb && <> (<a href={kommunWebb} rel="nofollow noopener">kommunens webbplats för vuxenutbildning</a>)</>}, även till kurserna hos de fristående anordnarna nedan. Reglerna för ansökan och urval står i <a href="/handbok/ansokan/">kapitlet om att söka</a>.</p>
+  </div>
+
+  {kv && (
+    <>
+      <h2 id="siffror">{k.namn} jämfört med riket</h2>
+      <div class="hb-tabell"><table>
+        <caption>Komvux och sfi {STAT_AR}</caption>
+        <thead><tr><th>Mått</th><th class="hb-tal">{k.namn}</th><th class="hb-tal">Riket</th></tr></thead>
+        <tbody>
+          <tr><td>Elever, gymnasial nivå</td><td class="hb-tal">{tal(kv.elever_gymnasial, 0)}</td><td class="hb-tal">{tal(rk.elever_gymnasial, 0)}</td></tr>
+          <tr><td>Elever, grundläggande nivå</td><td class="hb-tal">{tal(kv.elever_grundlaggande, 0)}</td><td class="hb-tal">{tal(rk.elever_grundlaggande, 0)}</td></tr>
+          <tr><td>Kvinnor, gymnasial nivå</td><td class="hb-tal">{procent(kv.andel_kvinnor_gymnasial)}</td><td class="hb-tal">{procent(rk.andel_kvinnor_gymnasial)}</td></tr>
+          <tr><td>Distans, gymnasial nivå</td><td class="hb-tal">{procent(kv.andel_distans_gymnasial)}</td><td class="hb-tal">{procent(rk.andel_distans_gymnasial)}</td></tr>
+          <tr><td>Distans, grundläggande nivå</td><td class="hb-tal">{procent(kv.andel_distans_grundlaggande)}</td><td class="hb-tal">{procent(rk.andel_distans_grundlaggande)}</td></tr>
+          <tr><td>Annan anordnare, gymnasial nivå</td><td class="hb-tal">{procent(kv.andel_annan_anordnare_gymnasial)}</td><td class="hb-tal">{procent(rk.andel_annan_anordnare_gymnasial)}</td></tr>
+          <tr><td>Annan anordnare, grundläggande nivå</td><td class="hb-tal">{procent(kv.andel_annan_anordnare_grundlaggande)}</td><td class="hb-tal">{procent(rk.andel_annan_anordnare_grundlaggande)}</td></tr>
+          <tr><td>Från annan kommun, gymnasial nivå</td><td class="hb-tal">{procent(kv.andel_fran_annan_kommun_gymnasial)}</td><td class="hb-tal">{procent(rk.andel_fran_annan_kommun_gymnasial)}</td></tr>
+          {sf && <>
+            <tr><td>Sfi-elever</td><td class="hb-tal">{tal(sf.elever, 0)}</td><td class="hb-tal">{tal(rs.elever, 0)}</td></tr>
+            <tr><td>Sfi, godkända av avslutade eller avbrutna kurser</td><td class="hb-tal">{procent(sf.andel_godkanda_av_avslutade_eller_avbrutna)}</td><td class="hb-tal">{procent(rs.andel_godkanda_av_avslutade_eller_avbrutna)}</td></tr>
+            <tr><td>Sfi, avbrutna kurser</td><td class="hb-tal">{procent(sf.andel_avbrutna)}</td><td class="hb-tal">{procent(rs.andel_avbrutna)}</td></tr>
+            <tr><td>Sfi på distans</td><td class="hb-tal">{procent(sf.andel_distans)}</td><td class="hb-tal">{procent(rs.andel_distans)}</td></tr>
+            <tr><td>Sfi hos annan anordnare</td><td class="hb-tal">{procent(sf.andel_annan_anordnare)}</td><td class="hb-tal">{procent(rs.andel_annan_anordnare)}</td></tr>
+          </>}
+        </tbody>
+      </table></div>
+      <p>
+        {jfr(kv.andel_distans_gymnasial, rk.andel_distans_gymnasial, [
+          `Distans är vanligare här än i landet som helhet: ${procent(kv.andel_distans_gymnasial)} av eleverna på gymnasial nivå läste hemifrån, ${pe(kv.andel_distans_gymnasial, rk.andel_distans_gymnasial)} procentenheter över rikets ${procent(rk.andel_distans_gymnasial)}.`,
+          `I ${k.namn} läser de flesta på plats. Bara ${procent(kv.andel_distans_gymnasial)} av de gymnasiala eleverna studerade på distans, ${pe(kv.andel_distans_gymnasial, rk.andel_distans_gymnasial)} procentenheter under rikets ${procent(rk.andel_distans_gymnasial)}.`,
+          `Andelen distanselever på gymnasial nivå, ${procent(kv.andel_distans_gymnasial)}, ligger nära rikets ${procent(rk.andel_distans_gymnasial)}.`,
+        ])}{" "}
+        {jfr(kv.andel_annan_anordnare_gymnasial, rk.andel_annan_anordnare_gymnasial, [
+          `Kommunen lägger ut mer av undervisningen än genomsnittet, och ${procent(kv.andel_annan_anordnare_gymnasial)} av eleverna på gymnasial nivå hade en annan anordnare än kommunen.`,
+          `Kommunens egna skolor tar en större del än i riket; ${procent(kv.andel_annan_anordnare_gymnasial)} av de gymnasiala eleverna gick hos en annan anordnare mot ${procent(rk.andel_annan_anordnare_gymnasial)} nationellt.`,
+          `Hos andra anordnare än kommunen läste ${procent(kv.andel_annan_anordnare_gymnasial)} av de gymnasiala eleverna, ungefär som i riket.`,
+        ])}{" "}
+        {jfr(kv.andel_fran_annan_kommun_gymnasial, rk.andel_fran_annan_kommun_gymnasial, [
+          `Många kommer utifrån: ${procent(kv.andel_fran_annan_kommun_gymnasial)} av eleverna på gymnasial nivå kom från en annan kommun.`,
+          `Färre än i snitt kom från andra kommuner: ${procent(kv.andel_fran_annan_kommun_gymnasial)} av de gymnasiala eleverna, mot ${procent(rk.andel_fran_annan_kommun_gymnasial)} i riket.`,
+          `Från andra kommuner kom ${procent(kv.andel_fran_annan_kommun_gymnasial)} av de gymnasiala eleverna, nära snittet.`,
+        ])}
+      </p>
+      {sf && <p>
+        {k.namn} hade {tal(sf.elever, 0)} elever i sfi {STAT_AR}.{" "}
+        {jfr(sf.andel_godkanda_av_avslutade_eller_avbrutna, rs.andel_godkanda_av_avslutade_eller_avbrutna, [
+          `Resultaten var bättre än i riket: ${procent(sf.andel_godkanda_av_avslutade_eller_avbrutna)} av kurserna som avslutades eller avbröts slutade med godkänt, mot ${procent(rs.andel_godkanda_av_avslutade_eller_avbrutna)}.`,
+          `Andelen godkända, ${procent(sf.andel_godkanda_av_avslutade_eller_avbrutna)}, var ${pe(sf.andel_godkanda_av_avslutade_eller_avbrutna, rs.andel_godkanda_av_avslutade_eller_avbrutna)} procentenheter lägre än rikets, och ${procent(sf.andel_avbrutna)} av kurserna avbröts.`,
+          `Med ${procent(sf.andel_godkanda_av_avslutade_eller_avbrutna)} godkända låg kommunen i nivå med riket.`,
+        ])}{" "}
+        Jämförelsen med alla andra kommuner finns i <a href="/handbok/sfi/#kommuner">sfi-kapitlet</a>.
+      </p>}
+      <p class="hb-kalla">Källa: Skolverkets kommunala jämförelsetal {STAT_AR}; elever per 1 000 invånare är räknat här med SCB:s folkmängd {FOLKMANGD_AR}.</p>
+    </>
+  )}
+
+  <h2 id="enheter">Skolenheterna i {k.namn}</h2>
+  <p>
+    {perNiva.map((x, i) => <>{i > 0 && (i === perNiva.length - 1 ? " och " : ", ")}{x.antal} med {NIVANAMN[x.nv]}</>)}.
+    {startar.length > 0 && <> Den äldsta registreringen är från {startar[0]} och den senaste från {startar[startar.length - 1]}.</>}
+  </p>
+  <ul class="hb-enheter">
+    {k.enheter.map((e) => (
+      <li id={e.ankare}>
+        <h3>{e.namn}</h3>
+        <p>{e.adress}{e.nivaer.length > 0 && <> · {e.nivaer.map((x) => NIVANAMN[x]).join(", ")}</>}</p>
+        {(e.huvudman || e.skolnamn) && <p><small>{e.huvudman && <>Huvudman: {e.huvudman}</>}{e.skolnamn && <>{e.huvudman ? " · " : ""}Del av {e.skolnamn}</>}{e.startar && <> · i registret sedan {e.startar}</>} · skolenhetskod {e.skolenhetskod}</small></p>}
+        {e.anordnare.length > 0 && <p><small>På entreprenad: {e.anordnare.map((a) => `${a.anordnare}${a.nivaer?.length ? ` (${a.nivaer.map((x) => NIVANAMN[x] ?? x).join(", ")})` : ""}`).join("; ")}</small></p>}
+        <p class="hb-kontakt">{e.telefon && <a href={telHref(e.telefon)}>{e.telefon}</a>}{e.epost && <a href={`mailto:${e.epost}`}>{e.epost}</a>}{e.webb && <a href={e.webb} rel="nofollow noopener">Webbplats</a>}</p>
+      </li>
+    ))}
+  </ul>
+
+  <h2 id="anordnare">Anordnare och huvudmän</h2>
+  <p>
+    {huvudmanTyper.map(([t, a], i) => <>{i > 0 && (i === huvudmanTyper.length - 1 ? " och " : ", ")}{a} {a === 1 ? "enhet" : "enheter"} med {HUVUDMAN[t] ?? t} som huvudman</>)}.
+    {medEntreprenad > 0 ? <> Vid {medEntreprenad} av skolenheterna har kommunen dessutom avtal med {k.anordnare.length} {k.anordnare.length === 1 ? "anordnare" : "olika anordnare"} som undervisar på entreprenad:</> : <> Registret visar inga avtal om entreprenad i {k.namn}.</>}
+  </p>
+  {k.anordnare.length > 0 && (
+    <div class="hb-tabell"><table>
+      <caption>Avtal om entreprenad i {k.namn}</caption>
+      <thead><tr><th>Anordnare</th><th>Nivåer</th><th class="hb-tal">Skolenheter</th></tr></thead>
+      <tbody>{[...k.anordnare].sort((a, b) => b.enheter.length - a.enheter.length || a.anordnare.localeCompare(b.anordnare, "sv")).map((a) => <tr><td>{a.anordnare}</td><td>{(a.nivaer ?? []).map((x) => NIVANAMN[x] ?? x).join(", ")}</td><td class="hb-tal">{a.enheter.length}</td></tr>)}</tbody>
+    </table></div>
+  )}
+  {k.kurser && <p>I Skolverkets Utbildningsguide hade {k.namn} vid hämtningen {k.kurser.grundlaggande} kurstillfällen på grundläggande nivå, {k.kurser.gymnasial} på gymnasial nivå och {k.kurser.distans} på distans. Talen visar bara vad kommunen själv har publicerat där och går inte att jämföra mellan kommuner.</p>}
+
+  <h2 id="lanet">Kommunerna i {k.lan}</h2>
+  <p>Yrkesämnen får du läsa i en annan kommun inom samverkansområdet även om {k.namn} har samma utbildning (skollagen 20 kap. 19 d §). Vilka kommuner som ingår i samverkansområdet får du veta av kommunen. Tabellen visar utbudet i länets {lan.length} kommuner, med {k.namn} markerad.</p>
+  <div class="hb-tabell"><table>
+    <caption>{k.lan}, {STAT_AR}</caption>
+    <thead><tr><th>Kommun</th><th class="hb-tal">Skolenheter</th><th class="hb-tal">Gymnasial nivå</th><th class="hb-tal">Distans</th><th class="hb-tal">Från annan kommun</th></tr></thead>
+    <tbody>{lanRang.map((x) => <tr class={x === k ? "hb-markerad" : undefined}><td>{x === k ? <strong>{x.namn}</strong> : <a href={x.href}>{x.namn}</a>}</td><td class="hb-tal">{x.enheter.length}</td><td class="hb-tal">{tal(x.komvux?.elever_gymnasial, 0)}</td><td class="hb-tal">{procent(x.komvux?.andel_distans_gymnasial)}</td><td class="hb-tal">{procent(x.komvux?.andel_fran_annan_kommun_gymnasial)}</td></tr>)}</tbody>
+  </table></div>
+
+  <Kallor poster={[
+    { k: "register", om: `${n} skolenheter i ${k.namn} med adress, kontakt, nivåer, huvudman och avtal`, last: DATA_HAMTAD },
+    { k: "jamforelsetal", om: `elever, distans, anordnare och sfi i ${k.namn} och riket ${STAT_AR}`, last: DATA_HAMTAD },
+    { k: "planerade", om: `kurstillfällen som ${k.namn} publicerat i Utbildningsguiden`, last: DATA_HAMTAD },
+    { k: "scbFolk", om: `folkmängden i ${k.namn}` },
+    { k: "skollagen", om: "rätten att läsa yrkesämnen i en annan kommun (20 kap. 19 d §)" },
+  ]} />
+</Ram>

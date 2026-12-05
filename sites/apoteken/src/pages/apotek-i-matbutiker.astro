@@ -1,0 +1,69 @@
+---
+// Hubb för den största sökklustret på den gamla domänen ("apotek ica maxi", "ica kvantum apotek" …):
+// alla apotek som ligger i en matbutik, per butikstyp och län, med register.
+import Uppslagssida from "../components/Uppslagssida.astro";
+import Register from "../components/Register.astro";
+import { APOTEK, MATBUTIK, LAN, LAGEN, kortLan, tal, procent, lista, raknaPer, DATA_DATUM } from "../data.js";
+import { KALLOR, LAST } from "../tjanster.js";
+
+const TYPER = LAGEN.filter((l) => l.mat).map((l) => ({ ...l, n: MATBUTIK.filter((e) => e.lage.id === l.id).length })).filter((t) => t.n > 0);
+const kedjor = raknaPer(MATBUTIK, "kedja");
+const hjartat = APOTEK.filter((e) => e.kedja === "Apotek Hjärtat").length;
+const perLan = LAN.map((l) => ({ l, per: TYPER.map((t) => MATBUTIK.filter((e) => e.lan === l && e.lage.id === t.id).length), tot: APOTEK.filter((e) => e.lan === l).length }))
+  .map((x) => ({ ...x, sum: x.per.reduce((a, b) => a + b, 0) }));
+const kommuner = [...new Set(MATBUTIK.map((e) => e.kommun))].map((k) => ({ k, mat: MATBUTIK.filter((e) => e.kommun === k).length, alla: APOTEK.filter((e) => e.kommun === k).length, lan: APOTEK.find((e) => e.kommun === k).lan }))
+  .sort((a, b) => a.k.localeCompare(b.k, "sv"));
+const endaApotek = kommuner.filter((x) => x.mat === x.alla);
+const flest = [...kommuner].sort((a, b) => b.mat - a.mat).slice(0, 5);
+const ar = raknaPer(MATBUTIK, "ar").sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+const ar2009_10 = MATBUTIK.filter((e) => e.ar && e.ar <= "2010").length;
+const maxi = TYPER.find((t) => t.id === "ica-maxi")?.n ?? 0;
+const kvantum = TYPER.find((t) => t.id === "ica-kvantum")?.n ?? 0;
+const superm = TYPER.find((t) => t.id === "ica-supermarket")?.n ?? 0;
+const lanUtanMaxi = perLan.filter((x) => x.per[0] === 0).map((x) => kortLan(x.l));
+---
+<Uppslagssida titel="Apotek på ICA Maxi, ICA Kvantum och i andra matbutiker" beskrivning={`${MATBUTIK.length} apotek ligger inne i en matbutik, ${maxi} av dem på ICA Maxi. Alla är Apotek Hjärtat. Se vilka butiker, per län och kommun, och vad apoteken erbjuder.`}
+  sokvag="/apotek-i-matbutiker/" stig={[{ namn: "Apotek i matbutiker", href: "/apotek-i-matbutiker/" }]}>
+  <h1>Apotek i matbutiker</h1>
+  <p class="stampel">Registret avstämt mot Läkemedelsverket {DATA_DATUM}. Butikstypen är utläst ur apotekets namn och adress.</p>
+  <p class="ingress"><strong>{MATBUTIK.length}</strong> av Sveriges {tal(APOTEK.length)} apotek ligger inne i en matbutik: {maxi} på ICA Maxi, {kvantum} på ICA Kvantum och {superm} på ICA Supermarket. {kedjor.length === 1 ? <>Samtliga drivs av {kedjor[0][0]}</> : <>Flest drivs av {kedjor[0][0]}</>}, och de utgör {procent(MATBUTIK.length, hjartat)} av den kedjans apotek.</p>
+
+  <h2 id="vad-skiljer">Vad som skiljer ett apotek i butiken</h2>
+  <p>Ett apotek inne i en ICA-butik är ett fullständigt öppenvårdsapotek med eget tillstånd från Läkemedelsverket och farmaceut på plats, som får sälja både receptbelagda och receptfria läkemedel. Det är något annat än butikens egen hylla med receptfria läkemedel, som bara får innehålla de läkemedel Läkemedelsverket godkänt för försäljning utanför apotek och där köparen måste vara 18 år. Skillnaden är beskriven i avsnittet om <a href="/tjanster/#receptfritt-utanfor-apotek">receptfritt utanför apotek</a>.</p>
+  <p>Eftersom apoteket har ett eget tillstånd kan öppettiderna skilja sig från butikens. Apotekets egna tider står på dess sida hos kedjan, som namnet i registret nedan länkar till.</p>
+
+  <h2 id="tjanster">Tjänster på apoteken i butikerna</h2>
+  <p>Apotek Hjärtat anger att vaccination (med Min Doktor), blodtrycksmätning (med vårdgivaren Friska), medicinsk öronhåltagning (med Blomdahl Medical) och uthyrning av bröstpump finns på flera av kedjans apotek, men inte vilka. Om ett apotek i en ICA-butik har en viss tjänst framgår alltså inte av kedjans tjänstesida, utan av apotekets egen sida eller genom att fråga där. Alla kedjornas tjänster finns i <a href="/tjanster/#jamforelse">jämförelsen av tjänster</a>.</p>
+  <p class="kalla">Källa: <a href={KALLOR["Apotek Hjärtat"]} rel="noopener">Apotek Hjärtats tjänstesida</a>, läst {LAST}.</p>
+
+  <h2 id="lan">Per län och butikstyp</h2>
+  <p>Apotek i matbutiker finns i {perLan.filter((x) => x.sum > 0).length} av {LAN.length} län. {lanUtanMaxi.length > 0 ? <>Inget apotek på ICA Maxi finns i {lista(lanUtanMaxi)}.</> : <>Alla län har minst ett apotek på ICA Maxi.</>} Störst andel av länets apotek har matbutikerna i {lista([...perLan].filter((x) => x.tot >= 10).sort((a, b) => b.sum / b.tot - a.sum / a.tot).slice(0, 3).map((x) => `${kortLan(x.l)} (${procent(x.sum, x.tot)})`))}.</p>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Län</th>{TYPER.map((t) => <th class="tal" scope="col">{t.namn}</th>)}<th class="tal" scope="col">Totalt i butik</th><th class="tal" scope="col">Alla apotek</th><th class="tal" scope="col">Andel</th></tr></thead>
+      <tbody>{perLan.map((x) => <tr><td>{x.l}</td>{x.per.map((n) => <td class="tal">{n}</td>)}<td class="tal">{x.sum}</td><td class="tal">{x.tot}</td><td class="tal">{procent(x.sum, x.tot)}</td></tr>)}</tbody>
+      <tfoot><tr><td>Hela landet</td>{TYPER.map((t) => <td class="tal">{t.n}</td>)}<td class="tal">{MATBUTIK.length}</td><td class="tal">{tal(APOTEK.length)}</td><td class="tal">{procent(MATBUTIK.length, APOTEK.length)}</td></tr></tfoot>
+    </table>
+  </div>
+
+  <h2 id="kommuner">Kommuner med apotek i matbutik</h2>
+  <p>{kommuner.length} kommuner har minst ett apotek i en matbutik. Flest har {lista(flest.map((x) => `${x.k} (${x.mat})`))}. {endaApotek.length === 1 ? <>I en kommun</> : <>I {endaApotek.length} kommuner</>} är apoteket i butiken det enda apoteket{endaApotek.length > 0 && endaApotek.length <= 12 ? <>: {lista(endaApotek.map((x) => x.k))}</> : ""}.</p>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Kommun</th><th scope="col">Län</th><th class="tal" scope="col">Apotek i butik</th><th class="tal" scope="col">Alla apotek i kommunen</th></tr></thead>
+      <tbody>{kommuner.map((x) => <tr><td>{x.k}</td><td>{x.lan}</td><td class="tal">{x.mat}</td><td class="tal">{x.alla}</td></tr>)}</tbody>
+    </table>
+  </div>
+
+  <h2 id="tillstand">När tillstånden började gälla</h2>
+  <p>{ar2009_10} av apoteken i butikerna har ett tillstånd som gäller från 2009 eller 2010. Årtalen visar när det nuvarande tillståndet började gälla, inte när apoteket flyttade in i butiken.</p>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">År</th>{ar.map(([a]) => <th class="tal" scope="col">{a}</th>)}</tr></thead>
+      <tbody><tr><th scope="row">Apotek</th>{ar.map(([, n]) => <td class="tal">{n}</td>)}</tr></tbody>
+    </table>
+  </div>
+
+  <h2 id="register">Alla apotek i matbutiker, ort för ort</h2>
+  <Register enheter={MATBUTIK} id="butik" />
+</Uppslagssida>

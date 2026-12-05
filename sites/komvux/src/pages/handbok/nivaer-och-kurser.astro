@@ -1,0 +1,141 @@
+---
+// Kapitel: vad komvux består av. Skollagen 20 kap. 2–4, 11 a §§, förordningen 2 kap. 2 och 25 §§, Utbildningsguiden
+// (anpassad utbildning). Data: Skolverkets jämförelsetal (distans) och Skolenhetsregistret (huvudmän, nivåer).
+import Ram from "../../komponenter/Ram.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import { ENHETER, KOMMUNER, LAN, RIKET, STAT_AR, DATA_HAMTAD, NIVANAMN, HUVUDMAN, FOLKMANGD_AR, PER_TUSEN_RIKET, tal, procent, dag, absolut } from "../../grund.js";
+import { KONTROLLERAD, POANG_VECKA, POANG_AR, veckorFor } from "../../fakta.js";
+
+const kv = RIKET.komvux;
+const antalNiva = Object.keys(NIVANAMN).map((n) => ({ n, namn: NIVANAMN[n], antal: ENHETER.filter((e) => e.nivaer.includes(n)).length }));
+const huvudman = Object.entries(ENHETER.reduce((m, e) => ({ ...m, [e.huvudmanstyp]: (m[e.huvudmanstyp] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]);
+const MIN = 200;
+const distans = KOMMUNER.filter((k) => k.komvux?.andel_distans_gymnasial != null && k.komvux.elever_gymnasial >= MIN);
+const mestDistans = [...distans].sort((a, b) => b.komvux.andel_distans_gymnasial - a.komvux.andel_distans_gymnasial).slice(0, 15);
+const minstDistans = [...distans].sort((a, b) => a.komvux.andel_distans_gymnasial - b.komvux.andel_distans_gymnasial).slice(0, 10);
+const lanDistans = LAN.map((l) => {
+  const k = l.kommuner.filter((x) => x.komvux?.elever_gymnasial != null && x.komvux.andel_distans_gymnasial != null);
+  const elever = k.reduce((a, x) => a + x.komvux.elever_gymnasial, 0);
+  const pa = k.reduce((a, x) => a + x.komvux.elever_gymnasial * x.komvux.andel_distans_gymnasial / 100, 0);
+  return { namn: l.namn, elever, andel: elever ? (pa / elever) * 100 : null, kommuner: k.length };
+}).filter((x) => x.elever > 0).sort((a, b) => b.andel - a.andel);
+// Elever per 1 000 invånare per län (bara kommuner med både elevtal och folkmängd).
+const lanTathet = LAN.map((l) => {
+  const k = l.kommuner.filter((x) => x.komvux?.elever_gymnasial != null && x.komvux?.elever_grundlaggande != null && x.folk);
+  const gy = k.reduce((a, x) => a + x.komvux.elever_gymnasial, 0), gr = k.reduce((a, x) => a + x.komvux.elever_grundlaggande, 0), folk = k.reduce((a, x) => a + x.folk, 0);
+  return { namn: l.namn, gy, gr, per: folk ? ((gy + gr) / folk) * 1000 : null };
+}).filter((x) => x.per != null).sort((a, b) => b.per - a.per);
+
+const innehall = [
+  { id: "kort", namn: "Det korta svaret" },
+  { id: "delar", namn: "Komvux fem delar" },
+  { id: "grundlaggande", namn: "Grundläggande nivå" },
+  { id: "gymnasial", namn: "Gymnasial nivå" },
+  { id: "anpassad", namn: "Anpassad utbildning" },
+  { id: "poang", namn: "Verksamhetspoäng och studietid" },
+  { id: "studieplan", namn: "Kartläggning och studieplan" },
+  { id: "lan", namn: "Hur vanligt komvux är i länen" },
+  { id: "distans", namn: "Distans eller på plats" },
+  { id: "distans-kommun", namn: "Distans per kommun och län" },
+  { id: "huvudman", namn: "Vem som driver skolorna" },
+  { id: "kallor", namn: "Källor" },
+];
+const smulor = [{ namn: "Start", href: "/" }, { namn: "Nivåer, kurser och studieformer", href: "/handbok/nivaer-och-kurser/" }];
+const titel = "Komvux nivåer och kurser – poäng, distans och anpassad";
+const beskrivning = `Komvux har fem delar: grundläggande, gymnasial, två anpassade nivåer och sfi. Så räknas verksamhetspoäng, och så stor andel läser på distans i varje kommun ${STAT_AR}.`;
+---
+<Ram {titel} {beskrivning} {smulor} {innehall} kapitel="Kapitel 1 · Grunderna" uppdaterad={KONTROLLERAD}
+  jsonld={[{ "@context": "https://schema.org", "@type": "Article", headline: titel, description: beskrivning, dateModified: KONTROLLERAD, inLanguage: "sv", mainEntityOfPage: absolut("/handbok/nivaer-och-kurser/") }]}>
+  <h1>Nivåer, kurser och studieformer på komvux</h1>
+  <p class="hb-ingress" id="kort">Komvux är kommunens skolform för vuxna och består enligt skollagen av <strong>fem delar</strong>: grundläggande nivå, gymnasial nivå, anpassad grundläggande nivå, anpassad gymnasial nivå och sfi. Omfattningen mäts i <strong>verksamhetspoäng</strong>, där {POANG_VECKA} poäng är en veckas heltidsstudier. {STAT_AR} läste {procent(kv.andel_distans_gymnasial)} av eleverna på gymnasial nivå på distans.</p>
+
+  <h2 id="delar">Komvux fem delar</h2>
+  <p>Skollagen säger att kommunerna ska tillhandahålla kommunal vuxenutbildning och räknar upp delarna i 20 kap. 3 §. Syftet för varje del står i 4 §, och målet för hela skolformen i 2 §: vuxna ska få stöd i sitt lärande, få en grund för fortsatta studier och bidra till kompetensförsörjningen i arbetslivet.</p>
+  <div class="hb-tabell"><table>
+    <caption>Delarna och hur många skolenheter som har dem</caption>
+    <thead><tr><th>Del</th><th>Motsvarar</th><th class="hb-tal">Skolenheter</th></tr></thead>
+    <tbody>
+      {antalNiva.map((x) => <tr><td>{x.namn.charAt(0).toUpperCase() + x.namn.slice(1)}</td><td>{({ "grundläggande": "Grundskolans ämnen", "gymnasial": "Gymnasieskolans ämnen och yrkespaket", "sfi": "Grundläggande svenska för den som har ett annat modersmål", "anpassad grundläggande": "Grundläggande nivå anpassad efter elevens förutsättningar", "anpassad gymnasial": "Gymnasial nivå anpassad efter elevens förutsättningar" })[x.n]}</td><td class="hb-tal">{x.antal}</td></tr>)}
+    </tbody>
+  </table></div>
+  <p class="hb-kalla">Källa: Skolverkets Skolenhetsregister, {ENHETER.length} skolenheter, hämtat {dag(DATA_HAMTAD)}. En skolenhet kan ha flera delar.</p>
+
+  <h2 id="grundlaggande">Grundläggande nivå</h2>
+  <p>Grundläggande nivå ger de kunskaper som grundskolan ger. Har du inte gått klart grundskolan, eller har du svaga betyg i något ämne, har du rätt att läsa här från andra kalenderhalvåret det år du fyller 20, om du bor i Sverige och kan tillgodogöra dig utbildningen (20 kap. 11 §). Rätten gäller också i en annan kommun om utbildningen finns där (11 b §).</p>
+  <p>Den som bor i landet ska kunna göra prövning i alla kurser som betygssätts (20 kap. 40 §), så kan du redan ett ämne går det att skaffa betyget utan att läsa hela kursen.</p>
+  <p>CSN ger studiemedel för grundskolenivå i 40 veckor om du har grundskoleutbildning och 80 veckor om du saknar den. Det står mer om det i <a href="/handbok/studiemedel/#veckor">kapitlet om studiemedel</a>.</p>
+
+  <h2 id="gymnasial">Gymnasial nivå</h2>
+  <p>På gymnasial nivå läser du gymnasieskolans ämnen. Du kan läsa ett enstaka ämne för att höja ett betyg, flera ämnen för att bli behörig till högskolan, en hel gymnasieexamen eller ett yrkespaket. Sedan 1 juli 2025 får du ämnesbetyg i stället för kursbetyg.</p>
+  <p>Gymnasial nivå är den del där urval förekommer. Läser du för grundläggande eller särskild behörighet har du rätt till platsen, men andra studier prövas mot urvalsordningen. Kapitlet om <a href="/handbok/behorighet/">behörighet och examen</a> visar vad som krävs för en examen, och <a href="/handbok/yrkesvux/">kapitlet om yrkesvux</a> visar paketen.</p>
+  <p>Gymnasial nivå är också klart störst. {STAT_AR} läste {tal(kv.elever_gymnasial, 0)} elever på gymnasial nivå och {tal(kv.elever_grundlaggande, 0)} på grundläggande nivå. På gymnasial nivå var {procent(kv.andel_kvinnor_gymnasial)} kvinnor.</p>
+
+  <h2 id="anpassad">Anpassad utbildning</h2>
+  <p>Anpassad utbildning är till för vuxna med en <strong>intellektuell funktionsnedsättning eller förvärvad hjärnskada</strong>. Den finns på grundläggande och gymnasial nivå. Enligt Skolverkets Utbildningsguide kan du börja från 1 juli det år du fyller 20, i vissa fall tidigare. Du ska bo i Sverige, sakna kunskaperna som utbildningen ger och ha förutsättningar att klara den. Rätten till anpassad utbildning på grundläggande nivå regleras i 20 kap. 11 a §, och för anpassad gymnasial nivå finns en egen urvalsordning i förordningen (3 kap. 8 §).</p>
+  <p>I registret har {antalNiva.find((x) => x.n === "anpassad grundläggande").antal} skolenheter anpassad grundläggande nivå och {antalNiva.find((x) => x.n === "anpassad gymnasial").antal} anpassad gymnasial nivå. Kommunlistan visar vilka enheter som anger den.</p>
+
+  <h2 id="poang">Verksamhetspoäng och studietid</h2>
+  <p>Förordningen om vuxenutbildning anger att {POANG_VECKA} verksamhetspoäng motsvarar en veckas heltidsstudier och att {POANG_AR} poäng motsvarar en årsstudieplats (2 kap. 2 §). På gymnasial nivå är en verksamhetspoäng lika med en gymnasiepoäng, så ett ämne på 100 poäng tar {veckorFor(100)} veckor på heltid.</p>
+  <div class="hb-tabell"><table>
+    <caption>Från poäng till veckor</caption>
+    <thead><tr><th class="hb-tal">Poäng</th><th class="hb-tal">Heltid (20/v)</th><th class="hb-tal">75 % (15/v)</th><th class="hb-tal">Halvtid (10/v)</th></tr></thead>
+    <tbody>{[100, 200, 400, 800, 1200, 1500, 2400].map((p) => <tr><td class="hb-tal">{tal(p, 0)}</td><td class="hb-tal">{veckorFor(p)}</td><td class="hb-tal">{veckorFor(p, 0.75)}</td><td class="hb-tal">{veckorFor(p, 0.5)}</td></tr>)}</tbody>
+  </table></div>
+  <p>Utbildningen ska enligt förordningen bedrivas kontinuerligt under hela året (2 kap. 25 §). Det betyder att en vecka på komvux kan ligga mitt i sommaren, och att studietiden i tabellen är kalenderveckor utan självklara lov. Hur kurserna läggs ut står i din individuella studieplan.</p>
+
+  <h2 id="studieplan">Kartläggning och studieplan</h2>
+  <p>Innan du börjar ska kommunen erbjuda en <strong>inledande kartläggning</strong> av vad du kan och vad du har gjort tidigare (skollagen 20 kap. 8 §). Kartläggningen är grunden för din <strong>individuella studieplan</strong>, som hemkommunen ansvarar för (20 kap. 8 a §). I planen står vilka ämnen och kurser du ska läsa, i vilken ordning och i vilken takt.</p>
+  <p>Planen följer med dig om en annan huvudman undervisar, och hemkommunen ska få veta när den ändras (förordningen 2 kap. 16 §). Den har också betydelse för urvalet: den som vill fullfölja en upprättad studieplan står först i förordningens urvalsordning. Att få en plan på plats tidigt gör det alltså lättare att få fortsätta.</p>
+
+  <h2 id="lan">Hur vanligt komvux är i länen</h2>
+  <p>Ett sätt att jämföra är antalet komvuxelever per 1 000 invånare. I riket var det {tal(PER_TUSEN_RIKET)} {STAT_AR}, räknat på elever på grundläggande och gymnasial nivå och folkmängden {FOLKMANGD_AR}.</p>
+  <div class="hb-tabell"><table>
+    <caption>Komvuxelever per län {STAT_AR}</caption>
+    <thead><tr><th>Län</th><th class="hb-tal">Gymnasial nivå</th><th class="hb-tal">Grundläggande nivå</th><th class="hb-tal">Per 1 000 invånare</th></tr></thead>
+    <tbody>{lanTathet.map((l) => <tr><td>{l.namn}</td><td class="hb-tal">{tal(l.gy, 0)}</td><td class="hb-tal">{tal(l.gr, 0)}</td><td class="hb-tal">{tal(l.per)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="hb-kalla">Källa: Skolverkets kommunala jämförelsetal {STAT_AR} och SCB:s folkmängd 31 december {FOLKMANGD_AR}; kvoten är räknad här. Elever räknas i kommunen där de läser, så län med stora skolorter får ett högre tal.</p>
+
+  <h2 id="distans">Distans eller på plats</h2>
+  <p>På distans läser du hemifrån i stället för i ett klassrum. Distanskurser söks på samma sätt som andra kurser, via hemkommunen, och det är kommunen som avgör vilka kurser den erbjuder på distans. Fråga om prov kräver att du kommer till skolan.</p>
+  <ul>
+    <li>Gymnasial nivå: {procent(kv.andel_distans_gymnasial)} av eleverna läste på distans {STAT_AR}.</li>
+    <li>Grundläggande nivå: {procent(kv.andel_distans_grundlaggande)}.</li>
+    <li>Sfi: {procent(RIKET.sfi.andel_distans)}.</li>
+  </ul>
+  <p>Skillnaden mellan nivåerna är stor. Mer än var tredje elev på gymnasial nivå läste på distans, men bara ungefär var tionde sfi-elev.</p>
+
+  <h2 id="distans-kommun">Distans per kommun och län</h2>
+  <p>Andelen distanselever skiljer sig mycket mellan kommunerna. Tabellerna gäller kommuner med minst {MIN} elever på gymnasial nivå {STAT_AR}.</p>
+  <div class="hb-tabell"><table>
+    <caption>Störst andel på distans, gymnasial nivå</caption>
+    <thead><tr><th>Kommun</th><th class="hb-tal">Distans</th><th class="hb-tal">Elever</th><th class="hb-tal">Hos annan anordnare</th></tr></thead>
+    <tbody>{mestDistans.map((k) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="hb-tal">{procent(k.komvux.andel_distans_gymnasial)}</td><td class="hb-tal">{tal(k.komvux.elever_gymnasial, 0)}</td><td class="hb-tal">{procent(k.komvux.andel_annan_anordnare_gymnasial)}</td></tr>)}</tbody>
+  </table></div>
+  <div class="hb-tabell"><table>
+    <caption>Minst andel på distans, gymnasial nivå</caption>
+    <thead><tr><th>Kommun</th><th class="hb-tal">Distans</th><th class="hb-tal">Elever</th><th class="hb-tal">Hos annan anordnare</th></tr></thead>
+    <tbody>{minstDistans.map((k) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="hb-tal">{procent(k.komvux.andel_distans_gymnasial)}</td><td class="hb-tal">{tal(k.komvux.elever_gymnasial, 0)}</td><td class="hb-tal">{procent(k.komvux.andel_annan_anordnare_gymnasial)}</td></tr>)}</tbody>
+  </table></div>
+  <div class="hb-tabell"><table>
+    <caption>Distans per län, gymnasial nivå (vägt efter antal elever)</caption>
+    <thead><tr><th>Län</th><th class="hb-tal">Distans</th><th class="hb-tal">Elever</th><th class="hb-tal">Kommuner med värden</th></tr></thead>
+    <tbody>{lanDistans.map((l) => <tr><td>{l.namn}</td><td class="hb-tal">{procent(l.andel)}</td><td class="hb-tal">{tal(l.elever, 0)}</td><td class="hb-tal">{l.kommuner}</td></tr>)}</tbody>
+  </table></div>
+  <p class="hb-kalla">Källa: Skolverkets kommunala jämförelsetal {STAT_AR}, hämtade {dag(DATA_HAMTAD)}. Länens andel är räknad här ur kommunernas andelar och elevantal.</p>
+
+  <h2 id="huvudman">Vem som driver skolorna</h2>
+  <p>Kommunen är alltid ansvarig för att det finns komvux, men själva skolenheterna kan ha olika huvudmän. Fördelningen i Skolverkets register:</p>
+  <ul>{huvudman.map(([typ, n]) => <li><strong>{HUVUDMAN[typ] ?? typ}:</strong> {n} skolenheter</li>)}</ul>
+  <p>Ett kommunalförbund är ett samarbete där flera kommuner driver vuxenutbildningen tillsammans. Dessutom köper många kommuner undervisning av företag och studieförbund på entreprenad. Det framgår inte alltid av skolans namn, men för varje skolenhet i <a href="/kommunerna/">kommunlistan</a> står vilka anordnare kommunen har avtal med.</p>
+
+  <Kallor poster={[
+    { k: "skollagen", om: "delar och syfte (20 kap. 2–4 §§), rätt till grundläggande och anpassad nivå (11, 11 a, 11 b §§), prövning (40 §)" },
+    { k: "forordningen", om: "verksamhetspoäng och årsstudieplats (2 kap. 2 §), utbildning hela året (2 kap. 25 §), urval anpassad gymnasial nivå (3 kap. 8 §)" },
+    { k: "anpassad", om: "målgrupp och ålder för anpassad utbildning" },
+    { k: "scbFolk", om: "folkmängd per kommun för elever per 1 000 invånare" },
+    { k: "csnVeckor", om: "veckor på grundskolenivå" },
+    { k: "jamforelsetal", om: `elever, distans och anordnare per kommun ${STAT_AR}`, last: "2026-11-19" },
+    { k: "register", om: "nivåer och huvudmän per skolenhet", last: "2026-11-19" },
+  ]} />
+</Ram>

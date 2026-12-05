@@ -1,0 +1,49 @@
+---
+// Tolv månader i rutnät med veckonummer. Röda dagar fyllda, aftnar ringade, klämdagar randiga,
+// flaggdagar understrukna. Söndagar (som också är allmänna helgdagar) i rött.
+import { manadsrutnat } from "../lib/almanacka.js";
+import { MAN, VD_KORT } from "../lib/form.js";
+import { BYGGDAG } from "../konfig.js";
+
+const { ar, rubrik = "h3" } = Astro.props;
+const H = rubrik;
+const kolumner = [1, 2, 3, 4, 5, 6, 0].map((i) => VD_KORT[i]);
+const klass = (d) => {
+  if (!d) return "";
+  const k = [];
+  const vd = d.datum.getUTCDay();
+  if (vd === 0) k.push("al-son");
+  if (vd === 6) k.push("al-lor");
+  if (d.status === "rod") k.push("al-rodd");
+  if (d.status === "afton") k.push("al-aftond");
+  if (d.klam) k.push("al-klamd");
+  if (d.flagg) k.push("al-flagg");
+  if (d.iso === BYGGDAG) k.push("al-idag");
+  return k.join(" ");
+};
+const titel = (d) => [d.helg, d.klam && "klämdag", d.flagg && `flaggdag: ${d.flagg}`].filter(Boolean).join(" · ") || undefined;
+---
+<div class="al-ar-rutnat">
+  {MAN.map((namn, m) => (
+    <section class="al-manad" aria-label={`${namn} ${ar}`}>
+      <H>{namn}</H>
+      <table>
+        <thead><tr><th scope="col" title="Veckonummer">v</th>{kolumner.map((k) => <th scope="col">{k}</th>)}</tr></thead>
+        <tbody>
+          {manadsrutnat(ar, m).map((v) => (
+            <tr>
+              <td class="al-v">{v.vecka}</td>
+              {v.dagar.map((d) => <td class={klass(d)} title={d ? titel(d) : undefined}>{d && <span>{d.datum.getUTCDate()}</span>}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  ))}
+</div>
+<ul class="al-forklaring">
+  <li><i class="al-f-rod"></i>röd dag enligt lag</li>
+  <li><i class="al-f-afton"></i>afton, ej röd dag</li>
+  <li><i class="al-f-klam"></i>klämdag</li>
+  <li><i class="al-f-flagg"></i>allmän flaggdag</li>
+</ul>

@@ -1,0 +1,41 @@
+---
+// Alfabetiskt register över apotek, ordnat efter ort, med en hoppmeny A–Ö.
+// Varje rad har apotekets slug som id, så att länkar (och knappen "Närmaste apotek") kan peka direkt på raden.
+import { tal } from "../data.js";
+interface Props { enheter: any[]; id: string; visaKedja?: boolean; visaLage?: boolean; visaBolag?: "alltid" | "avvikande" }
+const { enheter, id, visaKedja = false, visaLage = true, visaBolag = "avvikande" } = Astro.props;
+const grupper = [...enheter.reduce((m, e) => m.set(e.bokstav, [...(m.get(e.bokstav) ?? []), e]), new Map()).entries()]
+  .sort((a, b) => a[0].localeCompare(b[0], "sv"));
+const bolagText = (e) => (visaBolag === "alltid" || e.egetBolag ? e.tillstandshavare : "");
+---
+<ul class="alfabet" aria-label="Hoppa till ort på bokstav">
+  {grupper.map(([b, l]) => <li><a href={`#${id}-${b.toLowerCase()}`} title={`${l.length} apotek`}>{b}</a></li>)}
+</ul>
+{grupper.map(([b, l]) => (
+  <>
+    <h3 class="bokstav" id={`${id}-${b.toLowerCase()}`}>{b}</h3>
+    <div class="tabellram">
+      <table class="register">
+        <thead><tr>
+          <th scope="col">Ort</th><th scope="col">Apotek</th>{visaKedja && <th scope="col">Kedja</th>}<th scope="col">Adress</th>
+          <th scope="col">Kommun</th>{visaLage && <th scope="col">Läge</th>}<th scope="col">Tillståndshavare</th><th scope="col" class="tal">Tillstånd från</th>
+        </tr></thead>
+        <tbody>
+          {l.map((e) => (
+            <tr id={e.slug}>
+              <td>{e.ort}</td>
+              <td>{e.webb ? <a href={e.webb} rel="noopener">{e.namn}</a> : e.namn}</td>
+              {visaKedja && <td>{e.kedja}</td>}
+              <td>{[e.gatuadress, e.postnummer].filter(Boolean).join(", ")}</td>
+              <td>{e.kommun}</td>
+              {visaLage && <td>{e.lage?.namn ?? ""}</td>}
+              <td>{bolagText(e)}</td>
+              <td class="tal">{e.ar ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </>
+))}
+<p class="kalla">Källa: Läkemedelsverkets förteckning över apotek med tillstånd, {tal(enheter.length)} rader; namnet länkar till apotekets sida hos kedjan (öppettider och tjänster) och läget är utläst ur namn eller adress.</p>

@@ -1,4 +1,4 @@
-# apoteken.nu – datapipeline
+# Apotekens datapipeline (delas med jourapotek.se – ändra inte sökvägar eller format)
 
 Bygger `data/apotek.json` (alla öppenvårdsapotek med tillstånd från Läkemedelsverket) plus
 `data/kommuner.json` (290 kommuner), `data/rapport.json` (täckning, dubbletter, omatchade) och

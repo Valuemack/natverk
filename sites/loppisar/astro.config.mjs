@@ -1,16 +1,12 @@
 import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
-import unikaKlasser from "@natverk/core/unika-klasser.mjs";
+import { SAJT_URL } from "./src/sajt.js";
 
-// Skriver dist/_redirects (äkta 301 för borttagna sidor) efter varje bygge – även nattbyggets "npx astro build".
-const omdirigeringar = {
-  name: "loppisar-omdirigeringar",
-  hooks: { "astro:build:done": async () => (await import("./scripts/omdirigeringar.mjs")).skrivOmdirigeringar() },
-};
-
+// Adressen kommer från src/sajt.js (en enda konstant). Inga omdirigeringar: den gamla domänen svarar 410 och
+// pekas aldrig hit.
 export default defineConfig({
-  site: "https://loppisar.nu",
+  site: SAJT_URL,
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [unikaKlasser(), sitemap({ filter: (url) => !url.includes("/integritet/") && !url.includes("/datakallor/") }), omdirigeringar],
+  integrations: [sitemap({ filter: (url) => !url.includes("/integritet/") })],
 });

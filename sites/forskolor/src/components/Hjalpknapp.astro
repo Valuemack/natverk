@@ -1,0 +1,39 @@
+---
+// Klistrad hjälpknapp längst ned – sajtens enda CTA, en per sida.
+// Mål: hitta närmaste förskola (geo: platsen jämförs med /narmaste.json) eller ett ankare på sidan (href).
+// Kan stängas för resten av besöket. Fast position och reserverad marginal i body ⇒ inget layoutskift.
+const { text, href, geo = false, rad } = Astro.props;
+---
+<aside class="hjalpknapp" id="sticky-cta" aria-label="Genväg">
+  {rad && <span class="hjalpknapp-text">{rad}</span>}
+  {geo
+    ? <button type="button" class="knapp" data-narmast>{text}</button>
+    : <a class="knapp" href={href}>{text}</a>}
+  <button type="button" class="hjalpknapp-stang" aria-label="Stäng genvägen" data-stang>×</button>
+</aside>
+<script is:inline>
+(() => {
+  const ruta = document.getElementById("sticky-cta");
+  if (!ruta) return;
+  const gom = () => { ruta.hidden = true; document.body.classList.remove("med-hjalp"); };
+  try { if (sessionStorage.getItem("fsk-hjalp") === "av") return gom(); } catch {}
+  ruta.querySelector("[data-stang]").addEventListener("click", () => { gom(); try { sessionStorage.setItem("fsk-hjalp", "av"); } catch {} });
+  const knapp = ruta.querySelector("[data-narmast]");
+  if (!knapp) return;
+  if (!("geolocation" in navigator)) { knapp.replaceWith(Object.assign(document.createElement("a"), { className: "knapp", href: "/kommuner/", textContent: "Välj kommun" })); return; }
+  const grund = knapp.textContent;
+  const avstand = (a, b) => { const r = Math.PI / 180, x = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return Math.asin(Math.sqrt(x)); };
+  knapp.addEventListener("click", () => {
+    knapp.textContent = "Letar …";
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      try {
+        const d = await (await fetch("/narmaste.json")).json();
+        const jag = [pos.coords.latitude, pos.coords.longitude];
+        let bast = null, min = Infinity;
+        for (const [lat, lon, s, ankare] of d.f) { const v = avstand(jag, [lat, lon]); if (v < min) { min = v; bast = d.sidor[s] + "#f-" + ankare; } }
+        if (bast) location.href = bast; else knapp.textContent = grund;
+      } catch { knapp.textContent = grund; }
+    }, () => { knapp.textContent = "Platsen behövs – välj kommun i stället"; }, { timeout: 10000, maximumAge: 300000 });
+  });
+})();
+</script>

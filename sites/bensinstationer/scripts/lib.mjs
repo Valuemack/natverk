@@ -1,4 +1,4 @@
-// Gemensamma hjälpfunktioner för bensinstationer.nu-datapipelinen (beroendefri, Node 18+).
+// Gemensamma hjälpfunktioner för sites/bensinstationer-datapipelinen (beroendefri, Node 18+).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

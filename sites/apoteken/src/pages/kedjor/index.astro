@@ -1,0 +1,84 @@
+---
+// Hubb: jämförelse mellan kedjorna, kedjorna län för län, tillståndsår, de fristående apoteken (register)
+// och registrets poster utan disk (e-handel, dos, distans).
+import Uppslagssida from "../../components/Uppslagssida.astro";
+import Register from "../../components/Register.astro";
+import { KEDJOR, APOTEK, OVRIGA, UTAN_DISK, LAN, ENSAM_KEDJA, sammanfatta, kedjansApotek, kortLan, tal, procent, lista, raknaPer, DATA_DATUM } from "../../data.js";
+
+const alla = APOTEK.length;
+const rader = KEDJOR.map((k) => ({ k, s: sammanfatta(kedjansApotek(k.namn)), ensam: (ENSAM_KEDJA.get(k.namn) ?? []).length }));
+const ovr = sammanfatta(OVRIGA);
+const fyra = rader.reduce((t, r) => t + r.s.antal, 0);
+const lage = (s, ...namn) => s.perLage.filter(([n]) => namn.includes(n)).reduce((t, [, c]) => t + c, 0);
+const matris = LAN.map((l) => {
+  const i = APOTEK.filter((e) => e.lan === l);
+  return { l, per: KEDJOR.map((k) => i.filter((e) => e.kedja === k.namn).length), ovr: i.filter((e) => !KEDJOR.some((k) => k.namn === e.kedja)).length, tot: i.length };
+});
+const ledare = matris.map((m) => ({ ...m, top: KEDJOR[m.per.indexOf(Math.max(...m.per))].namn }));
+const ledarAntal = raknaPer(ledare, "top");
+const AR = [...new Set(APOTEK.map((e) => e.ar).filter(Boolean))].sort();
+const intervall = [["2009–2010", (a) => a <= "2010"], ["2011–2014", (a) => a >= "2011" && a <= "2014"], ["2015–2019", (a) => a >= "2015" && a <= "2019"], ["2020–2024", (a) => a >= "2020" && a <= "2024"], ["2025–2026", (a) => a >= "2025"]];
+const arRad = (enheter) => intervall.map(([, f]) => enheter.filter((e) => e.ar && f(e.ar)).length);
+const ovrBolag = raknaPer(OVRIGA, "tillstandshavare");
+const flerApotek = ovrBolag.filter(([, n]) => n > 1);
+const utanDiskTyp = raknaPer(UTAN_DISK, "typ");
+const utanDiskBolag = raknaPer(UTAN_DISK, "tillstandshavare");
+const nyaOvr = OVRIGA.filter((e) => e.ar >= "2022").length;
+---
+<Uppslagssida titel="Apotekskedjor i Sverige – jämförelse län för län" beskrivning={`Kronans Apotek, Apoteket, Apotek Hjärtat och DOZ Apotek driver ${procent(fyra, alla)} av Sveriges ${tal(alla)} apotek. Jämför kedjorna per län, se tillståndsår och alla fristående apotek.`}
+  sokvag="/kedjor/" stig={[{ namn: "Kedjor", href: "/kedjor/" }]}>
+  <h1>Apotekskedjorna jämförda</h1>
+  <p class="stampel">Underlag: Läkemedelsverkets förteckning över apotek med tillstånd, avstämd {DATA_DATUM}.</p>
+  <p class="ingress">Av Sveriges <strong>{tal(alla)}</strong> apotek med disk tillhör {tal(fyra)} någon av fyra kedjor. Kronans Apotek, Apotek Hjärtat och Apoteket är ungefär lika stora och finns i alla {LAN.length} län, DOZ Apotek är betydligt mindre. Bara {OVRIGA.length} apotek, {procent(OVRIGA.length, alla)}, står utanför de fyra.</p>
+
+  <h2 id="jamforelse">Kedjorna sida vid sida</h2>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Kedja</th><th class="tal" scope="col">Apotek</th><th class="tal" scope="col">Andel</th><th class="tal" scope="col">Kommuner</th><th class="tal" scope="col">Län</th><th class="tal" scope="col">Bolag</th><th class="tal" scope="col">Ensam i kommuner</th><th class="tal" scope="col">I matbutik</th><th class="tal" scope="col">Sjukhus</th><th class="tal" scope="col">Vårdcentral</th></tr></thead>
+      <tbody>
+        {rader.map(({ k, s, ensam }) => <tr><td><a href={`/kedjor/${k.slug}/`}>{k.namn}</a></td><td class="tal">{s.antal}</td><td class="tal">{procent(s.antal, alla)}</td><td class="tal">{s.kommuner}</td><td class="tal">{s.lan}</td><td class="tal">{s.bolag}</td><td class="tal">{ensam}</td><td class="tal">{lage(s, "ICA Maxi", "ICA Kvantum", "ICA Supermarket")}</td><td class="tal">{lage(s, "sjukhus")}</td><td class="tal">{lage(s, "vårdcentral")}</td></tr>)}
+        <tr><td><a href="#ovriga">Övriga apotek</a></td><td class="tal">{ovr.antal}</td><td class="tal">{procent(ovr.antal, alla)}</td><td class="tal">{ovr.kommuner}</td><td class="tal">{ovr.lan}</td><td class="tal">{ovr.bolag}</td><td class="tal">0</td><td class="tal">{lage(ovr, "ICA Maxi", "ICA Kvantum", "ICA Supermarket")}</td><td class="tal">{lage(ovr, "sjukhus")}</td><td class="tal">{lage(ovr, "vårdcentral")}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>”Bolag” är antalet tillståndshavare. Apoteket och DOZ Apotek har ett enda bolag bakom alla sina apotek, Apotek Hjärtat nästan bara ett, medan Kronans samlar {rader[0].s.bolag} bolag under samma namn. ”Ensam i kommuner” räknar kommuner där kedjan är den enda som har apotek; det gäller {[...ENSAM_KEDJA.values()].reduce((t, v) => t + v.length, 0)} av landets 290 kommuner. Läget (matbutik, sjukhus, vårdcentral) är utläst ur apotekets namn och adress och är därför ett minsta antal.</p>
+  <p>Kedjornas tjänster skiljer sig mer än deras storlek. Vilken kedja som erbjuder vaccination, blodtrycksmätning, öronhåltagning eller hjälp med inhalatorn står i <a href="/tjanster/">jämförelsen av apotekens tjänster</a>.</p>
+
+  <h2 id="lan">Kedjorna län för län</h2>
+  <p>Ingen kedja dominerar hela landet. Störst i flest län är {ledarAntal[0][0]} ({ledarAntal[0][1]} län), följt av {lista(ledarAntal.slice(1).map(([n, c]) => `${n} (${c})`))}. I {ledare.filter((m) => m.ovr > 0).length} län finns minst ett apotek utanför de fyra kedjorna, och {procent(matris.find((m) => m.l === "Stockholms län")?.ovr ?? 0, OVRIGA.length)} av dem ligger i Stockholms län.</p>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Län</th>{KEDJOR.map((k) => <th class="tal" scope="col">{k.namn}</th>)}<th class="tal" scope="col">Övriga</th><th class="tal" scope="col">Totalt</th><th scope="col">Flest</th></tr></thead>
+      <tbody>{ledare.map((m) => <tr><td>{m.l}</td>{m.per.map((n) => <td class="tal">{n}</td>)}<td class="tal">{m.ovr}</td><td class="tal">{m.tot}</td><td>{m.top}</td></tr>)}</tbody>
+      <tfoot><tr><td>Hela landet</td>{rader.map((r) => <td class="tal">{r.s.antal}</td>)}<td class="tal">{ovr.antal}</td><td class="tal">{tal(alla)}</td><td></td></tr></tfoot>
+    </table>
+  </div>
+
+  <h2 id="tillstand">När tillstånden började gälla</h2>
+  <p>Läkemedelsverket anger för varje apotek från vilket datum det nuvarande tillståndet gäller. Ett nytt datum kan betyda ett nytt apotek, men också att ett befintligt apotek har fått en ny tillståndshavare, så siffrorna visar när ägarbilden ändrades snarare än när dörrarna öppnade. Det äldsta tillståndet i registret är från {AR[0]}.</p>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Kedja</th>{intervall.map(([n]) => <th class="tal" scope="col">{n}</th>)}</tr></thead>
+      <tbody>
+        {rader.map(({ k }) => <tr><td>{k.namn}</td>{arRad(kedjansApotek(k.namn)).map((n) => <td class="tal">{n}</td>)}</tr>)}
+        <tr><td>Övriga</td>{arRad(OVRIGA).map((n) => <td class="tal">{n}</td>)}</tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Mönstren är olika för varje kedja. Apoteket har nästan alla sina tillstånd från de första åren, Kronans har två stora toppar ({rader[0].s.perAr.find(([a]) => a === "2013")?.[1] ?? 0} tillstånd från 2013 och {rader[0].s.perAr.find(([a]) => a === "2025")?.[1] ?? 0} från 2025) och Hjärtat har en topp 2015 med {rader[2].s.perAr.find(([a]) => a === "2015")?.[1] ?? 0} tillstånd. Bland de fristående apoteken är tillstånden yngre: {nyaOvr} av {OVRIGA.length} gäller från 2022 eller senare.</p>
+
+  <h2 id="ovriga">Fristående apotek och mindre aktörer</h2>
+  <p>{OVRIGA.length} apotek med disk hör inte till någon av de fyra kedjorna. De drivs av {ovrBolag.length} tillståndshavare, och de flesta bolag har bara ett apotek. {flerApotek.length > 0 && <>Med fler än ett apotek: {lista(flerApotek.map(([b, n]) => `${b} (${n})`))}.</>} Två av apoteken ligger i Costcos varuhus och ett heter Apotek Äpplet. De övriga apoteken finns i {ovr.kommuner} kommuner, tätast i {lista(raknaPer(OVRIGA, "kommun").slice(0, 3).map(([n, c]) => `${n} (${c})`))}.</p>
+  <p>För fristående apotek har vi färre uppgifter än för kedjorna: kedjornas apotekssök ger adress, koordinater och länk till varje apotek, medan de fristående bara finns i Läkemedelsverkets förteckning och i öppna kartdata. {OVRIGA.filter((e) => e.webb).length} av dem har en egen webbadress i vårt underlag.</p>
+  <Register enheter={OVRIGA} id="fri" visaKedja visaLage={false} visaBolag="alltid" />
+
+  <h2 id="utan-disk">Apotek utan disk</h2>
+  <p>Förteckningen innehåller också {UTAN_DISK.length} apotek som inte tar emot kunder vid en disk. {utanDiskTyp.map(([t, n]) => `${n} är markerade som ${t}`).join(", ")}. Flest sådana tillstånd har {lista(utanDiskBolag.slice(0, 3).map(([b, n]) => `${b} (${n})`))}. De räknas inte i kedjornas siffror ovan.</p>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Namn</th><th scope="col">Typ</th><th scope="col">Tillståndshavare</th><th scope="col">Ort</th><th class="tal" scope="col">Från</th></tr></thead>
+      <tbody>{UTAN_DISK.map((e) => <tr><td>{e.namn}</td><td>{e.typ}</td><td>{e.tillstandshavare}</td><td>{e.ort}</td><td class="tal">{e.ar ?? ""}</td></tr>)}</tbody>
+    </table>
+  </div>
+  <p class="kalla">Källa: Läkemedelsverkets förteckning över apotek med tillstånd; typen (e-handel, dos, distans eller ej öppet för allmänheten) är vår indelning utifrån apotekets namn och tillståndshavare.</p>
+</Uppslagssida>

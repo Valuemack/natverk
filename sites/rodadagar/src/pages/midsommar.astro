@@ -1,0 +1,115 @@
+---
+import Ram from "../komponenter/Ram.astro";
+import Remsa from "../komponenter/Remsa.astro";
+import { midsommar, arbetsdagarMellan } from "../lib/sasong.js";
+import { helgerAr, klamdagar, arbetsdagar } from "../lib/almanacka.js";
+import { VD } from "../lib/form.js";
+import { dm, spann, tagna, vecka, ord, lista } from "../lib/form.js";
+import { tillAr } from "../lib/fast.js";
+import { IDAG, AR_SIDOR, SAJTNAMN, absolut } from "../konfig.js";
+import { plusDagar, dagarMellan } from "@natverk/core/datum.js";
+
+const y = plusDagar(midsommar(IDAG.getUTCFullYear()).dagen, 1) >= IDAG ? IDAG.getUTCFullYear() : IDAG.getUTCFullYear() + 1;
+const m = midsommar(y);
+const ar3 = AR_SIDOR.map(midsommar);
+const lang = Array.from({ length: 2045 - 2024 + 1 }, (_, i) => midsommar(2024 + i));
+const vecka26 = Array.from({ length: 2060 - 2024 + 1 }, (_, i) => midsommar(2024 + i)).filter((x) => vecka(x.afton) !== 25).map((x) => x.y);
+const tidigaste = lang.filter((x) => x.afton.getUTCDate() === 19).map((x) => x.y);
+const senaste = lang.filter((x) => x.afton.getUTCDate() === 25).map((x) => x.y);
+const fore = m.bryggor.find((b) => b.k === 4);
+const sokvag = "/midsommar/";
+const hitta = (yy, id) => helgerAr(yy).find((h) => h.id === id).datum;
+const manMids = (x) => plusDagar(x.afton, -4);
+const upplagg = [
+  ["Fyra veckor från midsommarveckan", (x) => [manMids(x), plusDagar(manMids(x), 27)]],
+  ["Fyra veckor från veckan efter midsommar", (x) => [plusDagar(manMids(x), 7), plusDagar(manMids(x), 34)]],
+  ["Fem veckor från midsommarveckan", (x) => [manMids(x), plusDagar(manMids(x), 34)]],
+  ["Tre veckor från midsommarveckan", (x) => [manMids(x), plusDagar(manMids(x), 20)]],
+];
+---
+<Ram titel={`Midsommar ${y}: midsommarafton ${dm(m.afton)} – datum och regler`}
+  beskrivning={`Midsommarafton ${y} är fredag ${dm(m.afton)} och midsommardagen lördag ${dm(m.dagen)}. Datum ${AR_SIDOR[0]}–2045, vecka, vad som är röd dag och hur semestern räknas.`}
+  sokvag={sokvag} fast={tillAr(y)}
+  jsonld={[{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: SAJTNAMN, item: absolut("/") },
+    { "@type": "ListItem", position: 2, name: "Midsommar", item: absolut(sokvag) }] }]}>
+  <p class="al-overrad">Helg · juni</p>
+  <h1>Midsommar {y}</h1>
+  <div class="al-stor">
+    <div class="al-stor-dag">{m.afton.getUTCDate()}</div>
+    <div class="al-stor-text">Midsommarafton {y}<b>Fredag {dm(m.afton)}</b>vecka {vecka(m.afton)}</div>
+  </div>
+  <p class="al-ingress">Midsommarafton {y} infaller <strong>fredag {dm(m.afton)}</strong> och midsommardagen lördag {dm(m.dagen)}. Midsommardagen är röd dag, aftonen är det inte. Räknar du aftonen som ledig blir midsommar tre dagar, {spann(m.helg.fran, m.helg.till)}.</p>
+
+  <h2 id="datum">Midsommar {AR_SIDOR[0]}–{AR_SIDOR.at(-1)}</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>År</th><th>Midsommarafton</th><th>Midsommardagen</th><th class="al-tal">Vecka</th><th>Ledig helg</th></tr></thead>
+      <tbody>{ar3.map((x) => <tr class={x.y === y ? "al-rod" : ""}><td>{x.y}</td><td>fredag {dm(x.afton)}</td><td>lördag {dm(x.dagen)}</td><td class="al-tal">{vecka(x.afton)}</td><td>{spann(x.helg.fran, x.helg.till)}</td></tr>)}</tbody>
+    </table>
+  </div>
+
+  <h2 id="regeln">Regeln: lördagen mellan 20 och 26 juni</h2>
+  <div class="al-spalt">
+    <p>Helgdagslagen säger att midsommardagen är den lördag som infaller under tiden 20–26 juni. Det finns alltid exakt en sådan lördag, eftersom intervallet är sju dagar långt. Midsommarafton är fredagen före och hamnar därför alltid mellan 19 och 25 juni.</p>
+    <p>Regeln är inte gammal. Riksdagen beslutade 1952 att midsommardagen, och samtidigt alla helgons dag, skulle firas på en lördag, och det gäller sedan 1953. Den nuvarande helgdagslagen från 1989 tog över samma formulering.</p>
+    <p>Under perioden 2024–2045 infaller midsommarafton den 19 juni, det tidigaste möjliga datumet, {lista(tidigaste.map(String))}. Den 25 juni, det senaste, inträffar {lista(senaste.map(String))}.</p>
+  </div>
+
+  <h2 id="rod-dag">Är midsommarafton en röd dag?</h2>
+  <div class="al-spalt">
+    <p>Nej. Bara midsommardagen står i helgdagslagen. Midsommarafton finns i stället i semesterlagen, där den tillsammans med julafton och nyårsafton ska jämställas med söndag när semesterdagar räknas.</p>
+    <p>Det betyder att en semestervecka som innehåller midsommarafton bara kostar fyra semesterdagar. Lagen ger däremot ingen rätt att vara ledig på aftonen; det styrs av avtal. Almanackan räknar aftonen som ledig, eftersom det är det vanliga för den som arbetar måndag–fredag.</p>
+    <p>Midsommardagen är också allmän flaggdag. Eftersom den alltid är en lördag ger den aldrig en extra ledig vardag.</p>
+  </div>
+
+  <h2 id="vecka">Vilken vecka är midsommar?</h2>
+  <div class="al-spalt">
+    <p>Midsommar {y} ligger i vecka {vecka(m.afton)}. Nästan alltid är det vecka 25. Mellan 2024 och 2060 hamnar midsommarafton i vecka 26 bara {lista(vecka26.map(String))}. De åren har 53 veckor och midsommarafton på 25 juni, det senaste möjliga datumet.</p>
+  </div>
+
+  <h2 id="semester">Semester runt midsommar</h2>
+  {fore && <>
+    <p class="al-spalt">Med fyra semesterdagar i veckan före, {tagna(fore.ta)}, blir det {ord(fore.dagar)} lediga dagar i rad: {spann(fore.fran, fore.till)}.</p>
+    <Remsa fran={fore.fran} till={fore.till} ta={fore.ta} etikett={`Ledigt ${spann(fore.fran, fore.till)}`} />
+  </>}
+  <div class="al-spalt">
+    <p>Semesterlagen 12 § säger att den som inte har avtalat något annat har rätt till en ledighet på minst fyra veckor i följd under juni–augusti.</p>
+    <p>Börjar du fyra veckors semester måndagen i midsommarveckan går det åt 19 semesterdagar i stället för 20, eftersom midsommarafton räknas som söndag. Börjar du måndagen efter midsommar kostar samma fyra veckor 20 dagar, om ingen annan helgdag ligger i perioden. Av lagens 25 semesterdagar återstår då fem eller sex för resten av året.</p>
+  </div>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <caption>Sommarsemester: vad olika upplägg kostar</caption>
+      <thead><tr><th>Upplägg</th>{ar3.map((x) => <th>{x.y}</th>)}</tr></thead>
+      <tbody>
+        {upplagg.map(([namn, f]) => <tr><td>{namn}</td>{ar3.map((x) => { const [fran, till] = f(x); return <td>{spann(fran, till)}<br />{arbetsdagarMellan(fran, till).length} dagar</td>; })}</tr>)}
+      </tbody>
+    </table>
+  </div>
+  <p class="al-not">Varje period räknas måndag–söndag. Semesterdagar är arbetsdagar i perioden; midsommarafton och röda dagar på vardagar dras inte.</p>
+
+  <h2 id="juni">Juni: nationaldag, pingst och midsommar</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th></th>{ar3.map((x) => <th>{x.y}</th>)}</tr></thead>
+      <tbody>
+        <tr><td>Pingstdagen</td>{ar3.map((x) => { const d = hitta(x.y, "pingstdagen"); return <td>{VD[d.getUTCDay()]} {dm(d)}</td>; })}</tr>
+        <tr><td>Nationaldagen</td>{ar3.map((x) => { const d = hitta(x.y, "nationaldagen"); return <td>{VD[d.getUTCDay()]} {dm(d)}</td>; })}</tr>
+        <tr><td>Midsommarafton</td>{ar3.map((x) => <td>fredag {dm(x.afton)}</td>)}</tr>
+        <tr><td>Klämdagar i juni</td>{ar3.map((x) => { const k = klamdagar(x.y).filter((c) => c.datum.getUTCMonth() === 5); return <td>{k.length ? k.map((c) => `${VD[c.datum.getUTCDay()]} ${dm(c.datum)}`).join(", ") : "inga"}</td>; })}</tr>
+        <tr><td>Arbetsdagar i juni</td>{ar3.map((x) => <td>{arbetsdagar(x.y).manader[5].arbetsdagar}</td>)}</tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="al-spalt">I juni kan bara två röda dagar hamna på en vardag: nationaldagen den 6 juni och, de år påsken är mycket sen, Kristi himmelsfärdsdag (som senast kan bli 3 juni). Pingstdagen infaller i juni när påsken är sen men är alltid en söndag. Midsommarafton tar alltid en fredag.</p>
+
+  <h2 id="lang-tabell">Midsommar 2024–2045</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>År</th><th>Midsommarafton</th><th>Midsommardagen</th><th class="al-tal">Vecka</th></tr></thead>
+      <tbody>{lang.map((x) => <tr class={x.y === y ? "al-rod" : ""}><td>{x.y}</td><td>{dm(x.afton)}</td><td>{dm(x.dagen)}</td><td class="al-tal">{vecka(x.afton)}</td></tr>)}</tbody>
+    </table>
+  </div>
+
+  <p class="al-lag">Källor: lag (1989:253) om allmänna helgdagar 2 §, semesterlagen (1977:480) 3 a §, 4 § och 12 §, förordning (1982:270) om allmänna flaggdagar. Ändringen 1953: Library of Congress, "Midsommar becomes weekend holiday in Sweden in 1953" (2023). Hela årsuppslagen: {AR_SIDOR.map((a, i) => <>{i > 0 && " · "}<a href={`/${a}/`}>{a}</a></>)}.</p>
+</Ram>

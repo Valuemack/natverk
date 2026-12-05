@@ -1,0 +1,53 @@
+---
+// Egen punktkarta i SVG, ritad vid bygget: inga kartbilder, inget skript, ingen tredjepart. Varje prick är en
+// provpunkt (HaV:s koordinat), färgad efter senaste klassning. Läge "land": en bana per län och klass (litet),
+// länet är en länk. Läge "lan": en prick per badplats med länk till avsnittet längre ned på sidan.
+import { siffra } from "../lib/data.js";
+const { badplatser, lage = "lan", lan = [], kommuner = [], etikett } = Astro.props;
+const grupp = (b) => (["utm", "bra", "tfs", "dal"].includes(b.senasteKlass?.kod) ? b.senasteKlass.kod : "ovr");
+
+let bounds;
+if (lage === "land") bounds = { v: 10.9, o: 24.3, s: 55.25, n: 69.1 };
+else {
+  const la = badplatser.map((b) => b.lat), lo = badplatser.map((b) => b.lon);
+  const pad = 0.12;
+  bounds = { v: Math.min(...lo) - pad, o: Math.max(...lo) + pad, s: Math.min(...la) - pad / 2, n: Math.max(...la) + pad / 2 };
+}
+const kos = Math.cos((((bounds.n + bounds.s) / 2) * Math.PI) / 180);
+const bredGeo = (bounds.o - bounds.v) * kos, hojdGeo = bounds.n - bounds.s;
+const B = lage === "land" ? 360 : 640;
+let skala = B / bredGeo;
+if (hojdGeo * skala > 720) skala = 720 / hojdGeo;
+const W = Math.round(bredGeo * skala), H = Math.round(hojdGeo * skala);
+const x = (lon) => +(((lon - bounds.v) * kos) * skala).toFixed(1);
+const y = (lat) => +((bounds.n - lat) * skala).toFixed(1);
+
+const banor = lage === "land"
+  ? lan.map((l) => ({ l, delar: ["ovr", "dal", "tfs", "bra", "utm"].map((g) => ({ g, d: l.badplatser.filter((b) => grupp(b) === g).map((b) => `M${x(b.lon)} ${y(b.lat)}h0`).join("") })).filter((d) => d.d) }))
+  : [];
+// Kommunnamn vid medelpunkten av kommunens provpunkter, för att hitta på kartan utan kartbild.
+const etiketter = kommuner.map((k) => ({ namn: k.namn, x: x(k.badplatser.reduce((a, b) => a + b.lon, 0) / k.badplatser.length), y: y(k.badplatser.reduce((a, b) => a + b.lat, 0) / k.badplatser.length) - 9 }));
+const r = badplatser.length > 250 ? 3.2 : badplatser.length > 80 ? 4 : 5;
+const antal = { utm: 0, bra: 0, tfs: 0, dal: 0, ovr: 0 };
+for (const b of badplatser) antal[grupp(b)]++;
+const FORKLARING = [["utm", "Utmärkt"], ["bra", "Bra"], ["tfs", "Tillfredsställande"], ["dal", "Dålig"], ["ovr", "Utan klass"]];
+---
+<figure class="vk">
+  <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={etikett} class={`vk-yta vk-${lage}`}>
+    {lage === "land"
+      ? banor.map(({ l, delar }) => (
+          <a href={l.href} class="vk-lan"><title>{l.namn}: {l.badplatser.length} badplatser</title>
+            {delar.map((d) => <path d={d.d} class={`vk-p g-${d.g}`} />)}
+          </a>))
+      : [...badplatser].sort((a, b) => (grupp(a) === "ovr" ? -1 : 0) - (grupp(b) === "ovr" ? -1 : 0)).map((b) => (
+          <a href={`#${b.ankare}`}><title>{b.namn} ({b.kommun})</title>
+            <circle cx={x(b.lon)} cy={y(b.lat)} r={r} class={`vk-c g-${grupp(b)}`} />
+          </a>))}
+    {etiketter.map((e) => <text x={e.x} y={e.y} class="vk-t">{e.namn}</text>)}
+  </svg>
+  <figcaption>
+    <ul class="vk-fork">
+      {FORKLARING.filter(([g]) => antal[g]).map(([g, t]) => <li><i class={`vk-i g-${g}`}></i>{t}: {siffra(antal[g])}</li>)}
+    </ul>
+  </figcaption>
+</figure>

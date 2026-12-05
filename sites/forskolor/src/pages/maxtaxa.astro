@@ -1,177 +1,129 @@
 ---
-// Maxtaxa-guide och kalkylator: förskole- och fritidshemsavgiften efter maxtaxan, 2026 (från 1 juli) och 2027.
-// Utbyggd till långt format 2026-11-25 med Guide-mallen. Allt tidigare innehåll (kalkylator, tabell, förklaring,
-// största kommuner, FAQ) finns kvar. Fakta: förordning 2001:160 (t.o.m. SFS 2026:3), skollagen 8 kap. 16 och 20 §§,
-// Skolverket (Statsbidrag för maxtaxa 2026 och 2027, Avgifter). Granskad 2026-11-25.
-import Guide from "@natverk/core/Guide.astro";
-import { SITE, KAT, IDAG } from "../site.js";
-import { relaterade } from "../guider.js";
-import { MAXTAXA, AKTUELL as M, NASTA_AR, NASTA_PUBLICERAD, maxAvgift, avgift, gallerVid } from "../maxtaxa.js";
+import Ram from "../components/Ram.astro";
+import Faktakort from "../components/Faktakort.astro";
+import Fragedel from "../components/Fragedel.astro";
+import { tal, kr } from "../format.js";
+import {
+  AVGIFTSAR, GALLER_FRAN, FRIBELOPP, HOGSTA_GRUNDANDE, PROCENT, HOGSTA_AVGIFT, TAKINKOMST, avgiftFor,
+  SKOLVERKET_UPPDATERAD, KALLA_SKOLVERKET, KALLA_AVGIFTER, KALLA_FORORDNING, KALLA_SKOLLAG,
+} from "../avgift.js";
 
-const PUBLICERAD = "2026-11-23";
-const UPPDATERAD_INNEHALL = "2026-11-25";
-const kr = (n) => `${n.toLocaleString("sv-SE")} kr`;
-const pr = (x) => `${(x * 100).toLocaleString("sv-SE")} %`;
-const M26 = MAXTAXA.find((m) => m.id === "2026-07");
-const NU = gallerVid(IDAG);
-const tak = M.takEfterAvdrag + M.fribelopp;
-const ex = 40000;
-const okning = M.takEfterAvdrag - M26.takEfterAvdrag;
-const okningPct = (okning / M26.takEfterAvdrag) * 100;
-const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 8);
-// Exempel: hushållsinkomster före skatt per månad.
-const INKOMSTER = [15000, 25000, 35000, 45000, 55000, 65000];
-const exRader = INKOMSTER.map((i) => ({
-  i,
-  ett26: avgift(M26, i, "forskola", 1),
-  ett27: avgift(M, i, "forskola", 1),
-  tva27: avgift(M, i, "forskola", 1) + avgift(M, i, "forskola", 2),
-  fsk27: avgift(M, i, "forskola", 1) + avgift(M, i, "fritidshem", 2),
-}));
-const nivaData = JSON.stringify(MAXTAXA.map((m) => ({ id: m.id, rubrik: m.rubrik, fri: m.fribelopp, tak: m.takEfterAvdrag, forskola: m.forskola, fritidshem: m.fritidshem })));
-
-const avsnitt = [
-  { id: "maxtaxan-2027", rubrik: `Maxtaxan ${NASTA_AR}` },
-  { id: "kalkylator", rubrik: "Räkna ut din avgift" },
-  { id: "sa-fungerar", rubrik: "Så fungerar maxtaxan" },
-  { id: "fribelopp", rubrik: "Fribeloppet på 10 000 kronor" },
-  { id: "exempel", rubrik: "Exempel: vad betalar olika hushåll?" },
-  { id: "allman-forskola", rubrik: "Allmän förskola och lägre avgift" },
-  { id: "vad-ingar", rubrik: "Vad ingår i avgiften?" },
-  { id: "inkomsttaket", rubrik: "Så räknas inkomsttaket fram" },
-  { id: "kommuner", rubrik: "Förskolor i de största kommunerna" },
-];
-
-const fragor = [
-  { fraga: "Vad är maxtaxan för förskola?", svar: `Maxtaxan ${M.rubrik} är ${kr(maxAvgift(M, "forskola", 1))} i månaden för första barnet, ${kr(maxAvgift(M, "forskola", 2))} för andra och ${kr(maxAvgift(M, "forskola", 3))} för tredje barnet. Från fjärde barnet är förskolan avgiftsfri.` },
-  { fraga: `Vad blir maxtaxan ${NASTA_AR}?`, svar: NASTA_PUBLICERAD ? `Skolverket har fastställt att den högsta avgiftsgrundande inkomsten ${NASTA_AR} är ${kr(M.takEfterAvdrag)} i månaden. Det ger högst ${kr(maxAvgift(M, "forskola", 1))} för första barnet i förskolan från 1 januari ${NASTA_AR}, ${kr(maxAvgift(M, "forskola", 1) - maxAvgift(M26, "forskola", 1))} mer än hösten ${NASTA_AR - 1}.` : `Skolverket fastställer inkomsttaket för ${NASTA_AR} senast den 1 december ${NASTA_AR - 1}. Vi uppdaterar kalkylatorn så fort siffrorna är publicerade.` },
-  { fraga: "Hur räknas förskoleavgiften ut?", svar: `Avgiften är en procentsats av hushållets samlade inkomst före skatt per månad. Sedan 1 juli 2026 dras först ett fribelopp på ${kr(M.fribelopp)} av. Exempel: ${kr(ex)} i månaden ger (${ex.toLocaleString("sv-SE")} − ${M.fribelopp.toLocaleString("sv-SE")}) × 3 % = ${kr(avgift(M, ex, "forskola", 1))} för första barnet.` },
-  { fraga: "Vilket barn räknas som första barn?", svar: "Det yngsta barnet räknas alltid som barn 1, oavsett om det går i förskola eller fritidshem. Det äldre barnet får då den lägre procentsatsen." },
-  { fraga: "Vad är inkomsttaket?", svar: `Inkomsttaket ${M.rubrik} är ${kr(M.takEfterAvdrag)} i månaden efter fribeloppet (${kr(tak)} före). Har hushållet högre inkomst betalar ni ändå högst maxtaxan.` },
-  { fraga: "Får kommunen ta lägre avgift än maxtaxan?", svar: "Ja. Maxtaxan är ett tak. Kommunen får ta lägre avgifter, och flera har egna trappor för låga inkomster. Kontrollera alltid din kommuns taxa." },
-  { fraga: "Är allmän förskola gratis?", svar: "Från hösten det år barnet fyller tre år har barnet rätt till förskola 525 timmar per år, och avgiften får bara avse tiden därutöver. Går barnet mer tid räknar kommunen ned avgiften – hur mycket bestämmer kommunen." },
-  { fraga: "Får förskolan ta betalt för blöjor eller mat?", svar: "Betalar hushållet den högsta avgiften får förskolan inte ta ut något mer. Enligt förarbetena ska måltider alltid ingå i avgiften, och enligt en dom från Kammarrätten i Stockholm 2019 ska även blöjor ingå. Högsta förvaltningsdomstolen gav inte prövningstillstånd, så domen står fast i det målet, men en kammarrättsdom är inte prejudicerande." },
-];
-
-const titel = `Maxtaxa förskola ${NASTA_AR} – högst ${kr(maxAvgift(M, "forskola", 1))} i månaden`;
-const beskrivning = `Maxtaxan ${NASTA_AR}: högst ${kr(maxAvgift(M, "forskola", 1))}/mån för första barnet i förskolan och ${kr(maxAvgift(M, "fritidshem", 1))} för fritids. Räkna ut avgiften för syskon med fribeloppet på ${kr(M.fribelopp)}.`;
+const inkomster = [15000, 20000, 25000, 30000, 35000, 40000, 45000, 50000, 55000, 60000, TAKINKOMST];
+const rader = inkomster.map((i) => {
+  const a = [1, 2, 3].map((n) => avgiftFor(i, n));
+  return { inkomst: i, a, tva: a[0] + a[1], tre: a[0] + a[1] + a[2] };
+});
+const arsTak = HOGSTA_AVGIFT[0] * 12;
+// Räkneexempel – påhittade hushåll, avgifterna räknade med reglerna ovan.
+const exempel = [
+  { namn: "Ensamstående med ett barn", inkomst: 28000, barn: 1 },
+  { namn: "Sambor med två barn i förskola", inkomst: 52000, barn: 2 },
+  { namn: "Två föräldrar som tjänar över taket, tre barn", inkomst: 75000, barn: 3 },
+  { namn: "Förälder på deltid med fyra barn i förskola", inkomst: 24000, barn: 4 },
+].map((e) => { const per = [1, 2, 3, 4].slice(0, e.barn).map((n) => avgiftFor(e.inkomst, n)); return { ...e, per, summa: per.reduce((a, b) => a + b, 0) }; });
+const FRITIDSHEM = [1078, 539, 539];
 ---
-<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1={`Maxtaxa för förskola och fritidshem ${NASTA_AR}`}
-  svar={`Från 1 januari ${NASTA_AR} är maxtaxan <strong>${kr(maxAvgift(M, "forskola", 1))} i månaden</strong> för första barnet i förskolan och ${kr(maxAvgift(M, "fritidshem", 1))} för fritidshem. Avgiften är ${pr(M.forskola[0])} av hushållets inkomst före skatt, efter ett fribelopp på ${kr(M.fribelopp)}, och räknas på högst ${kr(M.takEfterAvdrag)}. Hösten ${NASTA_AR - 1} gäller ${kr(maxAvgift(M26, "forskola", 1))}.`}
-  smulor={[{ namn: "Start", href: "/" }, { namn: "Maxtaxa", href: "/maxtaxa/" }]}
-  publicerad={PUBLICERAD} uppdaterad={UPPDATERAD_INNEHALL} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
-  cta={{ huvud: { text: "Räkna ut din avgift", href: "#kalkylator" }, status: `Högst ${kr(maxAvgift(M, "forskola", 1))}/mån från 1 jan ${NASTA_AR}` }}
-  relaterat={[
-    ...relaterade("/allman-forskola/", "/forskoleplats/", "/forskoleklass/", "/pedagogisk-omsorg/"),
-    { namn: "Jämför kommuner", href: "/jamfor/", text: "Barngrupper och personal i alla kommuner" },
-  ]}
-  kallor={[
-    { namn: "Skolverket – Statsbidrag för maxtaxa 2027", url: "https://www.skolverket.se/styrning-och-ansvar/statsbidrag/hitta-statsbidrag/statsbidrag-for-maxtaxa-2027", text: "högsta avgiftsgrundande inkomst 53 920 kr och högsta avgifter 2027", datum: "2026-11-25" },
-    { namn: "Skolverket – Statsbidrag för maxtaxa 2026", url: "https://www.skolverket.se/styrning-och-ansvar/statsbidrag/hitta-statsbidrag/statsbidrag-for-maxtaxa-2026", text: "fribeloppet och avgifterna från 1 juli 2026", datum: "2026-11-25" },
-    { namn: "Förordning (2001:160) om statsbidrag till kommuner som tillämpar maxtaxa", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/forordning-2001160-om-statsbidrag-till-kommuner-som_sfs-2001-160/", text: "procentsatser, hushåll och avgiftsgrundande inkomst, ändrad t.o.m. SFS 2026:3", datum: "2026-11-25" },
-    { namn: "Skolverket – Avgifter", url: "https://www.skolverket.se/styrning-och-ansvar/regler-och-ansvar/ansvar-i-skolfragor/avgifter", text: "inga extra avgifter vid högsta avgift, måltider och blöjor ingår, gäller även fristående förskolor", datum: "2026-11-25" },
-    { namn: "Skollag (2010:800), 8 kap. 16 och 20 §§", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/skollag-2010800_sfs-2010-800/", text: "skäliga avgifter och avgiftsfria 525 timmar", datum: "2026-11-25" },
-  ]}>
+<Ram titel={`Maxtaxa ${AVGIFTSAR}: högst ${kr(HOGSTA_AVGIFT[0])} i månaden för förskola`}
+  beskrivning={`Maxtaxan för förskola ${AVGIFTSAR}: ${kr(HOGSTA_AVGIFT[0])}, ${kr(HOGSTA_AVGIFT[1])} och ${kr(HOGSTA_AVGIFT[2])} i månaden. Räkna ut er avgift och se hur inkomsten, fribeloppet och allmän förskola påverkar den.`}
+  stig={[{ namn: `Maxtaxa ${AVGIFTSAR}`, href: "/maxtaxa/" }]}
+  hjalp={{ text: "Räkna ut er avgift", href: "#raknare", rad: `Högst ${kr(HOGSTA_AVGIFT[0])}/mån från ${GALLER_FRAN}` }}>
+  <h1>Maxtaxa {AVGIFTSAR} för förskola</h1>
+  <div class="svarsruta">
+    <p class="ingress">Från {GALLER_FRAN} betalar ett hushåll högst {kr(HOGSTA_AVGIFT[0])} i månaden för det yngsta barnet i förskolan, {kr(HOGSTA_AVGIFT[1])} för det näst yngsta och {kr(HOGSTA_AVGIFT[2])} för det tredje. Det fjärde barnet och fler kostar ingenting.</p>
+    <p>Taket nås när hushållets inkomst före skatt är {kr(TAKINKOMST)} i månaden. Under det räknas avgiften som 3, 2 respektive 1 procent av inkomsten efter att de första {kr(FRIBELOPP)} har dragits bort. Nivåerna kommer från Skolverket, vars sida om maxtaxan uppdaterades senast {SKOLVERKET_UPPDATERAD}.</p>
+  </div>
 
-  <h2 id="maxtaxan-2027">Maxtaxan {NASTA_AR}</h2>
-  <p>Skolverket har publicerat att den högsta avgiftsgrundande inkomsten för {NASTA_AR} är <strong>{kr(M.takEfterAvdrag)} i månaden</strong>. Det är {kr(okning)} eller {okningPct.toLocaleString("sv-SE", { maximumFractionDigits: 1 })} procent mer än hösten {NASTA_AR - 1}. Beloppen gäller från 1 januari {NASTA_AR} (Skolverkets sida uppdaterad 23 november {NASTA_AR - 1}). Tabellen visar båda nivåerna. {NU.id === M26.id ? `Fram till 31 december ${NASTA_AR - 1} gäller den vänstra kolumnen.` : ""}</p>
-  <div class="tabell"><table>
-    <thead><tr><th></th><th class="num">1 juli–31 dec {NASTA_AR - 1}</th><th class="num">Från 1 jan {NASTA_AR}</th></tr></thead>
-    <tbody>
-      {[1, 2, 3].map((n) => <tr><th scope="row">Förskola, barn {n} ({pr(M.forskola[n - 1])})</th><td class="num">{kr(maxAvgift(M26, "forskola", n))}</td><td class="num">{kr(maxAvgift(M, "forskola", n))}</td></tr>)}
-      {[1, 2, 3].map((n) => <tr><th scope="row">Fritidshem, barn {n} ({pr(M.fritidshem[n - 1])})</th><td class="num">{kr(maxAvgift(M26, "fritidshem", n))}</td><td class="num">{kr(maxAvgift(M, "fritidshem", n))}</td></tr>)}
-      <tr><th scope="row">Barn 4 och fler</th><td class="num">0 kr</td><td class="num">0 kr</td></tr>
-      <tr><th scope="row">Högsta avgiftsgrundande inkomst</th><td class="num">{kr(M26.takEfterAvdrag)}</td><td class="num">{kr(M.takEfterAvdrag)}</td></tr>
-    </tbody>
-  </table></div>
-  <p class="kalla">Högsta avgift per månad. Procent av hushållets inkomst före skatt efter fribelopp {kr(M.fribelopp)}. Det yngsta barnet räknas som barn 1.</p>
-
-  <section class="sokverktyg" id="kalkylator" data-nivaer={nivaData}>
-    <h2>Räkna ut din avgift</h2>
-    <form class="sv-form" onsubmit="return false">
-      <label>Period
-        <select name="niva">{MAXTAXA.map((m) => <option value={m.id} selected={m.id === M.id}>{m.ar === 2026 ? "Hösten 2026" : `År ${m.ar}`}</option>)}</select>
-      </label>
-      <label>Hushållets inkomst före skatt per månad (kr)
-        <input type="number" inputmode="numeric" min="0" step="500" name="inkomst" value="40000" />
-      </label>
-      <fieldset class="mt-barn">
-        <legend>Barnen, yngsta först</legend>
-        {[1, 2, 3, 4].map((n) => (
-          <label>Barn {n}
-            <select name={`barn${n}`}>
-              <option value="">Inget barn</option>
-              <option value="forskola" selected={n === 1}>Förskola</option>
-              <option value="fritidshem">Fritidshem</option>
-            </select>
-          </label>
-        ))}
-      </fieldset>
-    </form>
-    <div class="mt-resultat" aria-live="polite"><p>Fyll i inkomsten ovan.</p></div>
-    <p class="kalla">Beräkningen följer maxtaxan. Din kommun kan ta lägre avgift – kontrollera kommunens taxa.</p>
-  </section>
-
-  <h2 id="sa-fungerar">Så fungerar maxtaxan</h2>
-  <p>Alla skattepliktiga inkomster i hushållet läggs ihop och räknas per månad. Med hushåll menas den som bor ihop med barnet – ensamstående, gifta eller sambor. Från 1 juli 2026 dras ett fribelopp på {kr(M.fribelopp)} av innan avgiften räknas ut, vilket sänker avgiften för alla hushåll och gör den avgiftsfri för den som tjänar högst {kr(M.fribelopp)} i månaden.</p>
-  <p>Kommunerna är inte tvungna att använda maxtaxan, men de får statsbidrag om de gör det, och enligt Skolverket tillämpar i dag alla kommuner den. Avgiften tas oftast ut tolv månader om året, även under sommaren.</p>
-  <h3>Vad räknas som inkomst?</h3>
-  <p>Enligt förordningen om maxtaxa räknas lön före skatt och andra skattepliktiga inkomster av tjänst, plus överskott av näringsverksamhet. Med makar jämställs sambor som har eller har haft gemensamt barn eller är folkbokförda på samma adress. Det är alltså hushållets samlade inkomst som gäller, även om bara en av de vuxna är förälder till barnet.</p>
-  <h3>Syskon</h3>
-  <p>Det yngsta barnet räknas alltid som barn 1 och får den högsta procentsatsen i sin verksamhetsform. Nästa barn får nästa lägre nivå. Från det fjärde barnet betalas ingen avgift alls. Har du ett barn i förskolan och ett på fritids betalar du 3 procent för förskolebarnet och 1 procent för fritidsbarnet.</p>
-
-  <h2 id="fribelopp">Fribeloppet på 10 000 kronor</h2>
-  <p>Från den 1 juli 2026 gäller en ändring i förordningen (SFS 2026:3) som innebär att den del av inkomsten som understiger 10 001 kronor inte längre räknas. Skolverket förklarar att 10 000 kronor därmed räknas av från alla hushålls avgiftsgrundande inkomst. Samtidigt höjdes anslaget till statsbidraget för maxtaxa med 1 miljard kronor för 2026, så att avgifterna kunde sänkas från hösten 2026.</p>
-  <p>För ett hushåll med en inkomst under taket blir avgiften för första barnet i förskolan 3 procent av 10 000 kronor, alltså <strong>300 kronor lägre i månaden</strong>, än om hela inkomsten hade räknats. För andra barnet är skillnaden 200 kronor och för tredje 100 kronor. Hushåll med en inkomst under 10 001 kronor betalar ingen avgift alls.</p>
-
-  <h2 id="exempel">Exempel: vad betalar olika hushåll?</h2>
-  <p>Tabellen visar den högsta avgiften per månad enligt maxtaxan för några hushållsinkomster före skatt. Din kommuns avgift kan vara lägre.</p>
-  <div class="tabell"><table>
-    <thead><tr><th class="num">Inkomst/mån</th><th class="num">1 barn, hösten 2026</th><th class="num">1 barn, 2027</th><th class="num">2 barn i förskola, 2027</th><th class="num">Förskola + fritids, 2027</th></tr></thead>
-    <tbody>{exRader.map((r) => <tr><td class="num">{kr(r.i)}</td><td class="num">{kr(r.ett26)}</td><td class="num">{kr(r.ett27)}</td><td class="num">{kr(r.tva27)}</td><td class="num">{kr(r.fsk27)}</td></tr>)}</tbody>
-  </table></div>
-  <p>Höjningen till {NASTA_AR} märks bara för hushåll som tjänar mer än inkomsttaket för hösten {NASTA_AR - 1}, alltså över {kr(M26.takEfterAvdrag + M26.fribelopp)} i månaden. För dem höjs avgiften för första barnet med {kr(maxAvgift(M, "forskola", 1) - maxAvgift(M26, "forskola", 1))} i månaden. För lägre inkomster är avgiften densamma, eftersom procentsatserna och fribeloppet inte ändras.</p>
-
-  <h2 id="allman-forskola">Allmän förskola och lägre avgift</h2>
-  <p>Från höstterminen det år barnet fyller tre år har barnet rätt till förskola minst <strong>525 timmar om året</strong>, och enligt skollagen (8 kap. 16 och 20 §§) får avgiften bara avse den tid som går utöver det. Det gäller både kommunala och fristående förskolor. Hur avgiften räknas ned bestämmer kommunen, så kontrollera din kommuns taxa. Läs mer på sidan om <a href="/allman-forskola/">allmän förskola och 15 timmar</a>.</p>
-  <p>För barn som går i förskolan för att de behöver särskilt stöd får avgiften bara avse tiden över 15 timmar i veckan.</p>
-
-  <h2 id="vad-ingar">Vad ingår i avgiften?</h2>
-  <p>Enligt Skolverket får inga ytterligare avgifter tas ut av ett hushåll som betalar den högsta tillåtna avgiften. Det gäller både kommunala och fristående förskolor och fritidshem.</p>
-  <ul>
-    <li><strong>Mat:</strong> enligt förarbetena ska måltider alltid ingå i förskoleavgiften.</li>
-    <li><strong>Blöjor:</strong> Kammarrätten i Stockholm slog 2019 fast att blöjor ska ingå i avgiften. Högsta förvaltningsdomstolen gav inte prövningstillstånd, så domen står fast i det prövade målet. Skolverket påpekar att en kammarrättsdom inte i sig är prejudicerande och att praxis kan variera mellan landets fyra kammarrätter.</li>
-    <li><strong>Pedagogisk omsorg och nattis:</strong> maxtaxan gäller även pedagogisk omsorg och omsorg på obekväm tid, enligt förordningens 1 §. Läs mer om <a href="/pedagogisk-omsorg/">pedagogisk omsorg och nattis</a>.</li>
+  <ul class="kortrad" aria-label={`Högsta avgift per månad ${AVGIFTSAR}`}>
+    <Faktakort etikett="Yngsta barnet" varde={kr(HOGSTA_AVGIFT[0])} jamfor={`${PROCENT[0]} % av inkomsten`} />
+    <Faktakort etikett="Näst yngsta" varde={kr(HOGSTA_AVGIFT[1])} jamfor={`${PROCENT[1]} % av inkomsten`} />
+    <Faktakort etikett="Tredje barnet" varde={kr(HOGSTA_AVGIFT[2])} jamfor={`${PROCENT[2]} % av inkomsten`} />
+    <Faktakort etikett="Fjärde och fler" varde="0 kr" jamfor="ingen avgift" />
   </ul>
 
-  <h2 id="inkomsttaket">Så räknas inkomsttaket fram</h2>
-  <p>Inkomsttaket följer inkomstutvecklingen i samhället. Enligt förordningens 5 § multipliceras ett bastal på 42 000 kronor med kvoten mellan årets inkomstindex och inkomstindex för 2014. Från 1 juli 2026 dras därefter fribeloppet på 10 000 kronor av. Skolverket ska meddela kommunerna det nya taket senast den 1 december året innan.</p>
-  <p>Högsta avgiftsgrundande inkomst = 42 000 × (inkomstindex för året ÷ inkomstindex för 2014) − 10 000.</p>
-  <p>För {NASTA_AR} ger det {kr(M.takEfterAvdrag)}. Inkomster över {kr(tak)} före fribeloppet påverkar därför inte avgiften.</p>
+  <Fragedel id="raknare" fraga="Hur mycket betalar vi?">
+    <form class="raknare" data-raknare onsubmit="return false">
+      <label for="inkomst">Hushållets sammanlagda inkomst före skatt, kronor i månaden</label>
+      <input id="inkomst" type="number" inputmode="numeric" min="0" step="100" value="40000" />
+      <label for="barn">Antal barn i förskola</label>
+      <select id="barn"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4 eller fler</option></select>
+      <output for="inkomst barn" aria-live="polite" data-svar></output>
+      <p class="not" data-delar></p>
+    </form>
+    <p>Räknaren följer maxtaxans regler som de står i förordningen. Kommunen får ta ut lägre avgift än taket, och den slutliga avgiften står på kommunens faktura.</p>
+  </Fragedel>
 
-  <h2 id="kommuner">Förskolor i de största kommunerna</h2>
-  <div class="kort">{storst.map((k) => <a href={k.href}><strong>Förskolor i {k.namn}</strong><small>{k.enheter.length} st</small></a>)}</div>
-  <p class="kalla">Källor: förordningen om statsbidrag för maxtaxa, regeringens beslut om fribelopp (januari 2026), Skolverkets beslut om inkomsttaket och kommunernas avgiftstabeller. Uppgifterna är inte personlig rådgivning – din kommun beslutar om den faktiska avgiften.</p>
+  <Fragedel id="tabell" fraga="Vad blir avgiften vid olika inkomster?">
+    <div class="tabellram">
+      <table>
+        <caption>Avgift per månad från {GALLER_FRAN}, kronor</caption>
+        <thead><tr><th class="tal">Inkomst före skatt</th><th class="tal">Barn 1</th><th class="tal">Barn 2</th><th class="tal">Barn 3</th><th class="tal">Två barn</th><th class="tal">Tre barn</th></tr></thead>
+        <tbody>{rader.map((r) => <tr><td class="tal">{tal(r.inkomst)}</td>{r.a.map((x) => <td class="tal">{tal(x)}</td>)}<td class="tal">{tal(r.tva)}</td><td class="tal">{tal(r.tre)}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <p>Beräknat av oss med procentsatserna och fribeloppet i förordningen (2001:160) och Skolverkets tak för {AVGIFTSAR}. Under {kr(FRIBELOPP)} i månaden blir avgiften noll. Med full avgift för ett barn betalar ett hushåll {kr(arsTak)} om året, om kommunen tar betalt alla tolv månader.</p>
+  </Fragedel>
 
-  <script is:inline slot="skript">
-    (() => {
-      const s = document.getElementById("kalkylator"); if (!s) return;
-      const nivaer = JSON.parse(s.dataset.nivaer);
-      const f = s.querySelector("form"), ut = s.querySelector(".mt-resultat");
-      const kr = (n) => `${Math.round(n).toLocaleString("sv-SE")} kr`;
-      const namn = { forskola: "förskola", fritidshem: "fritidshem" };
-      const rakna = () => {
-        const m = nivaer.find((x) => x.id === f.niva.value) ?? nivaer[nivaer.length - 1];
-        const ink = Math.max(0, +f.inkomst.value || 0);
-        const grund = Math.min(Math.max(0, ink - m.fri), m.tak);
-        const barn = [1, 2, 3, 4].map((n) => f[`barn${n}`].value).filter(Boolean);
-        if (!barn.length) { ut.innerHTML = "<p>Välj minst ett barn.</p>"; return; }
-        let sum = 0;
-        const rader = barn.map((typ, i) => { const a = i < 3 ? Math.round(grund * m[typ][i]) : 0; sum += a; return `<tr><th scope="row">Barn ${i + 1} (${namn[typ]})</th><td class="num">${kr(a)}</td></tr>`; });
-        ut.innerHTML = `<div class="tabell"><table><tbody>${rader.join("")}<tr><th scope="row">Totalt per månad</th><td class="num"><strong>${kr(sum)}</strong></td></tr><tr><th scope="row">Per år (12 mån)</th><td class="num">${kr(sum * 12)}</td></tr></tbody></table></div>`
-          + (ink > m.tak + m.fri ? `<p class="kalla">Inkomsten är över taket, så ni betalar maxtaxan.</p>` : "");
-      };
-      f.addEventListener("input", rakna); rakna();
-    })();
+  <Fragedel id="exempel" fraga="Hur blir det för en familj som vår?">
+    <div class="tabellram">
+      <table>
+        <caption>Räkneexempel {AVGIFTSAR}</caption>
+        <thead><tr><th>Hushåll</th><th class="tal">Inkomst före skatt</th><th>Avgift per barn</th><th class="tal">Totalt per månad</th></tr></thead>
+        <tbody>{exempel.map((e) => <tr><td>{e.namn}</td><td class="tal">{kr(e.inkomst)}</td><td>{e.per.map((v) => kr(v)).join(" + ")}</td><td class="tal">{kr(e.summa)}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <p>Hushållet som tjänar {kr(75000)} betalar samma som ett hushåll på {kr(TAKINKOMST)}, eftersom inkomsten över taket inte räknas. För hushållet med fyra barn är det fjärde barnet gratis, och de tre andra betalar procent av en inkomst som är {kr(24000 - FRIBELOPP)} efter fribeloppet.</p>
+  </Fragedel>
+
+  <Fragedel id="inkomst" fraga="Vilken inkomst räknas?">
+    <p>Avgiften utgår från hushållets avgiftsgrundande inkomst per månad (förordningen 5 §). Hit räknas lön före skatt och andra skattepliktiga inkomster av tjänst, till exempel föräldrapenning och sjukpenning, samt överskott i näringsverksamhet.</p>
+    <p>Hushållet är den ensamstående föräldern, eller makar, eller sambor som har gemensamma barn eller är folkbokförda på samma adress (4 §). Är ni sambo räknas alltså båda inkomsterna även om bara den ena är förälder till barnet.</p>
+    <p>Från 1 juli 2026 räknas inte den del av inkomsten som understiger 10 001 kronor (ändring genom SFS 2026:3). Inkomsten avrundas till närmaste tiotal kronor. Den högsta avgiftsgrundande inkomsten för {AVGIFTSAR} är {kr(HOGSTA_GRUNDANDE)}, och det är den som ger taket {kr(HOGSTA_AVGIFT[0])}.</p>
+  </Fragedel>
+
+  <Fragedel id="ordning" fraga="Vilket barn räknas som barn 1?">
+    <p>Det yngsta barnet räknas alltid som barn 1 och har den högsta avgiften. Nästa barn i åldersordning är barn 2 och så vidare (förordningen 3 §). När det yngsta barnet börjar förskolan kan alltså avgiften för ett äldre syskon bli lägre, eftersom det flyttar ned i ordningen.</p>
+    <p>Från och med det fjärde barnet betalar hushållet ingen avgift. Barn i fritidshem räknas med i samma förordning, men med andra procentsatser (2, 1 och 1 procent).</p>
+    <div class="tabellram">
+      <table>
+        <caption>Högsta avgift {AVGIFTSAR}, kr/mån</caption>
+        <thead><tr><th>Barn</th><th class="tal">Förskola</th><th class="tal">Fritidshem</th></tr></thead>
+        <tbody>{[0, 1, 2].map((i) => <tr><td>Barn {i + 1}</td><td class="tal">{tal(HOGSTA_AVGIFT[i])}</td><td class="tal">{tal(FRITIDSHEM[i])}</td></tr>)}<tr><td>Barn 4 och fler</td><td class="tal">0</td><td class="tal">0</td></tr></tbody>
+      </table>
+    </div>
+  </Fragedel>
+
+  <Fragedel id="tre-ar" fraga="Blir det billigare när barnet fyller tre?">
+    <p>Ja. Från höstterminen det år barnet fyller tre år avser avgiften bara tid utöver 525 timmar om året (skollagen 8 kap. 16 §, och 20 § för fristående förskolor). De timmarna är allmän förskola och avgiftsfria.</p>
+    <p>Hur mycket avgiften sjunker bestämmer kommunen, eftersom det beror på hur kommunen fördelar de avgiftsfria timmarna över året. Har barnet bara allmän förskola, utan något annat behov, blir det ingen avgift alls.</p>
+  </Fragedel>
+
+  <Fragedel id="fristaende" fraga="Gäller maxtaxan även fristående förskolor?">
+    <p>Skollagen säger att en fristående förskola inte får ta ut oskäligt höga avgifter (8 kap. 20 §). Maxtaxan i sig är en förordning om statsbidrag till kommuner, så det är kommunens avgifter den styr direkt. Fråga den fristående förskolan vilken avgift den tar och hur den räknas.</p>
+  </Fragedel>
+
+  <Fragedel id="nasta-ar" fraga="När kommer nästa års maxtaxa?">
+    <p>Skolverket ska senast den 1 december varje år ange den högsta avgiftsgrundande inkomsten och de högsta avgifterna för nästa år (förordningen 5 a §). Skolverkets sida med siffrorna för {AVGIFTSAR} uppdaterades senast {SKOLVERKET_UPPDATERAD}. Sidan uppdateras när Skolverket publicerar nivåerna för {AVGIFTSAR + 1}.</p>
+  </Fragedel>
+
+  <p class="kalla">Källor: <a href={KALLA_SKOLVERKET}>Skolverket, statsbidrag för maxtaxa {AVGIFTSAR}</a> (uppdaterad {SKOLVERKET_UPPDATERAD}); <a href={KALLA_AVGIFTER}>Skolverket, avgifter i förskola och fritidshem</a>; <a href={KALLA_FORORDNING}>förordning (2001:160) om statsbidrag till kommuner som tillämpar maxtaxa</a>, ändrad genom SFS 2026:3; <a href={KALLA_SKOLLAG}>skollagen 8 kap. 16 och 20 §§</a>.</p>
+
+  <script is:inline define:vars={{ FRIBELOPP, HOGSTA_GRUNDANDE, PROCENT, HOGSTA_AVGIFT }}>
+  (() => {
+    const f = document.querySelector("[data-raknare]");
+    if (!f) return;
+    const svar = f.querySelector("[data-svar]"), delar = f.querySelector("[data-delar]");
+    const krt = (v) => new Intl.NumberFormat("sv-SE").format(v) + " kr";
+    const rakna = () => {
+      const ink = Math.round((+f.inkomst.value || 0) / 10) * 10;
+      const grund = Math.min(Math.max(0, ink - FRIBELOPP), HOGSTA_GRUNDANDE);
+      const n = +f.barn.value;
+      const per = [0, 1, 2, 3].slice(0, n).map((i) => (i < 3 ? Math.min(Math.round(grund * PROCENT[i] / 100), HOGSTA_AVGIFT[i]) : 0));
+      const summa = per.reduce((a, b) => a + b, 0);
+      svar.textContent = `${krt(summa)} i månaden`;
+      delar.textContent = per.map((v, i) => `barn ${i + 1}${i === 3 ? " och fler" : ""}: ${krt(v)}`).join(" · ");
+    };
+    f.addEventListener("input", rakna);
+    rakna();
+  })();
   </script>
-</Guide>
+</Ram>

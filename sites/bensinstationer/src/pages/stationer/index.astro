@@ -1,0 +1,134 @@
+---
+// Stationskartan (i andra hand på sajten): alla stationer på en karta, kedjorna, och vad som säljs per län och kommun.
+// Stationerna har inga egna sidor; varje län har ett ankare (#stockholms-lan …) med en tabell per kommun.
+import Ram from "../../komponenter/Ram.astro";
+import Matare from "../../komponenter/Matare.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import { KEDJOR_LP, kedjans, tal, kr, pct, dag, heltal } from "../../data/priser.js";
+import { STATIONER, LAN, KEDJOR, TOTALT, ANTAL_KOMMUNER, EGENSKAPER, UPPDATERAD } from "../../data/stationer.js";
+import { och } from "../../data/ord.js";
+
+const n = TOTALT.n;
+const kandTyp = TOTALT.obemannade + TOTALT.bemannade + TOTALT.truck;
+const storaKedjor = KEDJOR.filter((k) => k.n >= 10);
+const utanKedja = STATIONER.filter((s) => !s.kedja).length;
+const medLp = STATIONER.filter((s) => KEDJOR_LP.some((c) => c.kedja === s.kedja)).length;
+const flestLan = [...LAN].sort((a, b) => b.n - a.n);
+const enda = LAN.flatMap((l) => l.kommuner.filter((k) => k.n === 1).map((k) => k.namn));
+const flestKommun = LAN.flatMap((l) => l.kommuner).sort((a, b) => b.n - a.n)[0];
+const obemAndelLan = [...LAN].map((l) => ({ ...l, a: l.obemannade / l.n })).sort((a, b) => b.a - a.a);
+const dygnObem = STATIONER.filter((s) => s.dygnet && s.typ === "obemannad").length;
+const dygnBem = STATIONER.filter((s) => s.dygnet && s.typ === "bemannad").length;
+const osmAndel =STATIONER.filter((s) => s.osm).length / n;
+
+const rutor = [
+  { etikett: "Stationer i registret", varde: heltal(n), not: `${ANTAL_KOMMUNER} kommuner` },
+  { etikett: "Obemannade", varde: heltal(TOTALT.obemannade), not: `${pct(TOTALT.obemannade / n)} av alla` },
+  { etikett: "Tanka dygnet runt", varde: heltal(TOTALT.dygnet), not: "enligt kedjan" },
+  { etikett: "E85", varde: heltal(TOTALT.e85), not: "stationer" },
+  { etikett: "HVO100", varde: heltal(TOTALT.hvo), not: "stationer" },
+  { etikett: "Laddning", varde: heltal(TOTALT.el), not: "stationer med laddare" },
+];
+
+const titel = `Bensinstationer på karta – ${heltal(n)} stationer per län och kedja`;
+const beskrivning = `Karta över ${heltal(n)} bensinstationer i Sverige med kedja och drivmedel. Antal per län och kommun, obemannade, E85, HVO100, fordonsgas och laddning.`;
+---
+<Ram titel={titel} beskrivning={beskrivning} sokvag="/stationer/" smula="Stationskartan" uppdaterad={UPPDATERAD}
+  snabbval={{ rad: `<b>${heltal(n)}</b> stationer i registret`, lank: { text: "Dagens priser", href: "/" } }}>
+  <div class="bp-rubrikrad">
+    <h1>Bensinstationerna på karta</h1>
+    <span class="bp-datum">Stationsregistret {UPPDATERAD ? dag(UPPDATERAD) : ""}</span>
+  </div>
+  <p class="bp-ingress">Registret har <strong class="bp-siffra">{heltal(n)}</strong> stationer i {ANTAL_KOMMUNER} kommuner. Knappen <em>Närmaste stationer</em> längst ned visar de tre som ligger närmast dig, och kartan visar alla på en gång.</p>
+
+  <Matare rutor={rutor} />
+
+  <section aria-labelledby="karta">
+    <h2 id="karta">Karta över alla stationer</h2>
+    <div class="bp-karta" id="stationskarta" role="region" aria-label="Karta över stationerna"><p>Kartan laddas när du skrollar hit. Utan JavaScript finns alla siffror i tabellerna nedan.</p></div>
+    <p class="bp-liten">Kartbilder © OpenStreetMap-bidragsgivare. Gul punkt = bemannad station, mörk = obemannad eller okänd typ. Klicka på en punkt för namn, adress och drivmedel.</p>
+  </section>
+  <script is:inline>
+  (() => {
+    const el = document.getElementById("stationskarta");
+    if (!el || !("IntersectionObserver" in window)) return;
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const rita = async () => {
+      const data = await (await fetch("/stationer.json")).json();
+      el.innerHTML = "";
+      const L = window.L;
+      const m = L.map(el, { preferCanvas: true, scrollWheelZoom: false }).setView([62.5, 16], 5);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(m);
+      for (const s of data) {
+        L.circleMarker([s[3], s[4]], { radius: 4, weight: 1, color: "#111214", fillColor: s[6] === "bemannad" ? "#ffd200" : "#3a3d44", fillOpacity: .9 })
+          .bindPopup(`<strong>${esc(s[0])}</strong><br>${esc(s[2])}${s[5] ? "<br>" + esc(s[5]) : ""}${s[6] ? "<br>" + esc(s[6]) : ""}`).addTo(m);
+      }
+    };
+    const ladda = () => {
+      const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(l);
+      const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"; s.onload = rita; document.head.appendChild(s);
+    };
+    const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); ladda(); } }, { rootMargin: "300px" });
+    o.observe(el);
+  })();
+  </script>
+
+  <section aria-labelledby="typer">
+    <h2 id="typer">Bemannade, obemannade och truckstationer</h2>
+    <div class="bp-text">
+      <p>Kedjorna anger själva om en station är bemannad. Av de {heltal(kandTyp)} stationer där typen är känd är {heltal(TOTALT.obemannade)} obemannade, {heltal(TOTALT.bemannade)} bemannade och {heltal(TOTALT.truck)} truckstationer för tunga fordon. För {heltal(n - kandTyp)} stationer saknas uppgiften, oftast för att stationen bara finns i kartdatan. Störst andel obemannade har {obemAndelLan[0].namn} ({pct(obemAndelLan[0].a)}) och minst {obemAndelLan.at(-1).namn} ({pct(obemAndelLan.at(-1).a)}).</p>
+      <p>{heltal(TOTALT.dygnet)} stationer går enligt kedjan att tanka vid dygnet runt med kort. Av dem är {heltal(dygnObem)} obemannade och {heltal(dygnBem)} bemannade, där pumparna alltså är öppna även när butiken har stängt. {heltal(TOTALT.obemannade - dygnObem)} obemannade stationer saknar uppgift om dygnet runt-tankning i källorna.</p>
+    </div>
+  </section>
+
+  <section class="bp-panel" aria-labelledby="kedjor">
+    <span class="bp-panelnamn">Kedjor med minst tio stationer</span>
+    <h2 id="kedjor">Kedjorna i registret</h2>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Kedja</th><th class="bp-tal">Stationer</th><th class="bp-tal">Obemannade</th><th class="bp-tal">E85</th><th class="bp-tal">HVO100</th><th class="bp-tal">Gas</th><th class="bp-tal">Listpris 95</th></tr></thead>
+        <tbody>{storaKedjor.map((k) => <tr><th scope="row">{k.namn}</th><td class="bp-tal">{k.n}</td><td class="bp-tal">{pct(k.obemannade / k.n)}</td><td class="bp-tal">{k.e85}</td><td class="bp-tal">{k.hvo}</td><td class="bp-tal">{k.gas}</td><td class="bp-tal">{kedjans(k.namn, "bensin95") ? tal(kedjans(k.namn, "bensin95").pris) : "–"}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      <p>Flest stationer har {och(storaKedjor.slice(0, 3).map((k) => `${k.namn} (${k.n})`))}. {heltal(utanKedja)} stationer har ingen kedja angiven i någon av källorna. Bara {och(KEDJOR_LP.map((c) => c.kedja))} publicerar listpriser, och deras stationer är {heltal(medLp)} av de {heltal(n)}, eller {pct(medLp / n)}. För övriga kedjor går det inte att visa något pris, eftersom de inte lägger ut priser på webben i en form vi kan läsa.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="lan">
+    <h2 id="lan">Stationer per län</h2>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Län</th><th class="bp-tal">Stationer</th><th class="bp-tal">Kommuner</th>{EGENSKAPER.map((e) => <th class="bp-tal">{e.namn}</th>)}</tr></thead>
+        <tbody>{LAN.map((l) => <tr><th scope="row"><a href={`#${l.id}`}>{l.namn}</a></th><td class="bp-tal">{l.n}</td><td class="bp-tal">{l.kommuner.length}</td>{EGENSKAPER.map((e) => <td class="bp-tal">{l[e.k]}</td>)}</tr>)}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      <p>{flestLan[0].namn} har flest stationer, {flestLan[0].n}, följt av {flestLan[1].namn} ({flestLan[1].n}) och {flestLan[2].namn} ({flestLan[2].n}). Kommunen med flest stationer är {flestKommun.namn} med {flestKommun.n}. {enda.length === 1 ? <>{enda[0]} är den enda kommunen med bara en station i registret.</> : <>I {enda.length} kommuner finns bara en enda station i registret.</>} Siffrorna per kommun står under varje län nedan.</p>
+    </div>
+    {LAN.map((l) => (
+      <details class="bp-fall" id={l.id}>
+        <summary>{l.namn}: {l.n} stationer i {l.kommuner.length === 1 ? "en kommun" : `${l.kommuner.length} kommuner`}</summary>
+        <div class="bp-tabellram">
+          <table class="bp-tabell">
+            <thead><tr><th>Kommun</th><th class="bp-tal">Stationer</th><th class="bp-tal">Obem.</th>{EGENSKAPER.map((e) => <th class="bp-tal">{e.namn}</th>)}<th>Största kedjor</th></tr></thead>
+            <tbody>{l.kommuner.map((k) => <tr><th scope="row">{k.namn}</th><td class="bp-tal">{k.n}</td><td class="bp-tal">{k.obemannade}</td>{EGENSKAPER.map((e) => <td class="bp-tal">{k[e.k]}</td>)}<td>{k.kedjor.slice(0, 3).map(([namn, x]) => `${namn} ${x}`).join(", ")}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </details>
+    ))}
+  </section>
+
+  <section aria-labelledby="kalla">
+    <h2 id="kalla">Hur registret byggs</h2>
+    <div class="bp-text">
+      <p>Registret bygger på kedjornas egna stationssök: Circle K (med Ingo), OKQ8 (med Tanka och IDS), Preem (med bland andra Såifa och TRB), St1, Qstar och Gulf. Stationer som saknas där, och uppgifter som kedjan inte anger, fylls på från OpenStreetMap. {pct(osmAndel)} av stationerna har någon uppgift från kartdatan. Stationerna har inga egna sidor här; adress och drivmedel för en enskild station visas på kartan och i snabbvalet.</p>
+    </div>
+  </section>
+
+  <Kallor kallor={[
+    { namn: "Kedjornas stationssök: Circle K, OKQ8, Preem, St1, Qstar, Gulf", vad: `senast uppdaterat ${UPPDATERAD ? dag(UPPDATERAD) : "–"}` },
+    { namn: "© OpenStreetMap-bidragsgivare, Open Database License (ODbL)", url: "https://www.openstreetmap.org/copyright", vad: "kompletterande stationer, lägen och drivmedel" },
+    { namn: "OKQ8, Circle K och Preem, listpriser för företag", vad: "listpris per kedja" },
+  ]} />
+</Ram>

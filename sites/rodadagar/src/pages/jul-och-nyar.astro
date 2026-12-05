@@ -1,0 +1,153 @@
+---
+import Ram from "../komponenter/Ram.astro";
+import Remsa from "../komponenter/Remsa.astro";
+import { julsasong, sistaFore, forstaEfter, arbetsdagarMellan } from "../lib/sasong.js";
+import { arbetsdagar } from "../lib/almanacka.js";
+import { plusDagar } from "@natverk/core/datum.js";
+import { dm, dma, vdm, spann, tagna, vecka, VD, versal, ord } from "../lib/form.js";
+import { tillAr } from "../lib/fast.js";
+import { flaggdagar } from "../lib/almanacka.js";
+import { IDAG, AR_SIDOR, SAJTNAMN, absolut } from "../konfig.js";
+import { datum, dagarMellan } from "@natverk/core/datum.js";
+
+// Säsongen som pågår eller kommer: fram till trettondagen räknas föregående års jul.
+const y = IDAG <= datum(IDAG.getUTCFullYear(), 1, 6) ? IDAG.getUTCFullYear() - 1 : IDAG.getUTCFullYear();
+const s = julsasong(y);
+const sasonger = AR_SIDOR.map(julsasong);
+const oversikt = Array.from({ length: 11 }, (_, i) => julsasong(y + i));
+const kvar = dagarMellan(IDAG, s.julafton);
+const vd = (d) => VD[d.getUTCDay()];
+const flagg = [...flaggdagar(y), ...flaggdagar(y + 1)].filter((f) => f.datum >= datum(y, 12, 1) && f.datum <= datum(y + 1, 1, 31));
+const tvaVeckor = s.julafton.getUTCDay() === 4; // exemplet nedan gäller jul på torsdag (2026)
+const rader = [
+  ["Drottningens födelsedag (flaggdag)", (j) => datum(j.y, 12, 23), "vardag"],
+  ["Julafton", (j) => j.julafton, "afton"],
+  ["Juldagen", (j) => j.juldagen, "rod"],
+  ["Annandag jul", (j) => j.annandag, "rod"],
+  ["Nyårsafton", (j) => j.nyarsafton, "afton"],
+  ["Nyårsdagen", (j) => j.nyarsdagen, "rod"],
+  ["Trettondedag jul", (j) => j.trettondag, "rod"],
+];
+const sokvag = "/jul-och-nyar/";
+---
+<Ram titel={`Jul och nyår ${y}–${y + 1}: röda dagar och mellandagar`}
+  beskrivning={`Julafton ${y} är en ${vd(s.julafton)}. Röda dagar, mellandagar, nyår och trettondedag ${y}–${y + 2}, med hur många semesterdagar som ger ledigt till trettondagen.`}
+  sokvag={sokvag} fast={tillAr(y + 1)}
+  jsonld={[{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: SAJTNAMN, item: absolut("/") },
+    { "@type": "ListItem", position: 2, name: "Jul och nyår", item: absolut(sokvag) }] }]}>
+  <p class="al-overrad">Helg · december–januari</p>
+  <h1>Jul och nyår {y}–{y + 1}</h1>
+  <div class="al-stor">
+    <div class="al-stor-dag">24</div>
+    <div class="al-stor-text">Julafton {y}<b>{versal(vd(s.julafton))} · vecka {vecka(s.julafton)}</b><span data-nedrakning={`${y}-12-24`}>{kvar > 0 ? `${kvar} dagar kvar räknat från ${dma(IDAG)}` : kvar === 0 ? "Idag" : ""}</span></div>
+  </div>
+  <p class="al-ingress">Julafton {y} infaller en <strong>{vd(s.julafton)}</strong>. Juldagen ({vd(s.juldagen)}) och annandag jul ({vd(s.annandag)}) är röda dagar, liksom nyårsdagen {vdm(s.nyarsdagen)} {y + 1} och trettondedag jul {vdm(s.trettondag)}. Utan semester blir julhelgen {ord(s.julhelg.dagar)} dagar lång och nyårshelgen {ord(s.nyarshelg.dagar)}.</p>
+
+  <h2 id="ledigt">Ledigt i jul {y}</h2>
+  <p class="al-spalt">Remsan visar dagarna från julhelgen till nyår. Röd kant är lediga dagar för den som har ledigt röda dagar och aftnar, prickat och rosa är de {ord(s.tillNyar.ta.length)} mellandagar du behöver ta för att vara ledig hela vägen: {tagna(s.tillNyar.ta)}. Då blir det {s.tillNyar.dagar} dagar i rad, {spann(s.tillNyar.fran, s.tillNyar.till)}.</p>
+  <Remsa fran={s.tillNyar.fran} till={s.tillNyar.till} ta={s.tillNyar.ta} etikett={`Ledigt ${spann(s.tillNyar.fran, s.tillNyar.till)}`} />
+  <p class="al-spalt">Vill du vara ledig ända till och med trettondedag jul krävs {ord(s.helaSpannet.ta.length)} semesterdagar ({tagna(s.helaSpannet.ta)}), och ledigheten blir {s.helaSpannet.dagar} dagar, {spann(s.helaSpannet.fran, s.helaSpannet.till)}.</p>
+
+  <h2 id="datum">Datum för jul och nyår {AR_SIDOR[0]}–{AR_SIDOR.at(-1) + 1}</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Dag</th>{sasonger.map((j) => <th>{j.y}/{String(j.y + 1).slice(2)}</th>)}</tr></thead>
+      <tbody>
+        {rader.map(([namn, f, typ]) => (
+          <tr class={typ === "rod" ? "al-rod" : typ === "afton" ? "al-afton" : ""}><td>{namn}</td>{sasonger.map((j) => <td>{vd(f(j))} {dm(f(j))}</td>)}</tr>
+        ))}
+        <tr><td>Mellandagar som är arbetsdagar</td>{sasonger.map((j) => <td>{j.mellan.length ? tagna(j.mellan) : "inga"}</td>)}</tr>
+        <tr><td>Veckonummer julafton / nyårsafton</td>{sasonger.map((j) => <td>v {vecka(j.julafton)} / v {vecka(j.nyarsafton)}</td>)}</tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="arbetsdagar">Sista och första arbetsdag</h2>
+  <p class="al-spalt">För den som arbetar måndag–fredag och är ledig röda dagar och aftnar. Datumen är de du behöver för att planera överlämningar, leveranser och sista dag på kontoret.</p>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th></th>{sasonger.map((j) => <th>{j.y}/{String(j.y + 1).slice(2)}</th>)}</tr></thead>
+      <tbody>
+        <tr><td>Sista arbetsdag före jul</td>{sasonger.map((j) => <td>{vd(sistaFore(j.julhelg.fran))} {dm(sistaFore(j.julhelg.fran))}</td>)}</tr>
+        <tr><td>Första arbetsdag efter julhelgen</td>{sasonger.map((j) => <td>{vd(forstaEfter(j.julhelg.till))} {dm(forstaEfter(j.julhelg.till))}</td>)}</tr>
+        <tr><td>Sista arbetsdag före nyår</td>{sasonger.map((j) => <td>{vd(sistaFore(j.nyarshelg.fran))} {dm(sistaFore(j.nyarshelg.fran))}</td>)}</tr>
+        <tr><td>Första arbetsdag på nya året</td>{sasonger.map((j) => <td>{vd(forstaEfter(j.nyarshelg.till))} {dm(forstaEfter(j.nyarshelg.till))}</td>)}</tr>
+        <tr><td>Första arbetsdag efter trettondagen</td>{sasonger.map((j) => <td>{vd(forstaEfter(j.trettondag))} {dm(forstaEfter(j.trettondag))}</td>)}</tr>
+        <tr><td>Arbetsdagar i december</td>{sasonger.map((j) => <td>{arbetsdagar(j.y).manader[11].arbetsdagar}</td>)}</tr>
+        <tr><td>Arbetsdagar i januari året efter</td>{sasonger.map((j) => <td>{arbetsdagar(j.y + 1).manader[0].arbetsdagar}</td>)}</tr>
+        <tr><td>Två veckor ledigt, måndag i julveckan–söndag veckan efter</td>{sasonger.map((j) => { const man = plusDagar(j.julafton, -((j.julafton.getUTCDay() + 6) % 7)); const slut = plusDagar(man, 13); return <td>{spann(man, slut)}: {arbetsdagarMellan(man, slut).length} semesterdagar</td>; })}</tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="al-spalt">Två hela veckor ledigt kostar normalt tio semesterdagar. Över jul och nyår blir det färre, eftersom röda dagar och aftnar på vardagar inte dras. {sasonger.map((j) => { const man = plusDagar(j.julafton, -((j.julafton.getUTCDay() + 6) % 7)); return { y: j.y, n: arbetsdagarMellan(man, plusDagar(man, 13)).length }; }).sort((a, b) => a.n - b.n).slice(0, 1).map((b) => <>Billigast av de tre säsongerna är {b.y}, med {ord(b.n)} dagar.</>)}</p>
+
+  <h2 id="ar-julafton-rod">Är julafton en röd dag?</h2>
+  <div class="al-spalt">
+    <p>Nej. Lagen om allmänna helgdagar räknar upp juldagen, annandag jul, nyårsdagen och trettondedag jul, men inte julafton eller nyårsafton. De två aftnarna är alltså vanliga vardagar i lagens mening när de inte råkar falla på en helg.</p>
+    <p>Aftnarna dyker i stället upp i semesterlagen. Enligt 3 a § ska midsommarafton, julafton och nyårsafton behandlas som söndagar när semesterdagar räknas. Den som har semester över jul drar därför inte någon semesterdag för julafton eller nyårsafton.</p>
+    {tvaVeckor && <p>Ett exempel med julen {y}: två hela kalenderveckor ledigt, måndag 21 december till söndag 3 januari, innehåller tio vardagar. Julafton, juldagen, nyårsafton och nyårsdagen ligger bland dem, så bara sex semesterdagar dras.</p>}
+    <p>Semesterlagen säger däremot ingenting om att man har rätt att vara ledig på aftnarna. Om du arbetar på julafton avgörs av anställningsavtalet och eventuellt kollektivavtal. Almanackan räknar aftnarna som lediga, eftersom det är så de flesta planerar.</p>
+  </div>
+
+  <h2 id="mellandagar">Mellandagarna</h2>
+  <div class="al-spalt">
+    <p>Mellandagarna är vardagarna mellan annandag jul och nyårsafton. De har ingen särskild ställning i någon lag, utan är vanliga arbetsdagar. Hur många de blir beror på veckodagarna: {sasonger.map((j, i) => <>{i > 0 && (i === sasonger.length - 1 ? " och " : ", ")}{ord(j.mellan.length)} {j.y}</>)}.</p>
+    <p>Det är de här dagarna som avgör hur dyr en lång julledighet blir. När julafton ligger på en tisdag eller onsdag räcker fyra semesterdagar för att vara ledig från julafton till trettondagen. Ligger den på en lördag, som 2033, krävs åtta.</p>
+  </div>
+
+  <h2 id="ar-for-ar">Julen år för år</h2>
+  <p class="al-spalt">Julafton flyttar en veckodag framåt varje år och två steg efter ett skottår. Därför varierar ledigheten mer än man tror. Tabellen visar elva säsonger framåt.</p>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Jul</th><th>Julafton</th><th class="al-tal">Julhelg utan semester</th><th class="al-tal">Mellandagar</th><th class="al-tal">Semesterdagar till trettondagen</th><th>Ledig då</th><th class="al-tal">Dagar</th></tr></thead>
+      <tbody>
+        {oversikt.map((j) => <tr><td>{j.y}</td><td>{vd(j.julafton)}</td><td class="al-tal">{j.julhelg.dagar}</td><td class="al-tal">{j.mellan.length}</td><td class="al-tal">{j.helaSpannet.ta.length}</td><td>{spann(j.helaSpannet.fran, j.helaSpannet.till)}</td><td class="al-tal">{j.helaSpannet.dagar}</td></tr>)}
+      </tbody>
+    </table>
+  </div>
+  <div class="al-spalt">
+    <p>Mönstret i tabellen: julafton på en måndag eller onsdag ger fem lediga dagar utan semester. På en torsdag eller söndag blir det fyra, och på en tisdag, fredag eller lördag bara tre. När julafton är en söndag börjar ledigheten redan lördagen den 23 december.</p>
+    <p>Kolumnen "semesterdagar till trettondagen" räknar alla arbetsdagar från julafton till och med 6 januari. Ledigheten kan bli längre än så om trettondagen ligger nära en helg, som när den är en lördag och söndagen efter också är ledig.</p>
+  </div>
+
+  <h2 id="bryggor">Bryggor över jul och nyår</h2>
+  {sasonger.map((j) => (
+    <>
+      <h3>Jul {j.y}</h3>
+      <div class="al-tabell-ram">
+        <table class="al-tabell">
+          <thead><tr><th>Ta ledigt</th><th class="al-tal">Semesterdagar</th><th>Ledig</th><th class="al-tal">Dagar i rad</th></tr></thead>
+          <tbody>{j.bryggor.map((b) => <tr><td>{tagna(b.ta)}</td><td class="al-tal">{b.k}</td><td>{spann(b.fran, b.till)}</td><td class="al-tal">{b.dagar}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </>
+  ))}
+  <p class="al-spalt">Bryggorna är de kombinationer där sista semesterdagen ger mer än en extra ledig dag. Fler kombinationer, även för resten av året, finns på sidan om <a href="/klamdagar/">klämdagar</a>.</p>
+
+  <h2 id="trettondagen">Trettondedag jul och tiden efter</h2>
+  <div class="al-spalt">
+    <p>Trettondedag jul den 6 januari är den sista röda dagen i julperioden. {y + 1} infaller den en {vd(s.trettondag)}{s.trettondag.getUTCDay() === 6 || s.trettondag.getUTCDay() === 0 ? ", och ger alltså ingen extra ledig vardag" : ""}. Tjugondedag Knut den 13 januari finns inte med i helgdagslagen och är en vanlig dag. Detsamma gäller lucia den 13 december.</p>
+  </div>
+
+  <h2 id="flaggdagar">Flaggdagar i december och januari</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Datum</th><th>Flaggdag</th></tr></thead>
+      <tbody>{flagg.map((f) => <tr><td>{vd(f.datum)} {dma(f.datum)}</td><td>{f.namn}</td></tr>)}</tbody>
+    </table>
+  </div>
+  <p class="al-spalt">Julafton och nyårsafton är inga flaggdagar, men dagen före julafton är det: den 23 december är drottning Silvias födelsedag.</p>
+
+  <p class="al-lag">Källor: lag (1989:253) om allmänna helgdagar 1–2 §§, semesterlagen (1977:480) 3 a §, förordning (1982:270) om allmänna flaggdagar. Hela årsuppslagen: {AR_SIDOR.map((a, i) => <>{i > 0 && " · "}<a href={`/${a}/`}>{a}</a></>)}.</p>
+  <script>
+    for (const el of document.querySelectorAll("[data-nedrakning]")) {
+      const mal = new Date(el.dataset.nedrakning + "T00:00:00");
+      const nu = new Date(); nu.setHours(0, 0, 0, 0);
+      const d = Math.round((mal - nu) / 864e5);
+      if (d > 0) el.textContent = d === 1 ? "1 dag kvar" : d + " dagar kvar";
+      else if (d === 0) el.textContent = "Idag";
+      else el.textContent = "";
+    }
+  </script>
+</Ram>

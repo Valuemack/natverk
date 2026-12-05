@@ -1,0 +1,130 @@
+---
+// Länssidan (hubb): kartan över länets provpunkter först, sedan säsonger, klassning, kommunerna och varje
+// badplats som avsnitt med ankare. Ingen badplats har egen URL vid lanseringen (se /om/#sidor).
+import Ram from "../../components/Ram.astro";
+import Vattenkarta from "../../components/Vattenkarta.astro";
+import Badkort from "../../components/Badkort.astro";
+import { LAN, SASONGER, SENASTE, KLASS_AR, KLASS_SENAST, sasongStat, klassStat, klass, siffra, decimal, andel, datum, bakterier, HAMTAD } from "../../lib/data.js";
+
+export const getStaticPaths = () => LAN.map((l) => ({ params: { lan: l.slug }, props: { l } }));
+const { l } = Astro.props;
+const bp = l.badplatser;
+const nu = sasongStat(bp, SENASTE);
+const sasonger = SASONGER.map((ar) => sasongStat(bp, ar));
+const klassAr = KLASS_AR.filter((a) => a <= KLASS_SENAST).map((a) => ({ ar: a, ...klassStat(bp, a) }));
+const eu = bp.filter((b) => b.eu).length;
+const fastNu = (b) => b.klass[KLASS_SENAST] ? klass(b.klass[KLASS_SENAST]).kod : null;
+const avradan = bp.filter((b) => b.avradan.length);
+const kommuner = l.kommuner.map((k) => ({ ...k, s: sasongStat(k.badplatser, SENASTE), eu: k.badplatser.filter((b) => b.eu).length,
+  utm: k.badplatser.filter((b) => fastNu(b) === "utm").length, dal: k.badplatser.filter((b) => fastNu(b) === "dal").length }));
+const flest = [...kommuner].sort((a, b) => b.badplatser.length - a.badplatser.length)[0];
+const titel = `Badvatten i ${l.namn}: provsvar och klassning`;
+const andra = LAN.filter((x) => x !== l);
+---
+<Ram titel={titel.length <= 60 ? titel : `Badvatten i ${l.namn} – provsvar`}
+  beskrivning={`${siffra(bp.length)} badplatser i ${l.namn} på karta, med kommunernas provsvar säsong ${SENASTE} (${siffra(nu.prov)} prov, ${nu.O} otjänliga) och EU-klassningen ${KLASS_SENAST}.`}
+  stig={[{ namn: "Kartan", href: "/" }, { namn: l.namn, href: l.href }]} bred>
+  <h1>Badvatten i {l.namn}</h1>
+  <p class="ingress">{siffra(bp.length)} badplatser i {l.kommuner.length} kommuner, {eu} EU-bad. Flest har {flest.namn} ({flest.badplatser.length}).</p>
+
+  <div class="kustlinje kustlinje-lan">
+    <Vattenkarta badplatser={bp} kommuner={l.kommuner} lage="lan" etikett={`Karta över badplatserna i ${l.namn}, färgade efter senaste klassning`} />
+    <section class="sasongspanel" aria-labelledby="nu">
+      <h2 id="nu">Säsongen {SENASTE}</h2>
+      <dl class="siffror">
+        <div><dt>Prov</dt><dd>{siffra(nu.prov)}</dd></div>
+        <div><dt>Provtagna badplatser</dt><dd>{siffra(nu.badplatser)}</dd></div>
+        <div><dt>Tjänliga prov</dt><dd>{andel(nu.T, nu.prov)}<small>{siffra(nu.T)} st</small></dd></div>
+        <div><dt>Med anmärkning</dt><dd>{siffra(nu.A)}</dd></div>
+        <div><dt>Otjänliga</dt><dd>{siffra(nu.O)}</dd></div>
+        <div><dt>Algblomning noterad</dt><dd>{siffra(nu.blomning)}</dd></div>
+        {nu.medTemp != null && <div><dt>Medeltemperatur</dt><dd>{decimal(nu.medTemp)} °C<small>{nu.temp.length} mätningar</small></dd></div>}
+        {nu.varmast && <div><dt>Varmast</dt><dd>{decimal(nu.varmast.p.t)} °C<small><a href={`#${nu.varmast.b.ankare}`}>{nu.varmast.b.namn}</a>, {datum(nu.varmast.p.d, false)}</small></dd></div>}
+      </dl>
+      <div class="fordelning" aria-hidden="true">{["T", "A", "O", "U"].map((k) => nu[k] > 0 && <span class={`b-${k}`} style={`width:${(nu[k] / nu.prov) * 100}%`}></span>)}</div>
+      <dl class="siffror"><div><dt>Första prov</dt><dd>{datum(nu.forst, false)}</dd></div><div><dt>Sista prov</dt><dd>{datum(nu.sist, false)}</dd></div></dl>
+      <p><a href={`/sasong/${SENASTE}/#${l.slug}`}>Jämför med hela landet</a></p>
+    </section>
+  </div>
+
+  {avradan.length > 0 && <>
+    <h2 id="avradan">Avrådan från bad</h2>
+    <div class="tabellram"><table>
+      <thead><tr><th>Badplats</th><th>Kommun</th><th>Orsak</th><th>Från</th></tr></thead>
+      <tbody>{avradan.flatMap((b) => b.avradan.map((a) => <tr><td><a href={`#${b.ankare}`}>{b.namn}</a></td><td>{b.kommun}</td><td>{a.orsak}</td><td>{datum(a.fran)}</td></tr>))}</tbody>
+    </table></div>
+  </>}
+
+  <h2 id="sasonger">Säsong för säsong</h2>
+  <div class="tabellram"><table>
+    <thead><tr><th>Säsong</th><th class="tal">Prov</th><th class="tal">Badplatser</th><th class="tal">Tjänliga</th><th class="tal">Anmärkning</th><th class="tal">Otjänliga</th><th class="tal">Blomning</th><th class="tal">Medel °C</th><th>Varmast</th></tr></thead>
+    <tbody>{sasonger.map((s) => <tr>
+      <td><a href={`/sasong/${s.ar}/#${l.slug}`}>{s.ar}</a></td><td class="tal">{siffra(s.prov)}</td><td class="tal">{siffra(s.badplatser)}</td>
+      <td class="tal">{andel(s.T, s.prov)}</td><td class="tal">{siffra(s.A)}</td><td class="tal">{siffra(s.O)}</td><td class="tal">{siffra(s.blomning)}</td>
+      <td class="tal">{decimal(s.medTemp)}</td><td>{s.varmast ? <><a href={`#${s.varmast.b.ankare}`}>{s.varmast.b.namn}</a> {decimal(s.varmast.p.t)} °C</> : "–"}</td>
+    </tr>)}</tbody>
+  </table></div>
+
+  <h2 id="klassning">Klassning år för år</h2>
+  <div class="tabellram"><table>
+    <thead><tr><th>År</th><th class="tal">Utmärkt</th><th class="tal">Bra</th><th class="tal">Tillfredsst.</th><th class="tal">Dålig</th><th class="tal">Ny</th><th class="tal">Ej klassad</th></tr></thead>
+    <tbody>{klassAr.map((k) => <tr><td>{k.ar}</td><td class="tal">{k.utm}</td><td class="tal">{k.bra}</td><td class="tal">{k.tfs}</td><td class="tal">{k.dal}</td><td class="tal">{k.ny}</td><td class="tal">{k.ejk + k.otp}</td></tr>)}</tbody>
+  </table></div>
+  <p><a href="/provsvar-och-klassning/">Så klassas badvattnet</a></p>
+
+  <h2 id="kommuner">Kommunerna</h2>
+  <div class="tabellram"><table>
+    <thead><tr><th>Kommun</th><th class="tal">Badplatser</th><th class="tal">EU-bad</th><th class="tal">Utmärkt {KLASS_SENAST}</th><th class="tal">Dålig {KLASS_SENAST}</th><th class="tal">Prov {SENASTE}</th><th class="tal">Otjänliga</th></tr></thead>
+    <tbody>{kommuner.map((k) => <tr><td><a href={`#kommun-${k.slug}`}>{k.namn}</a></td><td class="tal">{k.badplatser.length}</td><td class="tal">{k.eu}</td><td class="tal">{k.utm}</td><td class="tal">{k.dal}</td><td class="tal">{siffra(k.s.prov)}</td><td class="tal">{k.s.O}</td></tr>)}</tbody>
+  </table></div>
+
+  {nu.otjanliga.length > 0 && <>
+    <h2 id="otjanliga">Otjänliga prov {SENASTE}</h2>
+    <div class="tabellram"><table>
+      <thead><tr><th>Datum</th><th>Badplats</th><th>Kommun</th><th class="tal">E. coli</th><th class="tal">Enterokocker</th></tr></thead>
+      <tbody>{nu.otjanliga.map(({ b, p }) => <tr><td>{datum(p.d, false)}</td><td><a href={`#${b.ankare}`}>{b.namn}</a></td><td>{b.kommun}</td><td class="tal">{bakterier(p.e)}</td><td class="tal">{bakterier(p.n)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  <h2 id="badplatserna">Badplatserna kommun för kommun</h2>
+  {kommuner.map((k) => (
+    <section class="kommun" id={`kommun-${k.slug}`}>
+      <h3>{k.namn}</h3>
+      <ul class="fakta"><li>{k.badplatser.length} badplatser</li><li>{k.eu} EU-bad</li><li>{siffra(k.s.prov)} prov {SENASTE}</li></ul>
+      {k.badplatser.map((b) => <Badkort b={b} />)}
+    </section>
+  ))}
+
+  <p class="kalla">Källa: Havs- och vattenmyndighetens öppna data om badplatser och badvatten (provsvar, klassningar och badvattenprofiler som {l.namn}s kommuner rapporterat), hämtad {datum(HAMTAD)}. Tidigare säsonger ur sajtens provarkiv.</p>
+
+  <h2 id="lan">Andra län</h2>
+  <ul class="lanlista">{andra.map((x) => <li><a href={x.href}>{x.namn}</a></li>)}</ul>
+
+  <script is:inline define:vars={{ fil: `/prov/${l.slug}.json` }}>
+  (() => {
+    let data;
+    const BED = { T: "Tjänligt", A: "Anmärkning", O: "Otjänligt", U: "Uppgift saknas" };
+    const tal = (v) => (v == null ? "–" : String(v));
+    document.querySelectorAll("details[data-prov]").forEach((d) => d.addEventListener("toggle", async () => {
+      const ram = d.querySelector("[data-tabell]");
+      if (!d.open || ram.dataset.klar) return;
+      ram.dataset.klar = "1";
+      try {
+        data ??= fetch(fil).then((r) => r.json());
+        const rader = (await data)[d.dataset.prov] ?? [];
+        const t = document.createElement("table");
+        t.innerHTML = "<thead><tr><th>Datum</th><th>Bedömning</th><th class=tal>E. coli</th><th class=tal>Enterokocker</th><th class=tal>°C</th><th>Alger</th></tr></thead>";
+        const tb = document.createElement("tbody");
+        for (const [dat, e, n, b, c, a] of rader) {
+          const tr = document.createElement("tr");
+          for (const [v, k] of [[dat], [BED[b] ?? b], [tal(e), "tal"], [tal(n), "tal"], [c == null ? "–" : String(c).replace(".", ","), "tal"], [a === "B" ? "Blomning" : a === "N" ? "Ingen" : "–"]]) {
+            const td = document.createElement("td"); td.textContent = v; if (k) td.className = k; tr.appendChild(td);
+          }
+          tb.appendChild(tr);
+        }
+        t.appendChild(tb); ram.appendChild(t);
+      } catch { ram.textContent = "Kunde inte läsa proven."; delete ram.dataset.klar; }
+    }));
+  })();
+  </script>
+</Ram>

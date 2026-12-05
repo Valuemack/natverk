@@ -145,6 +145,7 @@ export function flaggdagarAr(y) {
     [datum(y, 4, 30), "Konungens födelsedag"],
     [datum(y, 5, 1), "Första maj"],
     [plusDagar(p, 49), "Pingstdagen"],
+    [datum(y, 5, 29), "Veterandagen"], // förordningen i lydelse SFS 2023:516
     [datum(y, 6, 6), "Sveriges nationaldag"],
     [forstaVeckodag(datum(y, 6, 20), 6), "Midsommardagen"],
     [datum(y, 7, 14), "Kronprinsessans födelsedag"],

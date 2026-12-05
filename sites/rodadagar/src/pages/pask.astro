@@ -1,0 +1,128 @@
+---
+import Ram from "../komponenter/Ram.astro";
+import Remsa from "../komponenter/Remsa.astro";
+import { pask, sistaFore, forstaEfter } from "../lib/sasong.js";
+import { arbetsdagar, klamdagar } from "../lib/almanacka.js";
+import { dm, dma, vdm, spann, tagna, vecka, VD, ord } from "../lib/form.js";
+import { tillAr } from "../lib/fast.js";
+import { IDAG, AR_SIDOR, SAJTNAMN, absolut } from "../konfig.js";
+import { datum, plusDagar, iso } from "@natverk/core/datum.js";
+
+// Nästa påsk som inte passerat (annandag påsk räknas med).
+const y = plusDagar(pask(IDAG.getUTCFullYear()).paskdagen, 1) >= IDAG ? IDAG.getUTCFullYear() : IDAG.getUTCFullYear() + 1;
+const p = pask(y);
+const ar3 = AR_SIDOR.map(pask);
+const lang = Array.from({ length: 30 }, (_, i) => pask(2016 + i));
+const tidigast = lang.reduce((a, b) => (b.dagIAr < a.dagIAr ? b : a));
+const senast = lang.reduce((a, b) => (b.dagIAr > a.dagIAr ? b : a));
+// När var påsken senast lika tidig eller tidigare än år y?
+const tidigare = [...lang].reverse().find((x) => x.y < y && x.dagIAr <= p.dagIAr);
+const mars = lang.filter((x) => x.paskdagen.getUTCMonth() === 2).length;
+const vd = (d) => VD[d.getUTCDay()];
+const fyra = p.bryggor.find((b) => b.k === 4);
+const sokvag = "/pask/";
+const rader = [
+  ["Skärtorsdag", "skartorsdag", ""],
+  ["Långfredagen", "langfredag", "al-rod"],
+  ["Påskafton", "paskafton", "al-afton"],
+  ["Påskdagen", "paskdagen", "al-rod"],
+  ["Annandag påsk", "annandag", "al-rod"],
+];
+---
+<Ram titel={`Påsk ${y}: påskdagen ${dm(p.paskdagen)} – röda dagar och ledighet`}
+  beskrivning={`Påskdagen ${y} är ${dm(p.paskdagen)}. Långfredag, påskafton, påskdag och annandag påsk ${AR_SIDOR[0]}–${AR_SIDOR.at(-1)}, hur datumet räknas och hur fyra semesterdagar blir tio.`}
+  sokvag={sokvag} fast={tillAr(y)}
+  jsonld={[{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: SAJTNAMN, item: absolut("/") },
+    { "@type": "ListItem", position: 2, name: "Påsk", item: absolut(sokvag) }] }]}>
+  <p class="al-overrad">Helg · mars–april</p>
+  <h1>Påsk {y}</h1>
+  <div class="al-stor">
+    <div class="al-stor-dag">{p.paskdagen.getUTCDate()}</div>
+    <div class="al-stor-text">Påskdagen {y}<b>Söndag {dm(p.paskdagen)}</b>vecka {vecka(p.paskdagen)}</div>
+  </div>
+  <p class="al-ingress">Påskdagen {y} är <strong>söndag {dm(p.paskdagen)}</strong>. Långfredagen {dm(p.langfredag)} och annandag påsk {dm(p.annandag)} är röda dagar, och påskafton däremellan är alltid en lördag. Påskhelgen blir därmed fyra lediga dagar i rad, {spann(p.langfredag, p.annandag)}.</p>
+
+  <h2 id="datum">Påskens dagar {AR_SIDOR[0]}–{AR_SIDOR.at(-1)}</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Dag</th>{ar3.map((x) => <th>{x.y}</th>)}</tr></thead>
+      <tbody>
+        {rader.map(([namn, k, kl]) => <tr class={kl}><td>{namn}</td>{ar3.map((x) => <td>{vd(x[k])} {dm(x[k])}</td>)}</tr>)}
+        <tr><td>Vecka (långfredag / annandag)</td>{ar3.map((x) => <td>v {vecka(x.langfredag)} / v {vecka(x.annandag)}</td>)}</tr>
+        <tr><td>Kristi himmelsfärdsdag</td>{ar3.map((x) => <td>torsdag {dm(x.kristi)}</td>)}</tr>
+        <tr><td>Pingstdagen</td>{ar3.map((x) => <td>söndag {dm(x.pingst)}</td>)}</tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="al-spalt">Kristi himmelsfärdsdag och pingstdagen står med eftersom de räknas från påskdagen. Flyttar påsken, flyttar de med.</p>
+
+  <h2 id="roda">Vilka påskdagar är röda?</h2>
+  <div class="al-spalt">
+    <p><strong>Långfredagen, påskdagen och annandag påsk</strong> är allmänna helgdagar enligt lagen från 1989. Påskdagen är dessutom allmän flaggdag.</p>
+    <p><strong>Skärtorsdagen</strong> är inte en röd dag. Den nämns varken i helgdagslagen eller i semesterlagen och är en vanlig arbetsdag enligt lag. Vill du vara ledig från torsdagen kostar det en semesterdag.</p>
+    <p><strong>Påskafton</strong> saknas också i helgdagslagen. Semesterlagen räknar upp tre aftnar – midsommar-, jul- och nyårsafton – men inte påskafton. Det spelar ingen roll i praktiken: påskafton är alltid lördagen före påskdagen och alltså aldrig en arbetsdag för den som jobbar måndag–fredag.</p>
+  </div>
+
+  <h2 id="berakning">Så räknas påskdagen ut</h2>
+  <div class="al-spalt">
+    <p>Lagen om allmänna helgdagar bestämmer påskdagen till "söndagen närmast efter den fullmåne som infaller på eller närmast efter den 21 mars". Långfredagen är fredagen före och annandag påsk dagen efter.</p>
+    <p>Fullmånen i regeln är inte den man ser på himlen utan en beräknad, kyrklig fullmåne. Almanackan använder den gregorianska påskberäkningen, som ger samma påskdag som i övriga Västeuropa. Resultatet kan bara bli ett datum mellan 22 mars och 25 april.</p>
+    <p>För att utesluta räknefel kontrolleras beräkningen mot en andra, oberoende formel (Gauss påskformel) för alla år från 1900 till 2200. De två ger samma datum varje år.</p>
+  </div>
+
+  <h2 id="tidig-sen">Tidig och sen påsk 2016–2045</h2>
+  <p class="al-spalt">{y === 2027 && tidigare ? <>Påsken {y} är tidig. Påskdagen {dm(p.paskdagen)} är den tidigaste sedan {tidigare.y}, då den inföll {dm(tidigare.paskdagen)}. </> : ""}Under de trettio åren i tabellen ligger påskdagen {ord(mars)} gånger i mars. Tidigast är {dm(tidigast.paskdagen)} {tidigast.y} och senast {dm(senast.paskdagen)} {senast.y}{iso(senast.paskdagen).endsWith("04-25") ? ", det senaste datum som beräkningen över huvud taget kan ge" : ""}.</p>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>År</th><th>Långfredag</th><th>Påskdagen</th><th>Annandag påsk</th><th class="al-tal">Vecka</th><th>Kristi himmelsfärd</th></tr></thead>
+      <tbody>
+        {lang.map((x) => <tr class={x.y === y ? "al-rod" : ""}><td>{x.y}</td><td>{dm(x.langfredag)}</td><td>{dm(x.paskdagen)}</td><td>{dm(x.annandag)}</td><td class="al-tal">{vecka(x.paskdagen)}</td><td>{dm(x.kristi)}</td></tr>)}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="ledighet">Ledighet runt påsk {y}</h2>
+  {fyra && <>
+    <p class="al-spalt">Påsken är den helg där semesterdagar räcker längst under våren. Tar du de fyra arbetsdagarna före långfredagen ({tagna(fyra.ta)}) blir du ledig {fyra.dagar} dagar, {spann(fyra.fran, fyra.till)}.</p>
+    <Remsa fran={fyra.fran} till={fyra.till} ta={fyra.ta} etikett={`Ledigt ${spann(fyra.fran, fyra.till)}`} />
+  </>}
+  {ar3.map((x) => (
+    <>
+      <h3>Påsk {x.y}</h3>
+      <div class="al-tabell-ram">
+        <table class="al-tabell">
+          <thead><tr><th>Ta ledigt</th><th class="al-tal">Semesterdagar</th><th>Ledig</th><th class="al-tal">Dagar i rad</th></tr></thead>
+          <tbody>{x.bryggor.map((b) => <tr><td>{tagna(b.ta)}</td><td class="al-tal">{b.k}</td><td>{spann(b.fran, b.till)}</td><td class="al-tal">{b.dagar}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </>
+  ))}
+  <div class="al-spalt">
+    <p>Varje år gäller samma sak: fyra semesterdagar före eller efter påskhelgen ger tio dagar, och åtta dagar (både före och efter) ger sexton. Påskens veckodagar ändras ju aldrig, bara datumen. Skillnaden mellan åren uppstår när påsken ligger nära första maj. {ar3.find((x) => x.bryggor.some((b) => b.helger.some((h) => h.id === "forsta-maj"))) && <>År {ar3.find((x) => x.bryggor.some((b) => b.helger.some((h) => h.id === "forsta-maj"))).y} går det att binda ihop påsken med första maj, se tabellen ovan.</>}</p>
+    <p>Skolornas påsklov bestäms av varje huvudman och står därför inte i almanackan.</p>
+  </div>
+
+  <h2 id="arbetsdagar">Arbetsdagar runt påsk</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th></th>{ar3.map((x) => <th>{x.y}</th>)}</tr></thead>
+      <tbody>
+        <tr><td>Sista arbetsdag före påsk</td>{ar3.map((x) => <td>{vd(sistaFore(x.langfredag))} {dm(sistaFore(x.langfredag))}</td>)}</tr>
+        <tr><td>Första arbetsdag efter påsk</td>{ar3.map((x) => <td>{vd(forstaEfter(x.annandag))} {dm(forstaEfter(x.annandag))}</td>)}</tr>
+        <tr><td>Arbetsdagar i mars</td>{ar3.map((x) => <td>{arbetsdagar(x.y).manader[2].arbetsdagar}</td>)}</tr>
+        <tr><td>Arbetsdagar i april</td>{ar3.map((x) => <td>{arbetsdagar(x.y).manader[3].arbetsdagar}</td>)}</tr>
+        <tr><td>Klämdag efter Kristi himmelsfärd</td>{ar3.map((x) => { const k = klamdagar(x.y).find((c) => c.orsak === "Kristi himmelsfärdsdag"); return <td>{k ? `fredag ${dm(k.datum)}` : "–"}</td>; })}</tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="al-spalt">Påskveckan har bara fyra arbetsdagar, måndag till och med skärtorsdag, och veckan efter likaså, tisdag till fredag. I vilken månad de två röda vardagarna hamnar avgör om mars eller april blir den kortare arbetsmånaden. {ar3.filter((x) => x.langfredag.getUTCMonth() === 2 && x.annandag.getUTCMonth() === 2).map((x) => <>{x.y} ligger både långfredagen och annandag påsk i mars. </>)}{ar3.filter((x) => x.langfredag.getUTCMonth() === 3 && x.annandag.getUTCMonth() === 3).map((x) => <>{x.y} ligger båda i april. </>)}{ar3.filter((x) => x.langfredag.getUTCMonth() !== x.annandag.getUTCMonth()).map((x) => <>{x.y} delas de: långfredagen i mars, annandag påsk i april. </>)}</p>
+
+  <h2 id="kristi">Påsken styr maj och juni</h2>
+  <div class="al-spalt">
+    <p>Kristi himmelsfärdsdag är enligt lagen sjätte torsdagen efter påskdagen, alltså 39 dagar senare. Pingstdagen är sjunde söndagen efter, 49 dagar senare. En sen påsk skjuter därför Kristi himmelsfärd in i juni, som {senast.y} då den blir {dm(senast.kristi)}.</p>
+    <p>Eftersom Kristi himmelsfärdsdag alltid är en torsdag blir fredagen efter en klämdag varje år. Pingstdagen är alltid en söndag och ger aldrig en ledig vardag. Annandag pingst, som tidigare var röd dag, togs bort ur lagen genom SFS 2004:1320 när nationaldagen den 6 juni blev helgdag från 2005.</p>
+  </div>
+
+  <p class="al-lag">Källor: lag (1989:253) om allmänna helgdagar 2 § (påskdagen, långfredagen, annandag påsk, Kristi himmelsfärdsdag, pingstdagen), semesterlagen (1977:480) 3 a §, förordning (1982:270) om allmänna flaggdagar. Hela årsuppslagen: {AR_SIDOR.map((a, i) => <>{i > 0 && " · "}<a href={`/${a}/`}>{a}</a></>)}.</p>
+</Ram>

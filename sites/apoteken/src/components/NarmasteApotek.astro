@@ -1,0 +1,39 @@
+---
+// Klistrad knapp längst ned: visar de tre närmaste apoteken från besökarens position.
+// Positionen frågas efter först vid klick, används bara i webbläsaren och skickas ingenstans.
+// Listan över apotek hämtas från sajtens egen fil /apotekslista.json.
+---
+<aside class="narmast" id="sticky-cta" aria-label="Närmaste apotek">
+  <div class="narmast-svar" id="narmast-svar" hidden aria-live="polite"></div>
+  <div class="narmast-rad">
+    <p>Var ligger närmaste apotek, och vilken kedja driver det?</p>
+    <button type="button" id="narmast-knapp">Närmaste apotek</button>
+  </div>
+</aside>
+<script>
+  const knapp = document.getElementById("narmast-knapp") as HTMLButtonElement;
+  const svar = document.getElementById("narmast-svar") as HTMLDivElement;
+  const rad = (r: number) => (r * Math.PI) / 180;
+  const km = (a: number, b: number, c: number, d: number) => {
+    const x = Math.sin(rad(c - a) / 2) ** 2 + Math.cos(rad(a)) * Math.cos(rad(c)) * Math.sin(rad(d - b) / 2) ** 2;
+    return 12742 * Math.asin(Math.sqrt(x));
+  };
+  const visa = (html: string) => { svar.innerHTML = html; svar.hidden = false; };
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] as string);
+  knapp.addEventListener("click", () => {
+    if (!("geolocation" in navigator)) { visa("<p>Webbläsaren kan inte ange position. Använd registret på kedjesidorna i stället.</p>"); return; }
+    knapp.disabled = true; knapp.textContent = "Söker …";
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      try {
+        const lista: { n: string; a: string; k: string; h: string; la: number; lo: number }[] = await (await fetch("/apotekslista.json")).json();
+        const { latitude: la, longitude: lo } = pos.coords;
+        const nara = lista.map((x) => ({ ...x, d: km(la, lo, x.la, x.lo) })).sort((p, q) => p.d - q.d).slice(0, 3);
+        visa("<ol>" + nara.map((x) => `<li><a href="${esc(x.h)}">${esc(x.n)}</a> – ${esc(x.k)}, ${esc(x.a)} (${x.d < 10 ? x.d.toFixed(1).replace(".", ",") : Math.round(x.d)} km fågelvägen)</li>`).join("") + "</ol>");
+      } catch { visa("<p>Listan kunde inte hämtas just nu.</p>"); }
+      knapp.disabled = false; knapp.textContent = "Närmaste apotek";
+    }, () => {
+      visa("<p>Positionen kunde inte läsas. Du kan i stället söka på orten i registret på kedjesidorna.</p>");
+      knapp.disabled = false; knapp.textContent = "Närmaste apotek";
+    }, { maximumAge: 300000, timeout: 15000 });
+  });
+</script>

@@ -1,0 +1,108 @@
+---
+// Den enda förklarande sidan: hur ett provsvar bedöms och hur badvattnet klassas, med siffrorna ur datan.
+import Ram from "../components/Ram.astro";
+import { iSasong, BADPLATSER, SASONGER, SENASTE, KLASS_AR, KLASS_SENAST, klassStat, klass, siffra, andel, datum, tal, HAMTAD } from "../lib/data.js";
+
+const alla = BADPLATSER.flatMap((b) => b.prov);
+const spann = (bed, falt) => {
+  const v = alla.filter((p) => p.b === bed).map((p) => tal(p[falt])).filter((x) => x != null);
+  return v.length ? { min: Math.min(...v), max: Math.max(...v), n: v.length } : null;
+};
+const tjEcoli = spann("T", "e"), tjEnt = spann("T", "n");
+const anmProv = alla.filter((p) => p.b === "A");
+const anmEcoliOver = anmProv.filter((p) => tal(p.e) > 100).length;
+const anmEntOver = anmProv.filter((p) => tal(p.n) > 100).length;
+const otj = alla.filter((p) => p.b === "O");
+const otjEcoli = otj.filter((p) => tal(p.e) > 1000).length, otjEnt = otj.filter((p) => tal(p.n) > 300).length;
+const otjNagon = otj.filter((p) => tal(p.e) > 1000 || tal(p.n) > 300).length;
+
+const eu = BADPLATSER.filter((b) => b.eu);
+const provPerSasong = eu.map((b) => b.prov.filter((p) => iSasong(p, SENASTE)).length).filter((n) => n > 0).sort((a, b) => a - b);
+const median = provPerSasong[Math.floor(provPerSasong.length / 2)];
+const minst4 = provPerSasong.filter((n) => n >= 4).length;
+const fastaAr = KLASS_AR.filter((a) => a <= KLASS_SENAST);
+const klassRader = fastaAr.map((a) => ({ ar: a, ...klassStat(eu, a) }));
+const forra = fastaAr[1];
+const ORDNING = { utm: 4, bra: 3, tfs: 2, dal: 1 };
+const byten = forra ? eu.map((b) => ({ b, fran: klass(b.klass[forra]), till: klass(b.klass[KLASS_SENAST]) }))
+  .filter((x) => ORDNING[x.fran.kod] && ORDNING[x.till.kod] && x.fran.kod !== x.till.kod) : [];
+const battre = byten.filter((x) => ORDNING[x.till.kod] > ORDNING[x.fran.kod]).sort((a, b) => a.b.namn.localeCompare(b.b.namn, "sv"));
+const samre = byten.filter((x) => ORDNING[x.till.kod] < ORDNING[x.fran.kod]).sort((a, b) => a.b.namn.localeCompare(b.b.namn, "sv"));
+const daliga = eu.filter((b) => klass(b.klass[KLASS_SENAST]).kod === "dal").sort((a, b) => a.lan.localeCompare(b.lan, "sv") || a.namn.localeCompare(b.namn, "sv"));
+const dalAlla = eu.filter((b) => fastaAr.slice(0, 3).every((a) => klass(b.klass[a]).kod === "dal"));
+const ovrigaEttAr = BADPLATSER.filter((b) => !b.eu);
+const ovrigKlass = klassStat(ovrigaEttAr, KLASS_SENAST);
+const aterkommande = BADPLATSER.map((b) => ({ b, ar: [...new Set(b.prov.filter((p) => p.b === "O").map((p) => p.ar))].sort(), n: b.prov.filter((p) => p.b === "O").length }))
+  .filter((x) => x.ar.length >= 3).sort((a, b) => b.ar.length - a.ar.length || b.n - a.n || a.b.namn.localeCompare(b.b.namn, "sv"));
+const riskAlger = BADPLATSER.filter((b) => b.risk?.alger).length, riskCyano = BADPLATSER.filter((b) => b.risk?.cyanobakterier).length;
+const medTemp = alla.filter((p) => p.t != null).length;
+---
+<Ram titel="Provsvar och klassning av badvatten – så läser du dem"
+  beskrivning={`Vad tjänligt, tjänligt med anmärkning och otjänligt betyder, hur EU-baden klassas och vilka badplatser som bytte klass ${KLASS_SENAST}. Med siffror ur ${siffra(alla.length)} provsvar.`}
+  stig={[{ namn: "Kartan", href: "/" }, { namn: "Provsvar och klassning", href: "/provsvar-och-klassning/" }]}>
+  <h1>Provsvar och klassning av badvatten</h1>
+  <p class="ingress">Ett provsvar säger hur vattnet var den dag provet togs. Klassningen väger ihop flera säsonger. Här är hur båda fungerar, och hur det ser ut i de {siffra(alla.length)} provsvar som sajten har samlat från säsongerna {SASONGER.at(-1)}–{SENASTE}.</p>
+
+  <h2 id="vem">Vem tar proven?</h2>
+  <p>Kommunen. Enligt badvattenförordningen (2008:218) ska kommunen inför varje säsong anteckna sina badvatten i ett register, bestämma när badsäsongen pågår och besluta en kontrollplan för provtagningen (4 §). Under säsongen tar kommunen proven enligt planen och ska också hålla utkik efter cyanobakterier, alger och avfall som kan skada de badande (6 §). Kommunen ska informera allmänheten om vattnets kvalitet under säsongen (15 §). Svaren rapporteras till Havs- och vattenmyndigheten, som publicerar dem som öppna data. Det är den datan kartan bygger på.</p>
+  <p>Badsäsongen är enligt förordningen den tid då många personer kan förväntas bada (3 §). I datan anger de flesta kommuner 21 juni som start och 15 eller 20 augusti som slut, men det varierar. Varje badplats säsong står på länssidan.</p>
+
+  <h2 id="bedomning">Tre bedömningar av ett enskilt prov</h2>
+  <p>Ett prov analyseras för två slags tarmbakterier: <strong>E. coli</strong> och <strong>intestinala enterokocker</strong>. Båda räknas per 100 milliliter vatten. Höga halter tyder på förorening, till exempel från avlopp, dagvatten eller djur. Svaret bedöms i tre steg:</p>
+  <div class="tabellram"><table>
+    <thead><tr><th>Bedömning</th><th>E. coli per 100 ml</th><th>Enterokocker per 100 ml</th></tr></thead>
+    <tbody>
+      <tr><td><span class="klass k-utm">Tjänligt</span></td><td>högst 100</td><td>högst 100</td></tr>
+      <tr><td><span class="klass k-tfs">Tjänligt med anmärkning</span></td><td>101–1 000</td><td>101–300</td></tr>
+      <tr><td><span class="klass k-dal">Otjänligt</span></td><td>över 1 000</td><td>över 300</td></tr>
+    </tbody>
+  </table></div>
+  <p>Gränserna kommer från Havs- och vattenmyndighetens vägledning för bedömning av enskilda prov. De stämmer med provsvaren i arkivet: de {siffra(tjEcoli?.n ?? 0)} tjänliga proven med E. coli-värde ligger mellan {tjEcoli?.min} och {tjEcoli?.max}, och enterokockerna i tjänliga prov mellan {tjEnt?.min} och {tjEnt?.max}. Av de {siffra(anmProv.length)} proven med anmärkning hade {siffra(anmEcoliOver)} för mycket E. coli och {siffra(anmEntOver)} för mycket enterokocker (ett prov kan ha båda).</p>
+  <p>Efter ett otjänligt prov brukar kommunen avråda från bad och ta ett nytt prov; i datan står orsaken då som <em>otjänligt badvattenprov</em>. Av de {siffra(otj.length)} otjänliga proven i arkivet låg {siffra(otjNagon)} över någon av gränserna ovan ({siffra(otjEcoli)} för E. coli, {siffra(otjEnt)} för enterokocker). Resten har bedömts otjänliga av andra skäl som kommunen angett, till exempel synlig förorening eller algblomning, eller saknar bakterievärden i rapporten.</p>
+  <p>Värden med tecknet &lt; betyder att halten låg under det laboratoriet kan mäta, till exempel &lt;10. Tecknet &gt; betyder att den låg över mätområdet.</p>
+
+  <h2 id="klassning">Klassningen av EU-baden</h2>
+  <p>Senast vid badsäsongens slut ska kommunen klassa varje badvatten som <strong>dålig</strong>, <strong>tillfredsställande</strong>, <strong>bra</strong> eller <strong>utmärkt</strong> (badvattenförordningen 7 §). Bedömningen följer EU:s badvattendirektiv (2006/7/EG): den bygger normalt på proven från de fyra senaste säsongerna, och direktivet kräver minst fyra prov per säsong (i vissa fall tre), varav ett strax före säsongens start. En enstaka dålig dag fäller alltså inte klassen, men återkommande höga värden gör det.</p>
+  <p>Säsongen {SENASTE} togs i mitten {median} prov per provtaget EU-bad, och {andel(minst4, provPerSasong.length)} av dem fick minst fyra prov.</p>
+  <div class="tabellram"><table>
+    <thead><tr><th>Klassår</th><th class="tal">Utmärkt</th><th class="tal">Bra</th><th class="tal">Tillfredsst.</th><th class="tal">Dålig</th><th class="tal">Ny badplats</th><th class="tal">För få prov</th><th class="tal">Ej klassad</th></tr></thead>
+    <tbody>{klassRader.map((k) => <tr><td>{k.ar}</td><td class="tal">{k.utm}</td><td class="tal">{k.bra}</td><td class="tal">{k.tfs}</td><td class="tal">{k.dal}</td><td class="tal">{k.ny}</td><td class="tal">{k.otp}</td><td class="tal">{k.ejk}</td></tr>)}</tbody>
+  </table></div>
+  <p>Tabellen gäller de {siffra(eu.length)} badplatser som är EU-bad i dag. <em>Ny badplats</em> betyder att det ännu inte finns prov från tillräckligt många säsonger, <em>för få prov</em> att säsongens provtagning inte räckte för en klass. Under och strax efter en säsong står klassen som pågående tills kommunen har rapporterat den.</p>
+  <p>De andra badplatserna, som kommunen inte räknar som EU-bad, klassas sällan: av {siffra(ovrigaEttAr.length)} sådana fick {ovrigKlass.utm + ovrigKlass.bra + ovrigKlass.tfs + ovrigKlass.dal} en klass för {KLASS_SENAST}. Deras provsvar är ändå lika användbara för den som ska bada.</p>
+
+  {forra && <>
+    <h2 id="battre">Bättre klass {KLASS_SENAST} än {forra}</h2>
+    <div class="tabellram"><table>
+      <thead><tr><th>Badplats</th><th>Kommun</th><th>{forra}</th><th>{KLASS_SENAST}</th></tr></thead>
+      <tbody>{battre.map((x) => <tr><td><a href={x.b.href}>{x.b.namn}</a></td><td>{x.b.kommun}</td><td><span class={`klass k-${x.fran.kod}`}>{x.fran.namn}</span></td><td><span class={`klass k-${x.till.kod}`}>{x.till.namn}</span></td></tr>)}</tbody>
+    </table></div>
+    <h2 id="samre">Sämre klass {KLASS_SENAST} än {forra}</h2>
+    <div class="tabellram"><table>
+      <thead><tr><th>Badplats</th><th>Kommun</th><th>{forra}</th><th>{KLASS_SENAST}</th></tr></thead>
+      <tbody>{samre.map((x) => <tr><td><a href={x.b.href}>{x.b.namn}</a></td><td>{x.b.kommun}</td><td><span class={`klass k-${x.fran.kod}`}>{x.fran.namn}</span></td><td><span class={`klass k-${x.till.kod}`}>{x.till.namn}</span></td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  <h2 id="dalig">Dålig kvalitet {KLASS_SENAST}</h2>
+  <p>{daliga.length} EU-bad fick klassen dålig. {dalAlla.length > 0 && `${dalAlla.length} av dem har haft dålig kvalitet tre år i följd (${fastaAr.slice(0, 3).reverse().join(", ")}).`} Enligt direktivet ska en dålig klass leda till åtgärder, bland annat att kommunen avråder från bad.</p>
+  <div class="tabellram"><table>
+    <thead><tr><th>Badplats</th><th>Kommun</th><th>Län</th></tr></thead>
+    <tbody>{daliga.map((b) => <tr><td><a href={b.href}>{b.namn}</a></td><td>{b.kommun}</td><td>{b.lan}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="aterkommande">Otjänliga prov flera säsonger</h2>
+  <p>Ett enstaka otjänligt prov kan bero på en regnig dag. När samma badplats får otjänliga prov säsong efter säsong pekar det på en källa som finns kvar. Här är de {aterkommande.length} badplatser som haft minst ett otjänligt prov under tre eller fler av arkivets säsonger.</p>
+  <div class="tabellram"><table>
+    <thead><tr><th>Badplats</th><th>Kommun</th><th>Säsonger med otjänligt</th><th class="tal">Otjänliga prov</th><th>Klass {KLASS_SENAST}</th></tr></thead>
+    <tbody>{aterkommande.map(({ b, ar, n }) => { const k = klass(b.klass[KLASS_SENAST]); return <tr><td><a href={b.href}>{b.namn}</a></td><td>{b.kommun}</td><td>{ar.join(", ")}</td><td class="tal">{n}</td><td><span class={`klass k-${k.kod}`}>{k.namn}</span></td></tr>; })}</tbody>
+  </table></div>
+
+  <h2 id="profil">Badvattenprofilen: alger och föroreningskällor</h2>
+  <p>Kommunen ska ha en badvattenprofil för varje badvatten och hålla den uppdaterad (5 §). Profilen beskriver bland annat möjliga föroreningskällor i det område som rinner till badplatsen (3 §). I profilerna har {siffra(riskAlger)} badplatser angett risk för algblomning och {siffra(riskCyano)} risk för cyanobakterier, de blågröna alger som kan vara giftiga. Om blomning syntes när provet togs står det i provsvaret; säsongens noteringar finns under varje säsong, till exempel <a href={`/sasong/${SENASTE}/#alger`}>{SENASTE}</a>.</p>
+
+  <h2 id="temperatur">Vattentemperaturen</h2>
+  <p>Temperaturen i provsvaren är den som mättes när provet togs, en enskild dag och tidpunkt. {siffra(medTemp)} av proven i arkivet har en temperatur. Den säger mer om hur säsongen var än om hur varmt vattnet är i dag.</p>
+
+  <p class="kalla">Källor: badvattenförordningen (2008:218) 3–7 och 15 §§; EU:s badvattendirektiv 2006/7/EG; Havs- och vattenmyndighetens vägledning om badvatten och öppna data om badplatser och badvatten, hämtad {datum(HAMTAD)}.</p>
+</Ram>

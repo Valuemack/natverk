@@ -1,78 +1,136 @@
 ---
-import { ctaAr, cta, icsHref } from "../lib/cta.js";
-import Layout from "@natverk/core/Layout.astro";
-import Annons from "@natverk/core/Annons.astro";
-import Faq from "@natverk/core/Faq.astro";
-import { faqLd, websiteLd } from "@natverk/core/seo.js";
-import { lang, kort, veckodag, versal, isoVecka } from "@natverk/core/datum.js";
-import HelgTabell from "../components/HelgTabell.astro";
-import { helgdagarAr, rodaDagarAr, klamdagarAr, nastaHelgdag } from "../lib/helgdagar.js";
-import { omDagar, st } from "../lib/text.js";
-import { GRUPPER, gruppHuvud } from "../lib/ledighet.js";
-import { SITE, IDAG, AR, AR_LISTA, HELG_AR, UPPDATERAD } from "../site.js";
-import { arbetsHref, klamHref, helgArMal, helgdagHref } from "../lib/sammanslagning.js";
+import Ram from "../komponenter/Ram.astro";
+import { helgerAr, rodaPaHelg, klamdagar, arbetsdagar, veckorIAr } from "../lib/almanacka.js";
+import { dm, dma, vdm, vecka, VD, MAN, versal, ord } from "../lib/form.js";
+import { tillAr, nastaRoda } from "../lib/fast.js";
+import { pask, midsommar } from "../lib/sasong.js";
+import { IDAG, AR_SIDOR, AKTUELLT_AR, SAJTNAMN, SAJT_URL } from "../konfig.js";
+import { iso, dagarMellan, datum } from "@natverk/core/datum.js";
 
-const nastaRod = nastaHelgdag(IDAG, "rod");
-const nastaLedig = nastaHelgdag(IDAG);
-const kommande = [...helgdagarAr(AR), ...helgdagarAr(AR + 1)].filter((h) => h.datum >= IDAG).slice(0, 8);
-const nastaAr = helgdagarAr(AR + 1);
-const klamNasta = klamdagarAr(AR + 1);
-const vecka = isoVecka(IDAG).vecka;
-
-const fragor = [
-  { fraga: "När är nästa röda dag?", svar: `Nästa röda dag är ${nastaRod.namn.toLowerCase()}, ${lang(nastaRod.datum)}.` },
-  { fraga: `Hur många röda dagar finns det ${AR + 1}?`, svar: `${AR + 1} har ${rodaDagarAr(AR + 1).length} röda dagar (allmänna helgdagar) i Sverige, plus helgaftnarna midsommarafton, julafton och nyårsafton.` },
-  { fraga: "Vilken vecka är det idag?", svar: `Idag, ${lang(IDAG)}, är det vecka ${vecka}.` },
-  { fraga: "Vad är skillnaden mellan röd dag och helgafton?", svar: "Röda dagar är allmänna helgdagar enligt lag (1989:253). Midsommarafton, julafton och nyårsafton är inte röda dagar, men jämställs med söndag i semesterlagen och är därför lediga för de flesta." },
-];
+const nasta = nastaRoda();
+const kvar = dagarMellan(IDAG, nasta.datum);
+const kommande = [...helgerAr(IDAG.getUTCFullYear()), ...helgerAr(IDAG.getUTCFullYear() + 1)]
+  .filter((h) => h.datum >= IDAG && h.datum < datum(IDAG.getUTCFullYear() + 1, IDAG.getUTCMonth() + 1, IDAG.getUTCDate()));
+// Alla röda dagar och aftnar till klientskriptet, så att "nästa röda dag" stämmer även om sidan är några dagar gammal.
+const klientLista = AR_SIDOR.flatMap((a) => helgerAr(a)).map((h) => [iso(h.datum), h.namn, h.typ]);
+const perId = (id) => AR_SIDOR.map((a) => helgerAr(a).find((h) => h.id === id).datum);
+const idn = helgerAr(AR_SIDOR[0]);
+const jamfor = Array.from({ length: 5 }, (_, i) => AR_SIDOR[0] + i).map((a) => ({
+  a, rph: rodaPaHelg(a), aftnar: helgerAr(a).filter((h) => h.typ === "afton" && ![0, 6].includes(h.datum.getUTCDay())).length,
+  klam: klamdagar(a).length, arb: arbetsdagar(a).totalt.arbetsdagar, veckor: veckorIAr(a),
+}));
+const p = pask(AKTUELLT_AR), m = midsommar(AKTUELLT_AR);
+const vd = (d) => VD[d.getUTCDay()];
+const manader = MAN.map((namn, mi) => ({ namn, ar: AR_SIDOR.map((a) => ({ a, h: helgerAr(a).filter((h) => h.datum.getUTCMonth() === mi), arb: arbetsdagar(a).manader[mi].arbetsdagar })) }));
 ---
-<Layout site={SITE} cta={ctaAr(AR + 1)} titel={`Röda dagar ${AR} och ${AR + 1} – alla helgdagar i Sverige`}
-  beskrivning={`Nästa röda dag är ${nastaRod.namn.toLowerCase()} ${kort(nastaRod.datum)}. ✓ Alla röda dagar ${AR} och ${AR + 1} ✓ Klämdagar och långhelger ✓ Veckonummer och flaggdagar – uppdateras varje dag.`}
-  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD}>
-  <h1>Röda dagar i Sverige</h1>
-  <p class="svar">
-    Nästa röda dag är <strong>{nastaRod.namn.toLowerCase()}, {lang(nastaRod.datum)}</strong> – {omDagar(IDAG, nastaRod.datum)}.
-    {nastaLedig.id !== nastaRod.id && <> Dessförinnan är det {nastaLedig.namn.toLowerCase()} {kort(nastaLedig.datum)}.</>}{" "}
-    Idag är det vecka {vecka}.
-  </p>
-  <div class="lank-rad">{AR_LISTA.map((y) => <a href={`/${y}/`}>Röda dagar {y}</a>)}</div>
-
-  <h2>Kommande helgdagar</h2>
-  <HelgTabell dagar={kommande} idag={IDAG} visaAr />
-  <p class="kalla">Källa: lag (1989:253) om allmänna helgdagar; helgaftnarna enligt semesterlagen (1977:480).</p>
-
-  <Annons plats="start-1" />
-
-  <h2>Röda dagar {AR + 1}</h2>
-  <HelgTabell dagar={nastaAr} idag={IDAG} helgAr={HELG_AR} />
-  <p>{AR + 1} finns det {st(klamNasta.length, "klämdag", "klämdagar")}. <a href={`/${AR + 1}/`}>Se klämdagar, långhelger och arbetsdagar {AR + 1} →</a></p>
-
-  <h2>Helgerna {AR + 1}</h2>
-  <div class="kort">
-    {GRUPPER.map((g) => { const d = gruppHuvud(g, AR + 1).datum; return (
-      <a href={helgArMal(g.slug, AR + 1)}><strong>{g.namn} {AR + 1}</strong><small>{versal(veckodag(d))} {kort(d)}</small></a>
-    ); })}
+<Ram titel={`Röda dagar ${AR_SIDOR[0]}–${AR_SIDOR.at(-1)} – almanacka för Sverige`}
+  beskrivning={`Nästa röda dag är ${nasta.namn.toLowerCase()} ${vdm(nasta.datum)}. Alla röda dagar ${AR_SIDOR.join(", ")} sida vid sida, vilka dagar som inte är röda och hur ledigheten faller ut.`}
+  sokvag="/" fast={tillAr(AKTUELLT_AR)}
+  jsonld={[{ "@context": "https://schema.org", "@type": "WebSite", name: SAJTNAMN, url: SAJT_URL + "/", inLanguage: "sv-SE" }]}>
+  <p class="al-overrad">Almanacka för Sverige · röda dagar, klämdagar och ledighet</p>
+  <h1>Röda dagar</h1>
+  <div class="al-stor" id="nasta">
+    <div class="al-stor-dag" data-n="dag">{nasta.datum.getUTCDate()}</div>
+    <div class="al-stor-text">Nästa röda dag<b data-n="namn">{nasta.namn}</b><span data-n="nar">{vdm(nasta.datum)} {nasta.datum.getUTCFullYear()} · {kvar === 0 ? "idag" : kvar === 1 ? "i morgon" : `om ${kvar} dagar`}</span></div>
   </div>
-  <p><a href={arbetsHref(AR + 1)}>Arbetsdagar {AR + 1} per månad →</a> · <a href={klamHref(AR + 1)}>Klämdagar {AR + 1} →</a> · <a href={`/vecka/${AR + 1}/`}>Veckonummer {AR + 1} →</a></p>
+  <p class="al-ingress">Sverige har <strong>tretton röda dagar</strong> om året enligt lagen om allmänna helgdagar, plus alla söndagar. Hur mycket ledighet de ger beror på vilka veckodagar de hamnar på, och det skiftar kraftigt: {AR_SIDOR[0]} ligger {ord(jamfor[0].rph.vardag.length)} av dem på vardagar, {AR_SIDOR[1]} bara {ord(jamfor[1].rph.vardag.length)} och {AR_SIDOR[2]} {ord(jamfor[2].rph.vardag.length)}.</p>
 
-  <h2>Hitta rätt datum</h2>
-  <div class="kort">
-    <a href="/pask/"><strong>Påsk</strong><small>Påskdagen och påskhelgen</small></a>
-    <a href="/midsommar/"><strong>Midsommar</strong><small>Midsommarafton varje år</small></a>
-    <a href="/kristi-himmelsfardsdag/"><strong>Kristi himmelsfärd</strong><small>Och klämdagen efter</small></a>
-    <a href="/julafton/"><strong>Julafton</strong><small>Veckodag år för år</small></a>
-    <a href="/klamdagar/"><strong>Klämdagar</strong><small>Ta ledigt smart</small></a>
-    <a href="/arbetsdagar/"><strong>Arbetsdagar</strong><small>Per månad och år</small></a>
-    <a href="/vecka/"><strong>Vecka {vecka}</strong><small>Vilken vecka är det?</small></a>
-    <a href={`/vecka/${AR + 1}/`}><strong>Kalender {AR + 1}</strong><small>Med veckonummer</small></a>
-    <a href="/valborg/"><strong>Valborg</strong><small>30 april varje år</small></a>
-    <a href="/mors-dag/"><strong>Mors dag</strong><small>Sista söndagen i maj</small></a>
-    <a href="/fars-dag/"><strong>Fars dag</strong><small>Andra söndagen i november</small></a>
-    <a href="/lonedag/"><strong>Lönedagar</strong><small>När kommer lönen?</small></a>
-    <a href="/skollov/"><strong>Skollov</strong><small>Sportlov, påsklov, sommarlov</small></a>
-    <a href="/guider/"><strong>Alla guider</strong><small>Långa genomgångar</small></a>
+  <h2 id="kommande">De närmaste tolv månaderna</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Dag</th><th>Datum</th><th class="al-tal">Vecka</th><th>Status</th></tr></thead>
+      <tbody>{kommande.map((h) => <tr class={h.typ === "rod" ? "al-rod" : "al-afton"}><td>{h.namn}</td><td>{vdm(h.datum)} {h.datum.getUTCFullYear()}</td><td class="al-tal">{vecka(h.datum)}</td><td>{h.typ === "rod" ? ([0, 6].includes(h.datum.getUTCDay()) ? "röd, på helg" : "röd, vardag") : "afton, ej röd"}</td></tr>)}</tbody>
+    </table>
+  </div>
+  <p class="al-not">Listan räknades fram {dma(IDAG)}.</p>
+
+  <h2 id="tre-ar">Röda dagar {AR_SIDOR.join(", ")}</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Dag</th>{AR_SIDOR.map((a) => <th><a href={`/${a}/`}>{a}</a></th>)}</tr></thead>
+      <tbody>{idn.map((h) => <tr class={h.typ === "rod" ? "al-rod" : "al-afton"}><td>{h.namn}</td>{perId(h.id).map((d) => <td>{VD[d.getUTCDay()].slice(0, 3)} {dm(d)}</td>)}</tr>)}</tbody>
+    </table>
+  </div>
+  <p class="al-spalt">Varje år har ett eget uppslag med hela kalendern, klämdagar, arbetsdagar per månad och flaggdagar: {AR_SIDOR.map((a, i) => <>{i > 0 && " · "}<a href={`/${a}/`}>röda dagar {a}</a></>)}.</p>
+
+  <h2 id="manader">Månad för månad</h2>
+  <p class="al-spalt">Vilka röda dagar och aftnar som finns i varje månad, och hur många arbetsdagar månaden får. Kursiv stil betyder afton.</p>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Månad</th>{AR_SIDOR.map((a) => <th>{a}</th>)}</tr></thead>
+      <tbody>{manader.map((m) => <tr><td>{versal(m.namn)}</td>{m.ar.map((x) => <td>{x.h.length ? x.h.map((h, i) => <>{i > 0 && ", "}{h.typ === "afton" ? <em>{h.namn} {h.datum.getUTCDate()}</em> : <>{h.namn} {h.datum.getUTCDate()}</>}</>) : "inga"}<br /><span class="al-not">{x.arb} arbetsdagar</span></td>)}</tr>)}</tbody>
+    </table>
   </div>
 
-  <Annons plats="start-2" />
-  <Faq fragor={fragor} />
-</Layout>
+  <h2 id="lagen">Vilka dagar är röda?</h2>
+  <div class="al-spalt">
+    <p>"Röd dag" är vardagsspråk för allmän helgdag, efter färgen i tryckta almanackor. Vilka dagarna är bestäms av lag (1989:253) om allmänna helgdagar. Lagen räknar upp tretton namngivna dagar och slår fast att även varje söndag är allmän helgdag.</p>
+    <h3>Sex dagar med fast datum</h3>
+    <p>Nyårsdagen 1 januari, trettondedag jul 6 januari, första maj, nationaldagen 6 juni, juldagen 25 december och annandag jul 26 december. De vandrar mellan veckodagarna och ger ledigt bara de år de hamnar på måndag–fredag.</p>
+    <h3>Fem dagar som följer påsken</h3>
+    <p>Påskdagen styrs av en fullmåneregel: den första söndagen efter vårens första fullmåne, räknat från 21 mars. Långfredagen kommer två dagar före och annandag påsk dagen efter. Kristi himmelsfärdsdag är sjätte torsdagen efter påskdagen och pingstdagen sjunde söndagen efter. Läs mer på sidan om <a href="/pask/">påsk</a>; nästa påskdag är {dma(p.paskdagen)}.</p>
+    <h3>Två lördagar</h3>
+    <p>Midsommardagen är lördagen mellan 20 och 26 juni och alla helgons dag lördagen mellan 31 oktober och 6 november. Båda ligger alltså alltid på en helg. Midsommarafton {AKTUELLT_AR} är {vdm(m.afton)}, se <a href="/midsommar/">midsommar</a>.</p>
+  </div>
+
+  <h2 id="inte-roda">Dagar som många tror är röda</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Dag</th><th>Röd?</th><th>Så är det</th></tr></thead>
+      <tbody>
+        <tr><td>Skärtorsdagen</td><td>Nej</td><td>Vanlig arbetsdag, torsdagen före långfredagen.</td></tr>
+        <tr><td>Påskafton</td><td>Nej</td><td>Inte i helgdagslagen, men alltid en lördag.</td></tr>
+        <tr><td>Valborgsmässoafton 30 april</td><td>Nej</td><td>Vanlig dag. Den 30 april är konungens födelsedag och därmed allmän flaggdag.</td></tr>
+        <tr><td>Annandag pingst</td><td>Nej, sedan 2005</td><td>Ströks ur lagen när nationaldagen blev helgdag (SFS 2004:1320).</td></tr>
+        <tr><td>Midsommarafton</td><td>Nej</td><td>Räknas som söndag i semesterlagen 3 a §. Alltid en fredag.</td></tr>
+        <tr><td>Fredagen före alla helgons dag</td><td>Nej</td><td>Vanlig arbetsdag.</td></tr>
+        <tr><td>Lucia 13 december</td><td>Nej</td><td>Vanlig dag.</td></tr>
+        <tr><td>Julafton</td><td>Nej</td><td>Räknas som söndag i semesterlagen 3 a §.</td></tr>
+        <tr><td>Mellandagarna</td><td>Nej</td><td>Vardagarna mellan annandag jul och nyårsafton.</td></tr>
+        <tr><td>Nyårsafton</td><td>Nej</td><td>Räknas som söndag i semesterlagen 3 a §.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="al-spalt">Att aftnarna räknas som söndagar i semesterlagen betyder att de inte drar semesterdagar. Det ger ingen lagstadgad rätt att vara ledig. I almanackan markeras de med en röd ring i stället för en fylld cirkel. Hur jul- och nyårsaftnarna faller de närmaste åren finns på sidan om <a href="/jul-och-nyar/">jul och nyår</a>.</p>
+
+  <h2 id="jamforelse">Åren jämförda</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>År</th><th class="al-tal">Röda på vardag</th><th class="al-tal">Röda på helg</th><th class="al-tal">Aftnar på vardag</th><th class="al-tal">Klämdagar</th><th class="al-tal">Arbetsdagar</th><th class="al-tal">Veckor</th></tr></thead>
+      <tbody>{jamfor.map((j) => <tr><td>{AR_SIDOR.includes(j.a) ? <a href={`/${j.a}/`}>{j.a}</a> : j.a}</td><td class="al-tal">{j.rph.vardag.length}</td><td class="al-tal">{j.rph.helg.length}</td><td class="al-tal">{j.aftnar}</td><td class="al-tal">{j.klam}</td><td class="al-tal">{j.arb}</td><td class="al-tal">{j.veckor}</td></tr>)}</tbody>
+    </table>
+  </div>
+  <div class="al-spalt">
+    <p>Arbetsdagarna är vardagar minus röda dagar och aftnar som infaller måndag–fredag. Skillnaden mellan åren är bara några dagar, men den avgör hur långa ledigheter som går att bygga. Fyra av dem hamnar alltid på lördag eller söndag – påsk- och pingstdagen, midsommardagen och alla helgons dag – så högst nio kan hamna på vardagar ett och samma år.</p>
+    <p>{AR_SIDOR[1]} sticker ut åt det snåla hållet: åtta röda dagar på helger och en enda klämdag. Den som planerar semester det året har mest att vinna på påsken, som är tidig, och på mellandagarna i december.</p>
+  </div>
+
+  <h2 id="helgerna">Helgerna</h2>
+  <div class="al-spalt">
+    <p><a href="/jul-och-nyar/"><strong>Jul och nyår</strong></a> – julafton, mellandagarna, nyår och trettondedag jul, med hur många semesterdagar som krävs för att vara ledig hela vägen.</p>
+    <p><a href="/pask/"><strong>Påsk</strong></a> – påskdagen {AKTUELLT_AR} är {dm(p.paskdagen)}. Datum för trettio år och hur fyra semesterdagar blir tio lediga.</p>
+    <p><a href="/midsommar/"><strong>Midsommar</strong></a> – midsommarafton {AKTUELLT_AR} är {vd(m.afton)} {dm(m.afton)}. Regeln bakom datumet och vilken vecka det blir.</p>
+    <p><a href="/klamdagar/"><strong>Klämdagar</strong></a> – alla klämdagar och en planerare som lägger ut dina semesterdagar där de ger flest lediga dagar.</p>
+  </div>
+
+  <p class="al-lag">Källor: lag (1989:253) om allmänna helgdagar, semesterlagen (1977:480), förordning (1982:270) om allmänna flaggdagar. <a href="/om/">Om almanackan och metoden</a>.</p>
+  <script type="application/json" id="helgdata" set:html={JSON.stringify(klientLista)} />
+  <script>
+    const lista = JSON.parse(document.getElementById("helgdata").textContent);
+    const nu = new Date(); nu.setHours(0, 0, 0, 0);
+    const pad = (n) => String(n).padStart(2, "0");
+    const idag = `${nu.getFullYear()}-${pad(nu.getMonth() + 1)}-${pad(nu.getDate())}`;
+    const h = lista.find(([d, , typ]) => typ === "rod" && d >= idag);
+    if (h) {
+      const [y, m, d] = h[0].split("-").map(Number);
+      const dt = new Date(y, m - 1, d);
+      const dagar = Math.round((dt - nu) / 864e5);
+      const vd = ["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"][dt.getDay()];
+      const man = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"][m - 1];
+      const el = (n) => document.querySelector(`#nasta [data-n="${n}"]`);
+      el("dag").textContent = d;
+      el("namn").textContent = h[1];
+      el("nar").textContent = `${vd} ${d} ${man} ${y} · ${dagar === 0 ? "idag" : dagar === 1 ? "i morgon" : "om " + dagar + " dagar"}`;
+    }
+  </script>
+</Ram>

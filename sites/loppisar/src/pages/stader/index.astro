@@ -1,0 +1,57 @@
+---
+// Stadsregistret: alla kommuner A–Ö med sina butiker. Kedjebutikerna länkar till kedjans sida; fristående butiker
+// utanför stadsguiderna står här med adress och tider (ankare #<butikens id>). Kommunerna har ankare #<kommun>.
+import Tidning from "../../components/Tidning.astro";
+import Kallista from "../../components/Kallista.astro";
+import { KOMMUNER, BUTIKER, datumText, HAMTAD } from "../../data.js";
+import { veckaKort } from "../../urval.js";
+
+const sokvag = "/stader/";
+const guider = KOMMUNER.filter((k) => k.guide).sort((a, b) => b.butiker.length - a.butiker.length);
+const bokstav = (k) => k.namn[0].toUpperCase();
+const bokstaver = [...new Set(KOMMUNER.map(bokstav))];
+const fristaendeHar = BUTIKER.filter((e) => !e.kedjaInfo && !e.stadSlug).length;
+const rad = (e, k) => [e.gatuadress, e.ort && e.ort !== k.namn ? e.ort : null].filter(Boolean).join(", ");
+---
+<Tidning titel={`Second hand stad för stad: ${KOMMUNER.length} kommuner A–Ö`} sokvag={sokvag} avdelning="/stader/"
+  beskrivning={`Register över ${BUTIKER.length} second hand-butiker, Kupan, loppisar och antikvariat i ${KOMMUNER.length} kommuner – med adress och öppettider, kommun för kommun.`}
+  smulor={[{ namn: "Förstasidan", href: "/" }, { namn: "Städerna", href: sokvag }]}
+  remsa={{ text: "Visa närmaste second hand-butik", status: `${BUTIKER.length} butiker i ${KOMMUNER.length} kommuner` }}>
+  <p class="vinjett">Städerna</p>
+  <h1>Second hand-registret, kommun för kommun</h1>
+  <p class="byline">Källa: kedjornas butikslistor och OpenStreetMap, hämtade {datumText(HAMTAD)}</p>
+  <p class="ingress">Här står varje kommun där registret har minst en second hand-butik, Kupan, loppis eller antikvariat – {KOMMUNER.length} kommuner i bokstavsordning. Butiker som hör till en kedja länkar vidare till kedjans sida, där tidtabellen står. De {fristaendeHar} fristående butikerna i kommuner utan egen stadsguide har adress och tider direkt i registret.</p>
+  <p>Söker du en viss kedjas butik på en viss ort, till exempel Erikshjälpen i Värnamo eller PMU i Trollhättan, kommer du snabbast fram via kommunens namn nedan. De största städerna har egna stadsguider med alla butiker, öppettider dag för dag och en lista över dem som har söndagsöppet.</p>
+  <h2>Stadsguiderna</h2>
+  <ul class="ortindex">{guider.map((k) => <li><a href={`/stader/${k.slug}/`}>{k.namn}</a> ({k.butiker.length} butiker)</li>)}</ul>
+  <h2>Alla kommuner</h2>
+  <nav class="bokstavsrad" aria-label="Bokstäver">{bokstaver.map((b) => <a href={`#bokstav-${b}`}>{b}</a>)}</nav>
+  {bokstaver.map((b) => (
+    <section>
+      <p class="bokstav" id={`bokstav-${b}`}>{b}</p>
+      <div class="notiser tre">
+        {KOMMUNER.filter((k) => bokstav(k) === b).map((k) => (
+          <div class="register-kommun" id={k.slug}>
+            <h3>{k.namn}</h3>
+            <p class="lanrad">{k.lan} · {k.butiker.length} {k.butiker.length === 1 ? "butik" : "butiker"}</p>
+            {k.guide
+              ? <p><a href={`/stader/${k.slug}/`}>Stadsguiden för {k.namn}</a></p>
+              : (
+                <ul>
+                  {k.butiker.map((e) => (
+                    <li id={e.kedjaInfo ? undefined : e.id}>
+                      {e.kedjaInfo ? <a href={e.href}>{e.namn}</a> : <strong>{e.namn}</strong>}
+                      {rad(e, k) && <>, {rad(e, k)}</>}
+                      {veckaKort(e) && <> · {veckaKort(e)}</>}
+                      {!e.kedjaInfo && e.telefon && <> · {e.telefon}</>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+          </div>
+        ))}
+      </div>
+    </section>
+  ))}
+  <Kallista text={`butikslistor från Röda Korset, Erikshjälpen, PMU, stadsmissionerna, Myrorna, Hela Människan, Lindra och Emmaus-föreningarna; övriga butiker från OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL), hämtade ${datumText(HAMTAD)}`} />
+</Tidning>

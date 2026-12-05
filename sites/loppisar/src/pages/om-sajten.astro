@@ -1,0 +1,59 @@
+---
+// Den enda sidan med om-, käll- och metodtext. Andra sidor länkar hit i stället för att upprepa den.
+import Tidning from "../components/Tidning.astro";
+import { BUTIKER, KOMMUNER, KEDJOR_MED_BUTIKER, datumText, HAMTAD } from "../data.js";
+import { MIN_STADSGUIDE } from "../urval.js";
+import { KALLNAMN } from "../fakta/kedjor.js";
+import { SAJT_NAMN, KONTAKT_EPOST } from "../sajt.js";
+import { readFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+const statsFil = [resolve(process.cwd(), "data/stats.json"), resolve(process.cwd(), "sites/loppisar/data/stats.json")].find(existsSync);
+const stats = statsFil ? JSON.parse(readFileSync(statsFil, "utf8")) : { sources: [], excluded: {} };
+const perKalla = Object.entries(BUTIKER.reduce((m, e) => { const k = e.kalla?.osm ? "osm" : (e.kallor ?? []).find((x) => x.kalla !== "osm")?.kalla ?? "osm"; m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
+const kallUrl = Object.fromEntries((stats.sources ?? []).map((s) => [s.source, s.url]));
+const medTider = BUTIKER.filter((e) => e.tider).length;
+const flera = BUTIKER.filter((e) => (e.kallor ?? []).length > 1).length;
+const ex = stats.excluded ?? {};
+const guider = KOMMUNER.filter((k) => k.guide);
+const sidor = 3 + KEDJOR_MED_BUTIKER.filter((k) => k.egenSida).length + guider.length + 1;
+---
+<Tidning titel={`Om ${SAJT_NAMN}: källor, metod och urval`} sokvag="/om-sajten/" avdelning="/om-sajten/"
+  beskrivning={`Hur ${SAJT_NAMN} samlar adresser och öppettider för second hand-butiker: källorna, hur de slås ihop, vilka sidor som finns och hur du rättar ett fel.`}
+  smulor={[{ namn: "Förstasidan", href: "/" }, { namn: "Om bladet", href: "/om-sajten/" }]}
+  remsa={{ text: "Visa närmaste second hand-butik", status: `${BUTIKER.length} butiker i registret` }}>
+  <p class="vinjett">Om bladet</p>
+  <h1>Om {SAJT_NAMN}</h1>
+  <p class="ingress">{SAJT_NAMN} är ett register över second hand-butiker i Sverige, skrivet som en lokaltidning. Bladet har ingen koppling till någon av butikerna eller organisationerna och tar inte betalt för att visa en butik. Allt som står om en butik har en källa, och källan står vid butiken.</p>
+  <div class="spalt">
+    <h2 id="redaktionen">Redaktionen</h2>
+    {KONTAKT_EPOST
+      ? <p>Frågor, rättelser och tips skickas till <a href={`mailto:${KONTAKT_EPOST}`}>{KONTAKT_EPOST}</a>. Vi svarar på svenska.</p>
+      : <p>Rättelser och tips tas emot via redaktionens e-postadress.</p>}
+    <p>Ett fel i en butiks tider rättas snabbast i källan: hos organisationen själv för kedjornas butiker, och i OpenStreetMap för de fristående. Registret läser in källorna på nytt och rättelsen syns här vid nästa uppdatering.</p>
+
+    <h2 id="kallor">Källor</h2>
+    <p>Registret har {BUTIKER.length} butiker i {KOMMUNER.length} kommuner, hämtade {datumText(HAMTAD)}. För {medTider} av dem finns ordinarie öppettider. {flera} butiker finns i mer än en källa, och då går organisationens egna uppgifter före kartdatan.</p>
+    <div class="tabellram">
+      <table class="tabell">
+        <thead><tr><th scope="col">Källa</th><th scope="col" class="tal">Butiker</th><th scope="col">Hämtas från</th></tr></thead>
+        <tbody>{perKalla.map(([k, n]) => <tr><th scope="row">{KALLNAMN[k] ?? k}</th><td class="tal">{n}</td><td>{kallUrl[k] ? <a href={kallUrl[k]} rel="noopener">{new URL(kallUrl[k]).hostname.replace(/^www\./, "")}</a> : "–"}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <p>Kartdata kommer från OpenStreetMap via Geofabriks utdrag för Sverige. © OpenStreetMap-bidragsgivare. Kartdatan får användas enligt Open Database License (ODbL), och det gäller också de delar av registret som bygger på den. Läs mer på <a href="https://www.openstreetmap.org/copyright">openstreetmap.org/copyright</a>.</p>
+    <p>Fakta om organisationerna – vem som driver butikerna, vart pengarna går och vad de tar emot – kommer från organisationernas egna webbplatser, årsberättelser och hållbarhetsrapporter. Varje kedjesida listar sina källor med det datum då de lästes.</p>
+
+    <h2 id="metod">Så byggs registret</h2>
+    <p>Organisationernas butikslistor läses av ett program som hämtar högst en sida i sekunden och följer webbplatsernas robots.txt. Programmet hämtar inget som kräver inloggning och använder inget falskt namn när det besöker sidorna.</p>
+    <p>Därefter jämförs butikerna i kartdatan med organisationernas listor. Samma butik känns igen på namn, adress och avstånd, och visas bara en gång. Har en organisation en butik i kartdatan som saknas i organisationens egen lista, räknas den som stängd eller flyttad och visas inte – det gällde {ex["osm: kedjebutik saknas i kedjans lista"] ?? 0} butiker vid senaste hämtningen. Kartobjekt utan namn ({ex["osm: saknar namn"] ?? 0} st) och butiker som inte gick att placera på kartan ({ex["saknar koordinater/geokodning"] ?? 0} st) tas också bort.</p>
+    <p>Vilken kommun en butik hör till avgörs av dess koordinater och kommungränserna, inte av postadressen. En butik med postort Göteborg kan alltså stå under Mölndal om den ligger där. Stadsdelsnamnen som visas vid vissa butiker kommer från kartdatans närmaste namngivna plats och är ungefärliga.</p>
+
+    <h2 id="tider">Om öppettiderna</h2>
+    <p>Tabellerna visar ordinarie veckotider. Röda dagar, lov, sommarstängning och inventering syns inte, och många butiker som drivs av volontärer ändrar tider med kort varsel. Ett frågetecken betyder att källan inte anger någon tid för dagen. Där organisationen själv skriver tiderna i fri text, till exempel med jämna och udda veckor, står den texten under tabellen.</p>
+    <p>Siffror som "vanligast öppnar" och "median" räknas fram ur tabellerna när sajten byggs. De gäller bara butikerna med kända tider på respektive sida.</p>
+
+    <h2 id="urval">Vilka sidor finns</h2>
+    <p>Sajten har {sidor} sidor med eget innehåll. De stora organisationerna – {KEDJOR_MED_BUTIKER.filter((k) => k.egenSida).map((k) => k.namn).join(", ")} – har var sin sida med alla butiker. De mindre organisationerna har var sitt avsnitt på sidan om kedjorna. En stad får en egen guide när registret har minst {MIN_STADSGUIDE} butiker där, vilket i dag gäller {guider.map((k) => k.namn).join(", ")}. Alla andra kommuner står i stadsregistret.</p>
+    <p>Bladet gör inga sidor för enskilda butiker. En butik har en adress, några tider och ett telefonnummer – det får plats i en notis, och notisen står där den är lättast att hitta: under kedjan, i stadsguiden eller i registret.</p>
+  </div>
+</Tidning>

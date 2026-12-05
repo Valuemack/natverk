@@ -1,0 +1,70 @@
+---
+// Hubben: alla 290 kommuner, län för län, med Skolverkets jämförelsetal och varje skolenhet som ankare.
+// Kommuner utan efterfrågan i Search Console har ingen egen sida (publiceringsspärren punkt 1–3); de är avsnitt här.
+import Ram from "../../komponenter/Ram.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import { KOMMUNER, KOMMUNSIDOR, LAN, ENHETER, STAT_AR, DATA_HAMTAD, NIVANAMN, tal, procent, dag, telHref, absolut, kommun as kommunFor } from "../../grund.js";
+
+const medEnhet = KOMMUNER.filter((k) => !k.utanEnhet).length;
+const utan = KOMMUNER.filter((k) => k.utanEnhet);
+const nivaKort = (e) => { const t = e.nivaer.map((n) => NIVANAMN[n]).join(", "); return t && t.charAt(0).toUpperCase() + t.slice(1); };
+const innehall = [
+  { id: "kort", namn: "Så använder du listan" },
+  { id: "egna", namn: "Kommuner med egen sida" },
+  ...LAN.map((l) => ({ id: l.slug, namn: l.namn })),
+  { id: "kallor", namn: "Källor" },
+];
+const smulor = [{ namn: "Start", href: "/" }, { namn: "Kommunerna", href: "/kommunerna/" }];
+const titel = "Komvux i alla kommuner – skolenheter och elever per län";
+const beskrivning = `Alla ${ENHETER.length} skolenheter med komvux och sfi i Sveriges 290 kommuner, med adress, telefon och nivåer, och Skolverkets elevsiffror ${STAT_AR} för varje kommun.`;
+---
+<Ram {titel} {beskrivning} {smulor} {innehall}
+  jsonld={[{ "@context": "https://schema.org", "@type": "CollectionPage", name: titel, description: beskrivning, inLanguage: "sv", url: absolut("/kommunerna/") }]}>
+  <h1>Komvux i Sveriges kommuner</h1>
+  <p class="hb-ingress" id="kort">Här finns alla <strong>{ENHETER.length} skolenheter</strong> som har komvux, sfi eller anpassad utbildning enligt Skolverkets register, ordnade efter län och kommun. {medEnhet} kommuner har minst en egen skolenhet. {utan.length} kommuner har ingen, och för dem visas de närmaste enheterna i stället. Oavsett var skolan ligger söker du alltid via kommunen där du bor.</p>
+  <p>Tabellen för varje län visar Skolverkets jämförelsetal för {STAT_AR}: antal elever på gymnasial och grundläggande nivå, hur stor andel som läste på distans och hur många som läste sfi. Under tabellen följer kommunerna en och en med skolenheternas adress, telefon och nivåer. Står det en anordnare inom parentes har kommunen avtal med den om att undervisa på entreprenad.</p>
+
+  <h2 id="egna">Kommuner med egen sida</h2>
+  <p>{KOMMUNSIDOR.length === 1 ? "En kommun har" : `${KOMMUNSIDOR.length} kommuner har`} en egen sida med alla skolenheter, jämförelse med riket och grannkommunerna i länet. Det gäller där det finns både tydlig efterfrågan och tillräckligt med uppgifter för en hel sida; hur urvalet görs står på <a href="/om/#urval">om-sidan</a>.</p>
+  <ul>{KOMMUNSIDOR.map((k) => <li><a href={k.href}>Komvux i {k.namn}</a> – {k.enheter.length} skolenheter</li>)}</ul>
+
+  {LAN.map((l) => (
+    <section aria-labelledby={l.slug}>
+      <h2 id={l.slug}>{l.namn}</h2>
+      <div class="hb-tabell"><table>
+        <caption>Komvux och sfi i {l.namn} {STAT_AR}</caption>
+        <thead><tr><th>Kommun</th><th class="hb-tal">Skolenheter</th><th class="hb-tal">Gymnasial nivå</th><th class="hb-tal">Grundläggande</th><th class="hb-tal">Distans, gymn.</th><th class="hb-tal">Sfi-elever</th></tr></thead>
+        <tbody>{l.kommuner.map((k) => (
+          <tr><td><a href={k.href}>{k.namn}</a></td><td class="hb-tal">{k.enheter.length}</td><td class="hb-tal">{tal(k.komvux?.elever_gymnasial, 0)}</td><td class="hb-tal">{tal(k.komvux?.elever_grundlaggande, 0)}</td><td class="hb-tal">{procent(k.komvux?.andel_distans_gymnasial)}</td><td class="hb-tal">{tal(k.sfi?.elever, 0)}</td></tr>
+        ))}</tbody>
+      </table></div>
+      {l.kommuner.map((k) => (
+        <div class="hb-kommun" id={k.slug}>
+          <h3>{k.namn}</h3>
+          {k.egenSida ? (
+            <p>{k.enheter.length} skolenheter. Alla adresser, anordnare och jämförelser finns på sidan <a href={k.href}>komvux i {k.namn}</a>.</p>
+          ) : k.utanEnhet ? (
+            <>
+              <p>Ingen skolenhet i Skolverkets register ligger i {k.namn}.{k.viaHuvudman.length > 0 && <> Kommunen ingår i en huvudman som driver {k.viaHuvudman.length === 1 ? "en enhet" : `${k.viaHuvudman.length} enheter`} på annan ort.</>} {k.narmast.length > 0 && <>Närmast från centralorten ligger:</>}</p>
+              {k.narmast.length > 0 && (
+                <ul class="hb-kompakt">{k.narmast.map((n) => <li><a href={`${kommunFor(n.enhet.kommunkod)?.egenSida ? kommunFor(n.enhet.kommunkod).href : ""}#${n.enhet.ankare}`}>{n.enhet.namn}</a>, {kommunFor(n.enhet.kommunkod)?.namn}, {tal(n.km)} km{n.sfi && " (har sfi)"}</li>)}</ul>
+              )}
+            </>
+          ) : (
+            <ul class="hb-kompakt">{k.enheter.map((e) => (
+              <li id={e.ankare}><strong>{e.namn}</strong>{e.adress && <>, {e.adress}</>}{e.telefon && <>, <a href={telHref(e.telefon)}>{e.telefon}</a></>}{e.webb && <>, <a href={e.webb} rel="nofollow noopener">webbplats</a></>}. {nivaKort(e) || "Nivå anges inte"}{e.anordnare.length > 0 && <> ({e.anordnare.map((a) => a.anordnare).join(", ")})</>}.</li>
+            ))}</ul>
+          )}
+        </div>
+      ))}
+    </section>
+  ))}
+
+  <p class="hb-kalla">Källa: Skolverkets Skolenhetsregister och kommunala jämförelsetal {STAT_AR}, hämtade {dag(DATA_HAMTAD)}. Avstånden är fågelvägen från kommunens centralort. Ett streck betyder att Skolverket inte redovisar något värde.</p>
+
+  <Kallor poster={[
+    { k: "register", om: "skolenheter, adresser, telefon, nivåer, huvudmän och avtal om entreprenad", last: DATA_HAMTAD },
+    { k: "jamforelsetal", om: `elever, distans och sfi per kommun ${STAT_AR}`, last: DATA_HAMTAD },
+    { k: "skollagen", om: "att ansökan görs hos hemkommunen (20 kap. 13 och 21 §§)" },
+  ]} />
+</Ram>

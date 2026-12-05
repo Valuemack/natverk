@@ -1,4 +1,4 @@
-// Publicerar den dagliga prishistoriken så att nästa bygge kan bygga vidare på den (se scripts/historik.mjs).
+// Den dagliga prishistoriken publiceras med sajten, så att nästa nattkörning kan bygga vidare på den (scripts/historik.mjs).
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 

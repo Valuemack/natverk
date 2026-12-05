@@ -1,0 +1,98 @@
+---
+// Hubb: vad alla apotek måste erbjuda enligt lag, vad kedjorna erbjuder utöver det, var bara en kedja finns,
+// och vad som gäller för receptfria läkemedel utanför apotek (eget avsnitt med ankare, ingen egen URL).
+import Uppslagssida from "../components/Uppslagssida.astro";
+import { APOTEK, KEDJOR, ENSAM_KEDJA, kedjaAv, tal, procent, lista, DATA_DATUM } from "../data.js";
+import { JAMFORBARA, KOLUMN, KALLOR, LAST } from "../tjanster.js";
+
+const TRE = ["Kronans Apotek", "Apoteket", "Apotek Hjärtat"];
+const ensamRader = [...ENSAM_KEDJA].flatMap(([kedja, kommuner]) => kommuner.map((kommun) => ({ kommun, kedja, lan: APOTEK.find((e) => e.kommun === kommun)?.lan, n: APOTEK.filter((e) => e.kommun === kommun).length })))
+  .sort((a, b) => a.kommun.localeCompare(b.kommun, "sv"));
+const ensamApotek = ensamRader.reduce((t, r) => t + r.n, 0);
+const ettApotek = ensamRader.filter((r) => r.n === 1).length;
+const perKedja = TRE.map((k) => ({ k, n: (ENSAM_KEDJA.get(k) ?? []).length }));
+const LAG_366 = "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2009366-om-handel-med-lakemedel_sfs-2009-366/";
+const LAG_730 = "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2009730-om-handel-med-vissa-receptfria_sfs-2009-730/";
+const LV_RECEPTFRITT = "https://www.lakemedelsverket.se/sv/handel-med-lakemedel/receptfri-handel-utanfor-apotek";
+---
+<Uppslagssida titel="Tjänster på apotek – vaccination, blodtryck och mer per kedja" beskrivning="Vad måste alla apotek erbjuda, och vilka tjänster har Kronans Apotek, Apoteket och Apotek Hjärtat utöver det? Jämförelse, kommuner med en enda kedja och regler för receptfritt i butik."
+  sokvag="/tjanster/" stig={[{ namn: "Tjänster", href: "/tjanster/" }]}>
+  <h1>Tjänster på apotek</h1>
+  <p class="stampel">Kedjornas tjänstesidor lästa {LAST}. Lagtext enligt Riksdagens författningssamling, läst {LAST}. Apoteksregistret avstämt {DATA_DATUM}.</p>
+  <p class="ingress">Ett apotek ska enligt lag alltid ha farmaceut på plats, lämna ut förskrivna läkemedel och ge råd om dem. Allt utöver det – vaccination, blodtrycksmätning, öronhåltagning, hjälp med inhalatorn – är tjänster som kedjorna väljer själva. Kronans Apotek, Apoteket och Apotek Hjärtat har var sin lista, och den skiljer sig mer än man tror.</p>
+
+  <h2 id="alla-apotek">Det här ska finnas på varje apotek</h2>
+  <p>Lagen (2009:366) om handel med läkemedel ställer samma krav på alla öppenvårdsapotek, oavsett kedja. Enligt 2 kapitlet 6 § ska den som har tillstånd bland annat</p>
+  <ul>
+    <li>ha minst en farmaceut på plats under hela öppettiden,</li>
+    <li>ha en läkemedelsansvarig som har verklig möjlighet att bestämma över verksamheten,</li>
+    <li>lämna ut förskrivna läkemedel så snart det går,</li>
+    <li>ge individuell information och rådgivning som är oberoende av tillverkarna, också om byte till ett likvärdigt läkemedel, och se till att bara behörig personal gör det,</li>
+    <li>berätta var läkemedlet finns om apoteket inte kan lämna ut det direkt,</li>
+    <li>lämna uppgifter till E-hälsomyndigheten och ha ett eget kontrollprogram.</li>
+  </ul>
+  <p>Nikotinläkemedel får inte säljas till den som är under 18 år, inte heller på apotek, och apoteket ska ha en skylt om det (2 kap. 6 a–c §§). Tillståndet ges av Läkemedelsverket för ett visst apotek och gäller tills vidare (2 kap. 1 §). Det är också därför det går att säga exakt hur många apotek det finns: varje apotek med disk har ett eget tillstånd, och i dag är de {tal(APOTEK.length)}.</p>
+  <p class="kalla">Källa: <a href={LAG_366} rel="noopener">Lag (2009:366) om handel med läkemedel</a>, ändrad t.o.m. SFS 2026:1347, läst {LAST}.</p>
+
+  <h2 id="jamforelse">Kedjornas tjänster jämförda</h2>
+  <p>Tabellen bygger på vad varje kedja själv skriver på sin tjänstesida. ”Nämns inte” betyder att tjänsten inte står där, inte att den säkert saknas på varje apotek. Apotek Hjärtat är den enda kedjan som uttryckligen skriver att tjänsterna på plats bara finns på en del av apoteken, och den enda som anger vem som utför dem.</p>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Tjänst</th>{TRE.map((k) => <th scope="col"><a href={`/kedjor/${kedjaAv(k).slug}/#tjanster`}>{k}</a></th>)}</tr></thead>
+      <tbody>{JAMFORBARA.map((t) => <tr id={t.id}><th scope="row">{t.namn}</th>{TRE.map((k) => <td>{t[KOLUMN[k]]}</td>)}</tr>)}</tbody>
+    </table>
+  </div>
+  <p class="kalla">Källa: kedjornas tjänstesidor – <a href={KALLOR["Kronans Apotek"]} rel="noopener">Kronans Apotek</a>, <a href={KALLOR["Apoteket"]} rel="noopener">Apoteket</a> och <a href={KALLOR["Apotek Hjärtat"]} rel="noopener">Apotek Hjärtat</a>, lästa {LAST}.</p>
+
+  <h3 id="likheter">Det alla tre har</h3>
+  <p>Vaccination, blodtrycksmätning och öronhåltagning finns hos alla tre kedjorna. Kronans nämner vilka vaccin det gäller (influensa, TBE och inför resor). Apoteket och Kronans har båda en tjänst för den som behöver hjälp med inhalatorn, vilket Hjärtat inte tar upp.</p>
+  <h3 id="skillnader">Det som bara en kedja har</h3>
+  <p>Kronans är ensam om att granska födelsemärken (”Kolla prickarna”) och om en telefontjänst där farmaceuten ringer upp. Apoteket har flest tjänster på nätet, bland annat psykolog, fysioterapi och en app för klimakteriet, och är den enda av de tre som nämner dosförpackade läkemedel, under namnen Apodos och DosPac. Hjärtat är ensamt om att hyra ut bröstpumpar och om veterinär på nätet.</p>
+  <h3 id="doz">DOZ Apotek</h3>
+  <p>DOZ Apoteks webbplats spärrar automatisk läsning, så kedjans tjänster finns inte med. Vill du veta vad ett DOZ-apotek erbjuder får du fråga apoteket. Kedjans apotek finns i <a href="/kedjor/doz-apotek/">registret för DOZ Apotek</a>.</p>
+
+  <h2 id="en-kedja">Kommuner där bara en kedja finns</h2>
+  <p>I {ensamRader.length} av landets 290 kommuner har bara en kedja apotek. Där är det den kedjans tjänsteutbud som gäller för den som vill göra något på plats, och i {ettApotek} av kommunerna finns dessutom bara ett enda apotek. Kronans Apotek är ensam kedja i {perKedja[0].n} kommuner, Apoteket i {perKedja[1].n} och Apotek Hjärtat i {perKedja[2].n}. Tillsammans har kommunerna {tal(ensamApotek)} apotek, {procent(ensamApotek, APOTEK.length)} av alla.</p>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Kommun</th><th scope="col">Län</th><th scope="col">Enda kedjan</th><th class="tal" scope="col">Apotek</th></tr></thead>
+      <tbody>{ensamRader.map((r) => <tr><td>{r.kommun}</td><td>{r.lan}</td><td><a href={`/kedjor/${kedjaAv(r.kedja).slug}/#ensam`}>{r.kedja}</a></td><td class="tal">{r.n}</td></tr>)}</tbody>
+    </table>
+  </div>
+  <p class="kalla">Källa: Läkemedelsverkets förteckning över apotek med tillstånd, avstämd {DATA_DATUM}; kedjetillhörighet enligt kedjornas apotekssök.</p>
+
+  <h2 id="receptfritt-utanfor-apotek">Receptfritt utanför apotek</h2>
+  <p>Vissa receptfria läkemedel får säljas i vanliga butiker, till exempel matbutiker och bensinstationer. Det regleras i lagen (2009:730) om handel med vissa receptfria läkemedel. Butiken behöver inget tillstånd, men den ska anmäla försäljningen till Läkemedelsverket innan den börjar (9 §).</p>
+  <h3 id="vilka-lakemedel">Vilka läkemedel det gäller</h3>
+  <p>Två grupper får säljas utanför apotek: nikotinläkemedel och andra receptfria läkemedel för människor som är lämpliga för egenvård, där allvarliga biverkningar är sällsynta och där försäljning i butik är lämplig med hänsyn till patientsäkerhet och folkhälsa (6 §). Läkemedelsverket avgör vilka läkemedel som uppfyller kraven (7 §) och kan bestämma att ett läkemedel åter bara får säljas på apotek (8 §). Naturläkemedel och vissa utvärtes läkemedel ligger helt utanför tillståndskravet och får säljas fritt (lag 2009:366, 2 kap. 2 §).</p>
+  <h3 id="krav-pa-butiken">Krav på butiken</h3>
+  <ul>
+    <li><strong>18 år.</strong> Läkemedel får inte säljas till någon under 18, och säljaren ska försäkra sig om köparens ålder (12 §). En tydlig skylt om åldersgränsen ska sitta där läkemedlen säljs (14 §).</li>
+    <li><strong>Hänvisning till farmaceut.</strong> Butiken ska tala om var kunden kan få farmaceutisk rådgivning (15 §); råden ges alltså inte i butiken.</li>
+    <li><strong>Inte i serveringar.</strong> Läkemedel får inte säljas där det finns serveringstillstånd för alkohol, med undantag för nikotinläkemedel (11 §).</li>
+    <li><strong>Egenkontroll och statistik.</strong> Butiken ska ha ett egenkontrollprogram, lämpliga lokaler och lämna försäljningsuppgifter till E-hälsomyndigheten (16 §).</li>
+    <li><strong>Nätbutiker.</strong> Den som säljer på nätet ska visa EU:s gemensamma logotyp, ha med Läkemedelsverkets kontaktuppgifter och länka till den webbplats som EU anvisat (16 a §).</li>
+  </ul>
+  <h3 id="kontroll">Vem kontrollerar</h3>
+  <p>Kommunen där butiken ligger kontrollerar att reglerna följs (20 §), får göra kontrollköp med en person som fyllt 18 år (21 a §) och ska rapportera brister till Läkemedelsverket (21 §). Läkemedelsverket har tillsynen och kan besluta om förelägganden och förbud med vite (17–19 §§). Butiken betalar en årlig avgift till Läkemedelsverket (22 §), och kommunen får ta ut en egen avgift för sin kontroll (23 §). Den som säljer utan anmälan eller till någon under 18 år kan dömas till böter eller fängelse i högst sex månader (24 §).</p>
+  <h3 id="apotek-eller-butik">Apotek eller butik – skillnaden</h3>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col"></th><th scope="col">Apotek</th><th scope="col">Butik med anmälan</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Myndighetskrav</th><td>Tillstånd från Läkemedelsverket</td><td>Anmälan till Läkemedelsverket</td></tr>
+        <tr><th scope="row">Receptbelagda läkemedel</th><td>Ja</td><td>Nej</td></tr>
+        <tr><th scope="row">Receptfria läkemedel</th><td>Hela sortimentet</td><td>Bara de som Läkemedelsverket godkänt för butik</td></tr>
+        <tr><th scope="row">Farmaceut</th><td>På plats under öppettiden</td><td>Butiken hänvisar till farmaceut</td></tr>
+        <tr><th scope="row">Åldersgräns</th><td>18 år för nikotinläkemedel</td><td>18 år för alla läkemedel</td></tr>
+        <tr><th scope="row">Kontroll</th><td>Läkemedelsverket</td><td>Kommunen, med Läkemedelsverket som tillsynsmyndighet</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Vilka butiker som har anmält försäljning finns i Läkemedelsverkets söktjänst över försäljningsställen; vi har inte de uppgifterna i vårt register.</p>
+  <p class="kalla">Källa: <a href={LAG_730} rel="noopener">Lag (2009:730) om handel med vissa receptfria läkemedel</a>, ändrad t.o.m. SFS 2024:859, läst {LAST}, och <a href={LV_RECEPTFRITT} rel="noopener">Läkemedelsverket om receptfri handel utanför apotek</a>.</p>
+
+  <h2 id="2027">Från 2027: läkemedel som kräver rådgivning</h2>
+  <p>Den 1 januari 2027 får lagen om handel med läkemedel en ny grupp: receptfria läkemedel som bara får säljas efter särskild rådgivning av en farmaceut (2 kap. 6 d–f §§, SFS 2026:1346). Kravet kan gälla när det behövs för patientens säkerhet eller för att minska risker för folkhälsan, till exempel resistens. Läkemedelsverket beslutar efter ansökan vilka läkemedel som omfattas, och beslutet kan överklagas. De här läkemedlen får inte säljas via apoteksombud (2 kap. 5 §), och ett apotek som säljer dem ska se till att rådgivningen ges av farmaceut (2 kap. 6 §).</p>
+  <p class="kalla">Källa: <a href={LAG_366} rel="noopener">Lag (2009:366) om handel med läkemedel</a> i lydelse enligt SFS 2026:1346, läst {LAST}.</p>
+</Uppslagssida>

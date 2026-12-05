@@ -1,16 +1,11 @@
 import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
-import unikaKlasser from "@natverk/core/unika-klasser.mjs";
+import { SAJT_URL } from "./src/sajt.js";
 
-// Skriver dist/_redirects (äkta 301 för sammanslagna sidor) efter varje bygge – även nattbyggets "npx astro build".
-const omdirigeringar = {
-  name: "forskolor-omdirigeringar",
-  hooks: { "astro:build:done": async () => { (await import("./scripts/omdirigeringar.mjs")).skrivOmdirigeringar(); } },
-};
-
+// Adressen kommer från src/sajt.js (SAJT_URL) – byts där när den nya domänen är köpt.
 export default defineConfig({
-  site: "https://xn--frskolor-n4a.nu",
+  site: SAJT_URL,
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [unikaKlasser(), sitemap({ filter: (url) => !url.includes("/integritet/") && !url.includes("/datakallor/") }), omdirigeringar],
+  integrations: [sitemap({ filter: (url) => !url.includes("/integritet/") })],
 });

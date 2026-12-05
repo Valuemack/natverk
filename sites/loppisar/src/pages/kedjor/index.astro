@@ -1,0 +1,78 @@
+---
+// Kedjeöversikten: jämförelse av alla organisationer, och fullständiga avsnitt för de mindre (Hela Människan,
+// Emmaus-föreningarna, Lindra) som har för få butiker för en egen sida.
+import Tidning from "../../components/Tidning.astro";
+import Butikslista from "../../components/Butikslista.astro";
+import Gavoregler from "../../components/Gavoregler.astro";
+import Kallista from "../../components/Kallista.astro";
+import { KEDJOR_MED_BUTIKER, BUTIKER, datumText, HAMTAD } from "../../data.js";
+import { profil, procent } from "../../statistik.js";
+import { listaLd } from "../../ld.js";
+
+// Korta svar till jämförelsetabellen. Underlaget står på respektive kedjas sida/avsnitt (samma källor).
+const KORT = {
+  "roda-korset": { mobler: "Mindre möbler, ring först", hamtning: "I vissa butiker", till: "Hjälparbete i Sverige och utomlands" },
+  erikshjalpen: { mobler: "Ja", hamtning: "Gratis, bokas lokalt", till: "Barns rättigheter" },
+  pmu: { mobler: "Ja", hamtning: "Vid större mängder", till: "Bistånd och lokala projekt" },
+  stadsmissionen: { mobler: "Olika per stadsmission", hamtning: "Göteborg: större mängder", till: "Socialt arbete på orten" },
+  myrorna: { mobler: "I vissa butiker", hamtning: "Myrornabilen, gratis", till: "Frälsningsarméns sociala arbete" },
+  "hela-manniskan": { mobler: "Uppgift saknas", hamtning: "Uppgift saknas", till: "Socialt arbete på orten" },
+  emmaus: { mobler: "Artikel2: bara i Kista", hamtning: "Björkåfrihet: nej", till: "Utvecklings- och solidaritetsprojekt" },
+  lindra: { mobler: "Uppgift saknas", hamtning: "Uppgift saknas", till: "Human Bridge" },
+};
+const K = KEDJOR_MED_BUTIKER.map((k) => ({ ...k, p: profil(k.butiker), href: k.egenSida ? `/kedjor/${k.slug}/` : `#${k.slug}` }));
+const sma = K.filter((k) => !k.egenSida);
+const tim = (s) => K.find((k) => k.slug === s)?.p.timmar ?? "–";
+const iKedja = BUTIKER.filter((e) => e.kedjaInfo).length;
+const fristaendeValg = BUTIKER.filter((e) => !e.kedjaInfo && e.valgorenhet).length;
+const sokvag = "/kedjor/";
+const titel = "Second hand-kedjorna jämförda: Röda Korset, Myrorna, PMU m.fl.";
+---
+<Tidning titel={titel} sokvag={sokvag} avdelning="/kedjor/"
+  beskrivning={`${K.length} second hand-organisationer sida vid sida: antal butiker, helgöppet, möbler, hämtning och vart överskottet går. Med alla butiker för Hela Människan, Artikel2 och Lindra.`}
+  smulor={[{ namn: "Förstasidan", href: "/" }, { namn: "Kedjorna", href: sokvag }]}
+  jsonld={[listaLd("Mindre second hand-organisationer", sokvag, sma.flatMap((k) => k.butiker))]}
+  remsa={{ text: "Visa närmaste second hand-butik", status: `${iKedja} kedjebutiker i registret` }}>
+  <p class="vinjett">Kedjorna</p>
+  <h1>Kedjorna bakom second hand-butikerna</h1>
+  <p class="byline">Källa: organisationernas butikslistor, hämtade {datumText(HAMTAD)}</p>
+  <p class="ingress">Nästan alla second hand-butiker med ett känt namn drivs av en ideell organisation. Men de fungerar olika: hos Röda Korset bestämmer varje lokalförening själv, Erikshjälpen har en butiksförening med anställda, och bakom namnet Stadsmissionen står flera fristående organisationer. Tabellen visar skillnaderna, och under den står de mindre organisationernas butiker i sin helhet.</p>
+  <div class="storsiffra">
+    <div><b>{K.length}</b><span>organisationer</span></div>
+    <div><b>{iKedja}</b><span>butiker hos dem</span></div>
+    <div><b>{fristaendeValg}</b><span>andra välgörenhetsbutiker</span></div>
+  </div>
+  <h2>Jämförelsen</h2>
+  <div class="tabellram">
+    <table class="tabell">
+      <thead><tr><th scope="col">Organisation</th><th scope="col" class="tal">Butiker</th><th scope="col" class="tal">Lördag</th><th scope="col" class="tal">Söndag</th><th scope="col" class="tal">Timmar/vecka</th><th scope="col">Möbler</th><th scope="col">Hämtning</th><th scope="col">Överskottet till</th></tr></thead>
+      <tbody>
+        {K.map((k) => (
+          <tr>
+            <th scope="row"><a href={k.href}>{k.namn}</a></th>
+            <td class="tal">{k.butiker.length}</td>
+            <td class="tal">{procent(k.p.lordag, k.p.medTider)} %</td>
+            <td class="tal">{procent(k.p.sondag, k.p.medTider)} %</td>
+            <td class="tal">{k.p.timmar ?? "–"}</td>
+            <td>{KORT[k.slug]?.mobler ?? "–"}</td>
+            <td>{KORT[k.slug]?.hamtning ?? "–"}</td>
+            <td>{KORT[k.slug]?.till ?? "–"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+  <p class="not">Lördag och söndag: andel av butikerna med kända tider som har öppet den dagen. Timmar per vecka: medianbutiken.</p>
+  <p>Siffrorna säger något om hur organisationerna är byggda. Hos Röda Korset och PMU, där volontärer gör det mesta av arbetet i butikerna, har medianbutiken {tim("roda-korset")} respektive {tim("pmu")} öppna timmar i veckan. Myrorna, som har anställd personal, kommer upp i {tim("myrorna")}. Den som vill skänka en soffa gör klokt i att läsa reglerna först: Stockholms Stadsmission tar till exempel inte emot soffor alls, medan Erikshjälpen hämtar möbler gratis.</p>
+
+  {sma.map((k) => (
+    <section>
+      <h2 id={k.slug}>{k.namn}</h2>
+      <p>{k.lead}</p>
+      <p class="not">Organisationen anger {k.anger}. I registret: {k.butiker.length} butiker, varav {k.p.medTider} med kända tider.</p>
+      {k.regler && k.regler.map((r) => (<><h3>{r.namn}: gåvor</h3><Gavoregler tar={r.tar} tarInte={r.tarInte} hamtning={r.hamtning} kalla={r.kalla} rubrikNiva="h4" /></>))}
+      <Butikslista butiker={k.butiker} prefix={`${k.slug}-`} />
+    </section>
+  ))}
+  <Kallista kallor={sma.flatMap((k) => k.kallor)} text="organisationernas butikslistor och egna sidor; för de stora kedjorna står källorna på respektive kedjesida" />
+</Tidning>

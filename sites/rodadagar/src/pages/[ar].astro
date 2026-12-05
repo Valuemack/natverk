@@ -1,0 +1,141 @@
+---
+// Årsuppslaget: hela året i rutnät, alla röda dagar och aftnar, klämdagar, bryggor,
+// arbetsdagar per månad, flaggdagar och veckor. Text per år i data/arstexter.js.
+import Ram from "../komponenter/Ram.astro";
+import Arsrutnat from "../komponenter/Arsrutnat.astro";
+import { helgerAr, klamdagar, langledigheter, bryggor, arbetsdagar, flaggdagar, rodaPaHelg, veckorIAr } from "../lib/almanacka.js";
+import { dm, spann, tagna, vecka, VD, MAN, versal, tal } from "../lib/form.js";
+import { helgEtikett } from "../lib/etiketter.js";
+import { paArsida, icsHref } from "../lib/fast.js";
+import { ARSTEXTER } from "../data/arstexter.js";
+import { AR_SIDOR, SAJTNAMN, absolut } from "../konfig.js";
+
+export const getStaticPaths = () => AR_SIDOR.map((ar) => ({ params: { ar: String(ar) }, props: { ar } }));
+
+const { ar } = Astro.props;
+const t = ARSTEXTER[ar];
+const helger = helgerAr(ar);
+const klam = klamdagar(ar);
+const lang = langledigheter(ar);
+const bro = bryggor(ar);
+const arb = arbetsdagar(ar);
+const flagg = flaggdagar(ar);
+const rph = rodaPaHelg(ar);
+const forra = AR_SIDOR.includes(ar - 1) ? ar - 1 : null;
+const nasta = AR_SIDOR.includes(ar + 1) ? ar + 1 : null;
+const helgLank = (id) => (["julafton", "juldagen", "annandag-jul", "nyarsafton", "nyarsdagen", "trettondedag-jul"].includes(id) ? "/jul-och-nyar/"
+  : ["langfredagen", "paskafton", "paskdagen", "annandag-pask"].includes(id) ? "/pask/"
+  : ["midsommarafton", "midsommardagen"].includes(id) ? "/midsommar/" : null);
+const sokvag = `/${ar}/`;
+const jsonld = [{
+  "@context": "https://schema.org", "@type": "BreadcrumbList",
+  itemListElement: [
+    { "@type": "ListItem", position: 1, name: SAJTNAMN, item: absolut("/") },
+    { "@type": "ListItem", position: 2, name: `Röda dagar ${ar}`, item: absolut(sokvag) },
+  ],
+}];
+---
+<Ram titel={t.titel} beskrivning={t.beskrivning} sokvag={sokvag} fast={paArsida(ar)} jsonld={jsonld}>
+  <p class="al-overrad">Almanacka · {ar} · {veckorIAr(ar)} veckor</p>
+  <h1>Röda dagar {ar}</h1>
+  <p class="al-ingress" set:html={t.ingress} />
+
+  <Arsrutnat ar={ar} />
+  <p class="al-not">Rutnätet följer svensk vecka med måndag först. Siffran längst till vänster är veckonumret. Håll muspekaren över en markerad dag för att se vad den heter. <a href={icsHref(ar)}>Hämta alla röda dagar {ar} som kalenderfil (.ics)</a>.</p>
+
+  <h2 id="roda-dagar">Alla röda dagar och aftnar {ar}</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Dag</th><th>Datum</th><th>Veckodag</th><th class="al-tal">Vecka</th><th>Status</th></tr></thead>
+      <tbody>
+        {helger.map((h) => { const l = helgLank(h.id); const helg = [0, 6].includes(h.datum.getUTCDay()); return (
+          <tr class={h.typ === "rod" ? "al-rod" : "al-afton"}>
+            <td>{l ? <a href={l}>{h.namn}</a> : h.namn}</td>
+            <td>{dm(h.datum)}</td>
+            <td>{VD[h.datum.getUTCDay()]}</td>
+            <td class="al-tal">{vecka(h.datum)}</td>
+            <td>{h.typ === "rod" ? (helg ? <span class="al-markor al-markor-gra">röd, på helg</span> : <span class="al-markor al-markor-rod">röd, vardag</span>) : <span class="al-markor al-markor-gra">afton, ej röd</span>}</td>
+          </tr>
+        ); })}
+      </tbody>
+    </table>
+  </div>
+  <div class="al-spalt">
+    {t.fall.map((p) => <p>{p}</p>)}
+    <p>Utöver de tretton dagarna i tabellen är varje söndag en allmän helgdag enligt samma lag. Därför står söndagarna i rött i rutnätet.</p>
+  </div>
+
+  <h2 id="aret">Året helg för helg</h2>
+  <div class="al-spalt">
+    {t.perioder.map(([rubrik, text]) => <><h3>{rubrik}</h3><p>{text}</p></>)}
+  </div>
+
+  <h2 id="klamdagar">Klämdagar och långledigt {ar}</h2>
+  {klam.length > 0 ? (
+    <div class="al-tabell-ram">
+      <table class="al-tabell">
+        <caption>{tal(klam.length, "klämdag", "klämdagar")} {ar}</caption>
+        <thead><tr><th>Klämdag</th><th>Intill</th><th>Ledig period med klämdagen</th><th class="al-tal">Dagar i rad</th></tr></thead>
+        <tbody>
+          {klam.map((k) => <tr><td>{VD[k.datum.getUTCDay()]} {dm(k.datum)}</td><td>{k.orsak}</td><td>{spann(k.fran, k.till)}</td><td class="al-tal">{k.dagar}</td></tr>)}
+        </tbody>
+      </table>
+    </div>
+  ) : <p>{ar} har ingen klämdag.</p>}
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <caption>Lediga perioder om minst tre dagar utan semester</caption>
+      <thead><tr><th>Period</th><th>Helg</th><th class="al-tal">Dagar i rad</th></tr></thead>
+      <tbody>
+        {lang.map((p) => <tr><td>{spann(p.fran, p.till)}</td><td>{helgEtikett(p.helger)}</td><td class="al-tal">{p.dagar}</td></tr>)}
+      </tbody>
+    </table>
+  </div>
+  <h3>Bryggor: så långt räcker semesterdagarna</h3>
+  <p class="al-spalt">Tabellen visar varje sätt att lägga semesterdagar intill en helg där den sista dagen ger mer än en extra ledig dag, och där du får minst dubbelt så många lediga dagar som du tar ut. Midsommar-, jul- och nyårsafton räknas som lediga.</p>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Helg</th><th>Ta ledigt</th><th class="al-tal">Semesterdagar</th><th>Ledig</th><th class="al-tal">Dagar i rad</th></tr></thead>
+      <tbody>
+        {bro.map((b) => <tr><td>{helgEtikett(b.helger)}</td><td>{tagna(b.ta)}</td><td class="al-tal">{b.k}</td><td>{spann(b.fran, b.till)}</td><td class="al-tal">{b.dagar}</td></tr>)}
+      </tbody>
+    </table>
+  </div>
+  <p class="al-spalt">Vill du lägga ihop flera bryggor under året finns en planerare på sidan om <a href="/klamdagar/">klämdagar och semesterbryggor</a>.</p>
+
+  <h2 id="arbetsdagar">Arbetsdagar {ar} per månad</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Månad</th><th class="al-tal">Vardagar</th><th class="al-tal">Röda på vardag</th><th class="al-tal">Aftnar på vardag</th><th class="al-tal">Arbetsdagar</th><th class="al-tal">Timmar à 8</th></tr></thead>
+      <tbody>
+        {arb.manader.map((m, i) => <tr><td>{versal(MAN[i])}</td><td class="al-tal">{m.vardagar}</td><td class="al-tal">{m.roda}</td><td class="al-tal">{m.aftnar}</td><td class="al-tal">{m.arbetsdagar}</td><td class="al-tal">{m.timmar}</td></tr>)}
+      </tbody>
+      <tfoot><tr><td>Hela {ar}</td><td class="al-tal">{arb.totalt.vardagar}</td><td class="al-tal">{arb.totalt.roda}</td><td class="al-tal">{arb.totalt.aftnar}</td><td class="al-tal">{arb.totalt.arbetsdagar}</td><td class="al-tal">{arb.totalt.timmar}</td></tr></tfoot>
+    </table>
+  </div>
+  <div class="al-spalt">
+    <p>{t.arbete}</p>
+    <p>Om din arbetsplats har öppet på aftnarna blir antalet arbetsdagar {arb.totalt.arbetsdagar + arb.totalt.aftnar} i stället. Kollektivavtal kan ge både kortare arbetstid och fler lediga dagar; tabellen räknar bara med lagens dagar.</p>
+  </div>
+
+  <h2 id="flaggdagar">Flaggdagar {ar}</h2>
+  <div class="al-tabell-ram">
+    <table class="al-tabell">
+      <thead><tr><th>Datum</th><th>Veckodag</th><th>Flaggdag</th></tr></thead>
+      <tbody>{flagg.map((f) => <tr><td>{dm(f.datum)}</td><td>{VD[f.datum.getUTCDay()]}</td><td>{f.namn}</td></tr>)}</tbody>
+    </table>
+  </div>
+  <div class="al-spalt">
+    <p>{t.flagg}</p>
+    <p>{ar} har {flagg.length} allmänna flaggdagar. Förordningen säger vilka dagar som är flaggdagar men tvingar ingen privatperson att flagga.</p>
+  </div>
+
+  <h2 id="veckor">Veckor {ar}</h2>
+  <div class="al-spalt">
+    <p>{t.veckor}</p>
+    <p>Av årets röda dagar ligger {rph.vardag.length} på vardagar och {rph.helg.length} på helger.</p>
+  </div>
+
+  <p class="al-lag">Källor: lag (1989:253) om allmänna helgdagar, semesterlagen (1977:480) 3 a § för aftnarna, förordning (1982:270) om allmänna flaggdagar i lydelse SFS 2023:516. Datumen är beräknade, inte inskrivna för hand – se <a href="/om/">metod och kontroller</a>.</p>
+  <p>{forra && <a href={`/${forra}/`}>← Röda dagar {forra}</a>}{forra && nasta && " · "}{nasta && <a href={`/${nasta}/`}>Röda dagar {nasta} →</a>}</p>
+</Ram>

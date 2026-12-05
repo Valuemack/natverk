@@ -1,102 +1,102 @@
 ---
-import Layout from "@natverk/core/Layout.astro";
-import Annons from "@natverk/core/Annons.astro";
-import Faq from "@natverk/core/Faq.astro";
-import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
-import { VERKTYG } from "../verktyg.js";
-import { faqLd, websiteLd } from "@natverk/core/seo.js";
-import { talText } from "@natverk/core/katalog.js";
-import { TILLSTANDSHAVARE, KEDJESTATS, KOMMUNLAGE, TILLSTAND_AR, pct } from "../guide.js";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA, IDAG } from "../site.js";
-import { KEDJOR, BUTIKER, nyckeltal } from "../grupper.js";
-import { NARMAST } from "../cta.js";
-import { matt, kl, dagText, datumText, RIKET } from "../apotek.js";
+// Startsida: översikt över kedjorna, apotekstäthet per län och ett uppslagsregister A–Ö med begrepp.
+import Uppslagssida from "../components/Uppslagssida.astro";
+import { FOLKMANGD } from "@natverk/core/folkmangd.js";
+import { APOTEK, KEDJOR, OVRIGA, MATBUTIK, LAN, KOMMUNER, UTAN_DISK, sammanfatta, kedjansApotek, raknaPer, folkILan, FOLK_TOTALT, FOLKMANGD_AR, kortLan, tal, procent, lista, DATA_DATUM } from "../data.js";
+import { PER_KEDJA, LAST } from "../tjanster.js";
+import { SAJT_URL, SAJT_NAMN } from "../konfig.js";
 
-const Plur = ORD.plur[0].toUpperCase() + ORD.plur.slice(1);
-const n = KAT.enheter.length;
-const K = KAT.kommuner.length;
-const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 12);
-const lista = (xs) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
-
-// Kedjorna (minst tio apotek) och de fristående, ur Läkemedelsverkets register.
-const kedjeRader = KEDJESTATS.filter((k) => k.n >= 10);
-const tre = KEDJESTATS.filter((k) => k.namn !== "Fristående").slice(0, 3);
-const treAndel = pct(tre.reduce((s, k) => s + k.n, 0), n);
-const fristaende = KEDJESTATS.find((k) => k.namn === "Fristående");
-const ettApotek = KOMMUNLAGE.filter((x) => x.n === 1).length;
-const enKedja = KOMMUNLAGE.filter((x) => x.kedjor.size === 1).length;
-const flestKedjor = Math.max(0, ...KOMMUNLAGE.map((x) => x.kedjor.size));
-const kedjeOrter = KOMMUNLAGE.filter((x) => x.kedjor.size === flestKedjor).map((x) => x.k.namn);
-const tider = nyckeltal(KAT.enheter);
-const forraAret = String(IDAG.getUTCFullYear() - 1);
-const nyaTillstand = TILLSTAND_AR.find(([ar]) => ar === forraAret)?.[1] ?? null;
-// Öppettider (för "apotek öppettider", "apoteket öppettider", "apotek öppet nu"): räknat ur kedjornas tider.
-const medTider = KAT.enheter.filter((e) => matt(e).kand);
-const senastAlla = [...medTider].filter((e) => matt(e).sentVardag != null).sort((a, b) => matt(b).sentVardag - matt(a).sentVardag);
-const dygnetRunt = medTider.filter((e) => matt(e).dygnet);
-const VARD = ["mon", "tue", "wed", "thu", "fri"];
-const vardagT = (e) => { const t = VARD.map((d) => dagText(e.oppettider?.[d])); return t.every((x) => x === t[0]) ? t[0] : null; };
-const vanligast = (lista, f) => [...lista.reduce((m, e) => { const v = f(e); return v ? m.set(v, (m.get(v) ?? 0) + 1) : m; }, new Map())].sort((a, b) => b[1] - a[1])[0] ?? null;
-const kedjeTider = KEDJOR.map((k) => {
-  const med = k.enheter.filter((e) => matt(e).kand);
-  return { k, med: med.length, sondag: med.filter((e) => matt(e).sondag).length, kvall: med.filter((e) => (matt(e).sentVardag ?? 0) >= 20 * 60).length, vardag: vanligast(med, vardagT), lordag: vanligast(med, (e) => dagText(e.oppettider.sat)) };
-});
-const hamtad = KAT.enheter.map((e) => e.uppdaterad).filter(Boolean).sort().at(-1);
-
-const fragor = [
-  tre.length >= 3 && { fraga: "Vilken apotekskedja har flest apotek?", svar: `${tre[0].namn} med ${talText(tre[0].n)} apotek. Därefter kommer ${tre[1].namn} (${talText(tre[1].n)}) och ${tre[2].namn} (${talText(tre[2].n)}).${fristaende ? ` ${talText(fristaende.n)} apotek drivs utan kedja.` : ""}` },
-  storst[0] && { fraga: "Hur många kommuner har bara ett apotek?", svar: `${ettApotek} av ${K} kommuner har ett enda apotek. Störst utbud har ${storst[0].namn} med ${talText(storst[0].enheter.length)} apotek.` },
-  { fraga: "Vem ger tillstånd att driva apotek?", svar: `Läkemedelsverket. I registret står ${TILLSTANDSHAVARE.length} bolag som tillståndshavare för apoteken som tar emot kunder.${nyaTillstand ? ` Under ${forraAret} fick ${nyaTillstand} apotek sitt nu gällande tillstånd.` : ""}` },
-].filter(Boolean);
+const alla = APOTEK.length;
+const kedjor = KEDJOR.map((k) => ({ k, s: sammanfatta(kedjansApotek(k.namn)), tj: PER_KEDJA[k.namn]?.length ?? null }));
+const perKommun = KOMMUNER.map((k) => ({ k, n: APOTEK.filter((e) => e.kommun === k).length, lan: APOTEK.find((e) => e.kommun === k).lan }));
+const ettApotek = perKommun.filter((x) => x.n === 1);
+const tathet = LAN.map((l) => {
+  const folk = folkILan(l), n = APOTEK.filter((e) => e.lan === l).length;
+  const kom = perKommun.filter((x) => x.lan === l);
+  return { l, n, folk, per: Math.round(folk / n), ett: kom.filter((x) => x.n === 1).length, kom: kom.length };
+}).sort((a, b) => a.per - b.per);
+const perRiket = Math.round(FOLK_TOTALT / alla);
+const ettRader = ettApotek.map((x) => ({ ...x, e: APOTEK.find((e) => e.kommun === x.k), folk: FOLKMANGD[x.k] ?? null })).sort((a, b) => (b.folk ?? 0) - (a.folk ?? 0));
+const ettKedjor = raknaPer(ettRader.map((x) => x.e), "kedja");
+const AR_NU = DATA_DATUM.slice(0, 4);
+const nya = APOTEK.filter((e) => e.tillstandFran && e.tillstandFran.startsWith(AR_NU)).sort((a, b) => b.tillstandFran.localeCompare(a.tillstandFran));
+const storst = [...perKommun].sort((a, b) => b.n - a.n).slice(0, 4);
+const UPPSLAG = [
+  { ord: "Apoteksombud", text: "Ett ombud, till exempel en butik, som lämnar ut läkemedel för ett apoteks räkning. Från 2027 får receptfria läkemedel som kräver särskild rådgivning inte gå via ombud.", href: "/tjanster/#2027" },
+  { ord: "Dosförpackade läkemedel", text: "Läkemedel som packas i påsar per doseringstillfälle. Av de tjänstesidor vi har läst nämner bara Apotekets sådana, under namnen Apodos och DosPac.", href: "/kedjor/apoteket/#tjanster" },
+  { ord: "Farmaceut", text: "Apotekare eller receptarie. Ett apotek får inte hålla öppet utan farmaceut på plats.", href: "/tjanster/#alla-apotek" },
+  { ord: "Fristående apotek", text: `Apotek som inte hör till någon av de fyra kedjorna. Registret har ${OVRIGA.length}, de flesta i Stockholms och Skåne län.`, href: "/kedjor/#ovriga" },
+  { ord: "Kundtjänstnummer", text: "De tre största kedjorna anger ett gemensamt 0771-nummer i sitt apotekssök i stället för ett nummer direkt till apoteket.", href: "/kedjor/#jamforelse" },
+  { ord: "Läkemedelsansvarig", text: "Den person på apoteket som ansvarar för att läkemedelsreglerna följs och som ska ha verklig beslutanderätt.", href: "/tjanster/#alla-apotek" },
+  { ord: "Läkemedelsverket", text: "Myndigheten som ger tillstånd att driva apotek, för förteckningen över apotek och har tillsyn över både apotek och butiker som säljer receptfritt.", href: "/om/#kallor" },
+  { ord: "Matbutiksapotek", text: `Apotek inne i en ICA-butik. ${MATBUTIK.length} finns, samtliga hos Apotek Hjärtat.`, href: "/apotek-i-matbutiker/" },
+  { ord: "Naturläkemedel", text: "Räknas som läkemedel men får säljas i vilken butik som helst utan anmälan, liksom vissa utvärtes läkemedel.", href: "/tjanster/#vilka-lakemedel" },
+  { ord: "Nikotinläkemedel", text: "Tuggummi, plåster och liknande med nikotin. Åldersgränsen 18 år gäller både i butik och på apotek.", href: "/tjanster/#krav-pa-butiken" },
+  { ord: "Receptfritt i butik", text: "Matbutiker, kiosker och bensinstationer får sälja de receptfria läkemedel Läkemedelsverket godkänt, efter anmälan och bara till den som fyllt 18.", href: "/tjanster/#receptfritt-utanfor-apotek" },
+  { ord: "Särskild rådgivning", text: "Ny kategori från 1 januari 2027: receptfria läkemedel som bara får lämnas ut efter samtal med farmaceut.", href: "/tjanster/#2027" },
+  { ord: "Tillstånd från", text: "Datumet då det nuvarande tillståndet började gälla. Byter ett apotek ägare får det ett nytt datum, så årtalet är inte apotekets ålder.", href: "/kedjor/#tillstand" },
+  { ord: "Tillståndshavare", text: "Bolaget som står i registret som ansvarigt för apoteket. Under Kronans namn finns flera lokala bolag; Apoteket har bara ett.", href: "/kedjor/kronans-apotek/#tillstand" },
+  { ord: "Utbyte av läkemedel", text: "När apoteket lämnar ut ett likvärdigt läkemedel från en annan tillverkare. Apoteket ska informera om det och ge råd.", href: "/tjanster/#alla-apotek" },
+  { ord: "Öppenvårdsapotek", text: `Lagens namn på ett vanligt apotek som säljer till allmänheten, till skillnad från enheter som bara försörjer sjukvården. ${tal(alla)} har disk där kunder tas emot och ${UTAN_DISK.length} arbetar utan disk.`, href: "/kedjor/#utan-disk" },
+];
+const bokstaver = [...new Set(UPPSLAG.map((u) => u.ord[0]))];
+const webbplats = { "@context": "https://schema.org", "@type": "WebSite", name: SAJT_NAMN, url: SAJT_URL, inLanguage: "sv-SE" };
 ---
-<Layout site={SITE} titel="Apotek öppettider – se vilka apotek som har öppet nu"
-  beskrivning={`Öppettider för alla ${n} apotek i Sverige och vilka som har öppet nu. Apoteket, Kronans Apotek, Apotek Hjärtat och DOZ. Närmaste apotek, söndagsöppet och kvällsöppet.`}
-  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={NARMAST(`${talText(n)} apotek i registret`, { text: "Per län", href: "#lan" })}>
-  <h1>Apotek öppettider – öppet nu nära dig</h1>
-  <p class="svar">Sök på ort eller tryck på <strong>Närmaste apotek</strong>, så ser du direkt vilka apotek som har <strong>öppet nu</strong> och när de stänger. Vi har öppettider för <strong>{talText(medTider.length)} av landets {talText(n)} apotek</strong>. {talText(medTider.filter((e) => matt(e).sondag).length)} har öppet på söndagar{senastAlla[0] && <>, och längst öppet på vardagar har <a href={senastAlla[0].href}>{senastAlla[0].namn}</a> (till {kl(matt(senastAlla[0]).sentVardag)})</>}.</p>
-  <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
+<Uppslagssida titel="Apotek i Sverige – kedjor, tjänster och vem som driver dem" beskrivning={`Uppslagsverk över Sveriges ${tal(alla)} apotek: vilken kedja som driver dem, vilka tjänster kedjorna har och hur många invånare det går på varje apotek i ditt län.`}
+  sokvag="/" schema={[webbplats]}>
+  <h1>Apotekens kedjor och tjänster</h1>
+  <p class="stampel">Registret avstämt mot Läkemedelsverket {DATA_DATUM}. Kedjornas tjänster lästa {LAST}.</p>
+  <p class="ingress">Sverige har <strong>{tal(alla)} apotek</strong> som tar emot kunder vid en disk, i alla {KOMMUNER.length} kommuner. Fyra kedjor driver {procent(alla - OVRIGA.length, alla)} av dem. Här ser du vilken kedja och vilket bolag som står bakom varje apotek, vad kedjorna erbjuder utöver receptexpeditionen och hur tätt apoteken ligger där du bor.</p>
 
-  <h2 id="kedjor-tider">Öppettider per kedja</h2>
-  <div class="tabell"><table>
-    <thead><tr><th>Kedja</th><th>Vanligast vardagar</th><th>Vanligast lördag</th><th class="num">Söndagsöppna</th><th class="num">Till 20 el. senare</th></tr></thead>
-    <tbody>{kedjeTider.map((x) => <tr><td><a href={x.k.href}>{x.k.namn} öppettider</a></td><td>{x.vardag?.[0] ?? "–"}</td><td>{x.lordag?.[0] ?? "–"}</td><td class="num">{x.sondag} av {x.med}</td><td class="num">{x.kvall}</td></tr>)}</tbody>
-  </table></div>
-  <p class="kalla">Källa: kedjornas apotekssök och OpenStreetMap{hamtad && <>, hämtat {datumText(hamtad)}</>}. Helgdagar har ofta andra tider. Mittvärdet för alla apotek är {String(RIKET.timmarMedian).replace(".", ",")} öppettimmar i veckan{dygnetRunt.length > 0 && <>, och {dygnetRunt.length} har öppet dygnet runt</>}.</p>
-  {kedjeRader.length > 0 && <>
-    <h2>Vem driver apoteken?</h2>
-    <div class="tabell"><table>
-      <thead><tr><th>Kedja</th><th class="num">Apotek</th><th class="num">Andel</th><th class="num">Finns i kommuner</th></tr></thead>
-      <tbody>{kedjeRader.map((k) => <tr><td>{k.namn === "Fristående" ? "Fristående apotek" : k.namn}</td><td class="num">{talText(k.n)}</td><td class="num">{pct(k.n, n)} %</td><td class="num">{k.kommuner.size}</td></tr>)}</tbody>
-    </table></div>
-    <p>{tre.length >= 3 && <>{lista(tre.map((k) => k.namn))} har tillsammans {treAndel} procent av landets apotek. </>}I {ettApotek} kommuner finns ett enda apotek, och i {enKedja} kommuner hör alla apotek till samma kedja. {kedjeOrter.length > 0 && <>Flest kedjor på en och samma ort har {lista(kedjeOrter)}, med {flestKedjor} olika.</>}</p>
-    {tider.medTider.length > 0 && <p>Av de {talText(tider.medTider.length)} apotek vars öppettider vi känner till har {talText(tider.sondag.length)} öppet på söndagar, {pct(tider.sondag.length, tider.medTider.length)} procent. <a href="https://jourapotek.se/sondagsoppet/">Söndagsöppna apotek</a></p>}
-  </>}
+  <h2 id="kedjor">Fyra kedjor, tre ungefär lika stora</h2>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Kedja</th><th class="tal" scope="col">Apotek</th><th class="tal" scope="col">Andel</th><th class="tal" scope="col">Kommuner</th><th class="tal" scope="col">Tjänster på kedjans lista</th><th scope="col">Kundtjänst</th></tr></thead>
+      <tbody>
+        {kedjor.map(({ k, s, tj }) => <tr><td><a href={`/kedjor/${k.slug}/`}>{k.namn}</a></td><td class="tal">{s.antal}</td><td class="tal">{procent(s.antal, alla)}</td><td class="tal">{s.kommuner}</td><td class="tal">{tj ?? "uppgift saknas"}</td><td>{s.kundtjanst ?? "–"}</td></tr>)}
+        <tr><td><a href="/kedjor/#ovriga">Fristående och övriga</a></td><td class="tal">{OVRIGA.length}</td><td class="tal">{procent(OVRIGA.length, alla)}</td><td class="tal">{new Set(OVRIGA.map((e) => e.kommun)).size}</td><td class="tal">–</td><td>–</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>Kronans Apotek är störst, men skillnaden mot Apotek Hjärtat och Apoteket är under hundra apotek. DOZ Apotek finns bara i {kedjor[3].s.lan} län. Det som verkligen skiljer kedjorna åt är hur de är organiserade – Kronans har {kedjor[0].s.bolag} bolag bakom sina apotek – och var apoteken ligger: Hjärtat har {MATBUTIK.length} apotek inne i ICA-butiker. Läs mer i <a href="/kedjor/">jämförelsen av kedjorna</a>, i <a href="/tjanster/">genomgången av tjänsterna</a> eller i registret över <a href="/apotek-i-matbutiker/">apotek i matbutiker</a>.</p>
 
-  <h2>Apotek per kedja och butik</h2>
-  <div class="kort">{[...KEDJOR, ...BUTIKER].map((g) => <a href={g.href}><strong>{g.typ === "butik" || BUTIKER.includes(g) ? g.rubrik : `${g.namn} öppettider`}</strong><small>{g.enheter.length} apotek</small></a>)}</div>
+  <h2 id="tathet">Invånare per apotek, län för län</h2>
+  <p>I hela landet går det {tal(perRiket)} invånare på varje apotek. Tätast är det i {kortLan(tathet[0].l)} med {tal(tathet[0].per)} invånare per apotek, glesast i {kortLan(tathet.at(-1).l)} med {tal(tathet.at(-1).per)}. {ettApotek.length} kommuner har bara ett apotek; flest apotek har {lista(storst.map((x) => `${x.k} (${x.n})`))}.</p>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Län</th><th class="tal" scope="col">Apotek</th><th class="tal" scope="col">Invånare {FOLKMANGD_AR}</th><th class="tal" scope="col">Invånare per apotek</th><th class="tal" scope="col">Kommuner med ett apotek</th></tr></thead>
+      <tbody>{tathet.map((x) => <tr><td>{x.l}</td><td class="tal">{x.n}</td><td class="tal">{tal(x.folk)}</td><td class="tal">{tal(x.per)}</td><td class="tal">{x.ett} av {x.kom}</td></tr>)}</tbody>
+      <tfoot><tr><td>Hela landet</td><td class="tal">{tal(alla)}</td><td class="tal">{tal(FOLK_TOTALT)}</td><td class="tal">{tal(perRiket)}</td><td class="tal">{ettApotek.length} av {KOMMUNER.length}</td></tr></tfoot>
+    </table>
+  </div>
+  <p class="kalla">Källa: Läkemedelsverkets förteckning över apotek med tillstånd ({DATA_DATUM}) och SCB:s folkmängd per kommun {FOLKMANGD_AR}.</p>
 
-  <h2>Kommunerna med flest apotek</h2>
-  <div class="kort">{storst.map((k) => <a href={k.href}><strong>{Plur} i {k.namn}</strong><small>{k.enheter.length} st</small></a>)}</div>
-
-  <h2>Guider om apotek</h2>
-  <div class="kort">
-    <a href="/guider/apotekskedjor/"><strong>Apotekskedjor i Sverige</strong><small>Vem driver landets apotek</small></a>
-    <a href="/guider/starta-apotek/"><strong>Starta apotek</strong><small>Tillstånd, krav och avgifter</small></a>
-    <a href="/guider/receptfria-lakemedel-utanfor-apotek/"><strong>Receptfria läkemedel utanför apotek</strong><small>Butikernas regler</small></a>
-    <a href="/guider/apotek-pa-natet-dos-och-ombud/"><strong>Nätapotek, dos och ombud</strong><small>Apotek utan disk</small></a>
+  <h3 id="ett-apotek">Kommunerna med ett enda apotek</h3>
+  <p>I {ettApotek.length} kommuner är ett enda apotek hela kommunens apotek. Där spelar det roll vilken kedja som driver det, eftersom kedjornas tjänster skiljer sig: {lista(ettKedjor.map(([k, n]) => `${k} driver ${n}`))}. Störst av kommunerna är {lista(ettRader.slice(0, 3).map((x) => `${x.k} (${tal(x.folk)} invånare)`))}.</p>
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Kommun</th><th scope="col">Län</th><th scope="col">Apotek</th><th scope="col">Kedja</th><th class="tal" scope="col">Invånare</th></tr></thead>
+      <tbody>{ettRader.map((x) => <tr><td>{x.k}</td><td>{kortLan(x.lan)}</td><td><a href={x.e.href}>{x.e.namn}</a></td><td>{x.e.kedja}</td><td class="tal">{x.folk ? tal(x.folk) : ""}</td></tr>)}</tbody>
+    </table>
   </div>
 
-  <Annons plats="start-1" />
-
-  <h2 id="lan">{Plur} per län och kommun</h2>
-  {KAT.lan.map((l) => (
+  {nya.length > 0 && (
     <>
-      <h3><a href={l.href}>{l.namn}</a> <small>({l.antal})</small></h3>
-      <ul class="kolumner">{l.kommuner.map((k) => <li><a href={k.href}>{k.namn}</a> ({k.enheter.length})</li>)}</ul>
+      <h2 id="nya-tillstand">Nya tillstånd {AR_NU}</h2>
+      <p>{nya.length} apotek har ett tillstånd som började gälla under {AR_NU}. Det kan vara nyöppnade apotek eller apotek som bytt tillståndshavare; förteckningen skiljer inte på de två. {lista(raknaPer(nya, "kedja").map(([k, n]) => (k === "Fristående" ? `${n} är fristående` : `${n} hör till ${k}`)))}.</p>
+      <div class="tabellram">
+        <table class="register">
+          <thead><tr><th scope="col">Gäller från</th><th scope="col">Apotek</th><th scope="col">Ort</th><th scope="col">Tillståndshavare</th></tr></thead>
+          <tbody>{nya.map((e) => <tr><td>{e.tillstandFran}</td><td><a href={e.href}>{e.namn}</a></td><td>{e.ort}</td><td>{e.tillstandshavare}</td></tr>)}</tbody>
+        </table>
+      </div>
     </>
-  ))}
+  )}
 
-  <Annons plats="start-2" />
-  <Faq fragor={fragor} />
-  <p class="kalla">{KALLA}</p>
-</Layout>
+  <h2 id="uppslag">Uppslagsord A–Ö</h2>
+  <ul class="alfabet" aria-label="Uppslagsord efter bokstav">{bokstaver.map((b) => <li><a href={`#ord-${b.toLowerCase()}`}>{b}</a></li>)}</ul>
+  <ul class="uppslagsord">
+    {UPPSLAG.map((u, i) => <li id={UPPSLAG.findIndex((x) => x.ord[0] === u.ord[0]) === i ? `ord-${u.ord[0].toLowerCase()}` : undefined}><b>{u.ord}.</b> {u.text} <a href={u.href}>Läs mer</a></li>)}
+  </ul>
+  <p class="kalla">Källa: lag (2009:366) om handel med läkemedel och lag (2009:730) om handel med vissa receptfria läkemedel (läst {LAST}), kedjornas tjänstesidor och Läkemedelsverkets förteckning över apotek.</p>
+</Uppslagssida>

@@ -1,4 +1,5 @@
-import { robotsTxt } from "@natverk/core/seo.js";
-import { SITE } from "../site.js";
+import { absolut } from "../sajt.js";
 
-export const GET = () => new Response(robotsTxt(SITE), { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+export const GET = () => new Response(`User-agent: *\nAllow: /\n\nSitemap: ${absolut("/sitemap-index.xml")}\n`, {
+  headers: { "Content-Type": "text/plain; charset=utf-8" },
+});

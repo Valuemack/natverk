@@ -1,0 +1,44 @@
+---
+// Genvägen: sajtens enda klistrade knapp (en per sida). Mål: komvux nära besökaren.
+// Knappen frågar efter position i webbläsaren, läser /narmaste.json (eller en egen lista) och går till närmaste
+// skolenhet på kommunsidan eller i kommunlistan. Positionen lämnar aldrig webbläsaren.
+// Props: text (rad bredvid knappen), knapp (knapptext), lista (json-fil), href (vanlig länk i stället för position).
+import { ENHETER } from "../grund.js";
+const { text = `${ENHETER.length} skolenheter med komvux och sfi i Skolverkets register`, knapp = "Komvux nära mig", lista = "/narmaste.json", href = null } = Astro.props;
+---
+<aside class="hb-genvag" id="sticky-cta" aria-label="Genväg">
+  <div class="hb-genvag-inre">
+    <p class="hb-genvag-text">{text}</p>
+    {href
+      ? <a class="hb-genvag-knapp" href={href}>{knapp}</a>
+      : <button type="button" class="hb-genvag-knapp" data-lista={lista}>{knapp}</button>}
+    <button type="button" class="hb-genvag-stang" aria-label="Dölj genvägen" data-dolj>×</button>
+  </div>
+</aside>
+<script is:inline>
+(() => {
+  const ruta = document.getElementById("sticky-cta");
+  if (!ruta) return;
+  const dolj = () => { ruta.hidden = true; document.body.classList.remove("med-genvag"); };
+  try { if (sessionStorage.getItem("hb-genvag") === "dold") return dolj(); } catch {}
+  ruta.querySelector("[data-dolj]").addEventListener("click", () => { dolj(); try { sessionStorage.setItem("hb-genvag", "dold"); } catch {} });
+  const knapp = ruta.querySelector("[data-lista]");
+  if (!knapp) return;
+  if (!("geolocation" in navigator)) { knapp.outerHTML = '<a class="hb-genvag-knapp" href="/kommunerna/">Välj kommun</a>'; return; }
+  const grad = Math.PI / 180;
+  const avstand = (a, b) => { const h = Math.sin((b[0] - a[0]) * grad / 2) ** 2 + Math.cos(a[0] * grad) * Math.cos(b[0] * grad) * Math.sin((b[1] - a[1]) * grad / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+  const ursprung = knapp.textContent;
+  knapp.addEventListener("click", () => {
+    knapp.textContent = "Letar …";
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      try {
+        const lista = await (await fetch(knapp.dataset.lista)).json();
+        const har = [pos.coords.latitude, pos.coords.longitude];
+        let bast = null, min = Infinity;
+        for (const e of lista) { const d = avstand(har, [e.lat, e.lon]); if (d < min) { min = d; bast = e; } }
+        if (bast) location.href = bast.href; else knapp.textContent = ursprung;
+      } catch { knapp.textContent = ursprung; }
+    }, () => { knapp.outerHTML = '<a class="hb-genvag-knapp" href="/kommunerna/">Välj kommun i listan</a>'; }, { timeout: 10000, maximumAge: 300000 });
+  });
+})();
+</script>

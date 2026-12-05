@@ -1,5 +1,6 @@
-import { narmasteJson } from "@natverk/core/katalog.js";
-import { KAT } from "../site.js";
-import { VERKTYG } from "../verktyg.js";
+// Underlag för knappen "Visa närmaste butik": namn, adress på sajten (h), koordinater (a, o) och kedja (k).
+import { BUTIKER } from "../data.js";
 
-export const GET = () => new Response(narmasteJson(KAT, VERKTYG), { headers: { "Content-Type": "application/json" } });
+export const GET = () => new Response(JSON.stringify(
+  BUTIKER.filter((e) => e.lat != null).map((e) => ({ n: e.namn, h: e.href, a: +e.lat.toFixed(5), o: +e.lon.toFixed(5), k: e.kedjaInfo?.slug ?? "" })),
+), { headers: { "Content-Type": "application/json" } });

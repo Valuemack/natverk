@@ -1,30 +1,89 @@
 ---
-// Om-sidan: sajtens enda metod- och källtext (ingen upprepad metodruta på andra sidor).
-import Layout from "@natverk/core/Layout.astro";
-import { SITE, KAT, UPPDATERAD, RIKET } from "../site.js";
-import { K, GUIDER, GRANSKAD } from "../guider.js";
-import { talText } from "@natverk/core/katalog.js";
+// Om-sidan: sajtens enda text om vem som står bakom, källor, metod och urval av sidor. Inga sådana rutor på andra sidor.
+import Ram from "../komponenter/Ram.astro";
+import Kallor from "../komponenter/Kallor.astro";
+import { SAJTNAMN, AGARE, KONTAKT_EPOST, ENHETER, KOMMUNER, KOMMUNSIDOR, STAT_AR, DATA_HAMTAD, BYGGDAG, EFTERFRAGAN_PERIOD, MIN_VISNINGAR, MIN_ENHETER, FOLKMANGD_AR, tal, dag, absolut } from "../grund.js";
+import { KONTROLLERAD, KALLA } from "../fakta.js";
+import { KAPITEL } from "../kapitel.js";
 
-const n = KAT.enheter.length;
-const egna = KAT.enheter.filter((e) => e.egenSida).length;
-const hamtad = KAT.enheter[0]?.uppdaterad ?? UPPDATERAD;
-const fmt = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("sv-SE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-const cta = { huvud: { text: "Komvux nära mig", geo: true } };
+const egnaFalt = ["namn", "adress", "telefon", "e-post", "webbplats", "huvudman", "skolenhetskod", "nivåer", "avtal om entreprenad", "registreringsår"];
+const medTelefon = ENHETER.filter((e) => e.telefon).length;
+const medWebb = ENHETER.filter((e) => e.webb).length;
+const medKoordinat = ENHETER.filter((e) => e.lat != null).length;
+const kandidater = KOMMUNER.filter((k) => k.visningar >= MIN_VISNINGAR).sort((a, b) => b.visningar - a.visningar);
+const forfattningar = ["skollagen", "forordningen"].map((k) => KALLA[k]);
+const innehall = [
+  { id: "vem", namn: "Vem som står bakom" },
+  { id: "kontakt", namn: "Kontakt och rättelser" },
+  { id: "regler", namn: "Hur reglerna kontrolleras" },
+  { id: "data", namn: "Skolverkets data" },
+  { id: "urval", namn: "Vilka sidor som finns" },
+  { id: "inte", namn: "Vad sajten inte gör" },
+  { id: "forteckning", namn: "Hela källförteckningen" },
+  { id: "kallor", namn: "Källor" },
+];
+const smulor = [{ namn: "Start", href: "/" }, { namn: "Om sajten", href: "/om/" }];
+const titel = `Om ${SAJTNAMN} – vem, källor och metod`;
+const beskrivning = `Vem som står bakom ${SAJTNAMN}, hur reglerna kontrolleras mot lagtext, CSN och Skolverket, hur Skolverkets data används och varför vissa kommuner har en egen sida.`;
 ---
-<Layout site={SITE} titel={`Om ${SITE.visningsnamn} – källor, metod och rättelser`}
-  beskrivning={`Så tar ${SITE.visningsnamn} fram uppgifterna om komvux och sfi: Skolverkets register och statistik, CSN och skollagen. Datum, urval och hur du rättar ett fel.`}
-  smulor={[{ namn: "Start", href: "/" }, { namn: "Om", href: "/om/" }]} uppdaterad={UPPDATERAD} cta={cta}>
-  <h1>Om {SITE.visningsnamn}</h1>
-  <p class="svar">{SITE.visningsnamn} är en oberoende guide till kommunal vuxenutbildning. Vi är inte en myndighet och inte en skola, och vi tar inte emot ansökningar. Ansökan till komvux och sfi görs alltid hos kommunen där du bor.</p>
+<Ram {titel} {beskrivning} {smulor} {innehall}
+  jsonld={[{ "@context": "https://schema.org", "@type": "AboutPage", name: titel, description: beskrivning, inLanguage: "sv", url: absolut("/om/") }]}>
+  <h1>Om {SAJTNAMN}</h1>
+  <p class="hb-ingress">{SAJTNAMN} är en handbok för vuxna som funderar på att börja studera. Den samlar reglerna om komvux, sfi, yrkesvux och studiemedel på ett ställe, med källa och datum för varje regel, och visar Skolverkets uppgifter om skolenheterna i varje kommun.</p>
 
-  <h2 id="kallor">Källor och metod</h2>
-  <p><strong>Skolenheterna</strong> kommer från {K.register.namn}. Vi tar med alla skolenheter som enligt registret har kommunal vuxenutbildning, sfi eller anpassad utbildning för vuxna, med adress, telefon, e-post, webbplats, huvudman, skolenhetskod och de anordnare som kommunen anlitar på entreprenad. Uppgifterna hämtades {fmt(hamtad)} och omfattar {talText(n)} skolenheter i {KAT.kommuner.length} kommuner. Flera administrativa enheter delar ofta samma adress; de visas var för sig på kommunsidan.</p>
-  <p><strong>Statistiken per kommun</strong> kommer från Skolverkets kommunala jämförelsetal{RIKET.komvux?.ar ? ` för ${RIKET.komvux.ar}` : ""}: antal elever, distansstudier, andelen som läser hos en annan anordnare, elever från andra kommuner och sfi-resultat. Talen gäller hela kommunens vuxenutbildning, inte en enskild skola. Texten på kommunsidorna räknas fram ur de talen, så att den bara säger det som stämmer för just den kommunen.</p>
-  <p><strong>Regler och belopp</strong> i guiderna kommer från skollagen (2010:800) 20 kap., förordningen (2011:1108) om vuxenutbildning, CSN, Skolverket, Socialstyrelsen, UHR och antagning.se. Guiderna faktagranskades mot källorna {fmt(GRANSKAD)}, och varje guide listar sina källor med datum.</p>
-
-  <h2 id="sidor">Vilka sidor som finns</h2>
-  <p>Varje kommun med minst en skolenhet har en egen sida, där alla skolenheter står med ankare. {egna} skolenheter har dessutom en egen sida, eftersom många söker efter just dem. Den 3 december 2026 slog vi ihop sidor som inte gav besökaren något utöver kommunsidan: skolenhetssidor utan egen efterfrågan, länssidorna och guidelistan. De gamla adresserna leder automatiskt rätt. Guiderna är {GUIDER.length}: {GUIDER.map((g, i) => <>{i > 0 && ", "}<a href={g.href}>{g.namn.split(" – ")[0]}</a></>)}.</p>
+  <h2 id="vem">Vem som står bakom</h2>
+  {AGARE
+    ? <p>Sajten drivs av {AGARE}. Den är fristående och har ingen koppling till någon kommun, skola, utbildningsföretag eller myndighet.</p>
+    : <p>Sajten är fristående och har ingen koppling till någon kommun, skola, utbildningsföretag eller myndighet.</p>}
+  <p>Ordningen i listor och tabeller bestäms bara av Skolverkets siffror eller av bokstavsordning.</p>
 
   <h2 id="kontakt">Kontakt och rättelser</h2>
-  <p>Har du hittat ett fel, till exempel en skolenhet som har flyttat eller ett nummer som inte stämmer? Uppgifterna om skolenheter ändras i Skolverkets register av huvudmannen, så kontakta gärna även kommunen eller skolan. Hör av dig till oss så rättar vi det.</p>
-</Layout>
+  {KONTAKT_EPOST && <p>Du når oss på <a href={`mailto:${KONTAKT_EPOST}`}>{KONTAKT_EPOST}</a>.</p>}
+  <p>Hittar du ett fel i en regel vill vi gärna veta det, med en länk till källan om du har en. Vi rättar och sätter nytt kontrolldatum på sidan. Felaktiga uppgifter om en skolenhet, till exempel en gammal adress eller ett telefonnummer som inte går fram, kommer från Skolverkets register. Där är det huvudmannen, alltså kommunen eller skolföretaget, som ansvarar för uppgifterna, så meddela gärna dem också. Rättelsen syns här efter nästa uppdatering av registret.</p>
+
+  <h2 id="regler">Hur reglerna kontrolleras</h2>
+  <p>Varje regel i handboken har en förstahandskälla. Lagtexten läses i riksdagens författningssamling: {forfattningar.map((f, i) => <>{i > 0 && " och "}{f.namn.split(",")[0]}</>)}. Det som gäller i praktiken läses hos den myndighet som tillämpar regeln: CSN för studiemedel, Skolverket för kursplaner, yrkespaket, prövning och statsbidrag, Socialstyrelsen för undersköterska och antagning.se och UHR för behörighet och urval.</p>
+  <p>Alla belopp och paragrafer står samlade i en enda fil i sajtens kod, så att ett nytt belopp bara behöver ändras på ett ställe och slår igenom i alla kapitel och räknare samtidigt. Senaste genomgång mot källorna gjordes {dag(KONTROLLERAD)}. Varje kapitel listar sina källor längst ned med datum för när de lästes och, när källan anger det, när den själv uppdaterades.</p>
+  <p>Kontrollen gav några preciseringar som är värda att känna till. Den nuvarande sfi-kursplanen har kurserna A–D; benämningarna 1A–3D gäller de nya kurserna från januari 2027. Fribeloppet hos CSN beror på antalet veckor med studiemedel under halvåret, så samma belopp gäller inte alla. Och skollagen talar om att den som har störst behov ska prioriteras, medan själva ordningen står i förordningen.</p>
+  <p>Ändringar som är beslutade men inte har börjat gälla, som betygsskalan från 2031, nämns med SFS-nummer men styr inte texten förrän de träder i kraft.</p>
+
+  <h2 id="data">Skolverkets data</h2>
+  <p><strong>Skolenheterna</strong> kommer från Skolverkets Skolenhetsregister. Med är varje skolenhet som har komvux på grundläggande eller gymnasial nivå, sfi eller anpassad utbildning för vuxna, i dag {ENHETER.length} stycken. För varje enhet används {egnaFalt.join(", ")}. {medTelefon} enheter har telefon, {medWebb} har webbplats och {medKoordinat} har koordinater. Registret hämtades senast {dag(DATA_HAMTAD)}.</p>
+  <p><strong>Statistiken</strong> kommer från Skolverkets kommunala jämförelsetal för {STAT_AR}: elever på grundläggande och gymnasial nivå, andel kvinnor, andel på distans, andel hos annan anordnare, andel från annan kommun, och för sfi antal elever, andel godkända och avbrutna. Värdena gäller hela kommunens vuxenutbildning, aldrig en enskild skola. Där Skolverket inte redovisar ett värde står ett streck.</p>
+  <p><strong>Egna beräkningar</strong> görs på tre sätt: elever per 1 000 invånare med SCB:s folkmängd {FOLKMANGD_AR}, länens andel distanselever vägd efter antal elever och studietid i veckor räknad med 20 verksamhetspoäng per vecka. Beräkningarna står beskrivna där de används.</p>
+  <p><strong>Närmaste skolenhet</strong> för kommuner utan egen enhet räknas fågelvägen från kommunens centralort. Knappen ”Komvux nära mig” räknar på samma sätt från din position, i din egen webbläsare.</p>
+
+  <h2 id="urval">Vilka sidor som finns</h2>
+  <p>Sajten har en startsida, {KAPITEL.length} kapitel, en kommunlista och {KOMMUNSIDOR.length === 1 ? "en kommunsida" : `${KOMMUNSIDOR.length} kommunsidor`}. Alla {KOMMUNER.length} kommuner finns i kommunlistan med sina skolenheter, men bara kommuner som uppfyller två villkor får en egen sida:</p>
+  <ol>
+    <li><strong>Efterfrågan.</strong> Minst {MIN_VISNINGAR} visningar i Googles sökresultat under {EFTERFRAGAN_PERIOD} för kommunens sidor på den webbplats som tidigare fanns för samma ämne. Det är de enda mätvärden om efterfrågan per kommun som finns.</li>
+    <li><strong>Eget innehåll.</strong> Minst {MIN_ENHETER} skolenheter i Skolverkets register, så att sidan kan bestå av uppgifter som bara gäller den kommunen.</li>
+  </ol>
+  <p>{kandidater.length} kommuner klarade det första villkoret: {kandidater.map((k, i) => <>{i > 0 && ", "}{k.namn} ({tal(k.visningar, 0)} visningar, {k.enheter.length} enheter)</>)}. En provversion med sidor för alla dem gav för få egna uppgifter för de kommuner som har färre än {MIN_ENHETER} enheter, och texten blev i stort sett densamma på varje sida. De kommunerna är därför avsnitt i kommunlistan. Fler sidor läggs till när efterfrågan och datan räcker.</p>
+
+  <h2 id="inte">Vad sajten inte gör</h2>
+  <ul>
+    <li>Vi tar inte emot ansökningar. Komvux och sfi söks hos hemkommunen och studiemedel hos CSN.</li>
+    <li>Vi rankar inte skolor. Skolverkets resultatmått gäller hela kommuner, och ingen skolenhet bedöms här.</li>
+    <li>Vi ger inga individuella besked om rätt till plats eller studiemedel. Det är kommunen och CSN som beslutar.</li>
+    <li>Vi sparar inga uppgifter om besökare; mer om det på sidan om <a href="/integritet/">integritet</a>.</li>
+  </ul>
+  <p class="hb-kalla">Sidan byggdes {dag(BYGGDAG)}.</p>
+
+  <h2 id="forteckning">Hela källförteckningen</h2>
+  <p>Det här är alla källor som handboken bygger på, i den ordning de förekommer i sajtens faktafil. Datumet till höger är det som källan själv anger som uppdateringsdag; ett streck betyder att källan inte anger något.</p>
+  <div class="hb-tabell"><table>
+    <caption>Källor, lästa {dag(KONTROLLERAD)}</caption>
+    <thead><tr><th>Källa</th><th>Uppdaterad enligt källan</th></tr></thead>
+    <tbody>{Object.values(KALLA).map((x) => <tr><td><a href={x.url} rel="noopener">{x.namn}</a></td><td>{x.uppdaterad ? dag(x.uppdaterad) : "–"}</td></tr>)}</tbody>
+  </table></div>
+
+  <Kallor poster={[
+    { k: "register", om: "skolenheterna och deras uppgifter", last: DATA_HAMTAD },
+    { k: "jamforelsetal", om: `kommunstatistiken ${STAT_AR}`, last: DATA_HAMTAD },
+    { k: "planerade", om: "kurstillfällen i Utbildningsguiden", last: DATA_HAMTAD },
+    { k: "scbFolk", om: "folkmängd per kommun" },
+    { k: "skollagen", om: "lagtexten om komvux" },
+    { k: "forordningen", om: "förordningen om vuxenutbildning" },
+  ]} />
+</Ram>

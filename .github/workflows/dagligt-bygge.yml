@@ -51,25 +51,22 @@ jobs:
         # sajt = mapp under sites/, projekt = Cloudflare Pages-projektets namn.
         # Lägg till en rad här när en ny sajt är klar.
         include:
-          - { sajt: rodadagar, projekt: rodadagar }
-          - { sajt: apoteken, projekt: apoteken }
           - { sajt: vardcentralen, projekt: vardcentralen }
           - { sajt: biblioteken, projekt: biblioteken }
-          - { sajt: badstrander, projekt: badstrander }
-          - { sajt: loppisar, projekt: loppisar }
-          # forskolor och komvux hämtar samma Skolverket-underlag och delar därför cache.
-          - { sajt: forskolor, projekt: forskolor, cache: skolor }
-          - { sajt: komvux, projekt: komvux, cache: skolor }
-          # bensinstationer.nu hämtar sedan 2026-11-27 även prisdatan (listpriser, EU:s veckopriser, daglig historik) som dagensbensinpris.se hade.
-          # Bygget skriver dist/_redirects (301 för stationssidor som tagits bort, se sites/bensinstationer/scripts/omdirigeringar.mjs).
-          - { sajt: bensinstationer, projekt: bensinstationer }
           - { sajt: simhallar, projekt: simhallar }
           - { sajt: pollenlaget, projekt: pollenlaget }
           - { sajt: parkeringar, projekt: parkeringar }
           - { sajt: lekplatserna, projekt: lekplatserna }
-          # dagensbensinpris.se är sammanslagen med bensinstationer.nu: bygget är bara dist/_redirects (301 för alla gamla URL:er),
-          # ingen datahämtning, ingen sitemap och därför ingen IndexNow (omdir: true).
-          - { sajt: dagensbensinpris, projekt: dagensbensinpris, omdir: true }
+          # Nedlagda 2026-12-04 (ägarens beslut efter fallet i Google 25–28 nov): varje adress svarar 410.
+          # Koden ligger kvar i sites/<sajt>/ och byggs om internt för nya domäner – peka aldrig hit dem med 301.
+          - { sajt: apoteken, projekt: apoteken, nedlagd: true }
+          - { sajt: bensinstationer, projekt: bensinstationer, nedlagd: true }
+          - { sajt: dagensbensinpris, projekt: dagensbensinpris, nedlagd: true }
+          - { sajt: loppisar, projekt: loppisar, nedlagd: true }
+          - { sajt: forskolor, projekt: forskolor, nedlagd: true }
+          - { sajt: badstrander, projekt: badstrander, nedlagd: true }
+          - { sajt: komvux, projekt: komvux, nedlagd: true }
+          - { sajt: rodadagar, projekt: rodadagar, nedlagd: true }
           # jourapotek kör apoteken.nus datahämtning och delar därför dess cache.
           - { sajt: jourapotek, projekt: jourapotek, cache: apoteken }
           # namnsdagaridag.se (tidigare namnsdagsidag.se): namnlängden (Isof) och namnstatistik (SCB), datan är incheckad i repot.
@@ -109,16 +106,22 @@ jobs:
         run: npm test
 
       - name: Hämta färsk data
+        if: ${{ !matrix.nedlagd }}
         # Misslyckas en källa, eller tar hämtningen för lång tid, byggs sajten ändå från förra datan (incheckad i repot).
         continue-on-error: true
         timeout-minutes: 100
         run: npm run data --if-present -w sites/${{ matrix.sajt }}
 
       - name: Bygg
+        if: ${{ !matrix.nedlagd }}
         run: npm run build -w sites/${{ matrix.sajt }}
 
+      - name: Bygg nedlagd version (410 på alla adresser)
+        if: ${{ matrix.nedlagd }}
+        run: node scripts/nedlagd.mjs sites/${{ matrix.sajt }}/dist
+
       - name: Sitemap-lastmod och IndexNow-förberedelse
-        if: ${{ !matrix.omdir }}
+        if: ${{ !matrix.omdir && !matrix.nedlagd }}
         env:
           INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
         run: node packages/core/scripts/indexnow.mjs sites/${{ matrix.sajt }}
@@ -131,7 +134,7 @@ jobs:
 
       - name: Pinga IndexNow (Bing m.fl.)
         # Pingar bara när domänerna är aktiva: sätt repovariabeln INDEXNOW_PA till 1.
-        if: ${{ vars.INDEXNOW_PA == '1' && !matrix.omdir }}
+        if: ${{ vars.INDEXNOW_PA == '1' && !matrix.omdir && !matrix.nedlagd }}
         env:
           INDEXNOW_KEY: ${{ secrets.INDEXNOW_KEY }}
         run: node packages/core/scripts/indexnow.mjs sites/${{ matrix.sajt }} --skicka

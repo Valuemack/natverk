@@ -1,0 +1,101 @@
+---
+// Den enda sidan med om-, metod- och källtext. Övriga sidor har bara sin egen källruta.
+import Ram from "../../komponenter/Ram.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import { SAJT_NAMN, KONTAKT_EPOST, AGARE } from "../../konfig.js";
+import { LP, LP_DAG, KEDJOR_LP, DAGAR, EU, VECKOR, VECKA, LANDER, dag, heltal } from "../../data/priser.js";
+import { SKATT, ENERGI, REDUKTION, DRIVKRAFT, KPI, OKQ8_HISTORIK } from "../../data/fakta.js";
+import { TOTALT, UPPDATERAD, ANTAL_KOMMUNER } from "../../data/stationer.js";
+import { och } from "../../data/ord.js";
+
+const KALLOR = [
+  { namn: "Kedjornas listpriser", vem: och(KEDJOR_LP.map((c) => c.kedja)), vad: "Listpris för företagskunder inkl. moms per drivmedel, med datum då priset började gälla", hur: "Hämtas en gång per dag", senast: dag(LP_DAG) },
+  { namn: "Weekly Oil Bulletin", vem: "EU-kommissionen (CC BY 4.0)", vad: "Varje medlemslands snittpris vid pump per vecka, med och utan skatt, samt växelkurs", hur: "Ny vecka varje måndag, publiceras med några dagars fördröjning", senast: dag(VECKA.datum) },
+  { namn: "Skattesatser för bränslen", vem: "Skatteverket", vad: "Energiskatt och koldioxidskatt per liter och period", hur: "Kontrolleras för hand när en ändring aviseras", senast: dag(SKATT.kontrollerad) },
+  { namn: "Värmevärden", vem: "Energimyndigheten", vad: "Kilowattimmar per liter eller kilo för varje drivmedel", hur: "Kontrolleras för hand", senast: dag(ENERGI.kontrollerad) },
+  { namn: "Reduktionsplikten", vem: "Riksdagen (lag 2017:1201), Energimyndigheten", vad: "Procentsatserna per år för bensin och diesel", hur: "Kontrolleras för hand", senast: dag(REDUKTION.kontrollerad) },
+  { namn: "Årsmedelpriser 1960–2004", vem: "Drivkraft Sverige", vad: "Pumppris och skatt per år för 95 och diesel", hur: "Fast tabell", senast: "27 november 2026" },
+  { namn: "Konsumentprisindex", vem: "SCB", vad: "Årsmedel för omräkning till fast penningvärde", hur: "Fast tabell till och med " + KPI.bas, senast: "27 november 2026" },
+  { namn: "Prishistorik företag", vem: "OKQ8", vad: "Listpris per dag sedan 2007, sammanställt till antal ändringar per år och veckodag", hur: "Sammanställd en gång", senast: dag(OKQ8_HISTORIK.till) },
+  { namn: "Stationssök", vem: "Circle K, OKQ8, Preem, St1, Qstar, Gulf", vad: "Stationernas namn, adress, läge, typ och drivmedel", hur: "Läses om när registret byggs", senast: UPPDATERAD ? dag(UPPDATERAD) : "–" },
+  { namn: "OpenStreetMap", vem: "OpenStreetMap-bidragsgivare (ODbL)", vad: "Stationer och uppgifter som saknas hos kedjorna, kartbilder", hur: "Läses om när registret byggs", senast: UPPDATERAD ? dag(UPPDATERAD) : "–" },
+];
+---
+<Ram titel={`Om ${SAJT_NAMN} – källor, metod och kontakt`} beskrivning={`Vem som står bakom ${SAJT_NAMN}, varifrån varje siffra kommer, hur priserna räknas och hur du använder våra öppna prisdata.`}
+  sokvag="/om/" smula="Om sajten" uppdaterad={LP_DAG} snabbval={{ lank: { text: "Dagens priser", href: "/" } }}>
+  <div class="bp-rubrikrad">
+    <h1>Om {SAJT_NAMN}</h1>
+    <span class="bp-datum">Källor, metod och kontakt</span>
+  </div>
+  <p class="bp-ingress">{SAJT_NAMN} samlar de bränslepriser som går att belägga med öppna källor och visar dem som siffror, tabeller och kurvor. Sajten är oberoende: ingen kedja, myndighet eller branschorganisation finansierar eller granskar innehållet, och ingen kedja betalar för att synas.</p>
+
+  <div class="bp-text">
+    <h2 id="vem">Vem står bakom</h2>
+    {AGARE ? <p>{SAJT_NAMN} drivs av {AGARE}.</p> : null}
+    <p>Frågor, rättelser och synpunkter skickas till <a href={`mailto:${KONTAKT_EPOST}`}>{KONTAKT_EPOST}</a>. Ett fel i siffrorna rättas så fort det är bekräftat. Har en kedja bytt format på sin prissida kan dagens pris saknas tills hämtningen är rättad; då visas senast kända pris med sitt datum, aldrig en uppskattning.</p>
+
+    <h2 id="vad">Vad sajten visar och inte visar</h2>
+    <p>Panelen visar kedjornas listpris, Sveriges och övriga EU-länders veckopris vid pump, skatterna i priset och historiken bakåt till 1960. Den visar också ett register med {heltal(TOTALT.n)} stationer i {ANTAL_KOMMUNER} kommuner, så att du kan se var ett drivmedel säljs och hitta närmaste station.</p>
+    <p>Vi visar inte pumppris per station. Ingen av de stora kedjorna publicerar det i dag, och vi tar inte in användarrapporterade priser eller priser från tjänster som spärrar automatisk hämtning. Vi gör inga prognoser om vad priset blir i morgon eller nästa vecka. När en skatteändring är beslutad visar vi vad den betyder per liter, men inte hur kedjorna kommer att sätta priset.</p>
+
+    <h2 id="kallor">Källorna</h2>
+  </div>
+  <div class="bp-tabellram">
+    <table class="bp-tabell">
+      <thead><tr><th>Källa</th><th>Utgivare</th><th>Vad vi använder</th><th>Uppdatering</th><th>Senaste data</th></tr></thead>
+      <tbody>{KALLOR.map((k) => <tr><th scope="row">{k.namn}</th><td>{k.vem}</td><td>{k.vad}</td><td>{k.hur}</td><td>{k.senast}</td></tr>)}</tbody>
+    </table>
+  </div>
+
+  <div class="bp-text">
+    <h2 id="begrepp">Begreppen</h2>
+    <dl>
+      <dt><strong>Listpris</strong></dt>
+      <dd>Det pris en kedja publicerar för sina företagskunder, inklusive moms. Det gäller kedjans stationer i hela landet och är kedjans riktpris. Priset vid pumpen på en viss station kan vara högre eller lägre.</dd>
+      <dt><strong>Snittpris</strong></dt>
+      <dd>Medelvärdet av listpriset hos de kedjor som har drivmedlet, oviktat. I dag ingår {och(KEDJOR_LP.map((c) => c.kedja))}.</dd>
+      <dt><strong>Veckosnitt</strong></dt>
+      <dd>Det genomsnittliga pumppriset som varje EU-land rapporterar till kommissionen för en vecka. Veckan anges med sitt måndagsdatum.</dd>
+      <dt><strong>Pris utan skatt</strong></dt>
+      <dd>Pumppriset minus energiskatt, koldioxidskatt och moms, så som länderna rapporterar det. Det motsvarar vad bränslet, frakten och handeln kostar.</dd>
+      <dt><strong>Punktskatt</strong></dt>
+      <dd>Energiskatt och koldioxidskatt tillsammans, ett fast belopp per liter som Skatteverket anger per period.</dd>
+      <dt><strong>Fast penningvärde</strong></dt>
+      <dd>Ett historiskt pris omräknat med SCB:s konsumentprisindex till vad det motsvarar i {KPI.bas} års kronor.</dd>
+    </dl>
+
+    <h2 id="metod">Så räknar vi</h2>
+    <ul>
+      <li><strong>Ändring mot förra noteringen.</strong> Dagens snittpris minus snittpriset den senaste dagen före i vår dagliga serie. Om en dag saknas jämförs med den närmast tidigare.</li>
+      <li><strong>Skatten i dagens pris.</strong> Momsen är priset minus priset delat med 1,25. Punktskatterna är Skatteverkets belopp för den period listpriset gäller. Det som blir kvar är bränsle, frakt och marginal.</li>
+      <li><strong>Kronor per liter i andra länder.</strong> Veckopriset i euro delat med samma veckas kurs för kronan ur bulletinen. Därför kan ett land bli dyrare eller billigare räknat i kronor även om priset i landet stått still.</li>
+      <li><strong>Årsmedel.</strong> Medel av årets veckopriser. Årets högsta och lägsta är enskilda veckor.</li>
+      <li><strong>Placering i EU.</strong> Länderna sorteras på priset i kronor, billigast först. För årsplaceringen krävs minst 40 rapporterade veckor det året.</li>
+      <li><strong>Pris per kilowattimme.</strong> Listpriset delat med Energimyndighetens värmevärde för drivmedlet. Det jämför energin, inte förbrukningen i en viss bil.</li>
+      <li><strong>Produkt eller skatt.</strong> Ändringen i årsmedel för pris utan skatt, gånger 1,25 för momsen, räknas som produktens bidrag. Resten av ändringen räknas som skattens.</li>
+      <li><strong>Stationer.</strong> En station räknas som säljande av ett drivmedel bara om kedjan eller kartdatan anger det. Saknas uppgiften räknas stationen inte, så antalen är hellre för låga än för höga.</li>
+    </ul>
+
+    <h2 id="hamtning">Så hämtas uppgifterna</h2>
+    <p>Listpriserna läses från tre sidor: OKQ8:s prissida för företag (tabellen med drivmedel på station), Circle K:s prislista för företag och Preems listpriser för företagskort. Preems separata priser för truckkort används inte, eftersom de gäller tung trafik. Varje drivmedel sparas med kedjans eget produktnamn, pris och det datum kedjan anger att priset gäller från. Går en sida inte att läsa en dag behålls kedjans förra uppgift med sitt gamla datum, men den räknas inte in i dagens snittpris.</p>
+    <p>All automatisk hämtning följer webbplatsernas robots.txt, gör högst ett anrop per sekund och domän och presenterar sig med ett eget namn i stället för att låtsas vara en vanlig webbläsare. Tjänster som spärrar automatisk hämtning läser vi inte.</p>
+    <p>Stationsregistret byggs genom att stationerna från kedjornas stationssök matchas mot OpenStreetMap på kedja, avstånd och gatunamn. När en station finns i båda källorna kompletteras kedjans uppgifter med det som bara finns i kartdatan. Stationer som bara finns i kartdatan tas med som egna poster. Kommunen hämtas från kartdatan eller, när den saknas där, från SCB:s kommungränser. Din-X har inte gått att läsa (servern svarade inte vid hämtningen), så de stationerna kommer enbart från OpenStreetMap.</p>
+
+    <h2 id="data">Öppna prisdata</h2>
+    <p>Vår dagliga serie av kedjornas listpriser finns som JSON på <a href="/data/dagspriser.json">/data/dagspriser.json</a>, med en rad per dag ({DAGAR.length} hittills, från {dag(DAGAR[0]?.datum ?? LP_DAG)}). Varje rad har snittpriset och varje kedjas pris per drivmedel i kronor per liter, fordonsgas i kronor per kilo. Stationslägena finns på <a href="/stationer.json">/stationer.json</a>. Använd gärna datan och ange {SAJT_NAMN} som källa. Stationsdatan bygger delvis på OpenStreetMap och får då bara spridas vidare som databas under ODbL. EU-datan har licensen CC BY 4.0 och ska anges med EU-kommissionen som källa.</p>
+
+    <h2 id="omfattning">Omfattning just nu</h2>
+    <p>EU-serien har {heltal(VECKOR.length)} veckor för Sverige från {dag(VECKOR[0].datum)} till {dag(VECKA.datum)} och {LANDER.length} länder. Listpriserna kommer från {KEDJOR_LP.length} kedjor{LP.fel?.length ? <>, och vid senaste hämtningen gick {LP.fel.length} källa inte att läsa</> : ""}. Stationsregistret uppdaterades senast {UPPDATERAD ? dag(UPPDATERAD) : "–"}.</p>
+  </div>
+
+  <Kallor kallor={[
+    ...KEDJOR_LP.map((c) => ({ namn: `${c.kedja}, listpriser för företag`, url: c.url })),
+    { namn: "EU-kommissionen, Weekly Oil Bulletin", url: EU.kalla_url },
+    { namn: "Skatteverket, skattesatser", url: SKATT.kalla },
+    { namn: "Energimyndigheten, värmevärden", url: ENERGI.kalla },
+    { namn: "Drivkraft Sverige, årsmedelpriser", url: DRIVKRAFT.arkiv },
+    { namn: "SCB, konsumentprisindex", url: KPI.kalla },
+    { namn: "OKQ8, prishistorik företag", url: OKQ8_HISTORIK.kalla },
+    { namn: "© OpenStreetMap-bidragsgivare (ODbL)", url: "https://www.openstreetmap.org/copyright" },
+  ]} />
+</Ram>

@@ -1,10 +1,10 @@
 import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
-import unikaKlasser from "@natverk/core/unika-klasser.mjs";
+import { SAJT_URL } from "./src/konfig.js";
 
 export default defineConfig({
-  site: "https://bensinstationer.nu",
+  site: SAJT_URL,
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [unikaKlasser(), sitemap({ filter: (url) => !url.includes("/integritet/") && !url.includes("/datakallor/") })],
+  integrations: [sitemap({ filter: (url) => !url.includes("/integritet/") })],
 });

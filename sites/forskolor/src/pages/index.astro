@@ -1,166 +1,146 @@
 ---
-// Startsidan: "förskola" (49 500 sök/mån) och de breda frågorna runt den – förskola nära mig, ansöka,
-// maxtaxa, kommunal/fristående och förskola i storstäderna. Svaret först (geo-sök), sedan belagd fördjupning.
-// Fakta: skollagen 8 kap. 4–7, 14–15 §§ (ändrad t.o.m. SFS 2026:1636), Skolverket "Statsbidrag för maxtaxa 2027"
-// (uppdaterad 2026-11-23, kontrollerad 2026-12-03) och "Rätt till förskola" (uppdaterad 2026-11-16).
-// Egen data: SCB öppna geodata Förskolor 2025 (hämtad 2026-11-19) och Skolverkets kommunala jämförelsetal hösten 2025.
-// Omskriven 2026-12-03 (SEO-test v3, se seo-test.json).
-import Layout from "@natverk/core/Layout.astro";
-import Annons from "@natverk/core/Annons.astro";
-import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
-import { VERKTYG } from "../verktyg.js";
-import { websiteLd } from "@natverk/core/seo.js";
-import { talText } from "@natverk/core/katalog.js";
-import { SITE, KAT, ORD, UPPDATERAD, RIKET, IDAG } from "../site.js";
-import { GUIDER, perLan, rangordna, RIKTMARKE, KOMMUNSTAT, tal, pct } from "../guider.js";
-import { MAXTAXA, AKTUELL, maxAvgift, avgift, gallerVid } from "../maxtaxa.js";
+import Ram from "../components/Ram.astro";
+import Faktakort from "../components/Faktakort.astro";
+import Fragedel from "../components/Fragedel.astro";
+import { data } from "../data.js";
+import { tal, dec1, pct, kr } from "../format.js";
+import { HOGSTA_AVGIFT, AVGIFTSAR, TAKINKOMST } from "../avgift.js";
+import { SAJT_NAMN, absolut } from "../sajt.js";
 
-const E = KAT.enheter;
-const n = E.length;
-const fri = (e) => e.typ !== "kommunal förskola";
-const antalFri = E.filter(fri).length;
-const kr = (v) => `${talText(v)} kr`;
-
-// Maxtaxan: nivån som gäller i dag och nästa nivå (2027).
-const NU = gallerVid(IDAG);
-const M26 = MAXTAXA.find((m) => m.id === "2026-07");
-const ex = 40000;
-
-// Storstäderna: de tolv kommunerna med flest inskrivna barn enligt Skolverket.
-const stader = rangordna("barn_inskrivna", true).slice(0, 12).map(({ k, s }) => ({ k, s, fri: Math.round((100 * k.enheter.filter(fri).length) / k.enheter.length) }));
-
-// Län: antal förskolor ur SCB, andel fristående, och Skolverkets värden viktade med inskrivna barn.
-const grupp = new Map(perLan("barn_per_grupp").map((x) => [x.lan.slug, x.v]));
-const tjanst = new Map(perLan("barn_per_heltidstjanst").map((x) => [x.lan.slug, x.v]));
-const examen = new Map(perLan("andel_forskollarexamen").map((x) => [x.lan.slug, x.v]));
-const lanRader = [...KAT.lan].sort((a, b) => b.antal - a.antal).map((l) => {
-  const alla = l.kommuner.flatMap((k) => k.enheter);
-  return { l, fri: Math.round((100 * alla.filter(fri).length) / alla.length), grupp: grupp.get(l.slug), tjanst: tjanst.get(l.slug), examen: examen.get(l.slug) };
-});
-const flestFri = [...lanRader].sort((a, b) => b.fri - a.fri)[0];
-const farstFri = [...lanRader].sort((a, b) => a.fri - b.fri)[0];
-
-// Barngrupper och personal i kommunerna.
-const yngre = KOMMUNSTAT.filter((x) => x.s.barn_per_grupp_1_3_ar != null);
-const yngreInom = yngre.filter((x) => x.s.barn_per_grupp_1_3_ar <= RIKTMARKE.yngre[1]).length;
-const aldre = KOMMUNSTAT.filter((x) => x.s.barn_per_grupp_4_5_ar != null);
-const aldreInom = aldre.filter((x) => x.s.barn_per_grupp_4_5_ar <= RIKTMARKE.aldre[1]).length;
-const tat = rangordna("barn_per_heltidstjanst", false, { barn_inskrivna: 300 });
-const exa = rangordna("andel_forskollarexamen", true, { barn_inskrivna: 300 });
-const minstGrupp = rangordna("barn_per_grupp", false, { barn_inskrivna: 300 })[0];
-const storstGrupp = rangordna("barn_per_grupp", true, { barn_inskrivna: 300 })[0];
-
-// Inriktningar (uppgiften finns bara för en del av förskolorna).
-const medInr = E.filter((e) => e.extra?.inriktning);
-const inr = (re) => E.filter((e) => re.test(e.extra?.inriktning ?? "")).length;
-const huvudman = Object.entries(E.filter(fri).reduce((m, e) => ((m[e.kedja] = (m[e.kedja] ?? 0) + 1), m), {})).filter(([k]) => k && k !== "null").sort((a, b) => b[1] - a[1]);
-
-const titel = `Förskola – hitta förskola nära dig bland ${talText(n)} i Sverige`;
-const beskrivning = `Hitta förskola nära dig bland ${talText(n)} kommunala och fristående förskolor. Rätt till plats från 1 år, maxtaxa 2027 högst ${kr(maxAvgift(AKTUELL, "forskola", 1))}/mån och så ansöker du.`;
+const d = data();
+const R = d.riket;
+const antal = d.kommuner.reduce((s, k) => s + k.forskolor.length, 0);
+const kommunala = d.kommuner.reduce((s, k) => s + k.forskolor.filter((f) => f.kommunal).length, 0);
+const med = (f) => d.kommuner.filter((k) => k.stat?.[f] != null);
+const minst = (f, n = 5) => [...med(f)].sort((a, b) => a.stat[f] - b.stat[f]).slice(0, n);
+const mest = (f, n = 5) => [...med(f)].sort((a, b) => b.stat[f] - a.stat[f]).slice(0, n);
+const smaGrupper = minst("barn_per_grupp"), storaGrupper = mest("barn_per_grupp");
+const flestLarare = mest("andel_forskollarexamen"), farrastLarare = minst("andel_forskollarexamen");
+const mestEnskild = mest("andel_barn_enskild_regi");
+const fattigPersonal = minst("barn_per_heltidstjanst"), rikPersonal = mest("barn_per_heltidstjanst");
+const rikEnskildaEnheter = (R.forskoleenheter_enskild / (R.forskoleenheter_enskild + R.forskoleenheter_kommunal)) * 100;
+const utanEnskild = med("andel_barn_enskild_regi").filter((k) => k.stat.andel_barn_enskild_regi === 0).length;
+const egna = d.kommuner.filter((k) => k.egenSida);
+const schema = [{
+  "@context": "https://schema.org", "@type": "WebSite", name: SAJT_NAMN, url: absolut("/"), inLanguage: "sv",
+}];
 ---
-<Layout site={SITE} titel={titel} beskrivning={beskrivning} jsonld={[websiteLd(SITE)]} uppdaterad={UPPDATERAD}
-  cta={{ huvud: { text: "Närmaste förskola", geo: true }, status: `${talText(n)} förskolor i ${KAT.kommuner.length} kommuner` }}>
-  <h1>Förskola – hitta förskola nära dig</h1>
-  <p class="svar">Här finns alla <strong>{talText(n)} förskolor</strong> i Sveriges {KAT.kommuner.length} kommuner, {talText(n - antalFri)} kommunala och {talText(antalFri)} fristående. Tryck på knappen för att se de närmaste från där du är, eller sök på kommun. Ditt barn har rätt till förskola från <strong>ett års ålder</strong>, du ansöker hos kommunen och den ska erbjuda plats inom <strong>fyra månader</strong>. Från 1 januari 2027 kostar förskolan högst <strong>{kr(maxAvgift(AKTUELL, "forskola", 1))} i månaden</strong>.</p>
-  <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
-  <p><a class="knapp" href="/maxtaxa/">Räkna ut avgiften med maxtaxan →</a> <a class="knapp sekundar" href="/jamfor/">Jämför barngrupper i kommunerna</a> <a class="knapp sekundar" href="/#guider">Guider om förskolan</a></p>
+<Ram titel="Förskola i din kommun – kö, avgift och barngrupper"
+  beskrivning={`Så söker du förskoleplats, vad förskolan kostar ${AVGIFTSAR} och hur stora barngrupperna är i din kommun enligt Skolverket. ${tal(antal)} förskolor i ${d.kommuner.length} kommuner.`}
+  hjalp={{ text: "Närmaste förskola", geo: true, rad: `${tal(antal)} förskolor i hela landet` }} schema={schema}>
+  <h1>Förskola i din kommun</h1>
+  <div class="svarsruta">
+    <p class="ingress">Förskoleplats söker du hos kommunen där barnet är folkbokfört. Kommunen ska erbjuda plats inom fyra månader från att du anmält att du vill ha en, och barnet kan börja från ett års ålder.</p>
+    <p>Avgiften är högst {kr(HOGSTA_AVGIFT[0])} i månaden för det yngsta barnet från 1 januari {AVGIFTSAR}. Hur stora barngrupperna är och hur många i personalen som är utbildade förskollärare skiljer sig mycket mellan kommunerna – siffrorna för just din kommun hittar du via sökrutan nedan.</p>
+  </div>
 
-  <h2 id="nara-mig">Förskola nära mig – så hittar du rätt</h2>
-  <p>Knappen ovan frågar efter din position först när du trycker på den. Positionen stannar i din webbläsare och avstånden räknas fågelvägen till förskolornas adresser, så gångvägen kan vara längre. Vill du se alla förskolor i en viss kommun, välj kommunen i sökrutan eller i listan längst ned. Där står varje förskola med adress, huvudman och inriktning när den är känd.</p>
-  <p>Avståndet hemifrån spelar roll även för kommunen. Den ska erbjuda en plats så nära hemmet som möjligt och ta skälig hänsyn till vad du önskar, enligt skollagen. Har du några förskolor i närheten som du gillar, skriv upp dem i ansökan.</p>
+  <section class="valjare" aria-labelledby="valj">
+    <h2 id="valj">Vilken kommun bor ni i?</h2>
+    <form action="/kommuner/" method="get" data-kommunval>
+      <label for="kommun">Skriv kommunens namn</label>
+      <div class="valjare-rad">
+        <input id="kommun" name="k" list="kommunnamn" autocomplete="off" placeholder="t.ex. Uppsala" />
+        <button type="submit">Visa kommunen</button>
+      </div>
+      <datalist id="kommunnamn">{d.kommuner.map((k) => <option value={k.namn} data-href={k.href} />)}</datalist>
+    </form>
+  </section>
 
-  <h2 id="storstader">Förskola i de största städerna</h2>
-  <p>Tabellen visar de tolv kommuner där flest barn går i förskola. I {stader[0].k.namn} är {talText(stader[0].s.barn_inskrivna)} barn inskrivna. Andelen fristående förskolor skiljer sig mycket: {stader.reduce((a, b) => (b.fri > a.fri ? b : a)).k.namn} har {stader.reduce((a, b) => (b.fri > a.fri ? b : a)).fri} procent, {stader.reduce((a, b) => (b.fri < a.fri ? b : a)).k.namn} {stader.reduce((a, b) => (b.fri < a.fri ? b : a)).fri} procent.</p>
-  <div class="tabell"><table>
-    <thead><tr><th>Kommun</th><th class="num">Förskolor</th><th class="num">Fristående</th><th class="num">Inskrivna barn</th><th class="num">Barn per grupp</th><th class="num">Barn per heltidstjänst</th><th class="num">Förskollärarexamen</th></tr></thead>
-    <tbody>{stader.map((x) => <tr><td><a href={x.k.href}>Förskola i {x.k.namn}</a></td><td class="num">{talText(x.k.enheter.length)}</td><td class="num">{x.fri} %</td><td class="num">{talText(x.s.barn_inskrivna)}</td><td class="num">{tal(x.s.barn_per_grupp)}</td><td class="num">{tal(x.s.barn_per_heltidstjanst)}</td><td class="num">{pct(x.s.andel_forskollarexamen)}</td></tr>)}</tbody>
-  </table></div>
-  <p class="kalla">Källa: antal förskolor och andel fristående från SCB:s öppna geodata (2025, hämtade 19 november 2026). Övriga kolumner: Skolverkets kommunala jämförelsetal, hösten {RIKET?.ar}. Förskollärarexamen avser andel av personalen räknat i heltidstjänster.</p>
-
-  <h2 id="ratt-till-forskola">Rätt till förskola från ett år</h2>
-  <p>Skollagen (8 kap. 4–7 §§) ger barn rätt till förskola i fyra fall. Det är hemkommunen, där barnet är folkbokfört, som ansvarar för att platsen finns.</p>
-  <ul>
-    <li><strong>Föräldrarna arbetar eller studerar:</strong> plats från ett år, i den omfattning som behövs. Detsamma gäller om barnet har ett eget behov på grund av familjens situation.</li>
-    <li><strong>Föräldraledig med ett syskon eller arbetslös:</strong> från ett år, minst tre timmar om dagen eller 15 timmar i veckan.</li>
-    <li><strong>Barnet behöver särskilt stöd:</strong> plats även före ett års ålder, efter barnets behov.</li>
-    <li><strong>Alla barn från tre år:</strong> allmän förskola från höstterminen det år barnet fyller tre, minst 525 timmar om året och utan avgift för de timmarna.</li>
+  <ul class="kortrad" aria-label={`Förskolan i Sverige ${d.ar}`}>
+    <Faktakort etikett={`Inskrivna barn hösten ${d.ar}`} varde={tal(R.barn_inskrivna)} jamfor={`${pct(R.andel_barn_1_5_inskrivna)} av alla 1–5-åringar`} />
+    <Faktakort etikett="Barn per barngrupp" varde={dec1(R.barn_per_grupp)} jamfor={`${dec1(R.barn_per_grupp_1_3_ar)} för 1–3 år, ${dec1(R.barn_per_grupp_4_5_ar)} för 4–5 år`} />
+    <Faktakort etikett="Barn per heltidsanställd" varde={dec1(R.barn_per_heltidstjanst)} />
+    <Faktakort etikett="Personal med förskollärarexamen" varde={pct(R.andel_forskollarexamen)} jamfor={`kommunala ${pct(R.andel_forskollarexamen_kommunal)}, fristående ${pct(R.andel_forskollarexamen_enskild)}`} />
   </ul>
-  <p>Rätten upphör när barnet börjar förskoleklass. Förskolan behöver inte hålla öppet kvällar, nätter och helger. Den som jobbar då kan i stället ha rätt till <a href="/pedagogisk-omsorg/">omsorg på obekväm tid</a>. Läs mer om <a href="/allman-forskola/">allmän förskola och 15 timmar</a>.</p>
 
-  <h2 id="ansoka">Ansöka om förskola – steg för steg</h2>
-  <ol>
-    <li><strong>Välj förskolor.</strong> Gå till din kommuns sida här och jämför förskolorna. Notera de som ligger bra till för hämtning och lämning.</li>
-    <li><strong>Ansök hos kommunen.</strong> Ansökan görs till hemkommunen, och kommunen bestämmer hur. Leta efter ansökan om förskoleplats på kommunens webbplats och ange önskade förskolor och startdatum.</li>
-    <li><strong>Räkna med fyra månader.</strong> Fristen börjar den dag du anmäler önskemålet (8 kap. 14 §). Ska barnet börja 1 augusti behöver ansökan alltså vara inne senast 1 april.</li>
-    <li><strong>Kolla kön hos fristående förskolor.</strong> En del använder kommunens kö, andra har egen. Urvalet ska följa regler som kommunen har godkänt.</li>
-    <li><strong>Svara på erbjudandet.</strong> Du är inte tvungen att tacka ja. En plats i en fristående förskola med konfessionella inslag behöver du aldrig acceptera, eftersom sådana inslag inte får finnas i kommunens egna förskolor.</li>
-    <li><strong>Planera inskolningen.</strong> Upplägget varierar mellan förskolor. Fråga hur många dagar du behöver vara ledig.</li>
-  </ol>
-  <p>Fyramånadersgarantin gäller förskola med offentlig huvudman. Behöver barnet särskilt stöd ska plats erbjudas skyndsamt. Med <a href="/forskoleplats/">datumräknaren för förskoleplats</a> ser du när du senast bör anmäla, och hur byte och uppsägning går till.</p>
+  <Fragedel id="borja" fraga="När kan barnet börja i förskolan?">
+    <p>Från ett års ålder har barnet rätt till förskola i den omfattning som behövs för att föräldrarna arbetar eller studerar, eller för att barnet själv behöver det (skollagen 8 kap. 5 §). Är du arbetslös eller föräldraledig med ett syskon gäller rätten minst tre timmar om dagen eller 15 timmar i veckan (6 §).</p>
+    <p>När du har anmält att du vill ha plats ska kommunen erbjuda en inom fyra månader (14 §). Vill du att barnet ska börja vid ettårsdagen behöver anmälan alltså vara inne senast fyra månader före. Kommunen behöver inte erbjuda förskola på kvällar, nätter, helger eller större helgdagar (3 §).</p>
+    <p>Från höstterminen det år barnet fyller tre år har alla barn rätt till minst 525 timmar förskola om året, oavsett vad föräldrarna gör. Det kallas allmän förskola, och de timmarna är avgiftsfria (4 och 16 §§). Läs mer om kön, val av förskola och vad som gäller vid flytt på sidan <a href="/sok-forskoleplats/">Söka förskoleplats</a>.</p>
+  </Fragedel>
 
-  <Annons plats="start-1" />
-
-  <h2 id="maxtaxa">Maxtaxa 2027 – vad kostar förskolan?</h2>
-  <p>De flesta kommuner tar ut avgift enligt maxtaxan. Den är ett tak: avgiften är en procentsats av hushållets inkomst före skatt, och sedan 1 juli 2026 räknas inte de första {kr(AKTUELL.fribelopp)} i månaden. Skolverket fastställde den 23 november 2026 att den högsta avgiftsgrundande inkomsten 2027 blir {kr(AKTUELL.takEfterAvdrag)} i månaden. Det yngsta barnet räknas som barn 1.</p>
-  <div class="tabell"><table>
-    <thead><tr><th>Förskola</th><th class="num">Procent av inkomsten</th><th class="num">Högst per månad, 1 juli–31 dec 2026</th><th class="num">Högst per månad från 1 jan 2027</th></tr></thead>
-    <tbody>
-      {[1, 2, 3].map((nr) => <tr><th scope="row">Barn {nr}</th><td class="num">{tal(AKTUELL.forskola[nr - 1] * 100)} %</td><td class="num">{kr(maxAvgift(M26, "forskola", nr))}</td><td class="num">{kr(maxAvgift(AKTUELL, "forskola", nr))}</td></tr>)}
-      <tr><th scope="row">Barn 4 och fler</th><td class="num">0 %</td><td class="num">0 kr</td><td class="num">0 kr</td></tr>
-    </tbody>
-  </table></div>
-  <p>Exempel: ett hushåll med {kr(ex)} i månaden före skatt betalar ({talText(ex)} − {talText(AKTUELL.fribelopp)}) × 3 % = <strong>{kr(avgift(AKTUELL, ex, "forskola", 1))}</strong> för första barnet. Just nu gäller {NU.id === M26.id ? "nivån från 1 juli 2026" : "2027 års nivå"}. Kommunen får ta lägre avgift än taket, och för barn i allmän förskola får avgiften bara avse tiden utöver 525 timmar om året. I <a href="/maxtaxa/">maxtaxa-kalkylatorn</a> räknar du med syskon och fritidshem.</p>
-  <p class="kalla">Källa: Skolverket, Statsbidrag för maxtaxa 2027 (uppdaterad 23 november 2026) och 2026, samt förordningen (2001:160) om statsbidrag för maxtaxa.</p>
-
-  <h2 id="kommunal-fristaende">Kommunal eller fristående förskola?</h2>
-  <p>Av de {talText(n)} förskolorna i SCB:s register drivs {talText(n - antalFri)} av kommunerna och {talText(antalFri)} av enskilda huvudmän, alltså föreningar, kooperativ, stiftelser och bolag. Båda formerna följer skollagen och läroplanen, och maxtaxan gäller även i en fristående förskola. Måltider ingår i avgiften.</p>
-  {RIKET && <p>Hösten {RIKET.ar} gick {pct(RIKET.andel_barn_enskild_regi, 1)} av barnen i förskola med enskild huvudman. Där var barngrupperna i snitt {tal(RIKET.barn_per_grupp_enskild)} barn mot {tal(RIKET.barn_per_grupp_kommunal)} i kommunala förskolor. Andelen av personalen med förskollärarexamen var lägre, {RIKET.andel_forskollarexamen_enskild} procent mot {RIKET.andel_forskollarexamen_kommunal}. Antalet barn per heltidstjänst var detsamma, {tal(RIKET.barn_per_heltidstjanst)}.</p>}
-  <p>Hur vanliga fristående förskolor är beror på var du bor. I {flestFri.l.namn} är {flestFri.fri} procent av förskolorna fristående, i {farstFri.l.namn} {farstFri.fri} procent. Flest förskolor bland de enskilda huvudmännen i registret har {huvudman[0][0]} ({huvudman[0][1]}), {huvudman[1][0]} ({huvudman[1][1]}) och {huvudman[2][0]} ({huvudman[2][1]}). Registret räknar varje bolag för sig, så en koncern kan stå under flera namn.</p>
-  <p>För {talText(medInr.length)} förskolor finns en känd inriktning. Bland dem är {talText(inr(/föräldrakooperativ/i))} föräldrakooperativ, {talText(inr(/montessori/i))} Montessori, {talText(inr(/kristen/i))} med kristen profil, {talText(inr(/personalkooperativ/i))} personalkooperativ, {talText(inr(/waldorf/i))} Waldorf och {talText(inr(/ur och skur/i))} I Ur och Skur. Inriktningen syns bara när den framgår av namnet eller av kartdata, så det finns fler än så. Läs om skillnaderna i guiden <a href="/kommunal-eller-fristaende/">kommunal eller fristående förskola</a>.</p>
-
-  <h2 id="lan-tabell">Antal förskolor per län</h2>
-  <p>{lanRader[0].l.namn} har flest förskolor, {talText(lanRader[0].l.antal)} stycken, följt av {lanRader[1].l.namn} ({talText(lanRader[1].l.antal)}) och {lanRader[2].l.namn} ({talText(lanRader[2].l.antal)}). Färst finns i {lanRader.at(-1).l.namn}, som är en enda kommun. Barngrupper, personal och förskollärare är snitt för länets kommuner, vägda efter hur många barn som går i förskola där.</p>
-  <div class="tabell"><table>
-    <thead><tr><th>Län</th><th class="num">Förskolor</th><th class="num">Kommuner</th><th class="num">Fristående</th><th class="num">Barn per grupp</th><th class="num">Barn per heltidstjänst</th><th class="num">Förskollärarexamen</th></tr></thead>
-    <tbody>{lanRader.map((x) => <tr><td><a href={x.l.href}>{x.l.namn}</a></td><td class="num">{talText(x.l.antal)}</td><td class="num">{x.l.kommuner.length}</td><td class="num">{x.fri} %</td><td class="num">{tal(x.grupp)}</td><td class="num">{tal(x.tjanst)}</td><td class="num">{pct(x.examen)}</td></tr>)}</tbody>
-  </table></div>
-  <p class="kalla">Källa: SCB, öppna geodata Förskolor 2025 (antal och huvudman), och Skolverkets kommunala jämförelsetal hösten {RIKET?.ar} (övriga kolumner, vägda med inskrivna barn).</p>
-
-  {RIKET && <>
-    <h2 id="statistik">Barngrupper och personaltäthet enligt Skolverket</h2>
-    <p>Hösten {RIKET.ar} var {talText(RIKET.barn_inskrivna)} barn inskrivna i förskolan, {tal(RIKET.andel_barn_1_5_inskrivna)} procent av alla barn mellan ett och fem år. De gick i {talText(RIKET.barngrupper)} barngrupper med i snitt {tal(RIKET.barn_per_grupp)} barn.</p>
-    <ul>
-      <li><strong>Barngrupperna:</strong> {tal(RIKET.barn_per_grupp_1_3_ar)} barn i snitt i grupper med de yngsta (upp till tre år) och {tal(RIKET.barn_per_grupp_4_5_ar)} bland fyra- och femåringar. Skolverkets riktmärke är {RIKTMARKE.yngre[0]}–{RIKTMARKE.yngre[1]} respektive {RIKTMARKE.aldre[0]}–{RIKTMARKE.aldre[1]} barn. {yngreInom} av {yngre.length} kommuner ligger inom riktmärket för de yngsta, {aldreInom} av {aldre.length} för de äldre.</li>
-      <li><strong>Personaltätheten:</strong> {tal(RIKET.barn_per_heltidstjanst)} barn per heltidstjänst i hela landet. Bland kommuner med minst 300 inskrivna barn är det tätast i {tat[0].k.namn} ({tal(tat[0].s.barn_per_heltidstjanst)}) och glesast i {tat.at(-1).k.namn} ({tal(tat.at(-1).s.barn_per_heltidstjanst)}).</li>
-      <li><strong>Förskollärarna:</strong> {RIKET.andel_forskollarexamen} procent av personalen har förskollärarexamen och {tal(RIKET.andel_forskollarlegitimation)} procent har legitimation. Högst andel med examen har {exa[0].k.namn} ({exa[0].s.andel_forskollarexamen} procent), lägst {exa.at(-1).k.namn} ({exa.at(-1).s.andel_forskollarexamen} procent).</li>
-      {minstGrupp && <li><strong>Gruppstorleken mellan kommunerna:</strong> från {tal(minstGrupp.s.barn_per_grupp)} barn per grupp i {minstGrupp.k.namn} till {tal(storstGrupp.s.barn_per_grupp)} i {storstGrupp.k.namn}.</li>}
+  <Fragedel id="avgift" fraga={`Vad kostar förskolan ${AVGIFTSAR}?`}>
+    <p>Kommuner som tar emot statsbidrag för maxtaxa får ta ut högst en viss procent av hushållets inkomst före skatt, med ett tak per barn. Taket nås vid {kr(TAKINKOMST)} i månaden; tjänar hushållet mer än så blir avgiften inte högre.</p>
+    <ul class="kortrad" aria-label={`Högsta avgift ${AVGIFTSAR}`}>
+      <Faktakort etikett="Yngsta barnet" varde={kr(HOGSTA_AVGIFT[0])} jamfor="3 % av inkomsten" />
+      <Faktakort etikett="Barn två" varde={kr(HOGSTA_AVGIFT[1])} jamfor="2 % av inkomsten" />
+      <Faktakort etikett="Barn tre" varde={kr(HOGSTA_AVGIFT[2])} jamfor="1 % av inkomsten" />
+      <Faktakort etikett="Barn fyra och fler" varde="0 kr" />
     </ul>
-    <p>Skolverket räknade {talText(RIKET.forskoleenheter_kommunal + RIKET.forskoleenheter_enskild)} förskoleenheter samma höst. Det är färre än de {talText(n)} förskolorna här. SCB:s register bygger på arbetsställen i Företagsregistret, där varje adress räknas för sig, medan en förskoleenhet hos Skolverket kan omfatta flera adresser. Statistiken för din kommun står på kommunsidan, och alla kommuner sida vid sida på <a href="/jamfor/">Jämför kommuner</a>. Om utbildningskraven finns mer i guiden om <a href="/forskollarare/">förskollärare och barnskötare</a>.</p>
-    <p class="kalla">Källa: Skolverkets kommunala jämförelsetal, hösten {RIKET.ar}. Riktmärket kommer från Skolverkets allmänna råd om måluppfyllelse i förskolan. Rankningarna gäller kommuner med minst 300 inskrivna barn.</p>
-  </>}
+    <p>Räkna fram er egen avgift och se hur den förändras från tre års ålder på sidan <a href="/maxtaxa/">Maxtaxa {AVGIFTSAR}</a>.</p>
+  </Fragedel>
 
-  <h2 id="fragor">Vanliga frågor om förskola</h2>
-  <h3>Hur gammalt måste barnet vara för att börja förskolan?</h3>
-  <p>Ett år, om du arbetar, studerar, är arbetslös eller föräldraledig med ett syskon. Före ettårsdagen finns rätt till plats bara om barnet behöver särskilt stöd. Vid tre års ålder får alla barn allmän förskola.</p>
-  <h3>Kan jag välja vilken förskola barnet går på?</h3>
-  <p>Du kan önska, men kommunen beslutar. Den ska ta skälig hänsyn till dina önskemål och erbjuda plats nära hemmet, men får också väga in hur platserna används bäst. Söker du en fristående förskola gäller dess kö och urvalsregler.</p>
-  <h3>Kan mitt barn gå i förskola i en annan kommun?</h3>
-  <p>Har barnet särskilda skäl, till exempel gemensam vårdnad med föräldrar i två kommuner, har det rätt att tas emot. Annars får den andra kommunen säga ja, men den måste inte.</p>
-  <h3>Vad ingår i förskoleavgiften?</h3>
-  <p>Måltiderna ingår alltid. Betalar ni högsta avgiften får förskolan inte ta ut något mer. Enligt Skolverket har en kammarrätt också slagit fast att blöjor ska ingå.</p>
+  <Fragedel id="barngrupper" fraga="Hur stora är barngrupperna?">
+    <p>Hösten {d.ar} gick det i snitt {dec1(R.barn_per_grupp)} barn i varje barngrupp i Sverige. Grupperna med de yngsta (1–3 år) var mindre, {dec1(R.barn_per_grupp_1_3_ar)} barn, medan de äldre barnen gick i grupper om {dec1(R.barn_per_grupp_4_5_ar)}. Skollagen anger inget antal – huvudmannen ska bara se till att grupperna har lämplig sammansättning och storlek (8 kap. 8 §).</p>
+    <p>Skillnaden mellan kommunerna är stor. I kommunen med minst grupper går det {dec1(smaGrupper[0].stat.barn_per_grupp)} barn per grupp, i den med störst {dec1(storaGrupper[0].stat.barn_per_grupp)}.</p>
+    <div class="tabellram">
+      <table>
+        <caption>Minst och störst barngrupper hösten {d.ar}</caption>
+        <thead><tr><th>Minst grupper</th><th class="tal">Barn per grupp</th><th>Störst grupper</th><th class="tal">Barn per grupp</th></tr></thead>
+        <tbody>{smaGrupper.map((k, i) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="tal">{dec1(k.stat.barn_per_grupp)}</td><td><a href={storaGrupper[i].href}>{storaGrupper[i].namn}</a></td><td class="tal">{dec1(storaGrupper[i].stat.barn_per_grupp)}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <p>Måttet räknar alla barn som är inskrivna i en grupp, inte hur många som är på plats en vanlig dag. Små kommuner med få grupper kan dessutom ändra sig mycket från ett år till nästa.</p>
+  </Fragedel>
 
-  <h2 id="guider">Guider om förskolan</h2>
-  <div class="kort">{GUIDER.map((g) => <a href={g.href}><strong>{g.namn}</strong><small>{g.text}</small></a>)}</div>
+  <Fragedel id="personal" fraga="Hur många i personalen är förskollärare?">
+    <p>I hela landet hade {pct(R.andel_forskollarexamen)} av personalen (räknat i heltidstjänster) en förskollärarexamen hösten {d.ar}. Bland kommunala förskolor var andelen {pct(R.andel_forskollarexamen_kommunal)} och bland fristående {pct(R.andel_forskollarexamen_enskild)}. På varje heltidsanställd gick det {dec1(R.barn_per_heltidstjanst)} barn.</p>
+    <div class="tabellram">
+      <table>
+        <caption>Högst och lägst andel med förskollärarexamen</caption>
+        <thead><tr><th>Högst andel</th><th class="tal">Andel</th><th>Lägst andel</th><th class="tal">Andel</th></tr></thead>
+        <tbody>{flestLarare.map((k, i) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="tal">{pct(k.stat.andel_forskollarexamen)}</td><td><a href={farrastLarare[i].href}>{farrastLarare[i].namn}</a></td><td class="tal">{pct(farrastLarare[i].stat.andel_forskollarexamen)}</td></tr>)}</tbody>
+      </table>
+    </div>
+  </Fragedel>
 
-  <Annons plats="start-2" />
+  <Fragedel id="personaltathet" fraga="Hur många barn går det på varje vuxen?">
+    <p>Skolverket mäter personaltätheten som antal inskrivna barn per heltidstjänst. I riket var det {dec1(R.barn_per_heltidstjanst)} barn hösten {d.ar}, och nästan exakt lika i kommunala och fristående förskolor ({dec1(R.barn_per_heltidstjanst_kommunal)} respektive {dec1(R.barn_per_heltidstjanst_enskild)}). Måttet räknar inte med att barn och personal är på plats olika delar av dagen, så det säger mer om hur kommunerna skiljer sig åt än om hur många vuxna som finns i rummet en viss stund.</p>
+    <div class="tabellram">
+      <table>
+        <caption>Barn per heltidstjänst</caption>
+        <thead><tr><th>Lägst</th><th class="tal">Barn</th><th>Högst</th><th class="tal">Barn</th></tr></thead>
+        <tbody>{fattigPersonal.map((k, i) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="tal">{dec1(k.stat.barn_per_heltidstjanst)}</td><td><a href={rikPersonal[i].href}>{rikPersonal[i].namn}</a></td><td class="tal">{dec1(rikPersonal[i].stat.barn_per_heltidstjanst)}</td></tr>)}</tbody>
+      </table>
+    </div>
+  </Fragedel>
 
-  <h2 id="lan">Förskolor län för län</h2>
-  {KAT.lan.map((l) => (
-    <>
-      <h3 id={`lan-${l.slug}`}>{l.namn} <small>({l.antal})</small></h3>
-      <ul class="kolumner">{l.kommuner.map((k) => <li><a href={k.href}>{k.namn}</a> ({k.enheter.length})</li>)}</ul>
-    </>
-  ))}
+  <Fragedel id="regi" fraga="Kommunal eller fristående förskola?">
+    <p>SCB:s register över förskolor har {tal(antal)} adresser där förskola bedrivs: {tal(kommunala)} kommunala och {tal(antal - kommunala)} fristående. Räknat i barn gick {pct(R.andel_barn_enskild_regi)} av alla inskrivna i en förskola med enskild huvudman. I {tal(utanEnskild)} kommuner fanns inga barn alls i fristående förskola.</p>
+    <p>En fristående förskola ska vara öppen för alla barn som har rätt till förskola (8 kap. 18 §). Räcker inte platserna väljer den barn efter grunder som kommunen har godkänt (19 §), och avgiften får inte vara oskäligt hög (20 §). Hur anmälan går till skiljer sig – fråga förskolan eller kommunen.</p>
+    <div class="tabellram">
+      <table>
+        <caption>Störst andel barn i fristående förskola</caption>
+        <thead><tr><th>Kommun</th><th>Län</th><th class="tal">Andel barn i enskild regi</th></tr></thead>
+        <tbody>{mestEnskild.map((k) => <tr><td><a href={k.href}>{k.namn}</a></td><td>{k.lan}</td><td class="tal">{pct(k.stat.andel_barn_enskild_regi)}</td></tr>)}</tbody>
+      </table>
+    </div>
+  </Fragedel>
 
-  <p class="kalla">Källor: SCB (öppna geodata Förskolor 2025), Skolverket (kommunala jämförelsetal hösten {RIKET?.ar}) och OpenStreetMap. Inriktningen är härledd ur förskolans namn, huvudmannens namn och kartdata. Lagtext: skollagen (2010:800), ändrad till och med SFS 2026:1636. Skolverket: Rätt till förskola (uppdaterad 16 november 2026) och Avgifter. Faktan kontrollerad 3 december 2026.</p>
-</Layout>
+  <Fragedel id="lan" fraga="Var finns förskolorna?" utanFraga>
+    <p>Varje län har en egen sida där kommunerna står i bokstavsordning med sina förskolor och Skolverkets siffror. För {egna.map((k) => k.namn).join(", ").replace(/, ([^,]+)$/, " och $1")} finns egna kommunsidor där förskolorna är ordnade efter ort.</p>
+    <div class="tabellram">
+      <table>
+        <caption>Länen hösten {d.ar}</caption>
+        <thead><tr><th>Län</th><th class="tal">Kommuner</th><th class="tal">Förskolor</th><th class="tal">Inskrivna barn</th><th class="tal">Barn per grupp</th><th class="tal">Fristående enheter</th></tr></thead>
+        <tbody>{d.lan.map((l) => <tr><td><a href={l.href}>{l.namn}</a></td><td class="tal">{l.kommuner.length}</td><td class="tal">{tal(l.antal)}</td><td class="tal">{tal(l.stat.barn)}</td><td class="tal">{dec1(l.stat.barnPerGrupp)}</td><td class="tal">{pct(Math.round((l.stat.enheterEnskild / l.stat.enheter) * 1000) / 10)}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <p>Barn per grupp per län är räknat av oss ur kommunernas siffror (inskrivna barn delat med barngrupper). I riket var {pct(Math.round(rikEnskildaEnheter * 10) / 10)} av förskoleenheterna fristående.</p>
+    <p><a href="/kommuner/">Jämför alla {d.kommuner.length} kommuner i en tabell</a>.</p>
+  </Fragedel>
+
+  <p class="kalla">Källor: Skolverket, kommunala jämförelsetal för förskolan (mätning 15 oktober {d.ar}); SCB, öppna geodata Förskolor (uppdaterad {d.uppdaterad}); skollagen (2010:800); Skolverket, statsbidrag för maxtaxa {AVGIFTSAR}. <a href="/om/#kallor">Om källorna</a>.</p>
+
+  <script is:inline>
+  (() => {
+    const form = document.querySelector("[data-kommunval]");
+    if (!form) return;
+    const val = new Map([...document.querySelectorAll("#kommunnamn option")].map((o) => [o.value.toLowerCase(), o.dataset.href]));
+    form.addEventListener("submit", (h) => {
+      const href = val.get(form.k.value.trim().toLowerCase());
+      if (href) { h.preventDefault(); location.href = href; }
+    });
+  })();
+  </script>
+</Ram>

@@ -1,0 +1,175 @@
+---
+// En sida per stor kedja: nyckeltal, kedjans tjänster, var apoteken finns, tillståndshavare och hela registret.
+// Bara de fyra kedjor som söktes i Search Console får egen sida; övriga apotek står på /kedjor/.
+import Uppslagssida from "../../components/Uppslagssida.astro";
+import Register from "../../components/Register.astro";
+import { KEDJOR, APOTEK, kedjansApotek, sammanfatta, ENSAM_KEDJA, KEDJOR_I_KOMMUN, LAN, kortLan, tal, procent, lista, raknaPer, DATA_DATUM } from "../../data.js";
+import { PER_KEDJA, PLATS_TEXT, KALLOR, LAST } from "../../tjanster.js";
+
+export const getStaticPaths = () => KEDJOR.map((k) => ({ params: { kedja: k.slug }, props: { k } }));
+const { k } = Astro.props;
+const E = kedjansApotek(k.namn);
+const s = sammanfatta(E);
+const alla = APOTEK.length;
+const ensam = ENSAM_KEDJA.get(k.namn) ?? [];
+const tjanster = PER_KEDJA[k.namn] ?? [];
+const perLan = LAN.map((l) => ({ l, n: E.filter((e) => e.lan === l).length, tot: APOTEK.filter((e) => e.lan === l).length }));
+const starkast = [...perLan].filter((x) => x.tot >= 10).sort((a, b) => b.n / b.tot - a.n / a.tot);
+const egnaBolag = raknaPer(E.filter((e) => e.egetBolag), "tillstandshavare");
+const toppAr = [...s.perAr].sort((a, b) => b[1] - a[1]);
+const toppKommuner = raknaPer(E, "kommun").slice(0, 6);
+const lage = (namn) => s.perLage.find(([n]) => n === namn)?.[1] ?? 0;
+const utanWebb = E.filter((e) => !e.webb).length;
+const lanUtan = LAN.filter((l) => !E.some((e) => e.lan === l));
+// DOZ: kommunerna där kedjan finns och hur många andra apotek som finns där.
+const dozKommuner = raknaPer(E, "kommun").map(([kommun, n]) => ({ kommun, n, andra: APOTEK.filter((e) => e.kommun === kommun && e.kedja !== k.namn).length, kedjor: [...KEDJOR_I_KOMMUN.get(kommun)].filter((x) => x !== k.namn) }))
+  .sort((a, b) => a.kommun.localeCompare(b.kommun, "sv"));
+
+const titel = {
+  "kronans-apotek": `Kronans Apotek – alla ${E.length} apotek, tjänster och bolag`,
+  "apoteket": `Apoteket – kedjans ${E.length} apotek och tjänster i register`,
+  "apotek-hjartat": `Apotek Hjärtat – ${E.length} apotek, ICA-butiker och tjänster`,
+  "doz-apotek": `DOZ Apotek – kedjans ${E.length} apotek ort för ort`,
+}[k.slug];
+const h1 = {
+  "kronans-apotek": "Kronans Apotek",
+  "apoteket": "Apoteket",
+  "apotek-hjartat": "Apotek Hjärtat",
+  "doz-apotek": "DOZ Apotek",
+}[k.slug];
+const beskrivning = {
+  "kronans-apotek": `Kronans Apotek har ${s.antal} apotek i ${s.kommuner} kommuner. Se kedjans tjänster, de ${egnaBolag.length} lokala bolagen under Kronans namn och hela registret ort för ort.`,
+  "apoteket": `Apoteket AB driver ${s.antal} apotek i ${s.kommuner} kommuner, ${lage("sjukhus")} på sjukhus. Kedjans tjänster, länsfördelning och alla apotek ort för ort.`,
+  "apotek-hjartat": `Apotek Hjärtat har ${s.antal} apotek, varav ${lage("ICA Maxi") + lage("ICA Kvantum") + lage("ICA Supermarket")} i ICA-butiker. Tjänster, län och register ort för ort.`,
+  "doz-apotek": `DOZ Apotek (Admenta Sweden AB) har ${s.antal} apotek i ${s.kommuner} kommuner. Var kedjan finns, vilka apotek som ligger nära och registret ort för ort.`,
+}[k.slug];
+---
+<Uppslagssida titel={titel} beskrivning={beskrivning} sokvag={`/kedjor/${k.slug}/`} stig={[{ namn: "Kedjor", href: "/kedjor/" }, { namn: k.namn, href: `/kedjor/${k.slug}/` }]}>
+  <h1>{h1}</h1>
+  <p class="stampel">Registret avstämt mot Läkemedelsverket {DATA_DATUM}{tjanster.length > 0 && <>; tjänsterna lästa på kedjans webbplats {LAST}</>}.</p>
+
+  {k.slug === "kronans-apotek" && (
+    <p class="ingress">Kronans Apotek är landets största apotekskedja räknat i antal apotek: <strong>{tal(s.antal)}</strong> av {tal(alla)} apotek med disk, eller {procent(s.antal, alla)}. Kedjan finns i alla {s.lan} län och i {s.kommuner} kommuner. Det som skiljer den från de andra är att {tal(egnaBolag.reduce((t, [, n]) => t + n, 0))} apotek under Kronans skylt drivs av {egnaBolag.length} andra bolag än Kronans Apotek AB.</p>
+  )}
+  {k.slug === "apoteket" && (
+    <p class="ingress">Apoteket har <strong>{tal(s.antal)}</strong> apotek med disk, {procent(s.antal, alla)} av alla i registret, och samtliga har Apoteket AB som tillståndshavare. Kedjan finns i {s.kommuner} kommuner och alla {s.lan} län. {lage("sjukhus")} av apoteken har sjukhus eller lasarett i namnet eller adressen, och {tal(toppAr[0][1])} har ett tillstånd som gäller från {toppAr[0][0]}.</p>
+  )}
+  {k.slug === "apotek-hjartat" && (
+    <p class="ingress">Apotek Hjärtat har <strong>{tal(s.antal)}</strong> apotek i {s.kommuner} kommuner. Mer än var tredje ligger inne i en ICA-butik: {lage("ICA Maxi")} på ICA Maxi, {lage("ICA Kvantum")} på ICA Kvantum och {lage("ICA Supermarket")} på ICA Supermarket. I registret finns inga apotek från andra kedjor med en matbutik i namnet eller adressen.</p>
+  )}
+  {k.slug === "doz-apotek" && (
+    <p class="ingress">DOZ Apotek är den minsta av de fyra kedjorna, med <strong>{tal(s.antal)}</strong> apotek i {s.kommuner} kommuner och {s.lan} av {LAN.length} län. Tillståndshavare för alla är Admenta Sweden AB. Kedjan finns inte i {lista(lanUtan.map(kortLan))}.</p>
+  )}
+
+  <h2 id="nyckeltal">Nyckeltal</h2>
+  <div class="tabellram">
+    <table class="register">
+      <tbody>
+        <tr><th scope="row">Apotek med disk</th><td class="tal">{tal(s.antal)}</td></tr>
+        <tr><th scope="row">Andel av alla apotek</th><td class="tal">{procent(s.antal, alla)}</td></tr>
+        <tr><th scope="row">Kommuner</th><td class="tal">{s.kommuner} av 290</td></tr>
+        <tr><th scope="row">Län</th><td class="tal">{s.lan} av {LAN.length}</td></tr>
+        <tr><th scope="row">Orter</th><td class="tal">{s.orter}</td></tr>
+        <tr><th scope="row">Tillståndshavare</th><td class="tal">{s.bolag}</td></tr>
+        <tr><th scope="row">Enda kedjan i kommunen</th><td class="tal">{ensam.length} kommuner</td></tr>
+        {s.kundtjanst && <tr><th scope="row">Kundtjänst</th><td class="tal">{s.kundtjanst}</td></tr>}
+      </tbody>
+    </table>
+  </div>
+  {s.kundtjanst && <p>Telefonnumret {s.kundtjanst} är {k.namn}s centrala nummer; kedjans egna apotekssök anger det för {tal(E.filter((e) => e.telefon === s.kundtjanst).length)} av apoteken i stället för ett nummer direkt till apoteket.</p>}
+
+  <h2 id="tjanster">Tjänster</h2>
+  {tjanster.length > 0 ? (
+    <>
+      {k.slug === "kronans-apotek" && <p>Kronans tjänstesida räknar upp sju tjänster. Sidan säger inte vilka apotek som har vilken tjänst, så fråga apoteket innan du åker dit för till exempel vaccination eller öronhåltagning.</p>}
+      {k.slug === "apoteket" && <p>Apotekets tjänstesida blandar sådant som kräver ett besök med tjänster på nätet. Vaccination, öronhåltagning och blodtrycksmätning görs på plats, medan dospåsar, receptförnyelse och vård på nätet sköts digitalt.</p>}
+      {k.slug === "apotek-hjartat" && <p>Hjärtat skriver för de fyra tjänsterna på plats att de finns på <em>flera</em> apotek, inte alla, och nämner vilken samarbetspartner som utför tre av dem.</p>}
+      <ul>
+        {tjanster.map((t) => <li><strong>{t.namn}</strong> – {t.text}{t.plats && <> ({PLATS_TEXT[t.plats]})</>}.</li>)}
+      </ul>
+      <p class="kalla">Källa: <a href={KALLOR[k.namn]} rel="noopener">{k.namn}s tjänstesida</a>, läst {LAST}. Jämförelse mellan kedjorna: <a href="/tjanster/">tjänster på apotek</a>.</p>
+    </>
+  ) : (
+    <p>Vi har inga uppgifter om DOZ Apoteks tjänster. Kedjans webbplats stänger ute automatisk läsning i sin robots.txt, och vi hämtar aldrig data förbi en sådan spärr. Fråga apoteket direkt, eller jämför med vad <a href="/tjanster/">de tre andra kedjorna</a> erbjuder. Även kedjans koordinater och webbadresser saknas därför ofta: {utanWebb} av de {s.antal} apoteken har ingen egen webbadress i vårt underlag.</p>
+  )}
+
+  <h2 id="lan">Apoteken per län</h2>
+  {k.slug === "kronans-apotek" && <p>Kronans andel är störst i {lista(starkast.slice(0, 3).map((x) => `${kortLan(x.l)} (${procent(x.n, x.tot)})`))} och minst i {lista(starkast.slice(-2).map((x) => `${kortLan(x.l)} (${procent(x.n, x.tot)})`))}, bland län med minst tio apotek.</p>}
+  {k.slug === "apoteket" && <p>Räknat som andel av länets apotek är Apoteket starkast i {lista(starkast.slice(0, 3).map((x) => `${kortLan(x.l)} (${procent(x.n, x.tot)})`))}. Svagast är kedjan i {lista(starkast.slice(-2).map((x) => kortLan(x.l)))}.</p>}
+  {k.slug === "apotek-hjartat" && <p>Hjärtat har flest apotek i {kortLan(s.perLan[0][0])} ({s.perLan[0][1]}) men störst andel i {lista(starkast.slice(0, 3).map((x) => `${kortLan(x.l)} (${procent(x.n, x.tot)})`))}. På Gotland finns bara {perLan.find((x) => x.l === "Gotlands län")?.n ?? 0} Hjärtat-apotek.</p>}
+  {k.slug === "doz-apotek" && <p>{s.perLan[0][1]} av DOZ Apoteks {s.antal} apotek ligger i {s.perLan[0][0]}, och tillsammans med {kortLan(s.perLan[1][0])} och {kortLan(s.perLan[2][0])} står de tre storstadslänen för {procent(s.perLan[0][1] + s.perLan[1][1] + s.perLan[2][1], s.antal)} av kedjan.</p>}
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Län</th><th class="tal" scope="col">{k.namn}</th><th class="tal" scope="col">Alla apotek</th><th class="tal" scope="col">Andel</th></tr></thead>
+      <tbody>{perLan.map((x) => <tr><td>{x.l}</td><td class="tal">{x.n}</td><td class="tal">{x.tot}</td><td class="tal">{procent(x.n, x.tot)}</td></tr>)}</tbody>
+      <tfoot><tr><td>Hela landet</td><td class="tal">{tal(s.antal)}</td><td class="tal">{tal(alla)}</td><td class="tal">{procent(s.antal, alla)}</td></tr></tfoot>
+    </table>
+  </div>
+  {k.slug === "kronans-apotek" && <p>Räknat per kommun ligger Kronans flesta apotek i {lista(toppKommuner.map(([n, c]) => `${n} (${c})`))}.</p>}
+  {k.slug === "apoteket" && <p>Storstäderna dominerar: {lista(toppKommuner.slice(0, 3).map(([n, c]) => `${n} har ${c}`))} av Apotekets apotek.</p>}
+  {k.slug === "apotek-hjartat" && <p>Kommunerna med flest Hjärtat-apotek är {lista(toppKommuner.map(([n, c]) => `${n} (${c})`))}.</p>}
+
+  {s.perLage.length > 0 && (
+    <>
+      <h2 id="lage">Var apoteken ligger</h2>
+      {k.slug === "kronans-apotek" && <p>{lage("vårdcentral")} Kronans-apotek har vårdcentral eller hälsocentral i namnet eller adressen, fler än i någon annan kedja. Ytterligare {lage("centrum eller galleria")} ligger i ett centrum eller en galleria.</p>}
+      {k.slug === "apoteket" && <p>Apoteket är den kedja som har flest apotek med sjukhus i namnet eller adressen, {lage("sjukhus")} stycken. Det säger inget om öppettiderna, bara om läget.</p>}
+      {k.slug === "apotek-hjartat" && <p>{lage("ICA Maxi") + lage("ICA Kvantum") + lage("ICA Supermarket")} av Hjärtats apotek ligger i en matbutik. Alla finns samlade i <a href="/apotek-i-matbutiker/">registret över apotek i matbutiker</a>.</p>}
+      {k.slug === "doz-apotek" && <p>Bara {lage("centrum eller galleria") + lage("sjukhus")} av DOZ Apoteks apotek har ett köpcentrum eller sjukhus i namnet eller adressen; de flesta heter DOZ Apotek följt av orten.</p>}
+      <div class="tabellram">
+        <table class="register">
+          <thead><tr><th scope="col">Läge enligt namn eller adress</th><th class="tal" scope="col">Apotek</th></tr></thead>
+          <tbody>{s.perLage.map(([n, c]) => <tr><td>{n}</td><td class="tal">{c}</td></tr>)}<tr><td>övriga lägen</td><td class="tal">{s.antal - s.perLage.reduce((t, [, c]) => t + c, 0)}</td></tr></tbody>
+        </table>
+      </div>
+    </>
+  )}
+
+  <h2 id="tillstand">Tillstånd och bolag</h2>
+  {k.slug === "kronans-apotek" && (
+    <>
+      <p>{tal(E.length - egnaBolag.reduce((t, [, n]) => t + n, 0))} apotek har Kronans Apotek AB som tillståndshavare. Resten drivs av lokala aktiebolag, ofta med namn som börjar på ”Apoteksgruppen i” och en ort, men under Kronans namn och i Kronans apotekssök. För kunden ser apoteket likadant ut; i Läkemedelsverkets register är det bolaget som står som ansvarigt.</p>
+      <p>Tillståndsåren sticker ut: {s.perAr.find(([a]) => a === "2013")?.[1] ?? 0} av dagens tillstånd gäller från 2013 och {s.perAr.find(([a]) => a === "2025")?.[1] ?? 0} från 2025. Registret anger när det nuvarande tillståndet började gälla, inte när apoteket öppnade.</p>
+      <div class="tabellram">
+        <table class="register">
+          <caption>Bolag under Kronans namn</caption>
+          <thead><tr><th scope="col">Tillståndshavare</th><th class="tal" scope="col">Apotek</th><th scope="col">Orter</th></tr></thead>
+          <tbody>{egnaBolag.map(([b, n]) => <tr><td>{b}</td><td class="tal">{n}</td><td>{[...new Set(E.filter((e) => e.tillstandshavare === b).map((e) => e.ort))].join(", ")}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </>
+  )}
+  {k.slug === "apoteket" && <p>Alla {tal(s.antal)} apotek har samma tillståndshavare, Apoteket AB. {tal(s.perAr.find(([a]) => a === "2010")?.[1] ?? 0)} av tillstånden gäller från 2010 och {tal(s.perAr.find(([a]) => a === "2011")?.[1] ?? 0)} från 2011, alltså de två första åren efter att lagen (2009:366) om handel med läkemedel kom. Sedan dess har kedjan fått ett fåtal nya tillstånd varje år.</p>}
+  {k.slug === "apotek-hjartat" && <p>Nästan alla apotek har Apotek Hjärtat AB som tillståndshavare; registret har {egnaBolag.length === 1 ? `ett undantag, ${egnaBolag[0][0]}` : `${egnaBolag.length} undantag`}. Hjärtat har de äldsta tillstånden i registret: {s.perAr.find(([a]) => a === "2009")?.[1] ?? 0} gäller från 2009. Ytterligare {s.perAr.find(([a]) => a === "2015")?.[1] ?? 0} gäller från 2015.</p>}
+  {k.slug === "doz-apotek" && <p>Alla {s.antal} apotek har Admenta Sweden AB som tillståndshavare. {E.filter((e) => /lloydsapotek/.test(e.webb ?? "")).length} av apoteken har fortfarande en webbadress på lloydsapotek.se i vårt underlag, kedjans tidigare namn. {s.perAr.find(([a]) => a === "2010")?.[1] ?? 0} tillstånd gäller från 2010 och {s.perAr.find(([a]) => a === "2011")?.[1] ?? 0} från 2011; sedan 2012 har kedjan bara fått {s.perAr.filter(([a]) => a >= "2012").reduce((t, [, n]) => t + n, 0)} nya.</p>}
+  <div class="tabellram">
+    <table class="register">
+      <thead><tr><th scope="col">Tillstånd från år</th>{s.perAr.map(([a]) => <th class="tal" scope="col">{a}</th>)}</tr></thead>
+      <tbody><tr><th scope="row">Apotek</th>{s.perAr.map(([, n]) => <td class="tal">{n}</td>)}</tr></tbody>
+    </table>
+  </div>
+
+  {ensam.length > 0 && (
+    <>
+      <h2 id="ensam">Kommuner där bara {k.namn} finns</h2>
+      {k.slug === "kronans-apotek" && <p>I {ensam.length} kommuner är Kronans den enda kedjan med apotek. Där är det alltså Kronans tjänsteutbud som gäller om du vill göra något på plats: {lista(ensam)}.</p>}
+      {k.slug === "apoteket" && <p>{ensam.length} kommuner har bara apotek från Apoteket: {lista(ensam)}. Den som bor där och vill vaccinera sig eller mäta blodtrycket på apotek hänvisas i första hand till Apotekets utbud.</p>}
+      {k.slug === "apotek-hjartat" && <p>I {ensam.length} kommuner är Hjärtat ensamt: {lista(ensam)}. Eftersom Hjärtat själv skriver att flera tjänster bara finns på vissa apotek är det extra viktigt att fråga det lokala apoteket där.</p>}
+    </>
+  )}
+  {k.slug === "doz-apotek" && (
+    <>
+      <h2 id="kommuner">DOZ-kommunerna och övriga apotek där</h2>
+      <p>DOZ Apotek är aldrig ensamt i en kommun. Tabellen visar hur många andra apotek som finns i varje kommun där kedjan har apotek, och vilka kedjor de tillhör.</p>
+      <div class="tabellram">
+        <table class="register">
+          <thead><tr><th scope="col">Kommun</th><th class="tal" scope="col">DOZ</th><th class="tal" scope="col">Andra apotek</th><th scope="col">Andra kedjor</th></tr></thead>
+          <tbody>{dozKommuner.map((x) => <tr><td>{x.kommun}</td><td class="tal">{x.n}</td><td class="tal">{x.andra}</td><td>{x.kedjor.join(", ")}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </>
+  )}
+
+  <h2 id="register">{{ "kronans-apotek": "Register över Kronans apotek", "apoteket": "Apotekets alla apotek från A till Ö", "apotek-hjartat": "Hjärtats apotek efter ort", "doz-apotek": "Registret för DOZ Apotek" }[k.slug]}</h2>
+  <Register enheter={E} id="ort" />
+</Uppslagssida>

@@ -1,0 +1,105 @@
+---
+import Ram from "../components/Ram.astro";
+import Faktakort from "../components/Faktakort.astro";
+import Fragedel from "../components/Fragedel.astro";
+import { data } from "../data.js";
+import { tal, pct } from "../format.js";
+import { KALLA_SKOLLAG } from "../avgift.js";
+import { MANADER, idagStockholm } from "@natverk/core/datum.js";
+
+const d = data();
+const R = d.riket;
+const med = d.kommuner.filter((k) => k.stat?.andel_barn_1_5_inskrivna != null);
+const lagst = [...med].sort((a, b) => a.stat.andel_barn_1_5_inskrivna - b.stat.andel_barn_1_5_inskrivna).slice(0, 10);
+const hogst = [...med].sort((a, b) => b.stat.andel_barn_1_5_inskrivna - a.stat.andel_barn_1_5_inskrivna).slice(0, 10);
+
+// Räkneexempel: ett barn som fyller ett år samma månad nästa år.
+const idag = idagStockholm();
+const ar = idag.getUTCFullYear(), man = idag.getUTCMonth();
+const ettar = { ar: ar + 1, man };
+const senast = new Date(Date.UTC(ettar.ar, ettar.man - 4, 1));
+const manad = (m, a) => `${MANADER[m]} ${a}`;
+// Allmän förskola: barn födda år X börjar höstterminen X + 3.
+const fodda = ar - 2;
+---
+<Ram titel="Söka förskoleplats – kö, fyra månader och val av förskola"
+  beskrivning="Så anmäler du att barnet behöver förskola, hur lång tid kommunen har på sig, vad som gäller för fristående förskolor och vem som har rätt till hur många timmar."
+  stig={[{ namn: "Söka förskoleplats", href: "/sok-forskoleplats/" }]}
+  hjalp={{ text: "Närmaste förskola", geo: true, rad: "Se förskolorna närmast er" }}>
+  <h1>Söka förskoleplats</h1>
+  <div class="svarsruta">
+    <p class="ingress">Anmäl att ni behöver förskola till kommunen där barnet är folkbokfört, senast fyra månader innan barnet ska börja. Kommunen måste då erbjuda en plats inom fyra månader – men inte nödvändigtvis på den förskola ni helst vill ha.</p>
+    <p>Reglerna står i skollagens kapitel om förskolan (8 kap.). Paragraferna anges vid varje svar nedan så att du kan kontrollera dem själv.</p>
+  </div>
+
+  <ul class="kortrad" aria-label="Förskolans regler i korthet">
+    <Faktakort etikett="Tidigast" varde="1 år" jamfor="8 kap. 5 §" />
+    <Faktakort etikett="Kommunens tidsfrist" varde="4 mån" jamfor="8 kap. 14 §" />
+    <Faktakort etikett="Avgiftsfri tid från 3 år" varde="525 tim/år" jamfor="8 kap. 4 och 16 §§" />
+    <Faktakort etikett="Inskrivna av alla 1–5-åringar" varde={pct(R.andel_barn_1_5_inskrivna)} jamfor={`Skolverket, hösten ${d.ar}`} />
+  </ul>
+
+  <Fragedel id="nar" fraga="När ska jag anmäla att vi behöver plats?">
+    <p>Kommunen ska erbjuda plats inom fyra månader från att vårdnadshavaren har anmält önskemål om det (8 kap. 14 §). Fristen börjar alltså när anmälan kommer in, inte när barnet fyller år. Behöver barnet plats av särskilda skäl, till exempel för att det behöver stöd i sin utveckling, ska kommunen erbjuda plats skyndsamt.</p>
+    <p>Exempel: ett barn som fyller ett år i {manad(ettar.man, ettar.ar)} och ska börja då behöver vara anmält senast i början av {manad(senast.getUTCMonth(), senast.getUTCFullYear())}. Hur tidigt kommunen tar emot anmälan och hur kön ordnas bestäms lokalt, så kontrollera det med er kommun.</p>
+  </Fragedel>
+
+  <Fragedel id="ratt" fraga="Hur många timmar har barnet rätt till?">
+    <p>Det beror på barnets ålder och på vad föräldrarna gör:</p>
+    <div class="tabellram">
+      <table>
+        <caption>Rätt till förskola enligt skollagen 8 kap.</caption>
+        <thead><tr><th>Situation</th><th>Omfattning</th><th>Paragraf</th></tr></thead>
+        <tbody>
+          <tr><td>Föräldrarna arbetar eller studerar (från 1 år)</td><td>Den tid som behövs för arbete eller studier</td><td>5 §</td></tr>
+          <tr><td>Barnet har ett eget behov (från 1 år)</td><td>Den tid barnets behov kräver</td><td>5 §</td></tr>
+          <tr><td>Förälder arbetslös eller föräldraledig för ett syskon (från 1 år)</td><td>Minst 3 timmar om dagen eller 15 timmar i veckan</td><td>6 §</td></tr>
+          <tr><td>Barnet behöver särskilt stöd i sin utveckling</td><td>Plats även utöver reglerna ovan</td><td>7 §</td></tr>
+          <tr><td>Från höstterminen det år barnet fyller 3 år</td><td>Minst 525 timmar om året, avgiftsfritt</td><td>4 och 16 §§</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Allmän förskola gäller alla barn oavsett om föräldrarna arbetar. Barn födda {fodda} får den från höstterminen {fodda + 3}.</p>
+    <p>Förskola behöver inte erbjudas på kvällar, nätter, helger och större helgdagar (3 §). Omsorg på obekväm tid regleras i stället i 25 kap. 5 §, där kommunen bara ska sträva efter att erbjuda sådan omsorg.</p>
+  </Fragedel>
+
+  <Fragedel id="vilken" fraga="Får vi välja förskola?">
+    <p>Ni får önska. Kommunen ska erbjuda plats på en förskoleenhet så nära barnets hem som möjligt och ta skälig hänsyn till vårdnadshavarnas önskemål (8 kap. 15 §). Det betyder att önskemålen ska vägas in, men kommunen kan uppfylla sitt ansvar med en annan förskola än den ni satte först – så länge erbjudandet kommer inom fyra månader.</p>
+    <p>Hemkommunens ansvar kan också fullgöras genom att barnet får plats i en fristående förskola (12 §). Tackar ni nej till ett erbjudande är det klokt att fråga kommunen hur det påverkar er plats i kön, eftersom reglerna för det bestäms lokalt.</p>
+    <p>Se vilka förskolor som finns i er kommun, både kommunala och fristående, via <a href="/kommuner/">kommunlistan</a> eller länssidorna.</p>
+  </Fragedel>
+
+  <Fragedel id="fristaende" fraga="Hur fungerar kön till fristående förskolor?">
+    <p>En fristående förskola ska vara öppen för alla barn som ska erbjudas förskola. Undantag får bara göras om kommunen medger det med hänsyn till verksamhetens särskilda karaktär (8 kap. 18 §).</p>
+    <p>Om det finns fler sökande än platser ska förskolan göra urvalet efter grunder som kommunen där förskolan ligger har godkänt (19 §). Vilka grunder det är – till exempel anmälningsdatum eller syskon på förskolan – står alltså i kommunens beslut för den enskilda förskolan, inte i lagen. Fråga förskolan vilka urvalsgrunder den har.</p>
+    <p>Fristående förskolor får ta ut avgift, men den får inte vara oskäligt hög. Även här är de första 525 timmarna om året avgiftsfria från höstterminen det år barnet fyller tre (20 §).</p>
+  </Fragedel>
+
+  <Fragedel id="annan-kommun" fraga="Kan barnet gå i förskola i en annan kommun?">
+    <p>Ja, men inte som en rättighet. En annan kommun kan ta emot barnet om det finns särskilda skäl, efter att ha hört hemkommunens yttrande (8 kap. 13 §). Hemkommunen betalar då ersättning till den kommun som tar emot barnet (17 §). En fristående förskola i en annan kommun får hemkommunen betala bidrag till på samma sätt som för fristående förskolor på hemorten (21–22 §§).</p>
+    <p>Flyttar ni är det den nya hemkommunen som ansvarar från folkbokföringen. Anmäl därför behovet till den nya kommunen så tidigt som möjligt – fyramånadersfristen börjar först när anmälan finns där.</p>
+  </Fragedel>
+
+  <Fragedel id="sprak" fraga="Vad gäller för barn som behöver lära sig svenska?">
+    <p>Kommunerna ska aktivt kontakta familjer med barn som inte går i förskola. Första kontakten ska tas inför hösten det år barnet fyller tre, och därefter varje höst och vår fram till året barnet fyller sex (8 kap. 12 a §).</p>
+    <p>Barn som är födda utomlands och har bott i Sverige högst fem år, och barn vars vårdnadshavare har kommit till Sverige inom samma tid, ska erbjudas en plats utan att familjen behöver ansöka (14 a §). Erbjudandet ges från hösten det år barnet fyller tre, och platsen hålls kvar till en månad efter det tidigaste startdatumet (14 c §).</p>
+    <p>I kommuner som ingår i förvaltningsområden för finska, meänkieli eller samiska ska vårdnadshavare som begär det få en plats där hela eller delar av verksamheten bedrivs på det språket (12 b §). Förskolan ska också hjälpa barn med ett annat modersmål att utveckla både svenskan och modersmålet (10 §).</p>
+  </Fragedel>
+
+  <Fragedel id="andel" fraga="Hur många barn går i förskola i olika kommuner?">
+    <p>Hösten {d.ar} var {pct(R.andel_barn_1_5_inskrivna)} av alla barn mellan ett och fem år inskrivna i förskola. Andelen säger något om hur förskolan används i kommunen, men inte om väntetider – Skolverket mäter inte köer.</p>
+    <div class="tabellram">
+      <table>
+        <caption>Andel 1–5-åringar inskrivna i förskola hösten {d.ar}</caption>
+        <thead><tr><th>Lägst andel</th><th class="tal">Andel</th><th>Högst andel</th><th class="tal">Andel</th></tr></thead>
+        <tbody>{lagst.map((k, i) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="tal">{pct(k.stat.andel_barn_1_5_inskrivna)}</td><td><a href={hogst[i].href}>{hogst[i].namn}</a></td><td class="tal">{pct(hogst[i].stat.andel_barn_1_5_inskrivna)}</td></tr>)}</tbody>
+      </table>
+    </div>
+  </Fragedel>
+
+  <Fragedel id="stod" fraga="Vad händer om barnet behöver extra stöd?">
+    <p>Rektorn ska se till att ett barn som behöver särskilt stöd får det, och vårdnadshavarna ska få vara med och utforma stödet (8 kap. 9 §). Barn som behöver stöd i sin utveckling har också rätt till plats oberoende av om föräldrarna arbetar (7 §), och för dem gäller avgiften bara tid över 15 timmar i veckan (16 §).</p>
+  </Fragedel>
+
+  <p class="kalla">Källa: <a href={KALLA_SKOLLAG}>skollagen (2010:800), 8 kap.</a>, ändrad till och med SFS 2026:1636; Skolverket, kommunala jämförelsetal för förskolan {d.ar}. Vad det kostar står på sidan <a href="/maxtaxa/">Maxtaxa</a>.</p>
+</Ram>

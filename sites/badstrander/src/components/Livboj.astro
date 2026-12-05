@@ -1,0 +1,36 @@
+---
+// Sajtens enda klistrade knapp (en per sida): närmaste badplats med provsvar utifrån besökarens position.
+// Positionen används bara i webbläsaren; listan /narmaste.json räknas fram vid bygget. Fast position och
+// reserverat utrymme i sidfoten ⇒ inget layoutskift. Kan stängas för resten av besöket.
+const { text = "Närmaste badplats" } = Astro.props;
+---
+<div class="livboj" id="sticky-cta" data-cta={text}>
+  <button type="button" class="livboj-knapp" data-livboj>
+    <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="3.5" stroke-dasharray="5.9 5.9"/></svg>
+    <span>{text}</span>
+  </button>
+  <button type="button" class="livboj-bort" aria-label="Dölj knappen" data-livboj-bort>×</button>
+</div>
+<script is:inline>
+(() => {
+  const el = document.getElementById("sticky-cta");
+  if (!el) return;
+  try { if (sessionStorage.getItem("livboj") === "av") { el.hidden = true; return; } } catch {}
+  el.querySelector("[data-livboj-bort]").addEventListener("click", () => { el.hidden = true; try { sessionStorage.setItem("livboj", "av"); } catch {} });
+  const k = el.querySelector("[data-livboj]"), t = k.querySelector("span"), orig = t.textContent;
+  if (!("geolocation" in navigator)) { k.disabled = true; return; }
+  const km = (a, b) => { const r = Math.PI / 180, s = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(s)); };
+  k.addEventListener("click", () => {
+    t.textContent = "Söker din position …";
+    navigator.geolocation.getCurrentPosition(async (p) => {
+      try {
+        const lista = await (await fetch("/narmaste.json")).json();
+        const jag = [p.coords.latitude, p.coords.longitude];
+        let bast = null, min = Infinity;
+        for (const [lat, lon, href] of lista) { const d = km(jag, [lat, lon]); if (d < min) { min = d; bast = href; } }
+        if (bast) location.href = bast; else t.textContent = orig;
+      } catch { t.textContent = orig; }
+    }, () => { t.textContent = "Positionen nekades"; }, { timeout: 10000, maximumAge: 300000 });
+  });
+})();
+</script>

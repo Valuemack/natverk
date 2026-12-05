@@ -1,0 +1,89 @@
+---
+import Ram from "../components/Ram.astro";
+import Fragedel from "../components/Fragedel.astro";
+import { data } from "../data.js";
+import { tal, dec1, pct } from "../format.js";
+
+const d = data();
+const R = d.riket;
+---
+<Ram titel="Jämför förskolan i alla kommuner – barngrupper och personal"
+  beskrivning={`Barn per grupp, barn per anställd, andel förskollärare och andel i fristående förskola för Sveriges ${d.kommuner.length} kommuner, enligt Skolverket hösten ${d.ar}.`}
+  stig={[{ namn: "Jämför kommuner", href: "/kommuner/" }]}
+  hjalp={{ text: "Närmaste förskola", geo: true, rad: "Eller sortera tabellen nedan" }}>
+  <h1>Jämför förskolan i alla kommuner</h1>
+  <div class="svarsruta">
+    <p class="ingress">Tabellen visar Skolverkets mått för förskolan i varje kommun hösten {d.ar}, bredvid antalet förskolor i SCB:s register. Klicka på en kolumnrubrik för att sortera, och på kommunens namn för att se förskolorna.</p>
+    <p>Riket som helhet: {dec1(R.barn_per_grupp)} barn per grupp, {dec1(R.barn_per_heltidstjanst)} barn per heltidsanställd, {pct(R.andel_forskollarexamen)} av personalen med förskollärarexamen och {pct(R.andel_barn_enskild_regi)} av barnen i fristående förskola.</p>
+  </div>
+
+  <Fragedel id="tabell" fraga="Hur ser det ut i varje kommun?" utanFraga>
+    <div class="tabellram">
+      <table data-sortera>
+        <caption>Förskolan per kommun, hösten {d.ar}</caption>
+        <thead><tr>
+          <th><button type="button" data-kol="0">Kommun</button></th>
+          <th><button type="button" data-kol="1">Län</button></th>
+          <th class="tal"><button type="button" data-kol="2" data-tal>Förskolor</button></th>
+          <th class="tal"><button type="button" data-kol="3" data-tal>Inskrivna barn</button></th>
+          <th class="tal"><button type="button" data-kol="4" data-tal>Barn per grupp</button></th>
+          <th class="tal"><button type="button" data-kol="5" data-tal>Barn per anställd</button></th>
+          <th class="tal"><button type="button" data-kol="6" data-tal>Förskollärarexamen</button></th>
+          <th class="tal"><button type="button" data-kol="7" data-tal>Fristående, andel barn</button></th>
+        </tr></thead>
+        <tbody>
+          {d.kommuner.map((k) => (
+            <tr id={`k-${k.slug}`}>
+              <td><a href={k.href}>{k.namn}</a></td>
+              <td><a href={`/lan/${k.lanSlug}/`}>{k.lan.replace(/ län$/, "")}</a></td>
+              <td class="tal">{tal(k.forskolor.length)}</td>
+              <td class="tal">{tal(k.stat?.barn_inskrivna)}</td>
+              <td class="tal">{dec1(k.stat?.barn_per_grupp)}</td>
+              <td class="tal">{dec1(k.stat?.barn_per_heltidstjanst)}</td>
+              <td class="tal">{pct(k.stat?.andel_forskollarexamen)}</td>
+              <td class="tal">{pct(k.stat?.andel_barn_enskild_regi)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </Fragedel>
+
+  <Fragedel id="matten" fraga="Vad betyder måtten?">
+    <dl>
+      <dt><strong>Förskolor</strong></dt>
+      <dd>Adresser där förskola bedrivs enligt SCB:s register (arbetsställen). En förskola med flera hus på olika adresser kan stå flera gånger, och Skolverket räknar i stället förskoleenheter. Därför skiljer sig antalen något.</dd>
+      <dt><strong>Inskrivna barn</strong></dt>
+      <dd>Barn inskrivna i förskola i kommunen den 15 oktober, i både kommunal och fristående regi.</dd>
+      <dt><strong>Barn per grupp</strong></dt>
+      <dd>Inskrivna barn delat med antalet barngrupper. Grupper med bara 1–3-åringar är i regel mindre än grupper med 4–5-åringar, så en kommun med många små barn kan få ett lägre snitt.</dd>
+      <dt><strong>Barn per anställd</strong></dt>
+      <dd>Inskrivna barn per årsarbetare, det vill säga per heltidstjänst i barngrupperna.</dd>
+      <dt><strong>Förskollärarexamen</strong></dt>
+      <dd>Andel av personalen, räknat i heltidstjänster, som har en förskollärarexamen.</dd>
+      <dt><strong>Fristående, andel barn</strong></dt>
+      <dd>Andel av de inskrivna barnen som går i en förskola med enskild huvudman. Noll betyder att det inte fanns några barn i fristående förskola i kommunen.</dd>
+    </dl>
+    <p>Måtten gäller hela kommunen och kan inte överföras på en enskild förskola. En kommun med få barngrupper kan ändras mycket mellan två år även om ingenting har hänt i verksamheten.</p>
+  </Fragedel>
+
+  <p class="kalla">Källor: Skolverket, kommunala jämförelsetal för förskolan, mätning 15 oktober {d.ar} (hämtad {d.statUppdaterad}); SCB, öppna geodata Förskolor (uppdaterad {d.uppdaterad}).</p>
+
+  <script is:inline>
+  (() => {
+    const t = document.querySelector("[data-sortera]");
+    if (!t) return;
+    const kropp = t.tBodies[0];
+    const varde = (tr, i, num) => { const s = tr.cells[i].textContent.trim(); return num ? (s === "–" ? -1 : parseFloat(s.replace(/\s/g, "").replace(",", ".").replace("%", ""))) : s; };
+    t.querySelectorAll("button[data-kol]").forEach((b) => {
+      let upp = true;
+      b.addEventListener("click", () => {
+        const i = +b.dataset.kol, num = b.hasAttribute("data-tal");
+        const rader = [...kropp.rows].sort((x, y) => { const a = varde(x, i, num), c = varde(y, i, num); return (num ? a - c : a.localeCompare(c, "sv")) * (upp ? 1 : -1); });
+        upp = !upp;
+        kropp.append(...rader);
+      });
+    });
+  })();
+  </script>
+</Ram>

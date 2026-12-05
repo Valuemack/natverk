@@ -1,0 +1,221 @@
+---
+// Dieselpriset: kedjornas listpris idag, premiumdiesel, HVO100 och AdBlue, skatten per liter, diesel mot bensin år för år,
+// grannländerna, reduktionsplikten och hur ofta OKQ8 ändrat dieselpriset.
+import Ram from "../../komponenter/Ram.astro";
+import Matare from "../../komponenter/Matare.astro";
+import Linje from "../../komponenter/Linje.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import {
+  LP_DAG, KEDJOR_LP, snitt, spann, fore, delar, VECKA, VECKOR, ARSDATA, landPris, LANDER, EU,
+  tal, kr, tecken, pct, dag, dagKort, heltal, manad,
+} from "../../data/priser.js";
+import { SKATT, MOMS, REDUKTION, OKQ8_HISTORIK, periodFor, punkt } from "../../data/fakta.js";
+import { TOTALT, STATIONER, LAN } from "../../data/stationer.js";
+import { andrats, klass, och, dyrare, kedjorna } from "../../data/ord.js";
+
+const pd = snitt("diesel"), p95 = snitt("bensin95");
+const fd = fore("diesel");
+const sd = spann("diesel");
+const dd = delar("diesel");
+const prem = KEDJOR_LP.filter((c) => c.priser?.diesel_premium);
+const premSnitt = prem.length ? prem.reduce((s, c) => s + c.priser.diesel_premium.pris, 0) / prem.length : null;
+const adb = spann("adblue");
+const hvo = spann("hvo100");
+const vSkatt = VECKA.diesel - VECKA.dieselutan;
+
+const rutor = [
+  { etikett: "Diesel, snitt", varde: tal(pd), enhet: "kr/l", not: fd ? `<span class="${klass(fd.andring)}">${tecken(fd.andring)}</span> mot ${dagKort(fd.datum)}` : `${KEDJOR_LP.length} kedjor` },
+  premSnitt && { etikett: "Premiumdiesel", varde: tal(premSnitt), enhet: "kr/l", not: `${tecken(premSnitt - pd)} mot vanlig` },
+  hvo && { etikett: "HVO100", varde: tal(snitt("hvo100")), enhet: "kr/l", not: `${tecken(snitt("hvo100") - pd)} mot diesel` },
+  adb && { etikett: "AdBlue", varde: tal(adb.lagst), enhet: "kr/l", not: adb.lagst !== adb.hogst ? `lägst · högst ${tal(adb.hogst)}` : "listpris" },
+  { etikett: "EU-veckosnitt", varde: tal(VECKA.diesel), enhet: "kr/l", not: `vecka ${dagKort(VECKA.datum)}` },
+  { etikett: "Utan skatt", varde: tal(VECKA.dieselutan), enhet: "kr/l", not: `vecka ${dagKort(VECKA.datum)}` },
+];
+
+// Skatten på diesel 2026–2027 (Skatteverket), per liter och med moms.
+const perioder = SKATT.perioder.map((p) => ({ ...p, sum: punkt(p.diesel), medMoms: punkt(p.diesel) * (1 + MOMS.sats) }));
+const nuP = periodFor(LP_DAG);
+const lagstP = perioder.reduce((a, b) => (b.sum < a.sum ? b : a)), hogstP = perioder.reduce((a, b) => (b.sum > a.sum ? b : a));
+
+// Diesel mot bensin år för år (EU-serien).
+const arRader = ARSDATA.filter((a) => a.diesel != null).map((a) => ({ ...a, gap: a.diesel - a.b95, gapUtan: a.dieselutan != null && a.b95utan != null ? a.dieselutan - a.b95utan : null }));
+const billigareAr = arRader.filter((a) => a.gap < 0).map((a) => a.ar);
+const storst = arRader.reduce((a, b) => (b.gap > a.gap ? b : a));
+const minst = arRader.reduce((a, b) => (b.gap < a.gap ? b : a));
+const utanStorre = arRader.filter((a) => a.gapUtan != null && a.gapUtan > a.gap).length;
+const veckorDyrare = VECKOR.filter((v) => v.diesel != null && v.diesel > v.b95).length, veckorAlla = VECKOR.filter((v) => v.diesel != null).length;
+const sedan2018 = VECKOR.filter((v) => v.datum >= "2018-01-01");
+
+// Grannländer och EU:s extremer för diesel.
+const grannar = ["DK", "FI", "DE", "PL", "EE", "LT"].map((k) => ({ kod: k, namn: LANDER.find((l) => l.kod === k)?.namn, p: landPris(k) })).filter((x) => x.p?.diesel);
+const euDiesel = LANDER.map((l) => ({ ...l, p: landPris(l.kod) })).filter((x) => x.p?.diesel).sort((a, b) => a.p.diesel - b.p.diesel);
+const seRank = euDiesel.findIndex((x) => x.kod === "SE") + 1;
+
+// Månader det senaste året (EU-serien), diesel med och utan skatt.
+const dMan = [...new Set(VECKOR.map((v) => v.datum.slice(0, 7)))].slice(-12).reverse().map((ym) => {
+  const w = VECKOR.filter((v) => v.datum.startsWith(ym) && v.diesel != null && v.dieselutan != null);
+  return { ym, d: w.reduce((s, v) => s + v.diesel, 0) / w.length, u: w.reduce((s, v) => s + v.dieselutan, 0) / w.length };
+});
+const dManMin = dMan.reduce((a, b) => (b.d - b.u < a.d - a.u ? b : a)), dManMax = dMan.reduce((a, b) => (b.d - b.u > a.d - a.u ? b : a));
+
+// Stationer
+const dieselSt = STATIONER.filter((s) => s.diesel).length;
+const okqAr = Object.entries(OKQ8_HISTORIK.andringarPerAr.diesel).map(([ar, n]) => ({ ar: Number(ar), n, snitt: OKQ8_HISTORIK.snittAndring.diesel[ar], b: OKQ8_HISTORIK.andringarPerAr.b95[ar] }));
+const flestOkq = okqAr.reduce((a, b) => (b.n > a.n ? b : a)), farrastOkq = okqAr.reduce((a, b) => (b.n < a.n ? b : a));
+
+const titel = `Dieselpris idag – ${tal(pd)} kr/l hos ${och(KEDJOR_LP.map((c) => c.kedja))}`;
+const beskrivning = `Diesel kostar ${tal(pd)} kr/l i kedjornas listpris ${dag(LP_DAG)}. Premiumdiesel, HVO100 och AdBlue per kedja, skatten per liter och diesel mot bensin sedan 2005.`;
+---
+<Ram titel={titel} beskrivning={beskrivning} sokvag="/diesel/" smula="Dieselpris idag" uppdaterad={LP_DAG}
+  snabbval={{ rad: `Diesel idag: <b>${tal(pd)}</b> kr/l`, lank: { text: "Alla bränslepriser", href: "/" } }}>
+  <div class="bp-rubrikrad">
+    <h1>Dieselpris idag</h1>
+    <span class="bp-datum">Listpris {dag(LP_DAG)} · EU-vecka {dag(VECKA.datum)}</span>
+  </div>
+  <p class="bp-ingress">Diesel kostar <strong class="bp-siffra">{kr(pd)}</strong> per liter i kedjornas listpris i dag{sd && sd.lagst !== sd.hogst ? <>, från {kr(sd.lagst)} till {kr(sd.hogst)} beroende på kedja</> : <>, samma hos {kedjorna(KEDJOR_LP.length)}</>}. Det är {kr(Math.abs(pd - p95))} {dyrare(pd - p95)} än bensin 95.{fd && <> Sedan {dag(fd.datum)} har dieseln {andrats(fd.andring)}.</>}</p>
+
+  <Matare rutor={rutor} />
+
+  <section class="bp-panel" aria-labelledby="kedjor">
+    <span class="bp-panelnamn">Listpris inkl. moms per kedja</span>
+    <h2 id="kedjor">Diesel, premiumdiesel, HVO100 och AdBlue per kedja</h2>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Kedja</th><th class="bp-tal">Diesel</th><th class="bp-tal">Premium</th><th class="bp-tal">HVO100</th><th class="bp-tal">AdBlue</th></tr></thead>
+        <tbody>{KEDJOR_LP.map((c) => (
+          <tr>
+            <th scope="row">{c.kedja}</th>
+            {["diesel", "diesel_premium", "hvo100", "adblue"].map((k) => <td class="bp-tal">{c.priser?.[k] ? <>{tal(c.priser[k].pris)}<br /><span class="bp-liten">{c.priser[k].galler_fran ? `från ${dagKort(c.priser[k].galler_fran)}` : ""}</span></> : "–"}</td>)}
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      <p>Produktnamnen skiljer sig mellan kedjorna: {och(KEDJOR_LP.filter((c) => c.priser?.diesel).map((c) => `${c.kedja} kallar sin vanliga diesel "${c.priser.diesel.produkt}"`))}.{prem.length > 0 && <> Premiumvarianten heter {och(prem.map((c) => `"${c.priser.diesel_premium.produkt}" hos ${c.kedja}`))}.</>} {hvo && <>HVO100 är ett förnybart dieselbränsle som säljs separat och kostar i dag {kr(snitt("hvo100") - pd)} mer per liter än vanlig diesel i snitt.</>}</p>
+      {adb && <p>AdBlue, urealösningen till dieselmotorer med SCR-rening, har listpris hos {och(adb.alla.map((x) => `${x.kedja} (${kr(x.pris)})`))}. I stationsregistret står AdBlue vid pump eller i butik på {heltal(TOTALT.adblue)} stationer.</p>}
+    </div>
+  </section>
+
+  {dd && (
+    <section aria-labelledby="skatt">
+      <h2 id="skatt">Skatten på en liter diesel</h2>
+      <div class="bp-text">
+        <p>Av dagens snittpris på {kr(pd)} är {kr(dd.energi)} energiskatt, {kr(dd.co2)} koldioxidskatt och {kr(dd.moms)} moms. Tillsammans {kr(dd.skatt)}, eller {pct(dd.andel)} av priset. Resten, {kr(dd.rest)}, är det som betalar själva bränslet, transporten och handeln. Under 2026 har Skatteverkets skattesatser för diesel ändrats flera gånger, och skillnaden mellan den lägsta och högsta nivån är stor:</p>
+      </div>
+      <div class="bp-tabellram">
+        <table class="bp-tabell">
+          <caption>Diesel MK1, kronor per liter</caption>
+          <thead><tr><th>Period</th><th class="bp-tal">Energiskatt</th><th class="bp-tal">Koldioxidskatt</th><th class="bp-tal">Summa</th><th class="bp-tal">Summa med moms</th></tr></thead>
+          <tbody>{perioder.map((p) => (
+            <tr class={p === nuP ? "bp-markerad" : ""}><td>{dag(p.fran)}{p.till ? ` – ${dag(p.till)}` : " och framåt"}{p === nuP && " (gäller nu)"}</td><td class="bp-tal">{tal(p.diesel.energi, 3)}</td><td class="bp-tal">{tal(p.diesel.co2, 3)}</td><td class="bp-tal">{tal(p.sum, 3)}</td><td class="bp-tal">{tal(p.medMoms)}</td></tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <div class="bp-text">
+        <p>Lägst var skatten från {dag(lagstP.fran)} till {dag(lagstP.till)}, {tal(lagstP.sum, 3)} kr per liter, då koldioxidskatten var tillfälligt sänkt. Högst blir den från {dag(hogstP.fran)}, {tal(hogstP.sum, 3)} kr. Skillnaden mellan de två nivåerna är {kr(hogstP.medMoms - lagstP.medMoms)} per liter vid pumpen när momsen räknas med, vilket på en tank om 60 liter blir {kr((hogstP.medMoms - lagstP.medMoms) * 60, 0)}.</p>
+      </div>
+    </section>
+  )}
+
+  <section aria-labelledby="mot-bensin">
+    <h2 id="mot-bensin">Diesel mot bensin år för år</h2>
+    <Linje titel="Pumppris per vecka i Sverige sedan 2018, diesel och bensin 95"
+      serier={[{ namn: "Diesel", farg: "#111214", punkter: sedan2018.map((v) => ({ x: v.datum, y: v.diesel })) }, { namn: "Bensin 95", farg: "#d4a400", punkter: sedan2018.map((v) => ({ x: v.datum, y: v.b95 })) }]}
+      bildtext="EU-kommissionens veckosnitt för Sverige, omräknat till kronor per liter med samma veckas kurs." />
+    <div class="bp-text">
+      <p>Av de {heltal(veckorAlla)} veckor EU har data för sedan 2005 har diesel varit dyrare än 95 i {heltal(veckorDyrare)}. Räknat på årsmedel var dieseln billigare än bensinen {billigareAr.length ? <>år {och(billigareAr.map(String))}</> : "inget år"}. Störst var skillnaden {storst.ar}, då diesel i snitt kostade {kr(storst.gap)} mer per liter. {minst.gap < 0 ? <>Störst försprång hade dieseln {minst.ar}, då den låg {kr(-minst.gap)} under bensinen.</> : null}</p>
+      <p>Kolumnen "skillnad utan skatt" visar samma jämförelse när skatt och moms räknats bort. Den är större än skillnaden vid pumpen {utanStorre} av {arRader.length} år, alltså har skatterna där dragit upp bensinens pris mer än dieselns. De år dieseln ändå är dyrast vid pumpen är det själva produkten som har kostat mer än bensin, inte skatten.</p>
+    </div>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>År</th><th class="bp-tal">Diesel</th><th class="bp-tal">95</th><th class="bp-tal">Skillnad</th><th class="bp-tal">Skillnad utan skatt</th><th class="bp-tal">Dyraste dieselvecka</th></tr></thead>
+        <tbody>{[...arRader].reverse().map((a) => (
+          <tr id={`ar-${a.ar}`}><th scope="row">{a.ar}{!a.helt && "*"}</th><td class="bp-tal">{tal(a.diesel)}</td><td class="bp-tal">{tal(a.b95)}</td><td class="bp-tal">{tecken(a.gap)}</td><td class="bp-tal">{tecken(a.gapUtan)}</td><td class="bp-tal">{tal(a.dhog.diesel)} <span class="bp-liten">{dagKort(a.dhog.datum)}</span></td></tr>
+        ))}</tbody>
+      </table>
+    </div>
+    <p class="bp-liten">Årsmedel av veckopriserna i kronor per liter. * = året är inte avslutat.</p>
+  </section>
+
+  <section class="bp-panel" aria-labelledby="grannar">
+    <span class="bp-panelnamn">Vecka {dag(VECKA.datum)}</span>
+    <h2 id="grannar">Diesel i grannländerna</h2>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Land</th><th class="bp-tal">Diesel, kr/l</th><th class="bp-tal">Mot Sverige</th><th class="bp-tal">Utan skatt</th></tr></thead>
+        <tbody>
+          <tr class="bp-markerad"><th scope="row">Sverige</th><td class="bp-tal">{tal(VECKA.diesel)}</td><td class="bp-tal">±0,00</td><td class="bp-tal">{tal(VECKA.dieselutan)}</td></tr>
+          {grannar.map((g) => <tr><th scope="row"><a href={`/europa/#${g.kod.toLowerCase()}`}>{g.namn}</a></th><td class="bp-tal">{tal(g.p.diesel)}</td><td class="bp-tal">{tecken(g.p.diesel - VECKA.diesel)}</td><td class="bp-tal">{tal(g.p.dieselutan)}</td></tr>)}
+        </tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      <p>Sverige har plats {seRank} av {euDiesel.length} bland EU-länderna räknat från det billigaste dieselpriset den här veckan. Billigast är {euDiesel[0].namn} med {kr(euDiesel[0].p.diesel)} och dyrast {euDiesel.at(-1).namn} med {kr(euDiesel.at(-1).p.diesel)}. Norge saknas, eftersom veckobulletinen bara omfattar EU:s medlemsländer. <a href="/europa/">Alla länder med bensin och diesel</a>.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="reduktion">
+    <h2 id="reduktion">Reduktionsplikten för diesel</h2>
+    <div class="bp-text">
+      <p>Den som levererar diesel och bensin i Sverige måste minska växthusgasutsläppen från bränslet med en viss procent, i praktiken genom att blanda in biodrivmedel. Kravet står i lagen om reduktion av växthusgasutsläpp från bensin och diesel och har ändrats kraftigt sedan starten. För diesel var nivån som högst 2022 och 2023 och sänktes sedan till samma nivå som bensin.</p>
+    </div>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>År</th><th class="bp-tal">Diesel</th><th class="bp-tal">Bensin</th><th>Not</th></tr></thead>
+        <tbody>{REDUKTION.nivaer.map((r) => <tr><th scope="row">{r.ar}</th><td class="bp-tal">{tal(r.diesel, 1)} %</td><td class="bp-tal">{tal(r.bensin, 1)} %</td><td>{r.not ?? ""}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      <p>År 2019 saknas i tabellen eftersom vi inte har kunnat belägga den nivån i den lagtext vi läst. Hur mycket plikten påverkar literpriset går inte att läsa ut ur prisdatan, eftersom den bara visar pris med och utan skatt och inte vad inblandningen kostar.</p>
+    </div>
+  </section>
+
+  <section class="bp-panel" aria-labelledby="andringar">
+    <span class="bp-panelnamn">OKQ8:s listpris för diesel {OKQ8_HISTORIK.fran.slice(0, 4)}–{OKQ8_HISTORIK.till.slice(0, 4)}</span>
+    <h2 id="andringar">Hur ofta dieselpriset ändras</h2>
+    <div class="bp-text">
+      <p>OKQ8 publicerar en fil med sitt listpris för företag dag för dag sedan {dag(OKQ8_HISTORIK.fran)}. Räknat ur den ändrades dieselpriset flest gånger {flestOkq.ar}, {flestOkq.n} gånger, och färst {farrastOkq.ar}, {farrastOkq.n} gånger. Snittändringen visar hur stort ett typiskt prissteg var det året. {okqAr.at(-1).ar} års siffror gäller till och med {dag(OKQ8_HISTORIK.till)}.</p>
+    </div>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>År</th><th class="bp-tal">Ändringar diesel</th><th class="bp-tal">Snittsteg diesel</th><th class="bp-tal">Ändringar 95</th></tr></thead>
+        <tbody>{[...okqAr].reverse().map((a) => <tr><th scope="row">{a.ar}</th><td class="bp-tal">{a.n}</td><td class="bp-tal">{tal(a.snitt)} kr</td><td class="bp-tal">{a.b}</td></tr>)}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="manader">
+    <h2 id="manader">Dieselpriset månad för månad det senaste året</h2>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Månad</th><th class="bp-tal">Diesel</th><th class="bp-tal">Utan skatt</th><th class="bp-tal">Skatt och moms</th><th class="bp-tal">Skatteandel</th></tr></thead>
+        <tbody>{dMan.map((m) => <tr><th scope="row">{manad(m.ym)}</th><td class="bp-tal">{tal(m.d)}</td><td class="bp-tal">{tal(m.u)}</td><td class="bp-tal">{tal(m.d - m.u)}</td><td class="bp-tal">{pct(1 - m.u / m.d)}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      <p>Månadsvärdena är snitt av EU:s veckopriser för Sverige. Skatt och moms per liter var lägst i {manad(dManMin.ym)} ({kr(dManMin.d - dManMin.u)}) och högst i {manad(dManMax.ym)} ({kr(dManMax.d - dManMax.u)}), vilket speglar skatteperioderna ovan och att momsen följer priset.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="var">
+    <h2 id="var">Var diesel säljs</h2>
+    <div class="bp-text">
+      <p>I stationsregistret säljer {heltal(dieselSt)} av {heltal(TOTALT.n)} stationer diesel enligt kedjornas och kartans uppgifter. {heltal(TOTALT.truck)} är truckstationer byggda för tunga fordon, och totalt {heltal(TOTALT.lastbil)} stationer har lastbilsdiesel eller är truckstationer. HVO100 finns på {heltal(TOTALT.hvo)} stationer. <a href="/stationer/">Stationerna per län och kommun</a>, och <a href="/fornybart/">HVO100 jämfört med E85 och fordonsgas</a>.</p>
+    </div>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Län</th><th class="bp-tal">Diesel</th><th class="bp-tal">Lastbil</th><th class="bp-tal">AdBlue</th><th class="bp-tal">HVO100</th><th class="bp-tal">Dygnet runt</th></tr></thead>
+        <tbody>{LAN.map((l) => <tr><th scope="row"><a href={`/stationer/#${l.id}`}>{l.namn}</a></th><td class="bp-tal">{STATIONER.filter((s) => s.lan === l.namn && s.diesel).length}</td><td class="bp-tal">{l.lastbil}</td><td class="bp-tal">{l.adblue}</td><td class="bp-tal">{l.hvo}</td><td class="bp-tal">{l.dygnet}</td></tr>)}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <Kallor kallor={[
+    ...KEDJOR_LP.map((c) => ({ namn: `${c.kedja}, listpriser för företag`, url: c.url, vad: `hämtat ${dag(c.hamtad.slice(0, 10))}` })),
+    { namn: "EU-kommissionen, Weekly Oil Bulletin (CC BY 4.0)", url: EU.kalla_url, vad: `veckopris per land t.o.m. ${dag(VECKA.datum)}` },
+    { namn: "Skatteverket, skattesatser för bränslen", url: SKATT.kalla, vad: `kontrollerat ${dag(SKATT.kontrollerad)}` },
+    { namn: "Lag (2017:1201) om reduktion av växthusgasutsläpp", url: REDUKTION.lag, vad: `nivåerna, kontrollerat ${dag(REDUKTION.kontrollerad)}` },
+    { namn: "OKQ8, prishistorik företag (xlsx)", url: OKQ8_HISTORIK.kalla, vad: `dagliga listpriser ${dag(OKQ8_HISTORIK.fran)}–${dag(OKQ8_HISTORIK.till)}, sammanställt 27 november 2026` },
+    { namn: "Stationsregistret: kedjornas stationssök och © OpenStreetMap-bidragsgivare (ODbL)", url: "https://www.openstreetmap.org/copyright" },
+  ]} />
+</Ram>

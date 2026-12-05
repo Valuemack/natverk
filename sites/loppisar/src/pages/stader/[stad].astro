@@ -1,0 +1,115 @@
+---
+// Stadsguide: en per kommun med minst MIN_STADSGUIDE butiker (urval.js). Alla butiker i kommunen, kedjornas och
+// de fristående, med tider och adress, plus stadens egen text (fakta/stader.js).
+import Tidning from "../../components/Tidning.astro";
+import Notis from "../../components/Notis.astro";
+import Veckoprofil from "../../components/Veckoprofil.astro";
+import Kallista from "../../components/Kallista.astro";
+import { KOMMUNER, BUTIKER, KEDJOR_MED_BUTIKER, datumText, HAMTAD, svSort } from "../../data.js";
+import { profil, oppnaPa } from "../../statistik.js";
+import { STADSTEXT } from "../../fakta/stader.js";
+import { listaLd } from "../../ld.js";
+import { avstandKm } from "@natverk/core/katalog.js";
+import { intervall, klockText } from "../../urval.js";
+
+export function getStaticPaths() {
+  return KOMMUNER.filter((k) => k.guide).map((k) => ({ params: { stad: k.slug }, props: { k } }));
+}
+const { k } = Astro.props;
+const B = k.butiker;
+const sokvag = `/stader/${k.slug}/`;
+const p = profil(B);
+const raknaPa = (f) => (namn) => B.filter((e) => f(e) === namn).length;
+const kedjeB = B.filter((e) => e.kedjaInfo), friB = B.filter((e) => !e.kedjaInfo);
+const s = {
+  n: B.length, medTider: p.medTider, lordag: p.lordag, sondag: p.sondag, kvall: p.kvall,
+  kedja: raknaPa((e) => e.kedja), org: raknaPa((e) => e.organisation), typ: (t) => friB.filter((e) => e.typ === t).length,
+  stadsdel: raknaPa((e) => e.stadsdel), fristaende: friB.length, iKedja: kedjeB.length,
+};
+const T = STADSTEXT[k.namn];
+const titel = T?.titel(s) ?? `Second hand i ${k.namn}: ${s.n} butiker med öppettider`;
+const h1 = T?.h1 ?? `Second hand i ${k.namn}`;
+
+const kedjor = KEDJOR_MED_BUTIKER.map((x) => ({ x, B: kedjeB.filter((e) => e.kedja === x.nyckel) })).filter((g) => g.B.length);
+const KATEGORI = { "second hand": "Second hand-butiker", "second hand outlet": "Second hand-butiker", "secondhand-varuhus": "Second hand-butiker", kupan: "Second hand-butiker",
+  loppis: "Loppisar och loppmarknader", loppmarknad: "Loppisar och loppmarknader", antikvariat: "Antikvariat", vintage: "Vintage och retro", retro: "Vintage och retro", "återbruk": "Återbruk" };
+const katOrdning = ["Second hand-butiker", "Vintage och retro", "Antikvariat", "Loppisar och loppmarknader", "Återbruk"];
+const kategorier = katOrdning.map((namn) => ({ namn, B: friB.filter((e) => (KATEGORI[e.typ] ?? "Second hand-butiker") === namn).sort((a, b) => svSort(a.namn, b.namn)) })).filter((g) => g.B.length);
+// Butiker som har öppet efter kl. 18 minst en vardag: senaste stängningstid och vilka vardagar.
+const VARDAG = ["mon", "tue", "wed", "thu", "fri"];
+const SMA = { mon: "mån", tue: "tis", wed: "ons", thu: "tor", fri: "fre" };
+const kvall = B.map((e) => {
+  const d = VARDAG.filter((x) => intervall(e, x).some(([, b]) => b > 18 * 60 && b < 24 * 60));
+  if (!d.length) return null;
+  const sent = Math.max(...d.map((x) => intervall(e, x).at(-1)[1]));
+  return { e, sent: klockText(sent), dagar: d.length === 5 ? "mån–fre" : d.map((x) => SMA[x]).join(", ") };
+}).filter(Boolean).sort((a, b) => svSort(a.e.namn, b.e.namn));
+const mobler = B.filter((e) => e.mobler != null).sort((a, b) => svSort(a.namn, b.namn));
+const sondag = oppnaPa(B, "sun").sort((a, b) => svSort(a.namn, b.namn));
+const stadsdelar = Object.entries(B.reduce((m, e) => (e.stadsdel ? { ...m, [e.stadsdel]: (m[e.stadsdel] ?? 0) + 1 } : m), {})).sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+// Grannkommuner: mittpunkten av kommunens butiker, högst 35 km bort.
+const mitt = (L) => { const M = L.filter((e) => e.lat != null); return M.length ? { lat: M.reduce((a, e) => a + e.lat, 0) / M.length, lon: M.reduce((a, e) => a + e.lon, 0) / M.length } : null; };
+const hit = mitt(B);
+const grannar = KOMMUNER.filter((x) => x !== k).map((x) => ({ x, km: hit ? avstandKm(hit, mitt(x.butiker) ?? {}) : Infinity })).filter((g) => g.km <= 35).sort((a, b) => a.km - b.km).slice(0, 8);
+const kedjeHref = (x) => (x.egenSida ? `/kedjor/${x.slug}/#butikerna` : `/kedjor/#${x.slug}`);
+---
+<Tidning titel={titel} sokvag={sokvag} avdelning="/stader/"
+  beskrivning={`Alla ${s.n} second hand-butiker i ${k.namn} med adress och öppettider: ${kedjor.map((g) => g.x.namn).slice(0, 4).join(", ")} och ${s.fristaende} fristående. ${s.sondag} har öppet på söndagar.`}
+  smulor={[{ namn: "Förstasidan", href: "/" }, { namn: "Städerna", href: "/stader/" }, { namn: k.namn, href: sokvag }]}
+  jsonld={[listaLd(h1, sokvag, B)]}
+  remsa={{ text: "Visa närmaste second hand-butik", status: `${s.n} butiker i ${k.namn} · ${s.sondag} söndagsöppna` }}>
+  <p class="vinjett">Stadsguide · {k.lan}</p>
+  <h1>{h1}</h1>
+  <p class="byline">Källa: kedjornas butikslistor och OpenStreetMap, hämtade {datumText(HAMTAD)}</p>
+  <div class="uppslag">
+    <div>
+      {T && <p class="ingress">{T.lead(s)}</p>}
+      <div class="storsiffra">
+        <div><b>{s.n}</b><span>butiker</span></div>
+        <div><b>{s.iKedja}</b><span>hos kedjorna</span></div>
+        <div><b>{s.lordag}</b><span>öppna lördag</span></div>
+        <div><b>{s.sondag}</b><span>öppna söndag</span></div>
+      </div>
+      {T && T.text(s).map((t) => <p>{t}</p>)}
+      <h2 id="sondag">Öppet på söndag</h2>
+      <ul class="ortindex">{sondag.map((e) => <li><a href={`#${e.id}`}>{e.namn}</a></li>)}</ul>
+      {kvall.length > 0 && (
+        <>
+          <h2 id="kvall">Öppet efter klockan 18</h2>
+          <ul class="ortindex">{kvall.map(({ e, sent, dagar }) => <li><a href={`#${e.id}`}>{e.namn}</a>: till {sent} ({dagar})</li>)}</ul>
+        </>
+      )}
+      <h2>Tiderna dag för dag</h2>
+      <Veckoprofil p={p} />
+      {mobler.length > 0 && (
+        <>
+          <h2 id="mobler">Möbler i Myrornas butiker</h2>
+          <p>Myrornas butikslista anger för varje butik om den tar emot möbler. I {k.namn} gäller det här:</p>
+          <ul>{mobler.map((e) => <li><a href={`#${e.id}`}>{e.namn}</a>: {e.mobler ? "tar emot möbler" : "tar inte emot möbler"}</li>)}</ul>
+        </>
+      )}
+    </div>
+    <aside class="faktaruta">
+      <h2>Kedjorna här</h2>
+      <dl>{kedjor.map((g) => <><dt><a href={kedjeHref(g.x)}>{g.x.namn}</a></dt><dd>{g.B.length}</dd></>)}</dl>
+      {stadsdelar.length > 0 && (<><h3>Flest butiker</h3><dl>{stadsdelar.map(([namn, c]) => <><dt>{namn}</dt><dd>{c}</dd></>)}</dl></>)}
+      {grannar.length > 0 && (<><h3>Kommunerna runt om</h3><ul class="ortindex">{grannar.map((g) => <li><a href={g.x.guide ? `/stader/${g.x.slug}/` : `/stader/#${g.x.slug}`}>{g.x.namn}</a> ({g.x.butiker.length})</li>)}</ul></>)}
+    </aside>
+  </div>
+  <h2 id="kedjorna">Kedjornas butiker i {k.namn}</h2>
+  {kedjor.map((g) => (
+    <section>
+      <p class="ortrubrik" id={`kedja-${g.x.slug}`}><a href={kedjeHref(g.x)}>{g.x.namn}</a> · {g.B.length}</p>
+      <div class="notiser tre">{g.B.sort((a, b) => svSort(a.namn, b.namn)).map((e) => <Notis e={e} niva="h3" />)}</div>
+    </section>
+  ))}
+  <h2 id="fristaende">Fristående butiker i {k.namn}</h2>
+  {kategorier.map((g) => (
+    <section>
+      <p class="ortrubrik">{g.namn} · {g.B.length}</p>
+      <div class="notiser tre">{g.B.map((e) => <Notis e={e} niva="h3" />)}</div>
+    </section>
+  ))}
+  <Kallista text={`butikslistor från ${kedjor.map((g) => g.x.namn).join(", ")} samt OpenStreetMap för de fristående butikerna; stadsdelsnamnen kommer från kartdatan`} />
+</Tidning>

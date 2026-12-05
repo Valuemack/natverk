@@ -1,0 +1,163 @@
+---
+// Vad styr priset: dagens pris i delar, skatteperioderna, hur mycket av varje års prisändring som var skatt
+// respektive produkt, kronans kurs och reduktionsplikten för bensin.
+import Ram from "../../komponenter/Ram.astro";
+import Matare from "../../komponenter/Matare.astro";
+import Linje from "../../komponenter/Linje.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import { LP_DAG, snitt, delar, VECKA, VECKOR, ARSDATA, EU, tal, kr, tecken, pct, dag, heltal } from "../../data/priser.js";
+import { SKATT, MOMS, REDUKTION, periodFor, punkt } from "../../data/fakta.js";
+import { och } from "../../data/ord.js";
+
+const d95 = delar("bensin95"), dd = delar("diesel");
+const nu = periodFor(LP_DAG);
+const AR_NU = Number(VECKA.datum.slice(0, 4));
+const rutor = [
+  d95 && { etikett: "Skatt i 95 idag", varde: pct(d95.andel), not: `${tal(d95.skatt)} kr av ${tal(d95.pris)} kr` },
+  d95 && { etikett: "Punktskatt bensin", varde: tal(d95.punkt), enhet: "kr/l", not: `energi ${tal(d95.energi)} + CO₂ ${tal(d95.co2)}` },
+  dd && { etikett: "Punktskatt diesel", varde: tal(dd.punkt, 3), enhet: "kr/l", not: `energi ${tal(dd.energi, 3)} + CO₂ ${tal(dd.co2, 3)}` },
+  d95 && { etikett: "Moms i 95", varde: tal(d95.moms), enhet: "kr/l", not: "20 % av pumppriset" },
+  d95 && { etikett: "Kvar för bränslet, 95", varde: tal(d95.rest), enhet: "kr/l", not: "produkt, frakt, marginal" },
+  { etikett: "Kronor per euro", varde: tal(VECKA.sekEur, 3), not: `vecka ${dag(VECKA.datum)}` },
+];
+
+// Skatteperioderna för bensin.
+const perB = SKATT.perioder.map((p) => ({ ...p, sum: punkt(p.bensin), moms: punkt(p.bensin) * (1 + MOMS.sats) }));
+// Veckan före och efter varje periodbyte som EU-datan täcker.
+const byten = perB.slice(1).map((p, i) => {
+  const fore = VECKOR.filter((v) => v.datum < p.fran).at(-1), efter = VECKOR.find((v) => v.datum >= p.fran);
+  return fore && efter ? { fran: p.fran, fore, efter, skatt: p.moms - perB[i].moms } : null;
+}).filter(Boolean);
+
+// Hur mycket av årets prisändring var produkt respektive skatt (95, årsmedel ur EU-serien).
+const hela = ARSDATA.filter((a) => a.b95utan != null);
+const andringar = hela.slice(1).map((a, i) => {
+  const f = hela[i];
+  const pris = a.b95 - f.b95;
+  const produkt = (a.b95utan - f.b95utan) * (1 + MOMS.sats); // produktdelen med sin moms
+  const dpris = a.diesel != null && f.diesel != null ? a.diesel - f.diesel : null;
+  const dprodukt = a.dieselutan != null && f.dieselutan != null ? (a.dieselutan - f.dieselutan) * (1 + MOMS.sats) : null;
+  return { ar: a.ar, pris, produkt, skatt: pris - produkt, dpris, dprodukt, dskatt: dpris != null && dprodukt != null ? dpris - dprodukt : null, helt: a.ar < AR_NU };
+});
+const produktStyrt = andringar.filter((x) => x.helt && Math.abs(x.produkt) > Math.abs(x.skatt)).length;
+const dProduktStyrt = andringar.filter((x) => x.helt && x.dprodukt != null && Math.abs(x.dprodukt) > Math.abs(x.dskatt)).length;
+const storstaSkatt = andringar.filter((x) => x.helt).reduce((a, b) => (Math.abs(b.skatt) > Math.abs(a.skatt) ? b : a));
+const helaAndr = andringar.filter((x) => x.helt);
+const v2005 = hela[0], vSist = hela.filter((a) => a.ar < AR_NU).at(-1);
+
+// Kronan: produktpriset utan skatt i euro och i kronor per år.
+const kursRader = hela.map((a) => ({ ar: a.ar, kurs: a.sekEur, sek: a.b95utan, eur: a.b95utan / a.sekEur, dsek: a.dieselutan, deur: a.dieselutan != null ? a.dieselutan / a.sekEur : null }));
+const kursMin = kursRader.reduce((a, b) => (b.kurs < a.kurs ? b : a)), kursMax = kursRader.reduce((a, b) => (b.kurs > a.kurs ? b : a));
+const sedan2015 = VECKOR.filter((v) => v.datum >= "2015-01-01");
+
+const titel = "Vad styr bensinpriset? Skatt, krona och produktpris i siffror";
+const beskrivning = `${d95 ? `${pct(d95.andel)} av bensinpriset är skatt och moms i dag.` : ""} Skatteperioderna 2026–2027, hur mycket av varje års prisändring som var skatt, kronans kurs och reduktionsplikten.`;
+---
+<Ram titel={titel} beskrivning={beskrivning} sokvag="/vad-styr-priset/" smula="Vad styr priset" uppdaterad={LP_DAG}
+  snabbval={{ rad: d95 ? `Skatt i 95 idag: <b>${pct(d95.andel)}</b>` : null, lank: { text: "Dagens priser", href: "/" } }}>
+  <div class="bp-rubrikrad">
+    <h1>Vad styr priset på bensin och diesel</h1>
+    <span class="bp-datum">Listpris {dag(LP_DAG)} · EU-vecka {dag(VECKA.datum)}</span>
+  </div>
+  <p class="bp-ingress">Literpriset vid pumpen består av fyra delar: energiskatt, koldioxidskatt, moms och det som går till själva bränslet, frakten och handeln.{d95 && <> I dagens listpris för 95 på {kr(d95.pris)} är skatterna och momsen tillsammans {kr(d95.skatt)}, eller {pct(d95.andel)}.</>}</p>
+
+  <Matare rutor={rutor} />
+
+  {d95 && dd && (
+    <section class="bp-panel" aria-labelledby="delar">
+      <span class="bp-panelnamn">Snittlistpris {dag(LP_DAG)}, kronor per liter</span>
+      <h2 id="delar">Dagens pris i fyra delar</h2>
+      <div class="bp-tabellram">
+        <table class="bp-tabell">
+          <thead><tr><th>Del</th><th class="bp-tal">Bensin 95</th><th class="bp-tal">Andel</th><th class="bp-tal">Diesel</th><th class="bp-tal">Andel</th></tr></thead>
+          <tbody>
+            {[["Energiskatt", "energi"], ["Koldioxidskatt", "co2"], ["Moms 25 %", "moms"], ["Bränsle, frakt och marginal", "rest"]].map(([n, k]) => <tr><th scope="row">{n}</th><td class="bp-tal">{tal(d95[k])}</td><td class="bp-tal">{pct(d95[k] / d95.pris)}</td><td class="bp-tal">{tal(dd[k])}</td><td class="bp-tal">{pct(dd[k] / dd.pris)}</td></tr>)}
+            <tr class="bp-markerad"><th scope="row">Pris vid pumpen</th><td class="bp-tal">{tal(d95.pris)}</td><td class="bp-tal">100 %</td><td class="bp-tal">{tal(dd.pris)}</td><td class="bp-tal">100 %</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="bp-text">
+        <p>Energiskatten och koldioxidskatten är fasta kronbelopp per liter som Skatteverket anger för varje period. Momsen räknas på allt det andra, alltså även på punktskatterna, enligt mervärdesskattelagen. Därför ger en höjning av punktskatten med en krona en höjning av pumppriset med 1,25 kronor. Den sista raden är en restpost: det som blir kvar av listpriset när skatterna räknats bort. Den rymmer råvaran, raffinering, frakt, inblandning av biodrivmedel och kedjans och stationens marginal, och den går inte att dela upp vidare med öppna data.</p>
+      </div>
+    </section>
+  )}
+
+  <section aria-labelledby="perioder">
+    <h2 id="perioder">Skatten på bensin period för period</h2>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <caption>Bensin MK1, kronor per liter, enligt Skatteverket</caption>
+        <thead><tr><th>Period</th><th class="bp-tal">Energiskatt</th><th class="bp-tal">Koldioxidskatt</th><th class="bp-tal">Summa</th><th class="bp-tal">Med moms</th></tr></thead>
+        <tbody>{perB.map((p) => <tr class={p === perB.find((x) => x.fran === nu?.fran) ? "bp-markerad" : ""}><td>{dag(p.fran)}{p.till ? ` – ${dag(p.till)}` : " och framåt"}</td><td class="bp-tal">{tal(p.bensin.energi)}</td><td class="bp-tal">{tal(p.bensin.co2)}</td><td class="bp-tal">{tal(p.sum)}</td><td class="bp-tal">{tal(p.moms)}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      <p>Under 2026 sänktes skatten på bensin i två steg och höjdes sedan tillbaka i två steg. Energiskatten var {tal(perB[1].bensin.energi)} kr i stället för {tal(perB[0].bensin.energi)} kr från {dag(perB[1].fran)}, och koldioxidskatten var tillfälligt {tal(perB[2].bensin.co2)} kr i stället för {tal(perB[0].bensin.co2)} kr från {dag(perB[2].fran)}. Den lägsta sammanlagda nivån, {tal(Math.min(...perB.map((p) => p.sum)))} kr per liter, gällde {och(perB.filter((p) => p.sum === Math.min(...perB.map((x) => x.sum))).map((p) => `${dag(p.fran)}–${dag(p.till)}`))}. Med moms motsvarar skillnaden mot den högsta nivån {kr(Math.max(...perB.map((p) => p.moms)) - Math.min(...perB.map((p) => p.moms)))} per liter vid pumpen.</p>
+      <p>Skatteverket beskriver sänkningen av koldioxidskatten som tillfällig, och nivåerna från {dag(perB.at(-1).fran)} är de som är beslutade i dag. Så här såg EU:s veckopris för Sverige ut veckan före och veckan efter varje skatteändring som finns i datan hittills:</p>
+    </div>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Skatteändring</th><th class="bp-tal">Punktskatt med moms</th><th class="bp-tal">95 med skatt</th><th class="bp-tal">95 utan skatt</th></tr></thead>
+        <tbody>{byten.map((b) => <tr><td>{dag(b.fran)} <span class="bp-liten">({dag(b.fore.datum)} → {dag(b.efter.datum)})</span></td><td class="bp-tal">{tecken(b.skatt)}</td><td class="bp-tal">{tecken(b.efter.b95 - b.fore.b95)}</td><td class="bp-tal">{tecken(b.efter.b95utan - b.fore.b95utan)}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      <p>Om ändringen i pris med skatt ligger nära ändringen i punktskatt med moms, och priset utan skatt ligger nästan still, slog skatteändringen igenom fullt vid pumpen den veckan. Andra veckor rör sig produktpriset samtidigt, och då blandas effekterna.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="produkt">
+    <h2 id="produkt">Skatt eller produkt: vad flyttade priset år för år?</h2>
+    <Linje titel="Bensin 95 per vecka sedan 2015, med och utan skatt, kronor per liter"
+      serier={[{ namn: "95 med skatt", farg: "#d4a400", bredd: 2.2, punkter: sedan2015.map((v) => ({ x: v.datum, y: v.b95 })) }, { namn: "95 utan skatt", farg: "#111214", punkter: sedan2015.map((v) => ({ x: v.datum, y: v.b95utan })) }]}
+      bildtext="Avståndet mellan linjerna är energiskatt, koldioxidskatt och moms. EU-kommissionens veckosnitt för Sverige." />
+    <div class="bp-text">
+      <p>Med EU:s pris med och utan skatt går det att dela upp hur årsmedlet för 95 förändrades från ett år till nästa. Produktdelen nedan är förändringen i priset utan skatt plus den moms som hör till den. Skattedelen är resten: ändrade punktskatter och momsen på dem. Av de {helaAndr.length} helåren sedan {helaAndr[0].ar} var det produkten som flyttade priset mest {produktStyrt} gånger, och skatten {helaAndr.length - produktStyrt} gånger.</p>
+      <p>Från {v2005.ar} till {vSist.ar} steg årsmedlet för 95 från {kr(v2005.b95)} till {kr(vSist.b95)}. Priset utan skatt gick under samma tid från {kr(v2005.b95utan)} till {kr(vSist.b95utan)}. Det år då skatten ensam flyttade 95 mest var {storstaSkatt.ar}, med {tecken(storstaSkatt.skatt)} kr per liter i årsmedel. För diesel var produkten den största faktorn {dProduktStyrt} av {helaAndr.length} år.</p>
+    </div>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>År</th><th class="bp-tal">Ändring 95</th><th class="bp-tal">varav produkt</th><th class="bp-tal">varav skatt</th><th class="bp-tal">Ändring diesel</th><th class="bp-tal">varav produkt</th><th class="bp-tal">varav skatt</th></tr></thead>
+        <tbody>{[...andringar].reverse().map((x) => <tr><th scope="row">{x.ar}{!x.helt && "*"}</th><td class="bp-tal">{tecken(x.pris)}</td><td class="bp-tal">{tecken(x.produkt)}</td><td class="bp-tal">{tecken(x.skatt)}</td><td class="bp-tal">{tecken(x.dpris)}</td><td class="bp-tal">{tecken(x.dprodukt)}</td><td class="bp-tal">{tecken(x.dskatt)}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <p class="bp-liten">Kronor per liter, årsmedel mot föregående årsmedel. * = året pågår.</p>
+  </section>
+
+  <section class="bp-panel" aria-labelledby="kronan">
+    <span class="bp-panelnamn">Bensin 95 utan skatt, årsmedel</span>
+    <h2 id="kronan">Kronans kurs och produktpriset</h2>
+    <div class="bp-text">
+      <p>Bränsle handlas internationellt, så samma produktpris blir olika många kronor beroende på växelkursen. Tabellen visar priset utan skatt i både kronor och euro, och årets snittkurs ur EU:s data. Kronan var som starkast mot euron {kursMin.ar} ({tal(kursMin.kurs)} kr per euro) och som svagast {kursMax.ar} ({tal(kursMax.kurs)} kr). Med {kursMax.ar} års produktpris i euro och {kursMin.ar} års kurs hade 95 utan skatt kostat {kr(kursMax.eur * kursMin.kurs)} per liter i stället för {kr(kursMax.sek)}.</p>
+    </div>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>År</th><th class="bp-tal">Kr per euro</th><th class="bp-tal">95 utan skatt, euro/l</th><th class="bp-tal">95 utan skatt, kr/l</th><th class="bp-tal">Diesel utan skatt, euro/l</th><th class="bp-tal">Diesel utan skatt, kr/l</th></tr></thead>
+        <tbody>{[...kursRader].reverse().map((r) => <tr><th scope="row">{r.ar}</th><td class="bp-tal">{tal(r.kurs)}</td><td class="bp-tal">{tal(r.eur, 3)}</td><td class="bp-tal">{tal(r.sek)}</td><td class="bp-tal">{tal(r.deur, 3)}</td><td class="bp-tal">{tal(r.dsek)}</td></tr>)}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="reduktion">
+    <h2 id="reduktion">Reduktionsplikten för bensin</h2>
+    <div class="bp-text">
+      <p>Reduktionsplikten kräver att leverantörerna sänker växthusgasutsläppen från den bensin de säljer med en lagstadgad procentsats, vilket görs genom inblandning av förnybara komponenter. För bensin har nivån gått från {tal(REDUKTION.nivaer[0].bensin, 1)} procent vid starten 2018 till {tal(REDUKTION.nivaer.at(-1).bensin, 0)} procent, som är den nivå lagen anger till och med 2030. Kostnaden för inblandningen ingår i restposten i tabellen ovan, men den redovisas inte separat i någon öppen prisstatistik vi har hittat.</p>
+    </div>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>År</th><th class="bp-tal">Bensin</th><th>Kommentar</th></tr></thead>
+        <tbody>{REDUKTION.nivaer.map((r) => <tr><th scope="row">{r.ar}</th><td class="bp-tal">{tal(r.bensin, 1)} %</td><td>{r.not ?? ""}</td></tr>)}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <Kallor kallor={[
+    { namn: "Skatteverket, skattesatser för bränslen", url: SKATT.kalla, vad: `kontrollerat ${dag(SKATT.kontrollerad)}` },
+    { namn: "Skatteverket, tillfälligt sänkt koldioxidskatt på bensin och diesel", url: SKATT.sankning },
+    { namn: "Mervärdesskattelagen (2023:200)", url: MOMS.kalla, vad: "9 kap. 2 § (25 procent) och 8 kap. 13 § (punktskatter i underlaget)" },
+    { namn: "EU-kommissionen, Weekly Oil Bulletin (CC BY 4.0)", url: EU.kalla_url, vad: `pris med och utan skatt och växelkurs, t.o.m. ${dag(VECKA.datum)}` },
+    { namn: "Lag (2017:1201) om reduktion av växthusgasutsläpp", url: REDUKTION.lag, vad: `kontrollerat ${dag(REDUKTION.kontrollerad)}` },
+    { namn: "Energimyndigheten, reduktionsplikt", url: REDUKTION.energimyndigheten },
+    { namn: "OKQ8, Circle K och Preem, listpriser för företag", vad: `snittpris ${dag(LP_DAG)}` },
+  ]} />
+</Ram>

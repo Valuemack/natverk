@@ -1,16 +1,42 @@
 ---
-import { CTA_NARMASTE } from "../site.js";
-import Layout from "@natverk/core/Layout.astro";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
+// Om sajten: vem, källor, metod, arkiv, integritet och kontakt – samlat på EN sida.
+import Ram from "../components/Ram.astro";
+import { SAJT_NAMN, UTGIVARE } from "../konfig.js";
+import { BADPLATSER, LAN, SASONGER, siffra, datum, HAMTAD } from "../lib/data.js";
+const prov = BADPLATSER.reduce((a, b) => a + b.prov.length, 0);
+const utanfor = BADPLATSER.reduce((a, b) => a + b.prov.filter((p) => p.man < 5 || p.man > 9).length, 0);
 ---
-<Layout site={SITE} cta={CTA_NARMASTE} titel={`Om ${SITE.visningsnamn} – källor och metod`}
-  beskrivning={`Så samlar ${SITE.visningsnamn} in uppgifter om ${ORD.plur} i Sverige: källor, uppdatering och rättelser.`}
-  smulor={[{ namn: "Start", href: "/" }, { namn: "Om", href: "/om/" }]} uppdaterad={UPPDATERAD}>
-  <h1>Om {SITE.visningsnamn}</h1>
-  <p class="ingress">{SITE.beskrivning}</p>
-  <h2 id="kallor">Källor och metod</h2>
-  <p>{KALLA}</p>
-  <p>Just nu listar vi {KAT.enheter.length} {ORD.plur} i {KAT.kommuner.length} kommuner. Uppgifterna hämtas och kontrolleras automatiskt varje natt. Öppettider kan avvika vid helgdagar – kontrollera gärna med verksamheten innan du åker.</p>
+<Ram titel={`Om ${SAJT_NAMN}: källor, metod och kontakt`}
+  beskrivning={`Varifrån ${SAJT_NAMN} hämtar provsvaren, hur säsongsarkivet fungerar, vilka sidor som finns och hur du når redaktionen.`}
+  stig={[{ namn: "Kartan", href: "/" }, { namn: "Om", href: "/om/" }]}>
+  <h1>Om {SAJT_NAMN}</h1>
+  <p class="ingress">{SAJT_NAMN} samlar kommunernas badvattenprov på en karta, så att du kan se hur vattnet har varit vid en badplats säsong för säsong innan du åker dit.</p>
+
+  <h2 id="vem">Vem står bakom</h2>
+  {UTGIVARE.namn
+    ? <p>{SAJT_NAMN} drivs av {UTGIVARE.namn}. Sajten är oberoende och har inget uppdrag från någon myndighet eller kommun.</p>
+    : <p>Sajten är oberoende och har inget uppdrag från någon myndighet eller kommun.</p>}
+
+  <h2 id="kallor">Källan</h2>
+  <p>All data om badplatser, provsvar, klassningar och badvattenprofiler kommer från Havs- och vattenmyndighetens öppna tjänst <em>Badplatser och badvatten</em> (version 2). Kommunerna rapporterar in uppgifterna dit. Vi ändrar inga värden; vi räknar ihop dem per län, kommun och säsong. Senaste hämtningen gjordes {datum(HAMTAD)}.</p>
+  <p>Myndighetens tjänst visar bara de senaste säsongerna. Därför sparar sajten varje provsvar i ett eget arkiv vid varje hämtning, och äldre säsonger ligger kvar när nya tillkommer. I dag innehåller arkivet {siffra(prov)} provsvar från säsongerna {SASONGER.at(-1)}–{SASONGER[0]} för {siffra(BADPLATSER.length)} badplatser i {LAN.length} län. Rättar en kommun ett svar i efterhand ersätter vi vårt med det rättade.</p>
+  <p>Säsongssiffrorna räknar prov tagna maj–september. Ett fåtal prov är tagna under andra månader ({siffra(utanfor)} i arkivet); de står i badplatsens provlista men inte i säsongens summor.</p>
+  <p>Gränserna för tjänligt och otjänligt, och hur klassningen går till, förklaras på sidan <a href="/provsvar-och-klassning/">provsvar och klassning</a> med hänvisning till badvattenförordningen och EU:s badvattendirektiv.</p>
+
+  <h2 id="karta">Kartan</h2>
+  <p>Pricken är provpunkten, den koordinat där kommunen tar proven. Den ligger ofta i vattnet en bit från stranden och är inte alltid samma plats som parkeringen eller entrén. Färgen är den senaste fastställda klassningen. Kartan ritas när sajten byggs och hämtar inga kartbilder från andra tjänster.</p>
+
+  <h2 id="sidor">Vilka sidor som finns</h2>
+  <p>Varje län har en sida med alla sina badplatser som egna avsnitt, och varje säsong har en sida med hela landets prov. Enskilda badplatser och kommuner har inga egna sidor ännu: vi ger en badplats eller kommun egen sida först när det finns tydlig efterfrågan och tillräckligt med egen data, så att sidan blir mer än en rad i en tabell.</p>
+
+  <h2 id="integritet">Integritet</h2>
+  <p>Sajten använder inga kakor, ingen inloggning och ingen annonsering. Knappen för närmaste badplats frågar efter din position och räknar avståndet i din egen webbläsare; positionen skickas inte till oss.</p>
+
   <h2 id="kontakt">Kontakt och rättelser</h2>
-  <p>Har du hittat ett fel eller saknas något? Hör av dig så rättar vi det.</p>
-</Layout>
+  {UTGIVARE.epost
+    ? <p>Hittar du ett fel som beror på oss, mejla <a href={`mailto:${UTGIVARE.epost}`}>{UTGIVARE.epost}</a>.</p>
+    : <p>Kontaktuppgifter läggs till här innan sajten publiceras.</p>}
+  <p>Gäller felet själva provsvaret eller badplatsens uppgifter är det kommunen som ska rätta det hos Havs- och vattenmyndigheten. Rättelsen syns här efter nästa hämtning.</p>
+
+  <p class="kalla">Källa: Havs- och vattenmyndigheten, öppna data Badplatser och badvatten.</p>
+</Ram>

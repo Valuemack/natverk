@@ -1,16 +1,46 @@
 ---
-import Layout from "@natverk/core/Layout.astro";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
-import { NARMAST } from "../cta.js";
+// Sajtens enda om-sida: vem, källor, metod, begränsningar och kontakt. Texten finns bara här.
+import Uppslagssida from "../components/Uppslagssida.astro";
+import { APOTEK, UTAN_DISK, RAD, raknaPer, tal, DATA_DATUM } from "../data.js";
+import { LAST, KALLOR } from "../tjanster.js";
+import { SAJT_NAMN, KONTAKT_EPOST } from "../konfig.js";
+
+const kallor = raknaPer(APOTEK.flatMap((e) => RAD.find((r) => r.id === e.id)?.kallor ?? []), (x) => x);
+const medKoord = APOTEK.filter((e) => e.lat != null).length;
+const medWebb = APOTEK.filter((e) => e.webb).length;
 ---
-<Layout site={SITE} titel={`Om ${SITE.visningsnamn} – källor och metod`}
-  beskrivning={`Så samlar ${SITE.visningsnamn} in uppgifter om ${ORD.plur} i Sverige: källor, uppdatering och rättelser.`}
-  smulor={[{ namn: "Start", href: "/" }, { namn: "Om", href: "/om/" }]} uppdaterad={UPPDATERAD} cta={NARMAST()}>
-  <h1>Om {SITE.visningsnamn}</h1>
-  <p class="ingress">{SITE.beskrivning}</p>
-  <h2 id="kallor">Källor och metod</h2>
-  <p>{KALLA}</p>
-  <p>Just nu listar vi {KAT.enheter.length} {ORD.plur} i {KAT.kommuner.length} kommuner. Uppgifterna hämtas och kontrolleras automatiskt varje natt. Öppettider kan avvika vid helgdagar – kontrollera gärna med verksamheten innan du åker.</p>
+<Uppslagssida titel={`Om ${SAJT_NAMN} – källor, metod och kontakt`} beskrivning="Varifrån uppgifterna om apotek, kedjor och tjänster kommer, hur de stäms av, vad vi inte vet och hur du rapporterar fel."
+  sokvag="/om/" stig={[{ namn: "Om uppgifterna", href: "/om/" }]}>
+  <h1>Om uppgifterna</h1>
+  <p class="ingress">{SAJT_NAMN} är ett oberoende uppslagsverk om apotekens kedjor och tjänster. Sajten hör inte till någon apotekskedja, något apotek eller någon myndighet, och ingen kedja betalar för att synas eller för hur den beskrivs.</p>
+
+  <h2 id="kallor">Källor</h2>
+  <ol class="kallforteckning">
+    <li><strong>Läkemedelsverket, förteckningen över apotek med tillstånd.</strong> Grunden för registret: apotekens namn, adress, kommun, län, tillståndshavare och datum för tillståndet. Förteckningen finns bland Läkemedelsverkets öppna data, och vi anger alltid Läkemedelsverket som källa.</li>
+    <li><strong>Kedjornas apotekssök</strong> (Kronans Apotek, Apoteket och Apotek Hjärtat). Kedjetillhörighet, koordinater, kundtjänstnummer och länk till varje apoteks egen sida. Vi gör ett anrop per kedja och körning och återger bara fakta, inga texter eller bilder.</li>
+    <li><strong>Kedjornas tjänstesidor</strong>, lästa {LAST}: <a href={KALLOR["Kronans Apotek"]} rel="noopener">Kronans Apotek</a>, <a href={KALLOR["Apoteket"]} rel="noopener">Apoteket</a> och <a href={KALLOR["Apotek Hjärtat"]} rel="noopener">Apotek Hjärtat</a>. Beskrivningarna av tjänsterna är våra egna sammanfattningar.</li>
+    <li><strong>Lagtext</strong> från Riksdagens författningssamling: lag (2009:366) om handel med läkemedel och lag (2009:730) om handel med vissa receptfria läkemedel, lästa {LAST}.</li>
+    <li><strong>SCB</strong>, kommunkoder och folkmängd per kommun, för att räkna invånare per apotek.</li>
+    <li><strong>OpenStreetMap</strong> för koordinater där kedjan inte anger några. Kartdata © OpenStreetMap-bidragsgivare, under Open Database License.</li>
+  </ol>
+  <p>Hur ofta källorna förekommer i dagens register: {kallor.map(([k, n]) => `${k} ${tal(n)}`).join(", ")} (ett apotek kan ha flera källor).</p>
+
+  <h2 id="metod">Så byggs registret</h2>
+  <p>Förteckningen hämtas från Läkemedelsverket med ett automatiskt skript. Kedjornas apotek matchas mot den, i första hand med apotekens GLN-nummer och annars med postnummer, gatuadress, namn och avstånd. Apotek som inte går att knyta till någon kedja räknas som fristående. Den senaste avstämningen gjordes {DATA_DATUM}.</p>
+  <p>Registret innehåller {tal(APOTEK.length)} apotek med disk. {tal(UTAN_DISK.length)} poster i förteckningen är e-handel, dosapotek, distansapotek eller enheter som inte är öppna för allmänheten; de redovisas separat och ingår inte i kedjornas siffror. {tal(medKoord)} apotek har koordinater, som används av knappen ”Närmaste apotek”, och {tal(medWebb)} har en länk till en egen sida hos kedjan.</p>
+  <p>Läget – ICA-butik, sjukhus, vårdcentral, centrum – läses ut ur apotekets namn och gatuadress. Ett apotek som ligger i en galleria men inte har det i namnet räknas alltså inte, så siffrorna är minimiantal.</p>
+
+  <h2 id="begransningar">Det vi inte vet</h2>
+  <ul>
+    <li><strong>Tjänster per apotek.</strong> Kedjorna redovisar sina tjänster för hela kedjan, inte per apotek. Vi kan därför inte säga om ett visst apotek vaccinerar eller mäter blodtryck.</li>
+    <li><strong>DOZ Apotek.</strong> Kedjans webbplats spärrar automatisk läsning i robots.txt, och vi läser aldrig förbi en sådan spärr. Därför saknas kedjans tjänster och ofta länkar och koordinater.</li>
+    <li><strong>Butiker som säljer receptfritt.</strong> Läkemedelsverket har en egen söktjänst över dem; de finns inte i vårt register.</li>
+    <li><strong>Öppettider.</strong> Vi visar inte öppettider. Apotekets egen sida hos kedjan, som registret länkar till, har de aktuella tiderna.</li>
+  </ul>
+
   <h2 id="kontakt">Kontakt och rättelser</h2>
-  <p>Har du hittat ett fel eller saknas något? Hör av dig så rättar vi det.</p>
-</Layout>
+  {KONTAKT_EPOST
+    ? <p>Har du hittat ett fel? Skriv till <a href={`mailto:${KONTAKT_EPOST}`}>{KONTAKT_EPOST}</a> och ange vilket apotek eller vilken sida det gäller.</p>
+    : <p>Kontaktadress publiceras innan sajten öppnar.</p>}
+  <p>Ändringar i Läkemedelsverkets förteckning syns här efter nästa avstämning. Om ett apotek har bytt kedja eller ägare är det alltså förteckningen som styr.</p>
+</Uppslagssida>

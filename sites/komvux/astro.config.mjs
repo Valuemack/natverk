@@ -1,15 +1,11 @@
 import { defineConfig } from "astro/config";
-import { fileURLToPath } from "node:url";
 import sitemap from "@astrojs/sitemap";
-import unikaKlasser from "@natverk/core/unika-klasser.mjs";
-import { skrivOmdirigeringar } from "./scripts/omdirigeringar.mjs";
+import { SAJT_URL } from "./src/grund.js";
 
-// 301 för sammanslagna sidor skrivs efter varje bygge (även "npx astro build" i scripts/uppdatera.mjs).
-const omdirigeringar = { name: "komvux-omdirigeringar", hooks: { "astro:build:done": ({ dir }) => { skrivOmdirigeringar(fileURLToPath(dir)); } } };
-
+// Adressen styrs bara av SAJT_URL i src/grund.js (canonical, sitemap, robots.txt och llms.txt läser den).
 export default defineConfig({
-  site: "https://komvux.nu",
+  site: SAJT_URL,
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [unikaKlasser(), sitemap({ filter: (url) => !url.includes("/integritet/") }), omdirigeringar],
+  integrations: [sitemap({ filter: (url) => !url.includes("/integritet/") })],
 });

@@ -1,0 +1,76 @@
+---
+// Sidans ram: mörkt sidhuvud med instrumentlogga, flikmeny, innehåll, mörk sidfot och snabbvalet (en klistrad CTA per sida).
+import "../stil/panel.css";
+import Snabbval from "./Snabbval.astro";
+import { SAJT_NAMN, MENY, abs } from "../konfig.js";
+import { LP_DAG, dag, VECKA } from "../data/priser.js";
+
+const { titel, beskrivning, sokvag, jsonld = [], snabbval, uppdaterad, smula } = Astro.props;
+const canonical = abs(sokvag);
+const ld = [
+  { "@context": "https://schema.org", "@type": "WebPage", name: titel, description: beskrivning, url: canonical, inLanguage: "sv-SE", ...(uppdaterad && { dateModified: uppdaterad }), isPartOf: { "@type": "WebSite", name: SAJT_NAMN, url: abs("/") } },
+  ...(sokvag !== "/" && smula ? [{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+    { "@type": "ListItem", position: 1, name: SAJT_NAMN, item: abs("/") },
+    { "@type": "ListItem", position: 2, name: smula, item: canonical },
+  ] }] : []),
+  ...jsonld,
+];
+---
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{titel}</title>
+  <meta name="description" content={beskrivning} />
+  <link rel="canonical" href={canonical} />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#111214" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="sv_SE" />
+  <meta property="og:site_name" content={SAJT_NAMN} />
+  <meta property="og:title" content={titel} />
+  <meta property="og:description" content={beskrivning} />
+  <meta property="og:url" content={canonical} />
+  {ld.map((x) => <script type="application/ld+json" set:html={JSON.stringify(x)} />)}
+</head>
+<body>
+  <a href="#innehall" class="bp-liten" style="position:absolute;left:-999px">Hoppa till innehållet</a>
+  <header class="bp-topp">
+    <div class="bp-topp-inre">
+      <a class="bp-logga" href="/" aria-label={`${SAJT_NAMN} – startsidan`}>
+        <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M6 22a10 10 0 0 1 20 0" fill="none" stroke="#ffd200" stroke-width="3" stroke-linecap="square"/><path d="M16 22l6-8" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="22" r="2.2" fill="#ffd200"/><rect x="6" y="25.5" width="20" height="2" fill="#ffd200"/></svg>
+        {SAJT_NAMN}
+      </a>
+      <p class="bp-stampel">Listpris <b>{dag(LP_DAG)}</b><br />EU-vecka {dag(VECKA.datum)}</p>
+    </div>
+    <nav class="bp-meny" aria-label="Huvudmeny">
+      <ul>{MENY.map((m) => <li><a href={m.href} aria-current={m.href === sokvag ? "page" : undefined}>{m.namn}</a></li>)}</ul>
+    </nav>
+  </header>
+  <main class="bp-huvud" id="innehall">
+    <slot />
+  </main>
+  <footer class="bp-fot">
+    <div class="bp-fot-inre">
+      <div>
+        <strong>{SAJT_NAMN}</strong>
+        <p>Oberoende prispanel för drivmedel i Sverige. Ingen kedja, myndighet eller branschorganisation står bakom.</p>
+      </div>
+      <div>
+        <strong>Panelen</strong>
+        <ul>{MENY.map((m) => <li><a href={m.href}>{m.namn}</a></li>)}</ul>
+      </div>
+      <div>
+        <strong>Om sajten</strong>
+        <ul>
+          <li><a href="/om/">Vem står bakom, metod och kontakt</a></li>
+          <li><a href="/om/#data">Öppna prisdata</a></li>
+          <li><a href="/integritet/">Integritet</a></li>
+        </ul>
+      </div>
+    </div>
+  </footer>
+  <Snabbval {...snabbval} />
+</body>
+</html>

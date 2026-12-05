@@ -1,36 +1,34 @@
-// Bygger upp en daglig prishistorik från kedjornas listpriser -> data/dagspriser.json.
-// Historiken lagras i den publicerade sajten (/data/dagspriser.json): förra versionen hämtas från sajten,
-// dagens priser läggs till och filen publiceras igen. Faller tillbaka på den lokala filen om sajten inte svarar.
+// Bygger på den dagliga prishistoriken ur kedjornas listpriser -> data/dagspriser.json.
+// Historiken publiceras med sajten (/data/dagspriser.json). Nästa körning läser den publicerade filen, lägger till dagens
+// priser och publicerar igen. Svarar sajten inte (eller saknas domänen ännu) används den lokala filen.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { SAJT_URL } from "../src/konfig.js";
 
 const ROT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FIL = path.join(ROT, "data", "dagspriser.json");
-// Historiken publicerades på dagensbensinpris.se fram till sammanslagningen 2026-11-27; den adressen 301-omdirigeras nu hit.
-const LIVE = "https://bensinstationer.nu/data/dagspriser.json";
 const SORTER = ["bensin95", "bensin98", "diesel", "e85", "hvo100", "biogas"];
-
 const las = (f) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null);
-// Övergång: läs båda adresserna och behåll den längsta historiken (den gamla följer 301 hit när omdirigeringen är aktiv).
+
 let hist = null;
-for (const url of [LIVE, "https://dagensbensinpris.se/data/dagspriser.json"]) {
+if (!SAJT_URL.endsWith(".invalid")) {
   try {
-    const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
-    const j = r.ok ? await r.json() : null;
-    if (j?.dagar && (!hist || j.dagar.length > hist.dagar.length)) hist = j;
-  } catch { /* adressen nås inte, prova nästa eller använd lokal fil */ }
+    const r = await fetch(new URL("/data/dagspriser.json", SAJT_URL), { signal: AbortSignal.timeout(20000) });
+    if (r.ok) hist = await r.json();
+  } catch { /* sajten nås inte – lokal fil används */ }
 }
 const lokal = las(FIL);
-if (!hist || (lokal && lokal.dagar?.length > hist.dagar?.length)) hist = lokal;
+if (!hist?.dagar || (lokal && lokal.dagar?.length > hist.dagar.length)) hist = lokal;
 hist ??= { not: "Kedjornas publicerade listpriser inkl. moms, en rad per dag.", dagar: [] };
 
 const lp = las(path.join(ROT, "data", "listpriser.json"));
 if (lp?.datum) {
+  const aktiva = lp.kedjor.filter((c) => !c.inaktuell);
   const rad = {
     datum: lp.datum,
     snitt: Object.fromEntries(SORTER.filter((k) => lp.snitt?.[k]).map((k) => [k, lp.snitt[k].pris])),
-    kedjor: Object.fromEntries(lp.kedjor.map((c) => [c.kedja, Object.fromEntries(SORTER.filter((k) => c.priser?.[k]).map((k) => [k, c.priser[k].pris]))])),
+    kedjor: Object.fromEntries(aktiva.map((c) => [c.kedja, Object.fromEntries(SORTER.filter((k) => c.priser?.[k]).map((k) => [k, c.priser[k].pris]))])),
   };
   hist.dagar = hist.dagar.filter((d) => d.datum !== rad.datum);
   hist.dagar.push(rad);

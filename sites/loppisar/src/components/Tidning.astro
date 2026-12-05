@@ -1,0 +1,76 @@
+---
+// Sajtens egen sidmall: tidningshuvud, avdelningsmeny, innehåll, kolofon och den klistrade remsan (en per sida).
+import "../styles/tidning.css";
+import Remsa from "./Remsa.astro";
+import { SAJT_URL, SAJT_NAMN, SAJT_UNDERTITEL } from "../sajt.js";
+import { HAMTAD, datumText } from "../data.js";
+
+const { titel, beskrivning, sokvag, smulor = [], jsonld = [], remsa = {}, avdelning = null } = Astro.props;
+const canonical = new URL(sokvag, SAJT_URL).href;
+const stig = smulor.length ? {
+  "@context": "https://schema.org", "@type": "BreadcrumbList",
+  itemListElement: smulor.map((s, i) => ({ "@type": "ListItem", position: i + 1, name: s.namn, item: new URL(s.href, SAJT_URL).href })),
+} : null;
+const ld = [...jsonld, stig].filter(Boolean);
+const AVD = [
+  { namn: "Förstasidan", href: "/" },
+  { namn: "Kedjorna", href: "/kedjor/" },
+  { namn: "Städerna", href: "/stader/" },
+  { namn: "Om bladet", href: "/om-sajten/" },
+];
+---
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{titel}</title>
+  <meta name="description" content={beskrivning} />
+  <link rel="canonical" href={canonical} />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="sv_SE" />
+  <meta property="og:site_name" content={SAJT_NAMN} />
+  <meta property="og:title" content={titel} />
+  <meta property="og:description" content={beskrivning} />
+  <meta property="og:url" content={canonical} />
+  <meta name="theme-color" content="#a33b26" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="sitemap" href="/sitemap-index.xml" />
+  {ld.map((x) => <script type="application/ld+json" set:html={JSON.stringify(x)} />)}
+</head>
+<body class="med-remsa">
+  <header class="titelhuvud">
+    <div class="titelhuvud-inre">
+      <div class="datumrad">
+        <span>{HAMTAD ? `Butiksuppgifterna hämtade ${datumText(HAMTAD)}` : ""}</span>
+        <span>Fristående från butikerna</span>
+      </div>
+      <a class="tidningsnamn" href="/">{SAJT_NAMN}</a>
+      <p class="devis">{SAJT_UNDERTITEL}</p>
+      <nav class="avdelningar" aria-label="Avdelningar">
+        {AVD.map((a) => <a href={a.href} aria-current={a.href === avdelning ? "page" : undefined}>{a.namn}</a>)}
+      </nav>
+    </div>
+  </header>
+  <main class="blad" id="innehall">
+    {smulor.length > 1 && (
+      <nav class="stig" aria-label="Du är här">
+        <ol>{smulor.map((s, i) => <li>{i === smulor.length - 1 ? <span aria-current="page">{s.namn}</span> : <a href={s.href}>{s.namn}</a>}</li>)}</ol>
+      </nav>
+    )}
+    <slot />
+  </main>
+  <Remsa {...remsa} />
+  <footer class="kolofon">
+    <div class="kolofon-inre">
+      <div><b>{SAJT_NAMN}</b><br />Butikernas adresser och tider ur kedjornas egna listor och OpenStreetMap.</div>
+      <ul>
+        <li><a href="/om-sajten/">Om bladet</a></li>
+        <li><a href="/om-sajten/#kallor">Källor och metod</a></li>
+        <li><a href="/integritet/">Integritet</a></li>
+        <li>Kartdata © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap-bidragsgivare</a> (ODbL)</li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

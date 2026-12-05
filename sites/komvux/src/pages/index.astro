@@ -1,182 +1,150 @@
 ---
-// Startsidan ska svara på "komvux" och "vuxenutbildning": svaret först, sedan belagd fördjupning (skollagen 20 kap.,
-// rätten till komvux, CSN med belopp och datum, ansökan, sfi, yrkesvux, betyg och behörighet) och alla kommuner.
-// Fakta är desamma som i guiderna och kontrollerade mot källorna 2026-11-25 (guider.js). Inget FAQ-schema.
-// Länen är avsnitt här (#lan-<län>) sedan länssidorna slogs ihop med startsidan 2026-12-03.
-import Layout from "@natverk/core/Layout.astro";
-import Annons from "@natverk/core/Annons.astro";
-import Sokverktyg from "@natverk/core/katalog/Sokverktyg.astro";
-import { VERKTYG } from "../verktyg.js";
-import { websiteLd } from "@natverk/core/seo.js";
-import { SITE, KAT, ORD, UPPDATERAD, RIKET, grupp, statFor } from "../site.js";
-import { GUIDER, CSN, CSN_AR, CSN_VECKA, CSN_FORRA, K, kr } from "../guider.js";
-import { talText, rakna } from "@natverk/core/katalog.js";
-import { FOLKMANGD } from "@natverk/core/folkmangd.js";
+// Startsidan: svaret först, sedan handbokens väg i sex steg, regler i en tabell med paragraf, rikets siffror och
+// vägen till kommunerna. Alla tal kommer från fakta.js (kontrollerade regler) och grund.js (Skolverkets data).
+import Ram from "../komponenter/Ram.astro";
+import Kallor from "../komponenter/Kallor.astro";
+import { KAPITEL } from "../kapitel.js";
+import { SAJTNAMN, ENHETER, KOMMUNER, KOMMUNSIDOR, LAN, RIKET, STAT_AR, DATA_HAMTAD, HUVUDMAN, tal, procent, kronor, dag, absolut } from "../grund.js";
+import { KONTROLLERAD, CSN, CSN_NU, CSN_NASTA, POANG_VECKA, VECKOR, ANMALAN, veckorFor } from "../fakta.js";
 
-const n = KAT.enheter.length;
-const antal = (g) => KAT.enheter.filter((e) => grupp(e) === g).length;
-const medSfi = KAT.enheter.filter((e) => e.extra?.nivaer?.includes("sfi")).length;
-const medGymn = KAT.enheter.filter((e) => e.extra?.nivaer?.includes("gymnasial")).length;
-const tal = (v, d = 1) => (v == null ? "–" : Number(v).toLocaleString("sv-SE", { maximumFractionDigits: d }));
 const kv = RIKET.komvux, sf = RIKET.sfi;
-const komvuxElever = kv ? kv.elever_gymnasial + kv.elever_grundlaggande : null;
-const huvudman = Object.fromEntries(rakna(KAT.enheter, (e) => e.extra?.huvudmanstyp));
-const entreprenad = KAT.enheter.flatMap((e) => (e.extra?.entreprenad_anordnare ?? []).filter((a) => a.anordnare && a.anordnare !== e.kedja).map((a) => ({ a: a.anordnare, e })));
-const medEntreprenad = new Set(entreprenad.map((x) => x.e)).size;
-const kommunerEntreprenad = new Set(entreprenad.map((x) => x.e.kommun)).size;
-const vanligast = rakna([...new Map(entreprenad.map((x) => [`${x.e.kommun}|${x.a}`, x])).values()], (x) => x.a).slice(0, 3);
-const utanEnhet = Object.keys(FOLKMANGD).length - KAT.kommuner.length;
-const forraVecka = CSN_FORRA.vanligt.bidrag + CSN_FORRA.vanligt.lan;
-// Kommunerna med flest komvuxelever (Skolverkets jämförelsetal), med länk till kommunsidan.
-const storst = KAT.kommuner.map((k) => ({ k, s: statFor(k) })).filter((x) => x.s?.komvux?.elever_gymnasial != null)
-  .sort((a, b) => b.s.komvux.elever_gymnasial - a.s.komvux.elever_gymnasial).slice(0, 12);
-const cta = { huvud: { text: "Komvux nära mig", geo: true }, status: `${talText(n)} skolenheter i ${KAT.kommuner.length} kommuner` };
-const fmt = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("sv-SE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-const KALLOR = [
-  { ...K.skollagen, text: "komvux delar och syfte, rätten till grundläggande och gymnasial nivå, sfi, avgiftsfrihet och annan kommun (20 kap.)" },
-  { ...K.forordningen, text: "20 verksamhetspoäng per heltidsvecka (2 kap. 1 §), kontinuerlig utbildning och urvalsordningen (3 kap. 7 §)" },
-  { namn: "Utbildningsguiden (Skolverket) – Om komvux på grundläggande och gymnasial nivå", url: "https://utbildningsguiden.skolverket.se/utbildning-for-vuxna/om-utbildningar-for-vuxna/om-komvux-pa-grundlaggande-och-gymnasial-niva", text: "komvux delar, sfi och anpassad utbildning", datum: "2026-12-03" },
-  { namn: "Utbildningsguiden (Skolverket) – Om komvux som anpassad utbildning", url: "https://utbildningsguiden.skolverket.se/utbildning-for-vuxna/om-utbildningar-for-vuxna/om-komvux-som-anpassad-utbildning", text: "vem anpassad utbildning är till för", datum: "2026-12-03" },
-  { ...K.csn, text: `belopp ${CSN_FORRA.ar} och ${CSN_AR}, åldersgränser och ansökan` },
-  { namn: "CSN – Högre bidrag för vissa studier", url: "https://www.csn.se/bidrag-och-lan/tillagg-till-studiestodet/for-studier-med-studiemedel/hogre-bidraget-for-vissa-studier.html", text: `belopp och villkor ${CSN_AR}`, datum: "2026-11-25" },
-  K.csnTakt,
-  K.yrkespaket,
-  K.gy25,
-  K.antagningKomvux,
-  K.register,
-  K.statistik,
+const nu = CSN[CSN_NU], nasta = CSN[CSN_NASTA];
+const utan = KOMMUNER.filter((k) => k.utanEnhet).length;
+const huvudman = Object.entries(ENHETER.reduce((m, e) => ({ ...m, [e.huvudmanstyp]: (m[e.huvudmanstyp] ?? 0) + 1 }), {})).sort((a, b) => b[1] - a[1]);
+const medEntreprenad = ENHETER.filter((e) => e.anordnare.length > 0).length;
+const storst = KOMMUNER.filter((k) => k.komvux?.elever_gymnasial != null).sort((a, b) => b.komvux.elever_gymnasial - a.komvux.elever_gymnasial).slice(0, 10);
+
+const innehall = [
+  { id: "kort", namn: "Komvux på en minut" },
+  { id: "vagen", namn: "Vägen genom handboken" },
+  { id: "kapitel", namn: "Kapitlen" },
+  { id: "regler", namn: "Tio regler att känna till" },
+  { id: "datum", namn: "Datum att hålla koll på" },
+  { id: "ansvar", namn: "Vem som bestämmer vad" },
+  { id: "siffror", namn: `Vuxenutbildningen ${STAT_AR}` },
+  { id: "kommuner", namn: "Hitta skolan i din kommun" },
+  { id: "kallor", namn: "Källor" },
 ];
+const titel = "Studera som vuxen – handbok om komvux, sfi och CSN";
+const beskrivning = `Handbok för dig som vill plugga som vuxen: söka komvux, CSN ${CSN_NASTA}, behörighet, sfi och yrkesvux, med paragraf och källa för varje regel och alla ${ENHETER.length} skolenheter.`;
 ---
-<Layout site={SITE} titel="Komvux – vuxenutbildning i din kommun, ansökan och CSN"
-  beskrivning={`Komvux är kommunens avgiftsfria vuxenutbildning från hösten det år du fyller 20. Så söker du, CSN ${CSN_AR} (${kr(CSN_VECKA)} i veckan), sfi, yrkesvux och alla ${talText(n)} skolenheter per kommun.`}
-  jsonld={[websiteLd(SITE)]} uppdaterad={UPPDATERAD} cta={cta}>
-  <h1>Komvux – vuxenutbildning i din kommun</h1>
-  <p class="svar"><strong>Komvux</strong> (kommunal vuxenutbildning) är kommunens <strong>avgiftsfria skola för vuxna</strong>. Där kan du läsa in grundskolan, gymnasiet eller ett yrke, och lära dig svenska på sfi. Du kan börja från <strong>hösten det år du fyller 20</strong>, du söker hos <strong>kommunen där du bor</strong> och du kan få <strong>studiemedel från CSN</strong>: {kr(forraVecka)} i veckan på heltid {CSN_FORRA.ar} och {kr(CSN_VECKA)} från januari {CSN_AR}. Skolverket listar {talText(n)} skolenheter för vuxenutbildning i {KAT.kommuner.length} kommuner. Välj din kommun nedan.</p>
-  <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
+<Ram {titel} {beskrivning} {innehall}
+  jsonld={[{ "@context": "https://schema.org", "@type": "WebSite", name: SAJTNAMN, url: absolut("/"), inLanguage: "sv", description: beskrivning }]}>
+  <h1>Studera som vuxen: handbok om komvux, sfi och studiemedel</h1>
+  <div class="hb-ingress" id="kort">
+    <p><strong>Komvux</strong> är kommunens skola för vuxna. Den är avgiftsfri, du kan börja från <strong>1 juli det år du fyller 20</strong> och du söker hos <strong>kommunen där du bor</strong>. Saknar du grundskolekunskaper eller behörighet till högskolan har du rätt till en plats. Under studietiden kan du få <strong>{kronor(nu.bidrag + nu.lan)} i veckan</strong> från CSN på heltid {CSN_NU} och {kronor(nasta.bidrag + nasta.lan)} från januari {CSN_NASTA}.</p>
+  </div>
+  <p>Handboken går igenom reglerna i den ordning du behöver dem, från vad komvux är till hur du får betyget som öppnar nästa dörr. Varje regel har en källa: skollagen, förordningen om vuxenutbildning, CSN, Skolverket, Socialstyrelsen eller antagning.se. Siffrorna om skolor och elever kommer från Skolverkets register och statistik.</p>
 
-  <nav class="toc" aria-label="Innehåll">
-    <strong>Innehåll</strong>
-    <ol>
-      <li><a href="#vad">Vad är komvux?</a></li>
-      <li><a href="#ratt">Vem har rätt att läsa på komvux?</a></li>
-      <li><a href="#ansoka">Så söker du till komvux</a></li>
-      <li><a href="#csn">CSN och studiemedel {CSN_AR}</a></li>
-      <li><a href="#sfi">Sfi – svenska för invandrare</a></li>
-      <li><a href="#yrkesvux">Yrkesvux – bli undersköterska, elektriker eller kock</a></li>
-      <li><a href="#betyg">Betyg, gymnasieexamen och högskolebehörighet</a></li>
-      <li><a href="#siffror">Vuxenutbildningen i siffror</a></li>
-      <li><a href="#lan">Komvux i alla kommuner</a></li>
-    </ol>
-  </nav>
-
-  <h2 id="vad">Vad är komvux?</h2>
-  <p>Komvux är en egen skolform i skollagen. Bestämmelserna står i <strong>20 kapitlet</strong>, och varje kommun är skyldig att erbjuda utbildningen till sina invånare. Ordet vuxenutbildning används ofta om samma sak, men komvux är den del som kommunen ansvarar för. Folkhögskolor och yrkeshögskolan är andra former av utbildning för vuxna med egna regler.</p>
-  <p>Komvux har fyra delar, enligt Skolverkets Utbildningsguide:</p>
-  <ul>
-    <li><strong>Grundläggande nivå</strong> motsvarar grundskolans ämnen, till exempel svenska, engelska och matematik.</li>
-    <li><strong>Gymnasial nivå</strong> motsvarar gymnasieskolans ämnen. Här kan du läsa enstaka ämnen, en hel gymnasieexamen eller en yrkesutbildning.</li>
-    <li><strong>Sfi</strong>, svenska för invandrare, är grundläggande svenska för vuxna med ett annat modersmål.</li>
-    <li><strong>Anpassad utbildning</strong> är till för dig som har en intellektuell funktionsnedsättning eller förvärvad hjärnskada, på grundläggande och gymnasial nivå.</li>
-  </ul>
-  <p>Utbildningen är avgiftsfri. Du ska få läroböcker och andra lärverktyg utan kostnad, och det får inte kosta något att söka. Heltid motsvarar <strong>20 verksamhetspoäng i veckan</strong> enligt förordningen om vuxenutbildning, och komvux ska pågå under hela året, inte bara på terminer. Du kan läsa på plats, på distans eller kombinera, och många läser på deltid vid sidan av jobbet.</p>
-  <p>Kommunen kan undervisa själv eller köpa utbildningen av företag och studieförbund. {huvudman.kommunal ? <>Av skolenheterna i Skolverkets register drivs {talText(huvudman.kommunal)} av en kommun{huvudman.kommunalförbund ? <>, {huvudman.kommunalförbund} av ett kommunalförbund där flera kommuner samarbetar</> : null}{huvudman.region ? <> och {huvudman.region} av en region</> : null}.</> : null} {medEntreprenad > 0 && <>Vid {medEntreprenad} skolenheter i {kommunerEntreprenad} kommuner anlitar kommunen anordnare på entreprenad{vanligast.length === 3 && <>, oftast {vanligast[0][0]} ({vanligast[0][1]} kommuner), {vanligast[1][0]} ({vanligast[1][1]}) och {vanligast[2][0]} ({vanligast[2][1]})</>}.</>} Du söker ändå alltid via din kommun, oavsett vem som undervisar.</p>
-
-  <h2 id="ratt">Vem har rätt att läsa på komvux?</h2>
-  <p>Du kan börja på komvux från och med <strong>andra kalenderhalvåret det år du fyller 20</strong>. Har du slutfört ett nationellt program i gymnasieskolan kan du läsa på gymnasial nivå även om du är yngre. Du ska bo i Sverige och ha förutsättningar att klara utbildningen.</p>
-  <p>I flera fall ger skollagen dig en <strong>rätt</strong> till utbildningen. Då måste kommunen ta emot dig:</p>
-  <ul>
-    <li><strong>Grundläggande nivå</strong> om du saknar kunskaper som man normalt får i grundskolan.</li>
-    <li><strong>Grundläggande behörighet</strong> till högskolan eller yrkeshögskolan: du har rätt att läsa det som krävs på gymnasial nivå.</li>
-    <li><strong>Särskild behörighet</strong> till en viss högskoleutbildning, eller särskilda kunskaper till en yrkeshögskoleutbildning.</li>
-    <li><strong>Sfi</strong> från andra kalenderhalvåret det år du fyller 16, om du bor i Sverige och saknar grundläggande kunskaper i svenska.</li>
-  </ul>
-  <p>Vill du läsa något annat på gymnasial nivå, till exempel höja ett betyg du redan har eller gå en yrkesutbildning, konkurrerar du om platserna. Förordningen om vuxenutbildning bestämmer då ordningen: först den som vill slutföra sin individuella studieplan, sedan den som saknar gymnasieexamen, den som är eller riskerar att bli arbetslös, den som behöver utbildningen i sitt nuvarande arbete och sist den som behöver den för ett planerat yrkesval. Finns utbildningen inte i din hemkommun har du rätt att läsa den i en annan kommun. Mer om rätten, urvalet och terminerna finns i guiden <a href="/ansoka/">Ansöka till komvux</a>.</p>
-
-  <h2 id="ansoka">Så söker du till komvux</h2>
-  <ol>
-    <li><strong>Ta reda på vad du behöver läsa.</strong> Kommunens studie- och yrkesvägledare hjälper dig gratis, och kommunen ska erbjuda en inledande kartläggning och validering av det du redan kan.</li>
-    <li><strong>Sök hos kommunen där du är folkbokförd</strong>, oftast i kommunens e-tjänst för vuxenutbildning. Det gäller även om du vill läsa hos ett företag eller i en annan kommun, för då skickar hemkommunen ansökan vidare.</li>
-    <li><strong>Bifoga dina betyg</strong> från grundskolan och gymnasiet, och betyg från andra länder om du har sådana. Skriv om du behöver kurserna för behörighet, eftersom du då har rätt till dem.</li>
-    <li><strong>Vänta på beslut.</strong> Kommunen eller anordnaren beslutar om du blir antagen. Det finns ingen gemensam antagning för hela landet, så varje kommun har egna ansökningsperioder och kursstarter.</li>
-    <li><strong>Sök CSN direkt.</strong> Studiemedel betalas bara ut för högst fyra veckor bakåt från veckan då CSN får din ansökan.</li>
+  <h2 id="vagen">Vägen genom handboken</h2>
+  <ol class="hb-steg">
+    <li><strong>Förstå vad komvux erbjuder</strong>Skolformen har fem delar, från grundskolans ämnen till yrkespaket och sfi. En vecka på heltid är {POANG_VECKA} verksamhetspoäng. <a href={KAPITEL[0].href}>Läs om nivåerna och kurserna.</a></li>
+    <li><strong>Ta reda på om du har rätt till platsen</strong>Behörighetskurser och grundläggande nivå är rättigheter. Övriga gymnasiala studier fördelas efter en urvalsordning i fem steg. <a href={KAPITEL[1].href}>Så söker du.</a></li>
+    <li><strong>Räkna på försörjningen</strong>Studiemedel ges från minst halvtid, alltså 10 poäng i veckan. Saknar du gymnasieexamen kan en större del vara bidrag. <a href={KAPITEL[2].href}>Belopp och räknare.</a></li>
+    <li><strong>Sikta på rätt examen</strong>Med en yrkesexamen behöver du svenska nivå 3 och engelska nivå 2 för att bli behörig till högskolan. <a href={KAPITEL[3].href}>Behörighet och betyg.</a></li>
+    <li><strong>Lär dig svenska först om du behöver</strong>Sfi gäller från 16 år, minst 15 timmar i veckan, och rätten varar i tre år. <a href={KAPITEL[4].href}>Allt om sfi.</a></li>
+    <li><strong>Välj ett yrke</strong>Ett yrkespaket tar från {veckorFor(600)} till {veckorFor(1600)} veckor på heltid. Undersköterska kräver bevis från Socialstyrelsen. <a href={KAPITEL[5].href}>Yrkesvux och paketen.</a></li>
   </ol>
-  <p>Adress, telefon och webbplats till vuxenutbildningen i din kommun finns på kommunens sida här, till exempel <a href="/stockholm/">komvux i Stockholm</a>, <a href="/goteborg/">Göteborg</a> och <a href="/malmo/">Malmö</a>. Vill du hellre läsa hemifrån finns <a href="/distans/">komvux på distans</a> med andelen distanselever i varje kommun.</p>
 
-  <h2 id="csn">CSN och studiemedel {CSN_AR}</h2>
-  <p>På komvux kan du få <strong>studiemedel</strong> från CSN från hösten det år du fyller 20. Studiemedlet består av ett bidrag som du inte betalar tillbaka och ett lån. Du måste läsa minst halvtid, alltså 10 verksamhetspoäng i veckan.</p>
-  <div class="tabell"><table>
-    <thead><tr><th>Heltid per vecka</th><th class="num">{CSN_FORRA.ar}</th><th class="num">{CSN_AR}</th></tr></thead>
+  <h2 id="kapitel">Kapitlen</h2>
+  <ul class="hb-kapitel">{KAPITEL.map((k) => <li><a href={k.href}><b>{k.namn}</b><span>{k.kort}</span></a></li>)}</ul>
+
+  <h2 id="regler">Tio regler att känna till</h2>
+  <p>De här reglerna styr det mesta som händer från ansökan till examen. Paragrafen anger var regeln står, så att du kan läsa den själv eller hänvisa till den i kontakten med kommunen.</p>
+  <div class="hb-tabell"><table>
+    <caption>Regler med källa</caption>
+    <thead><tr><th>Regel</th><th>Källa</th></tr></thead>
     <tbody>
-      <tr><th scope="row">Bidrag</th><td class="num">{kr(CSN_FORRA.vanligt.bidrag)}</td><td class="num">{kr(CSN.vanligt.bidrag)}</td></tr>
-      <tr><th scope="row">Lån</th><td class="num">{kr(CSN_FORRA.vanligt.lan)}</td><td class="num">{kr(CSN.vanligt.lan)}</td></tr>
-      <tr><th scope="row">Totalt</th><td class="num">{kr(forraVecka)}</td><td class="num"><strong>{kr(CSN_VECKA)}</strong></td></tr>
-      <tr><th scope="row">Med högre bidrag</th><td class="num">–</td><td class="num">{kr(CSN.hogre.bidrag)} bidrag + {kr(CSN.hogre.lan)} lån</td></tr>
+      <tr><td>Komvux ska vara avgiftsfritt, och kommunen får inte ta ut någon ansökningsavgift.</td><td>Skollagen 20 kap. 7 §</td></tr>
+      <tr><td>Du kan tas emot från andra kalenderhalvåret det år du fyller 20, eller tidigare på gymnasial nivå om du har gått klart ett nationellt program.</td><td>Skollagen 20 kap. 11 och 20 §§</td></tr>
+      <tr><td>Den som saknar grundskolekunskaper har rätt till grundläggande nivå.</td><td>Skollagen 20 kap. 11 §</td></tr>
+      <tr><td>Den som läser för grundläggande eller särskild behörighet till högskola eller yrkeshögskola tas emot utan urval.</td><td>Skollagen 20 kap. 19–19 b och 23 §§</td></tr>
+      <tr><td>När platserna inte räcker går den med en pågående studieplan först, sedan den som saknar gymnasieexamen, sedan den som är arbetslös.</td><td>Förordningen 3 kap. 7 §</td></tr>
+      <tr><td>Yrkesämnen får du läsa i en annan kommun inom samverkansområdet, och hemkommunen betalar.</td><td>Skollagen 20 kap. 19 d och 21 a §§</td></tr>
+      <tr><td>Komvux ska bedrivas kontinuerligt under hela året.</td><td>Förordningen 2 kap. 25 §</td></tr>
+      <tr><td>{POANG_VECKA} verksamhetspoäng är en veckas heltidsstudier, och 800 poäng är en årsstudieplats.</td><td>Förordningen 2 kap. 2 §</td></tr>
+      <tr><td>Sfi ska kunna börja inom tre månader och omfatta minst 15 timmar i veckan i genomsnitt.</td><td>Skollagen 20 kap. 24 och 29 §§</td></tr>
+      <tr><td>Studiemedel betalas ut för högst fyra veckor bakåt från veckan då CSN får ansökan.</td><td>CSN</td></tr>
     </tbody>
   </table></div>
-  <p class="kalla">Källa: CSN, belopp för {CSN_FORRA.ar} och {CSN_AR}, lästa {fmt("2026-11-25")}. Beloppen för {CSN_AR} gäller från 1 januari {CSN_AR}.</p>
-  <ul>
-    <li><strong>Deltid:</strong> 15–19 poäng i veckan ger 75 procent av beloppet och 10–14 poäng ger hälften.</li>
-    <li><strong>Högre bidrag:</strong> samma summa, men en större del är bidrag. Det kan gälla dig som läser på grundskole- eller gymnasienivå och är minst 25 år och saknar treårigt gymnasium, eller är 20–24 år, inskriven på Arbetsförmedlingen och saknar slutbetyg.</li>
-    <li><strong>Barn:</strong> tilläggsbidraget är {kr(CSN.barnVecka["1"][1])} i veckan för ett barn på heltid {CSN_AR}.</li>
-    <li><strong>Jobba samtidigt:</strong> fribeloppet {CSN_AR} är {kr(CSN.fribeloppHalvar)} per kalenderhalvår vid 20 veckors heltidsstudier.</li>
-    <li><strong>Under 20 år:</strong> då får du studiehjälp i stället, samma som på gymnasiet.</li>
-  </ul>
-  <p>Räkna på din egen situation med <a href="/csn/">CSN-kalkylatorn för komvux</a>.</p>
+  <p>Med studiemedel kan du läsa {VECKOR.gymnasium.med} veckor på gymnasienivå om du redan har en treårig gymnasieutbildning och {VECKOR.gymnasium.utan} veckor om du inte har det. Det räcker till en hel examen på 2 400 poäng, som tar {veckorFor(2400)} veckor på heltid.</p>
 
-  <Annons plats="start-1" />
+  <h2 id="datum">Datum att hålla koll på</h2>
+  <p>Flera regler ändras de närmaste åren, och högskolans anmälningsdatum styr när en komvuxkurs behöver vara klar.</p>
+  <div class="hb-tabell"><table>
+    <caption>Kommande datum för vuxenstuderande</caption>
+    <thead><tr><th>Datum</th><th>Vad som händer</th></tr></thead>
+    <tbody>
+      <tr><td>{dag("2027-01-01")}</td><td>Nya belopp från CSN, {kronor(nasta.bidrag + nasta.lan)} i veckan på heltid. Nya sfi-kurser med nio kurser i tre studievägar för utbildning som börjar från detta datum.</td></tr>
+      <tr><td>{dag(ANMALAN[0].oppnar)}</td><td>Anmälan till högskolan inför {ANMALAN[0].termin.toLowerCase()} öppnar.</td></tr>
+      <tr><td>{dag(ANMALAN[0].sista)}</td><td>Sista anmälningsdag till högskolan inför hösten.</td></tr>
+      <tr><td>{dag(ANMALAN[0].komplettering)}</td><td>Sista dag att komplettera, alltså sista chansen för ett nytt komvuxbetyg att räknas inför hösten.</td></tr>
+      <tr><td>{dag("2028-07-01")}</td><td>Ändrade regler om komvuxarbete och yrkesprov i skollagen träder i kraft.</td></tr>
+      <tr><td>{dag("2030-06-30")}</td><td>Sista dag att läsa klart kurser och yrkespaket med kursbetyg, och sista dag för prövning enligt de äldre reglerna.</td></tr>
+      <tr><td>{dag("2031-01-01")}</td><td>Betygsskalan 1–10 införs enligt beslutad lagändring.</td></tr>
+      <tr><td>{dag("2033-06-30")}</td><td>Övergångsregeln upphör för undersköterskor som var tillsvidareanställda 1 juli 2023 utan bevis från Socialstyrelsen.</td></tr>
+    </tbody>
+  </table></div>
 
-  <h2 id="sfi">Sfi – svenska för invandrare</h2>
-  <p>Sfi ger dig grundläggande kunskaper i svenska. Kurserna är ordnade i tre <strong>studievägar</strong> efter hur mycket du har studerat tidigare: studieväg 1 har kurserna 1A–1D, studieväg 2 har 2B–2D och studieväg 3 har 3C–3D. D är högsta nivån. För kurser som börjar efter 31 december 2026 gäller Skolverkets nya kursplaner. Rätten till sfi gäller i tre år från att du togs emot första gången, och undervisningen ska i genomsnitt vara minst 15 timmar i veckan om du inte själv vill ha färre.</p>
-  {sf && <p>{tal(sf.elever, 0)} personer läste sfi {sf.ar}. Av de kurser som avslutades eller avbröts blev {tal(sf.andel_godkanda_av_avslutade_eller_avbrutna)} % godkända, och {tal(sf.andel_distans)} % av eleverna läste på distans. {medSfi} av skolenheterna i registret har sfi, och {antal("sfi")} av dem har bara sfi. Resultaten för varje kommun finns i <a href="/sfi/">guiden om sfi</a>.</p>}
+  <h2 id="ansvar">Vem som bestämmer vad</h2>
+  <p>Den som vill börja plugga som vuxen har kontakt med flera aktörer. Det sparar tid att veta vem som fattar vilket beslut:</p>
+  <div class="hb-tabell"><table>
+    <caption>Aktörerna och deras ansvar</caption>
+    <thead><tr><th>Aktör</th><th>Ansvarar för</th></tr></thead>
+    <tbody>
+      <tr><td>Hemkommunen</td><td>Tar emot ansökan, erbjuder kartläggning och vägledning, ansvarar för din individuella studieplan och betalar när du läser i en annan kommun med rätt till det.</td></tr>
+      <tr><td>Anordnande huvudman</td><td>Beslutar om du tas emot till utbildningen, undervisar och sätter betyg. Det kan vara kommunen själv eller en annan huvudman.</td></tr>
+      <tr><td>CSN</td><td>Beslutar om studiemedel, högre bidraget och tilläggsbidrag, och om studiehjälp för den som är under 20.</td></tr>
+      <tr><td>Skolverket</td><td>Tar fram kursplaner och yrkespaket, fördelar statsbidraget till regionalt yrkesvux och för registret över skolenheter.</td></tr>
+      <tr><td>Socialstyrelsen</td><td>Utfärdar bevis om rätt att använda titeln undersköterska.</td></tr>
+      <tr><td>UHR och antagning.se</td><td>Prövar behörighet och placerar betyg i urvalsgrupper när du söker till högskolan.</td></tr>
+    </tbody>
+  </table></div>
 
-  <h2 id="yrkesvux">Yrkesvux – bli undersköterska, elektriker eller kock</h2>
-  <p>Yrkesvux är yrkesutbildning på gymnasial nivå inom komvux, oftast som ett <strong>yrkespaket</strong> med praktik på en arbetsplats. Skolverket tar fram paketen, och sedan 1 juli 2025 bygger de på ämnen enligt reformen Gy25. Yrkespaketet för undersköterska är 1 500 gymnasiepoäng, ungefär 75 veckor på heltid. Barnskötare och service- och installationselektriker är 1 400 poäng och kock 1 200 poäng. Sedan 1 juli 2023 är undersköterska en skyddad yrkestitel som kräver bevis från Socialstyrelsen.</p>
-  <p>Många kommuner erbjuder yrkesutbildning tillsammans inom <strong>regionalt yrkesvux</strong>, med statsbidrag från Skolverket. För yrkesämnen har du rätt att läsa i en annan kommun inom samma samverkansområde, även om din kommun har utbildningen. Har du redan jobbat i yrket kan validering korta tiden. Se alla paket i <a href="/yrkesvux/">guiden om yrkesvux</a> och <a href="/underskoterska/">undersköterska på komvux</a>.</p>
+  <h2 id="siffror">Vuxenutbildningen {STAT_AR}</h2>
+  <p>Enligt Skolverkets jämförelsetal läste {tal(kv.elever_gymnasial, 0)} personer på gymnasial nivå och {tal(kv.elever_grundlaggande, 0)} på grundläggande nivå {STAT_AR}. I sfi fanns {tal(sf.elever, 0)} elever{sf.elever > kv.elever_grundlaggande ? ", alltså fler än på grundläggande nivå" : ""}.</p>
+  <div class="hb-tabell"><table>
+    <caption>Riket {STAT_AR}</caption>
+    <thead><tr><th>Mått</th><th class="hb-tal">Värde</th></tr></thead>
+    <tbody>
+      <tr><td>Kvinnor bland eleverna på gymnasial nivå</td><td class="hb-tal">{procent(kv.andel_kvinnor_gymnasial)}</td></tr>
+      <tr><td>Läste på distans, gymnasial nivå</td><td class="hb-tal">{procent(kv.andel_distans_gymnasial)}</td></tr>
+      <tr><td>Läste på distans, grundläggande nivå</td><td class="hb-tal">{procent(kv.andel_distans_grundlaggande)}</td></tr>
+      <tr><td>Hos en annan anordnare än kommunen, gymnasial nivå</td><td class="hb-tal">{procent(kv.andel_annan_anordnare_gymnasial)}</td></tr>
+      <tr><td>Kom från en annan kommun, gymnasial nivå</td><td class="hb-tal">{procent(kv.andel_fran_annan_kommun_gymnasial)}</td></tr>
+      <tr><td>Godkända sfi-kurser av avslutade eller avbrutna</td><td class="hb-tal">{procent(sf.andel_godkanda_av_avslutade_eller_avbrutna)}</td></tr>
+      <tr><td>Kvinnor bland sfi-eleverna</td><td class="hb-tal">{procent(sf.andel_kvinnor)}</td></tr>
+    </tbody>
+  </table></div>
+  <p>Skolverkets register har {ENHETER.length} skolenheter för vuxenutbildning. Fördelat på huvudman är det {huvudman.map(([t, n], i) => <>{i > 0 && (i === huvudman.length - 1 ? " och " : ", ")}{n} med {HUVUDMAN[t] ?? t}</>)}. Vid {medEntreprenad} enheter har kommunen avtal med andra anordnare som undervisar på entreprenad. {utan} kommuner saknar en egen enhet i registret.</p>
+  <div class="hb-tabell"><table>
+    <caption>Flest elever på gymnasial nivå {STAT_AR}</caption>
+    <thead><tr><th>Kommun</th><th class="hb-tal">Gymnasial nivå</th><th class="hb-tal">Grundläggande</th><th class="hb-tal">Skolenheter</th></tr></thead>
+    <tbody>{storst.map((k) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="hb-tal">{tal(k.komvux.elever_gymnasial, 0)}</td><td class="hb-tal">{tal(k.komvux.elever_grundlaggande, 0)}</td><td class="hb-tal">{k.enheter.length}</td></tr>)}</tbody>
+  </table></div>
+  <p class="hb-kalla">Källa: Skolverkets kommunala jämförelsetal {STAT_AR} och Skolenhetsregistret, hämtade {dag(DATA_HAMTAD)}.</p>
 
-  <h2 id="betyg">Betyg, gymnasieexamen och högskolebehörighet</h2>
-  <p>Sedan 1 juli 2025 får du <strong>ämnesbetyg</strong> på komvux i stället för kursbetyg. Betyg du redan har gäller fortfarande, och prövning i det gamla kurssystemet kan göras till och med 30 juni 2030. För <strong>grundläggande behörighet</strong> till högskolan behöver du en examen från komvux: en högskoleförberedande examen, eller en yrkesexamen med godkänt i svenska 2 och 3 (eller svenska som andraspråk) och engelska 6. Saknar du en särskild behörighet, till exempel en högre nivå i matematik, kan du läsa just den.</p>
-  <p>Sista anmälningsdag till högskolan är 15 april inför hösten och 15 oktober inför våren. Kompletterar du på komvux för att bli behörig prövas du i regel i urvalsgruppen BII, kompletteringsgruppen. Undantaget är dig med svensk yrkesexamen eller utländska betyg som kompletterar för grundläggande behörighet: då räknas kompletteringarna i BI. Läs mer i guiderna om <a href="/hogskolebehorighet/">högskolebehörighet via komvux</a> och <a href="/meritvarde/">meritvärde</a>, eller jämför med att gå på folkhögskola i <a href="/komvux-eller-folkhogskola/">komvux eller folkhögskola</a>.</p>
+  <h2 id="kommuner">Hitta skolan i din kommun</h2>
+  <p>Kommunlistan visar varje skolenhet med adress, telefon och vilka nivåer den har, sorterat efter län. Välj ditt län:</p>
+  <ul>{LAN.map((l) => <li><a href={`/kommunerna/#${l.slug}`}>{l.namn}</a> – {l.kommuner.length} kommuner, {l.kommuner.reduce((a, k) => a + k.enheter.length, 0)} skolenheter</li>)}</ul>
+  {KOMMUNSIDOR.length > 0 && <p>Egen sida med jämförelse och grannkommuner: {KOMMUNSIDOR.map((k, i) => <>{i > 0 && ", "}<a href={k.href}>komvux i {k.namn}</a></>)}.</p>}
+  <p>Vill du hellre utgå från var du är just nu kan knappen längst ned leta upp den skolenhet som ligger närmast. Den använder din position bara i webbläsaren.</p>
 
-  {kv && sf && <>
-    <h2 id="siffror">Vuxenutbildningen i siffror</h2>
-    <p>{kv.ar} läste {tal(kv.elever_gymnasial, 0)} elever på gymnasial nivå och {tal(kv.elever_grundlaggande, 0)} på grundläggande nivå. På gymnasial nivå var {tal(kv.andel_kvinnor_gymnasial)} % kvinnor och {tal(kv.andel_distans_gymnasial)} % läste på distans.</p>
-    <div class="tabell"><table>
-      <thead><tr><th>Hela riket ({kv.ar})</th><th class="num">Värde</th></tr></thead>
-      <tbody>
-        <tr><td>Elever på gymnasial nivå</td><td class="num">{tal(kv.elever_gymnasial, 0)}</td></tr>
-        <tr><td>Elever på grundläggande nivå</td><td class="num">{tal(kv.elever_grundlaggande, 0)}</td></tr>
-        <tr><td>Elever i sfi</td><td class="num">{tal(sf.elever, 0)}</td></tr>
-        <tr><td>Distansstudier, gymnasial nivå</td><td class="num">{tal(kv.andel_distans_gymnasial)} %</td></tr>
-        <tr><td>Gymnasial nivå hos annan anordnare än kommunen</td><td class="num">{tal(kv.andel_annan_anordnare_gymnasial)} %</td></tr>
-        <tr><td>Gymnasial nivå, elever från annan kommun</td><td class="num">{tal(kv.andel_fran_annan_kommun_gymnasial)} %</td></tr>
-        <tr><td>Godkända sfi-kurser</td><td class="num">{tal(sf.andel_godkanda_av_avslutade_eller_avbrutna)} %</td></tr>
-      </tbody>
-    </table></div>
-    <h3>Kommunerna med flest komvuxelever</h3>
-    <div class="tabell"><table>
-      <thead><tr><th>Kommun</th><th class="num">Gymnasial nivå</th><th class="num">Grundläggande</th><th class="num">Distans, gymn.</th><th class="num">Skolenheter</th></tr></thead>
-      <tbody>{storst.map((x) => <tr><td><a href={x.k.href}>Komvux {x.k.namn}</a></td><td class="num">{tal(x.s.komvux.elever_gymnasial, 0)}</td><td class="num">{tal(x.s.komvux.elever_grundlaggande, 0)}</td><td class="num">{tal(x.s.komvux.andel_distans_gymnasial)} %</td><td class="num">{x.k.enheter.length}</td></tr>)}</tbody>
-    </table></div>
-    <p class="kalla">Källa: Skolverket, kommunala jämförelsetal {kv.ar}, och Skolenhetsregistret ({medGymn} skolenheter har gymnasial nivå{utanEnhet > 0 ? `, ${utanEnhet} kommuner saknar egen skolenhet i registret` : ""}).</p>
-  </>}
-
-  <h2 id="guider">Guider om komvux</h2>
-  <div class="kort">{GUIDER.map((g) => <a href={g.href}><strong>{g.namn}</strong><small>{g.text}</small></a>)}</div>
-
-  <Annons plats="start-2" />
-
-  <h2 id="lan">Komvux i alla kommuner</h2>
-  <p>Varje kommunsida visar skolenheterna med adress och telefon, vilka anordnare kommunen anlitar och hur kommunen står sig mot riket.</p>
-  {KAT.lan.map((l) => (
-    <>
-      <h3 id={`lan-${l.slug}`}>{l.namn} <small>({l.antal} skolenheter)</small></h3>
-      <ul class="kolumner">{l.kommuner.map((k) => <li><a href={k.href}>{k.namn}</a> ({k.enheter.length})</li>)}</ul>
-    </>
-  ))}
-
-  <section class="kallor">
-    <h2>Källor</h2>
-    <ul>{KALLOR.map((k) => <li><a href={k.url} rel="noopener">{k.namn}</a>{k.text && <> – {k.text}</>}{k.datum && <> (hämtad {fmt(k.datum)})</>}</li>)}</ul>
-    <p class="kalla">Skolenheterna kommer från Skolverkets Skolenhetsregister och statistiken från Skolverkets kommunala jämförelsetal. Hur sajten arbetar står på <a href="/om/">Om komvux.nu</a>.</p>
-  </section>
-</Layout>
+  <Kallor poster={[
+    { k: "skollagen", om: "avgiftsfrihet, ålder, rätt till plats, annan kommun och sfi" },
+    { k: "forordningen", om: "urvalsordning, verksamhetspoäng och utbildning året runt" },
+    { k: "csnStudiemedel", om: `veckobelopp ${CSN_NU} och ${CSN_NASTA} och regeln om fyra veckor bakåt` },
+    { k: "csnVeckor", om: "veckor på gymnasienivå" },
+    { k: "behorighetGy25", om: "kraven för behörighet med yrkesexamen" },
+    { k: "viktigaDatum", om: "anmälningsdatum till högskolan 2027" },
+    { k: "provning", om: "kursbetyg och prövning enligt äldre regler till 30 juni 2030" },
+    { k: "sfi2027", om: "nya sfi-kurser från 1 januari 2027" },
+    { k: "urvalUhr", om: "urvalsgrupper" },
+    { k: "sfiRatt", om: "treårsregeln för sfi" },
+    { k: "yrkespaket", om: "yrkespaketens omfattning" },
+    { k: "ssTitel", om: "undersköterska som skyddad titel och övergångsregeln till 2033" },
+    { k: "regionaltYrkesvux", om: "Skolverkets statsbidrag för regionalt yrkesvux" },
+    { k: "jamforelsetal", om: `rikets siffror ${STAT_AR}`, last: DATA_HAMTAD },
+    { k: "register", om: "skolenheter, huvudmän och avtal", last: DATA_HAMTAD },
+  ]} />
+</Ram>

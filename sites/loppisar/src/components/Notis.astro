@@ -1,0 +1,34 @@
+---
+// En butik som tidningsnotis: namn, adress, veckans tidtabell, kontakt och var uppgiften kommer från.
+import { DAGAR, telLank } from "@natverk/core/katalog.js";
+import { KORTDAG, dagCell } from "../urval.js";
+import { datumText } from "../data.js";
+const { e, niva = "h3", visaKedja = false } = Astro.props;
+const Rubrik = niva;
+const adress = [e.gatuadress, [e.postnummer, e.ort].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+const markor = [
+  visaKedja && e.kedjaInfo ? e.kedjaInfo.namn : null,
+  e.organisation && e.organisation !== e.kedja ? e.organisation.replace(/ \(f\.d\. .*\)$/, "") : null,
+  !e.kedjaInfo && e.valgorenhet ? "Välgörenhet" : null,
+  e.stadsdel && e.stadsdel !== e.ort ? e.stadsdel : null,
+].filter(Boolean);
+---
+<article class="notis" id={e.id}>
+  <Rubrik>{e.namn}</Rubrik>
+  {markor.length > 0 && <p class="markor">{markor.join(" · ")}</p>}
+  <p class="adressrad">{adress || "Gatuadress saknas i källan"}</p>
+  {e.tider ? (
+    <table class="tidtabell">
+      <thead><tr>{DAGAR.map((d) => <th scope="col">{KORTDAG[d]}</th>)}</tr></thead>
+      <tbody><tr>{DAGAR.map((d) => { const c = dagCell(e.oppettider[d]); return <td class={c === "stängt" ? "stangt" : undefined}>{c}</td>; })}</tr></tbody>
+    </table>
+  ) : <p class="egen-tid">Öppettider saknas i källan</p>}
+  {e.friTid && <div class="egen-tid"><div class="etikett">Butikens egen formulering</div><div>”{e.friTid}”</div></div>}
+  <ul class="kontaktrad">
+    {e.telefon && <li><a href={telLank(e.telefon)}>{e.telefon}</a></li>}
+    {e.egenWebb && <li><a href={e.egenWebb} rel="noopener">Butikens sida</a></li>}
+    {e.mobler === true && <li>Tar emot möbler</li>}
+    {e.mobler === false && <li>Tar inte emot möbler</li>}
+  </ul>
+  {e.kalla && <p class="ursprung">Källa: {e.kalla.url ? <a href={e.kalla.url} rel="noopener">{e.kalla.namn}</a> : e.kalla.namn}{e.kalla.hamtad ? `, hämtad ${datumText(e.kalla.hamtad)}` : ""}</p>}
+</article>

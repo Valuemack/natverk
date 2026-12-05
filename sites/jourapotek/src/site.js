@@ -22,7 +22,7 @@ export const SITE = {
   tema: "jour",
   tagline: "Apotek med öppet sent, söndag och helgdag",
   tjanstText: "Oberoende apoteksguide · Uppdateras varje natt",
-  kallor: ["Läkemedelsverket (register över öppenvårdsapotek)", "Apotekskedjornas apotekssök och avvikande öppettider", "apoteken.nu"],
+  kallor: ["Läkemedelsverket (register över öppenvårdsapotek)", "Apotekskedjornas apotekssök och avvikande öppettider"],
   namn: "Jourapotek",
   visningsnamn: "jourapotek.se",
   url: "https://jourapotek.se",
@@ -101,7 +101,6 @@ export const APOTEK = KAT.enheter.map((e) => {
     oppettider: e.oppettider, iv, stanger, oppnar, harTider, dygnet,
     sjukhus: SJUKHUS.test(`${e.namn} ${e.gatuadress ?? ""}`),
     avvikande: avvikandePerDatum(e),
-    lank: `${APOTEKEN_URL}${e.href}`,
   };
 });
 export const MED_TIDER = APOTEK.filter((a) => a.harTider);
@@ -232,7 +231,7 @@ export function helgStatus(datumIso, urval = MED_TIDER) {
 
 // ---------- Kompakt data för klientskript (/data/tider.json) ----------
 export const tiderJson = () => JSON.stringify(MED_TIDER.filter((a) => a.lat != null).map((a) => ({
-  n: a.namn, k: a.kommun, s: a.kommunSlug, a: a.adress, la: +a.lat.toFixed(5), lo: +a.lon.toFixed(5), t: a.oppettider, u: a.lank,
+  n: a.namn, k: a.kommun, s: a.kommunSlug, a: a.adress, la: +a.lat.toFixed(5), lo: +a.lon.toFixed(5), t: a.oppettider,
 })));
 
 export { DAGAR, dagText, tolkaIntervall };

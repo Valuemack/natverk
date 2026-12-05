@@ -1,0 +1,132 @@
+---
+// Kapitel: sfi. Regler: skollagen 20 kap. 24, 29, 31–33 c §§, Skolverket (rätt till sfi, ny sfi 2027).
+// Data: Skolverkets jämförelsetal för sfi per kommun och Skolenhetsregistret.
+import Ram from "../../komponenter/Ram.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import { KOMMUNER, LAN, ENHETER, RIKET, STAT_AR, DATA_HAMTAD, tal, procent, dag, absolut } from "../../grund.js";
+import { KONTROLLERAD, SFI_2027, POANG_VECKA, veckorFor } from "../../fakta.js";
+
+const sf = RIKET.sfi;
+const medSfi = ENHETER.filter((e) => e.nivaer.includes("sfi"));
+const baraSfi = medSfi.filter((e) => e.nivaer.length === 1).length;
+const kommunerMedSfiEnhet = new Set(medSfi.map((e) => e.kommunkod)).size;
+const medStat = KOMMUNER.filter((k) => k.sfi?.andel_godkanda_av_avslutade_eller_avbrutna != null);
+const storre = medStat.filter((k) => k.sfi.elever >= 500);
+const hogst = [...storre].sort((a, b) => b.sfi.andel_godkanda_av_avslutade_eller_avbrutna - a.sfi.andel_godkanda_av_avslutade_eller_avbrutna).slice(0, 10);
+const lagst = [...storre].sort((a, b) => a.sfi.andel_godkanda_av_avslutade_eller_avbrutna - b.sfi.andel_godkanda_av_avslutade_eller_avbrutna).slice(0, 10);
+const over = medStat.filter((k) => k.sfi.andel_godkanda_av_avslutade_eller_avbrutna > sf.andel_godkanda_av_avslutade_eller_avbrutna).length;
+
+const innehall = [
+  { id: "kort", namn: "Det korta svaret" },
+  { id: "ratt", namn: "Vem som har rätt till sfi" },
+  { id: "tid", namn: "Start, timmar och tre år" },
+  { id: "kurser", namn: "Kurser och studievägar" },
+  { id: "2027", namn: "Ny sfi från januari 2027" },
+  { id: "riket", namn: "Sfi i siffror" },
+  { id: "jamfor", namn: "Högst och lägst andel godkända" },
+  { id: "kommuner", namn: "Sfi i varje kommun" },
+  { id: "kallor", namn: "Källor" },
+];
+const smulor = [{ namn: "Start", href: "/" }, { namn: "Sfi", href: "/handbok/sfi/" }];
+const titel = "Sfi – rätt till svenska, kurser 2027 och resultat per kommun";
+const beskrivning = `Sfi är gratis svenskundervisning för vuxna från 16 år. Rätten gäller i tre år, minst 15 timmar i veckan. Nya kurser från 2027 och resultat ${STAT_AR} i varje kommun.`;
+---
+<Ram {titel} {beskrivning} {smulor} {innehall} kapitel="Kapitel 5 · Svenska" uppdaterad={KONTROLLERAD}
+  genvag={{ text: `${medSfi.length} skolenheter har sfi enligt Skolverket`, knapp: "Sfi nära mig", lista: "/narmaste-sfi.json" }}
+  jsonld={[{ "@context": "https://schema.org", "@type": "Article", headline: titel, description: beskrivning, dateModified: KONTROLLERAD, inLanguage: "sv", mainEntityOfPage: absolut("/handbok/sfi/") }]}>
+  <h1>Sfi – kommunal vuxenutbildning i svenska för invandrare</h1>
+  <p class="hb-ingress" id="kort">Sfi är kommunens avgiftsfria grundutbildning i svenska. Du har rätt till den från <strong>andra kalenderhalvåret det år du fyller 16</strong> om du bor i Sverige och saknar grundläggande kunskaper i svenska. Undervisningen ska vara <strong>minst 15 timmar i veckan</strong> i genomsnitt, och sedan 1 januari 2026 gäller rätten i <strong>tre år</strong> från att du först togs emot. Du söker hos kommunen där du bor.</p>
+
+  <h2 id="ratt">Vem som har rätt till sfi</h2>
+  <p>Skollagen ger rätt till sfi den som uppfyller tre villkor (20 kap. 31 §):</p>
+  <ul>
+    <li>du har nått andra kalenderhalvåret det år du fyller 16, alltså från 1 juli det året,</li>
+    <li>du är bosatt i Sverige,</li>
+    <li>du saknar sådana grundläggande kunskaper i svenska som utbildningen ger.</li>
+  </ul>
+  <p>Vissa finska medborgare som arbetar i Sverige men bor i grannlandet har också rätt. Den som har kunskaper i danska eller norska har däremot inte rätt till sfi (20 kap. 32 §). När du tas emot bedömer kommunen dina kunskaper för att placera dig rätt (20 kap. 33 a §).</p>
+  <p>Hemkommunen ansvarar för att erbjuda sfi. Vill du läsa i en annan kommun krävs särskilda skäl (20 kap. 31 b §). Läromedel och lärverktyg på sfi är gratis, men eleven kan få stå för enstaka egna lärverktyg (20 kap. 7 b §).</p>
+
+  <h2 id="tid">Start, timmar och tre år</h2>
+  <div class="hb-regel">
+    <p class="hb-regel-rubrik">Tre tidsregler i skollagen</p>
+    <ol>
+      <li><strong>Start inom tre månader.</strong> Om det inte finns särskilda skäl ska du kunna börja inom tre månader. För nyanlända som deltar i etableringsinsatser ska kommunen verka för att utbildningen börjar inom en månad (20 kap. 29 §).</li>
+      <li><strong>Minst 15 timmar i veckan.</strong> Undervisningen ska i genomsnitt vara minst 15 timmar i veckan, räknat över fyra veckor. Den får bli mindre om du själv begär det, till exempel för att du arbetar (20 kap. 24 §).</li>
+      <li><strong>Tre år.</strong> Rätten gäller i tre år från den dag du först togs emot. Huvudmannen kan förlänga med högst sex månader åt gången, sammanlagt högst tre år extra (20 kap. 31 a §). Regeln gäller från 1 januari 2026.</li>
+    </ol>
+  </div>
+  <p>Treårsgränsen gör det viktigt att börja när du faktiskt kan läsa. Har du ett jobb på heltid kan det vara bättre att begära färre timmar än att avbryta, eftersom tiden räknas från första mottagandet.</p>
+  <p>Skollagen har också en sammanhållen utbildning för vissa nyanlända där sfi kombineras med annat. Den ska omfatta minst 23 timmar i veckan (20 kap. 33 c §).</p>
+
+  <h2 id="kurser">Kurser och studievägar</h2>
+  <p>Sfi är uppdelad i kurser och <strong>studievägar</strong>. Vilken studieväg du hamnar på beror på hur mycket du har studerat tidigare, inte på vilket språk du talar. I den kursplan som gäller för kurser som börjat före 1 januari 2027 finns fyra kurser, A, B, C och D, och tre studievägar:</p>
+  <div class="hb-tabell"><table>
+    <caption>Kurser som börjat före 1 januari 2027</caption>
+    <thead><tr><th>Studieväg</th><th>För vem (förenklat)</th><th>Kurser</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Kort eller ingen skolbakgrund</td><td>A, B, C, D</td></tr>
+      <tr><td>2</td><td>Några års skolgång</td><td>B, C, D</td></tr>
+      <tr><td>3</td><td>Lång studievana</td><td>C, D</td></tr>
+    </tbody>
+  </table></div>
+  <p>D är den högsta kursen i alla tre studievägarna.</p>
+
+  <h2 id="2027">Ny sfi från 1 januari 2027</h2>
+  <p>Skolverket har beslutat om nya kursplaner (SKOLFS 2026:67), och förordningsändringen (SFS 2026:315) gäller utbildning som påbörjas efter 31 december 2026. Det här ändras:</p>
+  <ul>
+    <li><strong>Nio kurser i stället för fyra.</strong> Varje studieväg får egna kurser med studievägens siffra i namnet.</li>
+    <li><strong>Två nya kurser utanför studievägarna:</strong> grundläggande läs- och skrivinlärning samt latinisering, för den som behöver lära sig det latinska alfabetet.</li>
+    <li><strong>Betyg G eller IG</strong> på alla kurser, även på läs- och skrivkurserna, vilket är nytt.</li>
+    <li><strong>Verksamhetspoäng</strong> anger hur stor varje kurs är, och kurserna får delas upp i delkurser.</li>
+  </ul>
+  <div class="hb-tabell"><table>
+    <caption>Kurser från 1 januari 2027</caption>
+    <thead><tr><th>Studieväg</th><th>Kurser</th><th>Sista kursen</th><th class="hb-tal">Poäng i sista kursen</th><th class="hb-tal">Veckor på heltid</th></tr></thead>
+    <tbody>{SFI_2027.map((v) => <tr><td>{v.vag}</td><td>{v.kurser.join(", ")}</td><td>{v.slut.kurs}</td><td class="hb-tal">{v.slut.poang}</td><td class="hb-tal">{veckorFor(v.slut.poang)}</td></tr>)}</tbody>
+  </table></div>
+  <p>Veckorna i tabellen bygger på att {POANG_VECKA} verksamhetspoäng motsvarar en veckas heltidsstudier. De visar bara hur stor sista kursen är på pappret. Hur lång tid det tar för dig beror på var du börjar och hur många timmar du läser.</p>
+  <p>Har du börjat en kurs före årsskiftet läser du klart den enligt den gamla kursplanen.</p>
+
+  <h2 id="riket">Sfi i siffror</h2>
+  <p>{STAT_AR} läste {tal(sf.elever, 0)} personer sfi i Sverige, och {procent(sf.andel_kvinnor)} av dem var kvinnor. Eleverna stod för {tal(sf.kursdeltagare, 0)} kursdeltaganden. Av de kurser som avslutades eller avbröts under året blev {procent(sf.andel_godkanda_av_avslutade_eller_avbrutna)} godkända och {procent(sf.andel_avbrutna)} avbrutna. {procent(sf.andel_distans)} läste på distans och {procent(sf.andel_annan_anordnare)} hos en annan anordnare än kommunen.</p>
+  <p>I Skolverkets register har {medSfi.length} skolenheter i {kommunerMedSfiEnhet} kommuner sfi, och {baraSfi} av dem har ingen annan del av komvux. {over} av de {medStat.length} kommuner som redovisar resultat hade en högre andel godkända än riket.</p>
+  <p class="hb-not">Andelen godkända räknas på kurser som avslutades eller avbröts. En hög andel avbrutna kan bero på att elever fått jobb, flyttat eller bytt kurs, inte bara på undervisningen. Jämför därför kommuner med likartad storlek, och titta på flera år om du kan.</p>
+
+  <h2 id="jamfor">Högst och lägst andel godkända</h2>
+  <p>Jämförelsen gäller kommuner med minst 500 sfi-elever {STAT_AR}, där andelarna är stabilare.</p>
+  <div class="hb-tabell"><table>
+    <caption>Högst andel godkända</caption>
+    <thead><tr><th>Kommun</th><th class="hb-tal">Godkända</th><th class="hb-tal">Avbrutna</th><th class="hb-tal">Elever</th></tr></thead>
+    <tbody>{hogst.map((k) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="hb-tal">{procent(k.sfi.andel_godkanda_av_avslutade_eller_avbrutna)}</td><td class="hb-tal">{procent(k.sfi.andel_avbrutna)}</td><td class="hb-tal">{tal(k.sfi.elever, 0)}</td></tr>)}</tbody>
+  </table></div>
+  <div class="hb-tabell"><table>
+    <caption>Lägst andel godkända</caption>
+    <thead><tr><th>Kommun</th><th class="hb-tal">Godkända</th><th class="hb-tal">Avbrutna</th><th class="hb-tal">Elever</th></tr></thead>
+    <tbody>{lagst.map((k) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="hb-tal">{procent(k.sfi.andel_godkanda_av_avslutade_eller_avbrutna)}</td><td class="hb-tal">{procent(k.sfi.andel_avbrutna)}</td><td class="hb-tal">{tal(k.sfi.elever, 0)}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="kommuner">Sfi i varje kommun</h2>
+  <p>Tabellerna visar alla kommuner som Skolverket redovisar sfi-statistik för, län för län. Kommuner utan redovisade värden i underlaget är inte med. Länken leder till kommunens skolenheter.</p>
+  {LAN.map((l) => {
+    const rader = l.kommuner.filter((k) => k.sfi?.elever != null);
+    return rader.length > 0 && (
+      <div class="hb-tabell"><table>
+        <caption>{l.namn}</caption>
+        <thead><tr><th>Kommun</th><th class="hb-tal">Elever</th><th class="hb-tal">Godkända</th><th class="hb-tal">Avbrutna</th><th class="hb-tal">Distans</th><th class="hb-tal">Annan anordnare</th></tr></thead>
+        <tbody>{rader.map((k) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="hb-tal">{tal(k.sfi.elever, 0)}</td><td class="hb-tal">{procent(k.sfi.andel_godkanda_av_avslutade_eller_avbrutna)}</td><td class="hb-tal">{procent(k.sfi.andel_avbrutna)}</td><td class="hb-tal">{procent(k.sfi.andel_distans)}</td><td class="hb-tal">{procent(k.sfi.andel_annan_anordnare)}</td></tr>)}</tbody>
+      </table></div>
+    );
+  })}
+  <p class="hb-kalla">Källa: Skolverkets kommunala jämförelsetal för sfi {STAT_AR}, hämtade {dag(DATA_HAMTAD)}. Riket: {procent(sf.andel_godkanda_av_avslutade_eller_avbrutna)} godkända, {procent(sf.andel_avbrutna)} avbrutna.</p>
+
+  <Kallor poster={[
+    { k: "skollagen", om: "rätt till sfi (31–32 §§), start inom tre månader (29 §), 15 timmar (24 §), tre år (31 a §), annan kommun (31 b §), läromedel (7 b §), 23 timmar (33 c §)" },
+    { k: "sfiRatt", om: "treårsgränsen från 1 januari 2026 och förlängning" },
+    { k: "sfiStyrdokument", om: "kurserna A–D och studievägarna 1–3 i nuvarande kursplan" },
+    { k: "sfi2027", om: "nio kurser, nya läs- och skrivkurser, betyg och verksamhetspoäng från 2027" },
+    { k: "regelandringar", om: "förordningsändringen SFS 2026:315 för utbildning som påbörjas efter 31 december 2026" },
+    { k: "jamforelsetal", om: `sfi-elever, godkända, avbrutna, distans och anordnare per kommun ${STAT_AR}`, last: "2026-11-19" },
+    { k: "register", om: "skolenheter med sfi", last: "2026-11-19" },
+  ]} />
+</Ram>

@@ -1,0 +1,126 @@
+---
+// E85, HVO100 och fordonsgas: listpris per kedja, pris per kilowattimme mot bensin och diesel, och var de säljs.
+import Ram from "../../komponenter/Ram.astro";
+import Matare from "../../komponenter/Matare.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import { LP_DAG, KEDJOR_LP, snitt, spann, fore, kedjans, tal, kr, tecken, pct, dag, dagKort, heltal } from "../../data/priser.js";
+import { ENERGI } from "../../data/fakta.js";
+import { LAN, TOTALT, STATIONER, KEDJOR, raknaPer, ANTAL_KOMMUNER } from "../../data/stationer.js";
+import { andrats, klass, och, kedjorna } from "../../data/ord.js";
+
+const TRE = [
+  { k: "e85", namn: "Etanol E85", st: "e85", enhet: "kr/l", jmf: "bensin95", jmfNamn: "bensin 95" },
+  { k: "hvo100", namn: "HVO100", st: "hvo", enhet: "kr/l", jmf: "diesel", jmfNamn: "diesel" },
+  { k: "biogas", namn: "Fordonsgas", st: "gas", enhet: "kr/kg", jmf: "bensin95", jmfNamn: "bensin 95" },
+];
+const perKwh = (k) => (snitt(k) != null && ENERGI[k] ? snitt(k) / ENERGI[k] : null);
+const rutor = TRE.filter((t) => snitt(t.k) != null).flatMap((t) => {
+  const f = fore(t.k);
+  return [{ etikett: t.namn, varde: tal(snitt(t.k)), enhet: t.enhet, not: f ? `<span class="${klass(f.andring)}">${tecken(f.andring)}</span> mot ${dagKort(f.datum)}` : "snitt av kedjorna" },
+    { etikett: `${t.namn} per kWh`, varde: tal(perKwh(t.k)), enhet: "kr", not: `${t.jmfNamn}: ${tal(perKwh(t.jmf))} kr` }];
+});
+
+const kwhRader = ["bensin95", "diesel", "e85", "hvo100", "biogas"].filter((k) => snitt(k) != null).map((k) => ({ k, pris: snitt(k), kwh: ENERGI[k], perKwh: perKwh(k) })).sort((a, b) => a.perKwh - b.perKwh);
+const namn = { bensin95: "Bensin 95", diesel: "Diesel", e85: "Etanol E85", hvo100: "HVO100", biogas: "Fordonsgas" };
+const liten = { bensin95: "bensin 95", diesel: "diesel", e85: "E85", hvo100: "HVO100", biogas: "fordonsgas" };
+const enh = { biogas: "kg" };
+
+// E85 mot 95 på energiinnehåll: vid vilket E85-pris kostar energin lika mycket?
+const brytE85 = snitt("bensin95") * (ENERGI.e85 / ENERGI.bensin95);
+const literKvot = ENERGI.bensin95 / ENERGI.e85;
+const brytHvo = snitt("diesel") * (ENERGI.hvo100 / ENERGI.diesel);
+
+// Var drivmedlen säljs
+const utan = (k) => LAN.flatMap((l) => l.kommuner.filter((x) => x[k] === 0).map((x) => x.namn)).sort((a, b) => a.localeCompare(b, "sv"));
+const utanHvo = utan("hvo"), utanE85 = utan("e85"), utanGas = utan("gas");
+const kedjorFor = (k) => raknaPer(STATIONER.filter((s) => s[k]), (s) => s.kedja ?? "Utan kedja i registret").slice(0, 5);
+const storaNamn = new Set(KEDJOR.filter((k) => k.n >= 10).map((k) => k.namn));
+const gasUtanforTabell = STATIONER.filter((s) => s.gas && !storaNamn.has(s.kedja)).length;
+const andel = (k) => TOTALT[k] / TOTALT.n;
+const flestGasLan = [...LAN].sort((a, b) => b.gas - a.gas)[0];
+const gasLanUtan = LAN.filter((l) => l.gas === 0).map((l) => l.namn);
+
+const titel = `E85, HVO100 och fordonsgas – pris idag och var de säljs`;
+const beskrivning = `E85 ${tal(snitt("e85"))} kr/l, HVO100 ${tal(snitt("hvo100"))} kr/l och fordonsgas ${tal(snitt("biogas"))} kr/kg ${dag(LP_DAG)}. Pris per kWh mot bensin och diesel, och stationer per län.`;
+---
+<Ram titel={titel} beskrivning={beskrivning} sokvag="/fornybart/" smula="E85, HVO100 och fordonsgas" uppdaterad={LP_DAG}
+  snabbval={{ rad: `E85 <b>${tal(snitt("e85"))}</b> · HVO100 <b>${tal(snitt("hvo100"))}</b> kr/l`, lank: { text: "Bensin och diesel idag", href: "/" } }}>
+  <div class="bp-rubrikrad">
+    <h1>E85, HVO100 och fordonsgas</h1>
+    <span class="bp-datum">Listpris {dag(LP_DAG)}</span>
+  </div>
+  <p class="bp-ingress">Etanol E85 kostar <strong class="bp-siffra">{kr(snitt("e85"))}</strong> per liter, HVO100 <strong class="bp-siffra">{kr(snitt("hvo100"))}</strong> per liter och fordonsgas <strong class="bp-siffra">{kr(snitt("biogas"))}</strong> per kilo i kedjornas listpris. Räknat per kilowattimme energi är {liten[kwhRader[0].k]} billigast och {liten[kwhRader.at(-1).k]} dyrast just nu.</p>
+
+  <Matare rutor={rutor} />
+
+  <section class="bp-panel" aria-labelledby="kedjor">
+    <span class="bp-panelnamn">Listpris inkl. moms</span>
+    <h2 id="kedjor">Pris per kedja</h2>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Kedja</th>{TRE.map((t) => <th class="bp-tal">{t.namn} <span style="text-transform:none">{t.enhet}</span></th>)}</tr></thead>
+        <tbody>{KEDJOR_LP.map((c) => <tr><th scope="row">{c.kedja}</th>{TRE.map((t) => { const p = kedjans(c.kedja, t.k); return <td class="bp-tal">{p ? <>{tal(p.pris)}<br /><span class="bp-liten">{p.produkt} · från {p.galler_fran ? dagKort(p.galler_fran) : "–"}</span></> : "–"}</td>; })}</tr>)}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      {TRE.map((t) => { const s = spann(t.k); return s && <p><strong>{t.namn}:</strong> {s.alla.length === 1 ? <>bara {s.alla[0].kedja} publicerar listpris, {kr(s.lagst)}.</> : s.lagst === s.hogst ? <>{kedjorna(s.alla.length)} med listpris tar {kr(s.lagst)}.</> : <>{och(s.billigast)} har lägst listpris, {kr(s.lagst)}, och skillnaden upp till den dyraste är {kr(s.hogst - s.lagst)}.</>} {fore(t.k) && <>Sedan {dag(fore(t.k).datum)} har snittet {andrats(fore(t.k).andring)}.</>}</p>; })}
+    </div>
+  </section>
+
+  <section aria-labelledby="kwh">
+    <h2 id="kwh">Vad energin kostar per kilowattimme</h2>
+    <div class="bp-text">
+      <p>En liter E85 innehåller mindre energi än en liter bensin, och fordonsgas säljs per kilo. För att jämföra priserna rättvist räknar vi om dem till kronor per kilowattimme med Energimyndighetens värmevärden. Det säger vad energin kostar, inte exakt vad en mil kostar i just din bil, eftersom motorns verkningsgrad skiljer sig mellan bränslen och biltyper.</p>
+    </div>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Drivmedel</th><th class="bp-tal">Listpris</th><th class="bp-tal">kWh per enhet</th><th class="bp-tal">Kr per kWh</th><th class="bp-tal">Mot billigast</th></tr></thead>
+        <tbody>{kwhRader.map((r) => <tr><th scope="row">{namn[r.k]}</th><td class="bp-tal">{tal(r.pris)} kr/{enh[r.k] ?? "l"}</td><td class="bp-tal">{tal(r.kwh)}</td><td class="bp-tal">{tal(r.perKwh, 3)}</td><td class="bp-tal">{r === kwhRader[0] ? "–" : `+${pct(r.perKwh / kwhRader[0].perKwh - 1)}`}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      <p>För att E85 ska kosta lika mycket per kilowattimme som bensin 95 i dag skulle literpriset behöva vara {kr(brytE85)}. Det faktiska listpriset är {kr(snitt("e85"))}, alltså {kr(Math.abs(snitt("e85") - brytE85))} {snitt("e85") < brytE85 ? "under" : "över"} den nivån. Räknat på energi motsvarar en liter 95 ungefär {tal(literKvot)} liter E85.</p>
+      <p>HVO100 och diesel har nästan samma energiinnehåll per liter ({tal(ENERGI.hvo100)} mot {tal(ENERGI.diesel)} kWh), så där räcker det i praktiken att jämföra literpriset. HVO100 kostar i dag {kr(snitt("hvo100") - snitt("diesel"))} mer per liter än diesel. Om energin skulle kosta lika mycket som i diesel skulle HVO100 ligga på {kr(brytHvo)}.</p>
+      <p>Fordonsgas har {tal(ENERGI.biogas)} kWh per kilo enligt värmevärdet för flytande biogas; energin per kilo metan är densamma när gasen säljs komprimerad. Med dagens kilopris blir det {kr(perKwh("biogas"), 3)} per kilowattimme, mot {kr(perKwh("bensin95"), 3)} för bensin 95.</p>
+    </div>
+  </section>
+
+  <section aria-labelledby="var">
+    <h2 id="var">Var drivmedlen säljs</h2>
+    <div class="bp-text">
+      <p>I stationsregistret finns {heltal(TOTALT.n)} stationer i {ANTAL_KOMMUNER} kommuner. E85 säljs på {heltal(TOTALT.e85)} av dem ({pct(andel("e85"))}), HVO100 på {heltal(TOTALT.hvo)} ({pct(andel("hvo"))}) och fordonsgas på {heltal(TOTALT.gas)} ({pct(andel("gas"))}). Uppgifterna kommer från kedjornas egna stationssök och, där kedjan saknar uppgiften, från OpenStreetMap. En station som säljer ett drivmedel utan att någon av källorna anger det räknas inte, så siffrorna är snarare för låga än för höga.</p>
+    </div>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Län</th><th class="bp-tal">Stationer</th><th class="bp-tal">E85</th><th class="bp-tal">HVO100</th><th class="bp-tal">Andel HVO100</th><th class="bp-tal">Fordonsgas</th><th class="bp-tal">Laddning</th></tr></thead>
+        <tbody>{LAN.map((l) => <tr id={l.id}><th scope="row"><a href={`/stationer/#${l.id}`}>{l.namn}</a></th><td class="bp-tal">{l.n}</td><td class="bp-tal">{l.e85}</td><td class="bp-tal">{l.hvo}</td><td class="bp-tal">{pct(l.hvo / l.n)}</td><td class="bp-tal">{l.gas}</td><td class="bp-tal">{l.el}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      <p>Flest stationer med fordonsgas har {flestGasLan.namn}, {flestGasLan.gas} stycken.{gasLanUtan.length > 0 ? <> I {och(gasLanUtan)} finns ingen station med fordonsgas i registret.</> : <> Alla län har minst en station med fordonsgas.</>} {utanHvo.length} kommuner saknar station med HVO100 och {utanE85.length} saknar E85.</p>
+    </div>
+    <h3>Kedjorna och de tre drivmedlen</h3>
+    <div class="bp-tabellram">
+      <table class="bp-tabell">
+        <thead><tr><th>Kedja</th><th class="bp-tal">Stationer</th><th class="bp-tal">E85</th><th class="bp-tal">Andel</th><th class="bp-tal">HVO100</th><th class="bp-tal">Andel</th><th class="bp-tal">Fordonsgas</th><th class="bp-tal">Andel</th></tr></thead>
+        <tbody>{KEDJOR.filter((k) => k.n >= 10).map((k) => <tr><th scope="row">{k.namn}</th><td class="bp-tal">{k.n}</td><td class="bp-tal">{k.e85}</td><td class="bp-tal">{pct(k.e85 / k.n)}</td><td class="bp-tal">{k.hvo}</td><td class="bp-tal">{pct(k.hvo / k.n)}</td><td class="bp-tal">{k.gas}</td><td class="bp-tal">{pct(k.gas / k.n)}</td></tr>)}</tbody>
+      </table>
+    </div>
+    <div class="bp-text">
+      {TRE.map((t) => <p><strong>{t.namn}</strong> finns flest gånger hos {och(kedjorFor(t.st).map(([k, n]) => `${k} (${n})`))}.</p>)}
+      <p>Kedjor med färre än tio stationer i registret visas inte i tabellen men ingår i alla summor. {gasUtanforTabell} av de {heltal(TOTALT.gas)} stationerna med fordonsgas hör till en sådan mindre aktör eller saknar kedja i källorna.</p>
+    </div>
+    {[[utanHvo, "HVO100"], [utanE85, "E85"], [utanGas, "fordonsgas"]].map(([lista, n]) => lista.length > 0 && (
+      <details class="bp-fall">
+        <summary>{lista.length} kommuner utan {n} i registret</summary>
+        <p style="padding:.6rem .8rem;margin:0">{lista.join(", ")}.</p>
+      </details>
+    ))}
+  </section>
+
+  <Kallor kallor={[
+    ...KEDJOR_LP.map((c) => ({ namn: `${c.kedja}, listpriser för företag`, url: c.url, vad: `hämtat ${dag(c.hamtad.slice(0, 10))}` })),
+    { namn: "Energimyndigheten, värmevärden och densiteter", url: ENERGI.kalla, vad: `kontrollerat ${dag(ENERGI.kontrollerad)}` },
+    { namn: "Stationsregistret: kedjornas stationssök och © OpenStreetMap-bidragsgivare (ODbL)", url: "https://www.openstreetmap.org/copyright" },
+  ]} />
+</Ram>

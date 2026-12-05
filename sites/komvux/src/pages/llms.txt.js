@@ -1,14 +1,14 @@
-import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
-import { GUIDER } from "../guider.js";
+// Kort innehållsförteckning för språkmodellers sökverktyg.
+import { SAJTNAMN, UNDERTITEL, absolut, KOMMUNSIDOR, ENHETER, BYGGDAG } from "../grund.js";
+import { KAPITEL } from "../kapitel.js";
 
 export function GET() {
-  const storst = [...KAT.kommuner].sort((a, b) => b.enheter.length - a.enheter.length).slice(0, 25);
   const rader = [
-    `# ${SITE.visningsnamn}`, "", `> ${SITE.beskrivning}`, "",
-    `Uppdaterad: ${UPPDATERAD}. ${KAT.enheter.length} ${ORD.plur} i ${KAT.kommuner.length} kommuner. ${KALLA}`, "",
-    "## Guider", ...GUIDER.map((g) => `- [${g.namn}](${SITE.url}${g.href}): ${g.text}`), "",
-    "## Största kommunerna", ...storst.map((k) => `- [${k.namn}](${SITE.url}${k.href}): ${k.enheter.length} ${ORD.plur}`), "",
-    `- [Om och källor](${SITE.url}/om/)`,
+    `# ${SAJTNAMN}`, "", `> ${UNDERTITEL}. Regler om komvux, sfi, yrkesvux och studiemedel med källa i skollagen, förordningen om vuxenutbildning, CSN och Skolverket, samt Skolverkets register över ${ENHETER.length} skolenheter.`, "",
+    `Byggd ${BYGGDAG}.`, "",
+    "## Kapitel", ...KAPITEL.map((k) => `- [${k.namn}](${absolut(k.href)}): ${k.kort}`), "",
+    "## Kommuner", `- [Alla kommuner](${absolut("/kommunerna/")})`, ...KOMMUNSIDOR.map((k) => `- [Komvux i ${k.namn}](${absolut(k.href)})`), "",
+    `- [Om sajten, källor och metod](${absolut("/om/")})`,
   ];
   return new Response(rader.join("\n") + "\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }

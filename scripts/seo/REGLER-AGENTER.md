@@ -17,5 +17,18 @@ Repo: C:\Users\natan\OneDrive\Desktop\Hemsidor möjligheter\natverk (npm workspa
 - Lägg till en testgrupp i sites/<sajt>/seo-test.json för sammanslagningen (test = målsidor, kontroll = orörda jämförbara sidor, publicerad null).
 - Skriv vad som slogs ihop i sites/<sajt>/sammanslagning-utford.csv (fran;till;skal).
 
+## Publiceringsspärr – ingen sida blir indexerbar utan att klara detta (ägaren 2026-12-04)
+Bakgrund: apoteken, bensinstationer, loppisar, förskolor, badstränder, komvux och rödadagar föll i Google 25–28 nov 2026 på hela sajten samtidigt (plats 49–71). Mönstret stämmer med Googles bedömning av hela sajten (helpful content i core-rankingen, policyn mot massproducerat innehåll, doorway pages – masterclassen 3.1–3.3, 7 steg 6). Ingen kan garantera att en sida aldrig straffas; spärren tar bort de kända orsakerna.
+
+1. **Bytestestet (doorway):** byt ort/namn mot ett annat. Om inget annat på sidan behöver ändras får sidan inte finnas som egen URL. Den blir ett avsnitt på en starkare sida.
+2. **Egen data:** varje indexerbar sida har fakta som bara gäller just den (tider, priser, adress, tillgänglighet, statistik) med källa och datum. Mallmeningar räknas inte som innehåll.
+3. **Efterfrågan först:** en ny sida får egen URL bara när Search Console eller ett tydligt sökord visar efterfrågan för just den. Annars avsnitt med ankare på kommun-/hubbsidan. Bredda först när kärnan rankar.
+4. **Få och tjocka sidor:** sikta på ≥1 500 belagda ord på sidor som ska ranka. Räcker inte fakta: slå ihop, fyll aldrig ut.
+5. **Varje sajt är egen:** egen design, egna komponenter i synlig layout, egen röst, egen startsida och egen sidstruktur. Ingen sajt får se ut som en kopia av en annan i nätverket med annat ämne. Ett ämne per domän.
+6. **Inga länknätverk:** länka bara mellan nätverkets sajter när det hjälper läsaren på just den sidan, aldrig sidfot/mallar med länkar till alla sajter.
+7. **Förtroende:** om-sida med vem som driver sajten, kontakt, källor och metod (på EN sida), samma uppgifter överallt.
+8. **Lansering i steg:** ny eller ombyggd sajt publiceras med startsida + hubbar + sidor med efterfrågan. Utöka i omgångar och mät 2–4 veckor mellan omgångarna (seo-test.json).
+9. **Bygget stoppar** (kvalitet.mjs/tester) om en indexerbar sida bryter mot punkt 1–4. Tunna sidor åtgärdas med 301 till avsnitt (eller 410 om innehållet inte finns kvar någonstans) – aldrig noindex som lösning, och aldrig att hela sajten tas bort ur Google.
+
 ## Rapport (på svenska)
 Vad som ändrats, antal sidor före/efter, kvalitet.mjs före/efter, antal 301 och hur de är implementerade, npm test-resultat, vad som inte kunde beläggas.

@@ -1,0 +1,153 @@
+---
+// Kapitel: yrkesvux. Paket och poäng: Skolverket (Gy25). Titel: Socialstyrelsen. Regionalt yrkesvux: Skolverkets
+// statsbidragssida 2027. Rätt i annan kommun: skollagen 20 kap. 16 a, 19 d, 21 a §§. Anordnare: Skolenhetsregistret.
+import Ram from "../../komponenter/Ram.astro";
+import Kallor from "../../komponenter/Kallor.astro";
+import { ENHETER, KOMMUNER, RIKET, STAT_AR, DATA_HAMTAD, tal, procent, kronor, dag, absolut } from "../../grund.js";
+import { KONTROLLERAD, YRKESPAKET, USK_AMNEN, POANG_VECKA, POANG_AR, CSN, CSN_NASTA, VECKOR, veckorFor } from "../../fakta.js";
+
+const kv = RIKET.komvux;
+// Anordnare på entreprenad med gymnasial nivå: i hur många kommuner de finns enligt registret.
+const perAnordnare = new Map();
+for (const k of KOMMUNER) for (const a of k.anordnare) {
+  if (!a.nivaer?.includes("gymnasial")) continue;
+  const x = perAnordnare.get(a.anordnare) ?? { namn: a.anordnare, kommuner: new Set() };
+  x.kommuner.add(k.namn);
+  perAnordnare.set(a.anordnare, x);
+}
+const anordnare = [...perAnordnare.values()].map((x) => ({ namn: x.namn, n: x.kommuner.size })).sort((a, b) => b.n - a.n || a.namn.localeCompare(b.namn, "sv"));
+const vanligaste = anordnare.slice(0, 20);
+const kommunerMedEntreprenad = KOMMUNER.filter((k) => k.anordnare.some((a) => a.nivaer?.includes("gymnasial"))).length;
+const usk = 1500;
+const nasta = CSN[CSN_NASTA];
+
+const innehall = [
+  { id: "kort", namn: "Det korta svaret" },
+  { id: "paket", namn: "Alla yrkespaket med studietid" },
+  { id: "raknare", namn: "Räkna studietiden" },
+  { id: "underskoterska", namn: "Undersköterska" },
+  { id: "regionalt", namn: "Regionalt yrkesvux" },
+  { id: "annan-kommun", namn: "Yrkesutbildning i grannkommunen" },
+  { id: "anordnare", namn: "Vem som undervisar" },
+  { id: "pengar", namn: "Försörjning under utbildningen" },
+  { id: "kallor", namn: "Källor" },
+];
+const smulor = [{ namn: "Start", href: "/" }, { namn: "Yrkesvux och yrkespaket", href: "/handbok/yrkesvux/" }];
+const titel = "Yrkesvux – yrkespaket, studietid och undersköterska";
+const beskrivning = "Yrkesvux är yrkesutbildning på komvux. Se alla yrkespaket med poäng och veckor, kraven för undersköterska och hur regionalt yrkesvux fungerar.";
+---
+<Ram {titel} {beskrivning} {smulor} {innehall} kapitel="Kapitel 6 · Yrke" uppdaterad={KONTROLLERAD}
+  jsonld={[{ "@context": "https://schema.org", "@type": "Article", headline: titel, description: beskrivning, dateModified: KONTROLLERAD, inLanguage: "sv", mainEntityOfPage: absolut("/handbok/yrkesvux/") }]}>
+  <h1>Yrkesvux: yrkesutbildning på komvux</h1>
+  <p class="hb-ingress" id="kort"><strong>Yrkesvux</strong> är yrkesutbildning på gymnasial nivå inom komvux. Den vanligaste formen är ett <strong>yrkespaket</strong>, en färdig kombination av ämnen som Skolverket har tagit fram för ett visst yrke. Paketen är från {tal(600, 0)} till {tal(1600, 0)} gymnasiepoäng. Med {POANG_VECKA} poäng i veckan tar undersköterskepaketet på {tal(usk, 0)} poäng {veckorFor(usk)} veckor på heltid.</p>
+
+  <h2 id="paket">Alla yrkespaket med studietid</h2>
+  <p>Sedan 1 juli 2025 bygger yrkespaketen på ämnen och nivåer enligt Gy25. Tabellen visar de paket som Skolverket anger poäng för, med studietiden räknad på {POANG_VECKA} verksamhetspoäng i veckan. På gymnasial nivå är en verksamhetspoäng lika med en gymnasiepoäng, och {POANG_AR} poäng motsvarar ett års heltidsstudier (förordningen 2 kap. 2 §).</p>
+  {YRKESPAKET.map((o) => (
+    <div class="hb-tabell"><table>
+      <caption>{o.omrade}</caption>
+      <thead><tr><th>Yrkespaket</th><th class="hb-tal">Poäng</th><th class="hb-tal">Veckor, heltid</th><th class="hb-tal">Veckor, halvtid</th></tr></thead>
+      <tbody>{o.paket.map(([namn, p]) => <tr><td>{namn}</td><td class="hb-tal">{tal(p, 0)}</td><td class="hb-tal">{veckorFor(p)}</td><td class="hb-tal">{veckorFor(p, 0.5)}</td></tr>)}</tbody>
+    </table></div>
+  ))}
+  <p>Skolverket har fler paket än tabellen visar, till exempel inom fordon och frisör, men anger inte totalpoängen för dem på samma sida. Fråga kommunen om de paket den erbjuder och hur många poäng de har. Möjligheten att läsa kurser i ett yrkespaket enligt det äldre systemet upphör definitivt 30 juni 2030.</p>
+  <p>Kommunerna bestämmer själva vilka paket de erbjuder. Validering kan korta tiden om du redan har jobbat i yrket, eftersom kunskaperna kan ge betyg genom prövning (skollagen 20 kap. 42–43 §§).</p>
+
+  <h2 id="raknare">Räkna studietiden</h2>
+  <p>Fyll i poängen för paketet eller ämnena du ska läsa och hur många poäng du hinner per vecka. Räknaren ger antalet veckor och vilken studietakt CSN räknar med.</p>
+  <div class="hb-kalk">
+    <form id="tid-form" onsubmit="return false">
+      <label>Poäng att läsa<input name="poang" type="number" min="50" max="3000" step="50" value={usk} inputmode="numeric" /></label>
+      <label>Poäng per vecka<input name="takt" type="number" min="5" max="30" value="20" inputmode="numeric" /></label>
+    </form>
+    <output id="tid-ut" for="tid-form" aria-live="polite">Fyll i uppgifterna ovan.</output>
+  </div>
+  <script is:inline>
+  (() => {
+    const f = document.getElementById("tid-form"), ut = document.getElementById("tid-ut");
+    const rakna = () => {
+      const p = +f.poang.value, t = +f.takt.value;
+      if (!(p > 0 && t > 0)) { ut.textContent = "Ange poäng och takt."; return; }
+      const v = Math.ceil(p / t), andel = t >= 20 ? "heltid (100 %)" : t >= 15 ? "75 %" : t >= 10 ? "halvtid (50 %)" : "under halvtid, alltså inget studiemedel";
+      ut.innerHTML = `<b>${v} veckor</b>, ungefär ${(v / 52).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} år eftersom komvux pågår året runt. CSN räknar ${t} poäng i veckan som ${andel}.`;
+    };
+    f.addEventListener("input", rakna); rakna();
+  })();
+  </script>
+
+  <h2 id="underskoterska">Undersköterska</h2>
+  <p>Sedan <strong>1 juli 2023 är undersköterska en skyddad yrkestitel</strong>. För att använda titeln behöver du ett bevis från Socialstyrelsen. Socialstyrelsen kräver betyg från vård- och omsorgsutbildningen och i svenska eller svenska som andraspråk. Har du börjat utbildningen efter 1 juli 2023 krävs också minst 50 gymnasiepoäng i samhällskunskap.</p>
+  <p>Den som hade en tillsvidareanställning som undersköterska den 1 juli 2023 får använda titeln utan bevis till och med 30 juni 2033. En provanställning räknas inte.</p>
+  <div class="hb-tabell"><table>
+    <caption>Yrkespaketet för undersköterska, {tal(usk, 0)} poäng (Skolverket, SKOLFS 2025:24)</caption>
+    <thead><tr><th>Ämne</th><th class="hb-tal">Poäng</th></tr></thead>
+    <tbody>{USK_AMNEN.map(([a, p]) => <tr><td>{a}</td><td class="hb-tal">{p}</td></tr>)}</tbody>
+  </table></div>
+  <p>Paketet innehåller alltså både samhällskunskapen och svenskan som Socialstyrelsen kräver. Har du redan betyg i några av ämnena, fråga kommunen om de kan räknas in, eftersom det kan göra studietiden kortare än {veckorFor(usk)} veckor. Den som redan är vårdbiträde kan läsa ett påbyggnadspaket på 700 poäng, {veckorFor(700)} veckor på heltid, i stället för hela paketet.</p>
+
+  <h3>Två vägar till samma poäng</h3>
+  <div class="hb-tabell"><table>
+    <caption>Hela paketet eller vårdbiträde plus påbyggnad</caption>
+    <thead><tr><th>Väg</th><th class="hb-tal">Poäng</th><th class="hb-tal">Veckor, heltid</th></tr></thead>
+    <tbody>
+      <tr><td>Undersköterska, hela paketet</td><td class="hb-tal">{tal(usk, 0)}</td><td class="hb-tal">{veckorFor(usk)}</td></tr>
+      <tr><td>Steg 1: vårdbiträde</td><td class="hb-tal">800</td><td class="hb-tal">{veckorFor(800)}</td></tr>
+      <tr><td>Steg 2: påbyggnad till undersköterska</td><td class="hb-tal">700</td><td class="hb-tal">{veckorFor(700)}</td></tr>
+      <tr><td>Summa i två steg</td><td class="hb-tal">{tal(1500, 0)}</td><td class="hb-tal">{veckorFor(800) + veckorFor(700)}</td></tr>
+    </tbody>
+  </table></div>
+  <p>Vägen i två steg ger samma poäng som hela paketet. Skillnaden är att du efter {veckorFor(800)} veckor har ett avslutat paket som vårdbiträde och kan börja jobba, och sedan läsa påbyggnaden på deltid vid sidan av arbetet.</p>
+  <h3>Från betyg till bevis</h3>
+  <ol class="hb-steg">
+    <li><strong>Läs paketet</strong>Betygen i vård- och omsorgsämnena och i svenska eller svenska som andraspråk är det Socialstyrelsen prövar.</li>
+    <li><strong>Kontrollera samhällskunskapen</strong>Började du efter 1 juli 2023 behöver du minst 50 poäng i samhällskunskap. Ämnet ingår i paketet med just 50 poäng.</li>
+    <li><strong>Ansök om bevis</strong>Beviset utfärdas av Socialstyrelsen. Först därefter får du kalla dig undersköterska.</li>
+  </ol>
+
+  <h2 id="regionalt">Regionalt yrkesvux</h2>
+  <p>Regionalt yrkesvux är ett statsbidrag från Skolverket som ska ge fler vuxna möjlighet till en yrkesutbildning inom komvux. För dig som elev märks det främst som ett större utbud, eftersom kommunerna planerar utbildningarna tillsammans.</p>
+  <ul>
+    <li>Minst tre kommuner söker bidraget gemensamt och samverkar om planering, dimensionering och utbud. En kommun får bara ingå i en ansökan.</li>
+    <li>Kommunerna ska själva finansiera minst 3/7 av antalet platser som bidraget avser.</li>
+    <li>Bidraget per årsstudieplats är 42 000–90 000 kronor för yrkesutbildning, beroende på yrkesområde.</li>
+    <li>För kombinationsutbildning med sfi eller svenska som andraspråk på grundläggande nivå är bidraget högre, 97 000–145 000 kronor. Kombinationen är en möjlighet, inget krav.</li>
+    <li>Från 2027 ges inget bidrag för kombination med svenska som andraspråk på gymnasial nivå, och inget för lärlingsutbildning kombinerad med sfi eller svenska som andraspråk.</li>
+  </ul>
+  <p>Kombinationsutbildningen är intressant om du läser sfi och vill in i ett yrke: språket och yrkesämnena läses parallellt i stället för efter varandra.</p>
+
+  <h2 id="annan-kommun">Yrkesutbildning i grannkommunen</h2>
+  <p>För yrkesämnen har du en starkare rätt att läsa utanför hemkommunen än för andra ämnen. Kommunerna ska ha ett primärt samverkansavtal som omfattar yrkesämnen och sammanhållna yrkesutbildningar (skollagen 20 kap. 16 a §). Inom det samverkansområdet har du rätt att läsa yrkesämnen i en annan kommun även när hemkommunen har samma utbildning (20 kap. 19 d §), och hemkommunen ska då betala (20 kap. 21 a §).</p>
+  <p>En hel yrkesutbildning är däremot ingen rättighet på samma sätt som behörighetskurser. Är platserna färre än de sökande avgör urvalsordningen i förordningen, där den som saknar gymnasieexamen och den som är arbetslös går före. Hela ordningen finns i <a href="/handbok/ansokan/#urval">kapitlet om ansökan</a>.</p>
+
+  <h2 id="anordnare">Vem som undervisar</h2>
+  <p>Yrkesutbildning ges ofta av en annan anordnare än kommunen. {STAT_AR} läste {procent(kv.andel_annan_anordnare_gymnasial)} av eleverna på gymnasial nivå hos en annan anordnare, enligt Skolverket. I Skolenhetsregistret har {kommunerMedEntreprenad} kommuner minst ett avtal om entreprenad på gymnasial nivå, med sammanlagt {anordnare.length} olika anordnare. De här finns i flest kommuner:</p>
+  <div class="hb-tabell"><table>
+    <caption>Anordnare på entreprenad med gymnasial nivå</caption>
+    <thead><tr><th>Anordnare</th><th class="hb-tal">Antal kommuner</th></tr></thead>
+    <tbody>{vanligaste.map((a) => <tr><td>{a.namn}</td><td class="hb-tal">{a.n}</td></tr>)}</tbody>
+  </table></div>
+  <p class="hb-kalla">Källa: Skolverkets Skolenhetsregister, avtal om entreprenad, hämtat {dag(DATA_HAMTAD)}. Registret visar avtalen, inte vilka yrkespaket varje anordnare har.</p>
+  <p>Oavsett vem som undervisar söker du via hemkommunen, och kommunen är fortfarande huvudman för utbildningen.</p>
+
+  <h2 id="pengar">Försörjning under utbildningen</h2>
+  <p>Yrkesvux är gymnasienivå, så du kan få studiemedel i upp till {VECKOR.gymnasium.med} veckor om du har treårig gymnasieutbildning och {VECKOR.gymnasium.utan} veckor om du saknar det. Undersköterskepaketet på {veckorFor(usk)} veckor ryms i båda fallen. Med vanliga bidraget {CSN_NASTA} blir bidraget för hela paketet {kronor(nasta.bidrag * veckorFor(usk))}, och med högre bidraget {kronor(nasta.hogreBidrag * veckorFor(usk))}. Högre bidraget kräver bland annat att du är minst 25 år och saknar treårig gymnasieutbildning. Villkoren och en räknare finns i <a href="/handbok/studiemedel/">kapitlet om studiemedel</a>.</p>
+  <div class="hb-tabell"><table>
+    <caption>Bidrag för hela paketet på heltid, belopp {CSN_NASTA}</caption>
+    <thead><tr><th>Yrkespaket</th><th class="hb-tal">Veckor</th><th class="hb-tal">Vanliga bidraget</th><th class="hb-tal">Högre bidraget</th><th class="hb-tal">Lån, vanliga</th></tr></thead>
+    <tbody>{[["Kock", 1200], ["Barnskötare", 1400], ["Service- och installationselektriker", 1400], ["Undersköterska", 1500], ["Rörsvetsare", 1600]].map(([n, p]) => <tr><td>{n}</td><td class="hb-tal">{veckorFor(p)}</td><td class="hb-tal">{kronor(nasta.bidrag * veckorFor(p))}</td><td class="hb-tal">{kronor(nasta.hogreBidrag * veckorFor(p))}</td><td class="hb-tal">{kronor(nasta.lan * veckorFor(p))}</td></tr>)}</tbody>
+  </table></div>
+  <p>Summorna gäller om hela paketet läses under {CSN_NASTA} års belopp och utan barntillägg. Beloppen ändras normalt varje kalenderår, så en utbildning som sträcker sig över ett årsskifte får två olika veckobelopp.</p>
+
+  <Kallor poster={[
+    { k: "yrkespaket", om: "paketen, poängen och slutdatum 30 juni 2030 för äldre paket" },
+    { k: "yrkespaketVO", om: "ämnen och poäng i undersköterskepaketet" },
+    { k: "ssTitel", om: "skyddad titel från 1 juli 2023 och övergångsregeln till 2033" },
+    { k: "ssUtbildad", om: "utbildningskraven för bevis" },
+    { k: "regionaltYrkesvux", om: "samverkan, egen finansiering och bidragsnivåer 2027" },
+    { k: "forordningen", om: "verksamhetspoäng per vecka och per år (2 kap. 2 §)" },
+    { k: "skollagen", om: "samverkansavtal och rätt till yrkesämnen i annan kommun (16 a, 19 d, 21 a §§), validering" },
+    { k: "csnVeckor", om: "veckor på gymnasienivå" },
+    { k: "jamforelsetal", om: `andel hos annan anordnare ${STAT_AR}`, last: "2026-11-19" },
+    { k: "register", om: "avtal om entreprenad per kommun", last: "2026-11-19" },
+  ]} />
+</Ram>

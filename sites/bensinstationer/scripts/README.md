@@ -1,4 +1,4 @@
-# bensinstationer.nu – datapipeline
+# Bränslepanelen (sites/bensinstationer) – datapipeline
 
 Beroendefria Node-skript (Node 18+, testat på Node 24). Berikar OSM-datasetet
 (`../osm-data/data/bensinstationer.json`, läses bara – ägs av osm-data-pipelinen) med fakta från

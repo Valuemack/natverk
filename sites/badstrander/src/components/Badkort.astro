@@ -1,0 +1,45 @@
+---
+// En badplats som avsnitt med ankare på länssidan: klassning år för år, senaste provet och tidslinjen.
+// Hela provhistoriken laddas först när läsaren öppnar den (från /prov/<län>.json).
+import { datum, bakterier, decimal, BEDOMNING, SASONGER, klass } from "../lib/data.js";
+import Tidslinje from "./Tidslinje.astro";
+const { b } = Astro.props;
+const p = b.prov[0];
+const klassar = b.klassAr.slice(0, 4);
+const sas = b.sasong?.start && b.sasong?.slut ? `${datum(b.sasong.start, false)}–${datum(b.sasong.slut, false)}` : null;
+const risk = [b.risk?.alger && "alger", b.risk?.cyanobakterier && "cyanobakterier"].filter(Boolean);
+---
+<article class="badkort" id={b.ankare}>
+  <h4>{b.namn}</h4>
+  <ul class="fakta">
+    <li>{b.typ}</li>
+    <li>{b.eu ? "EU-bad" : "Ej EU-bad"}</li>
+    {sas && <li>Säsong {sas}</li>}
+    {risk.length > 0 && <li>Blomningsrisk: {risk.join(", ")}</li>}
+    {b.fororeningar > 0 && <li>Föroreningskällor i profilen: {b.fororeningar}</li>}
+  </ul>
+  {klassar.length > 0 && (
+    <ul class="fakta">
+      {klassar.map((a) => { const k = klass(b.klass[a]); return <li>{a}: <span class={`klass k-${k.kod}`}>{k.namn}</span></li>; })}
+    </ul>
+  )}
+  {p ? (
+    <ul class="fakta">
+      <li>Senaste prov {datum(p.d)}</li>
+      <li class={p.b === "O" ? "varning" : undefined}>{BEDOMNING[p.b]}</li>
+      <li>E. coli {bakterier(p.e)}</li>
+      <li>Enterokocker {bakterier(p.n)}</li>
+      {p.t != null && <li>{decimal(p.t)} °C</li>}
+      {p.a === "B" && <li class="varning">Algblomning</li>}
+    </ul>
+  ) : <p class="fakta">Inga provsvar.</p>}
+  {b.avradan.map((a) => <ul class="fakta"><li class="varning">Avrådan: {a.orsak?.toLowerCase()}</li>{a.fran && <li>sedan {datum(a.fran)}</li>}</ul>)}
+  {b.prov.length > 0 && <Tidslinje prov={b.prov} sasonger={SASONGER.slice(0, 4)} />}
+  {b.prov.length > 0 && (
+    <details data-prov={b.ankare}>
+      <summary>Alla {b.prov.length} prov</summary>
+      <div class="tabellram" data-tabell></div>
+    </details>
+  )}
+  {b.webb && <p class="fakta"><a href={b.webb} rel="nofollow">Badvattenprofil hos HaV</a></p>}
+</article>

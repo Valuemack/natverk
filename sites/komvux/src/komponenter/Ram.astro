@@ -1,0 +1,94 @@
+---
+// Sajtens ram: <head> med canonical och strukturerad data, sidhuvud, marginal med innehållsförteckning,
+// sidfot och genvägen. Egen komponent – använder inget synligt från packages/core.
+import "../stil/handbok.css";
+import Genvag from "./Genvag.astro";
+import { SAJT_URL, SAJTNAMN, UNDERTITEL, BYGGDAG, absolut, dag } from "../grund.js";
+
+const {
+  titel, beskrivning, sokvag = Astro.url.pathname, smulor = [], jsonld = [], noindex = false,
+  innehall = [], kapitel = null, uppdaterad = null, genvag = {},
+} = Astro.props;
+const canonical = absolut(sokvag);
+const kort = (t) => { const s = String(t).replace(/\s+/g, " ").trim(); return s.length <= 160 ? s : s.slice(0, 157).replace(/\s+\S*$/, "") + " …"; };
+const besk = kort(beskrivning);
+const smulLd = smulor.length > 1 ? [{
+  "@context": "https://schema.org", "@type": "BreadcrumbList",
+  itemListElement: smulor.map((s, i) => ({ "@type": "ListItem", position: i + 1, name: s.namn, item: absolut(s.href) })),
+}] : [];
+const allaLd = [...smulLd, ...jsonld];
+const MENY = [
+  { namn: "Söka komvux", href: "/handbok/ansokan/" },
+  { namn: "CSN", href: "/handbok/studiemedel/" },
+  { namn: "Behörighet", href: "/handbok/behorighet/" },
+  { namn: "Sfi", href: "/handbok/sfi/" },
+  { namn: "Yrkesvux", href: "/handbok/yrkesvux/" },
+  { namn: "Kommunerna", href: "/kommunerna/" },
+  { namn: "Om", href: "/om/" },
+];
+const aktiv = (h) => sokvag === h || (h !== "/" && sokvag.startsWith(h));
+const harMarg = innehall.length > 0;
+---
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{titel}</title>
+    <meta name="description" content={besk} />
+    <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex, follow" />}
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content={SAJTNAMN} />
+    <meta property="og:locale" content="sv_SE" />
+    <meta property="og:title" content={titel} />
+    <meta property="og:description" content={besk} />
+    <meta property="og:url" content={canonical} />
+    <meta name="theme-color" content="#12284a" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {allaLd.map((ld) => <script type="application/ld+json" set:html={JSON.stringify(ld)} />)}
+  </head>
+  <body class={genvag === false ? "" : "med-genvag"}>
+    <a class="hb-hoppa" href="#text">Hoppa till texten</a>
+    <header class="hb-huvud">
+      <div class="hb-huvud-inre">
+        <a class="hb-namn" href="/"><b>{SAJTNAMN}</b><span>{UNDERTITEL}</span></a>
+        <nav aria-label="Huvudmeny">
+          <ul class="hb-meny">{MENY.map((m) => <li><a href={m.href} aria-current={aktiv(m.href) ? "page" : undefined}>{m.namn}</a></li>)}</ul>
+        </nav>
+      </div>
+    </header>
+    <div class={`hb-ram${harMarg ? " hb-med-marg" : ""}`}>
+      {harMarg && (
+        <aside class="hb-marg">
+          <nav aria-label="Innehåll på sidan">
+            <h2>På den här sidan</h2>
+            <ol>{innehall.map((a) => <li><a href={`#${a.id}`}>{a.namn}</a></li>)}</ol>
+            <div class="hb-ovriga">
+              <h2>Handbokens kapitel</h2>
+              <ul>{MENY.slice(0, 5).map((m) => <li><a href={m.href}>{m.namn}</a></li>)}<li><a href="/handbok/nivaer-och-kurser/">Nivåer och kurser</a></li></ul>
+            </div>
+          </nav>
+        </aside>
+      )}
+      <main id="text" class="hb-text">
+        {smulor.length > 1 && (
+          <nav class="hb-smulor" aria-label="Du är här">
+            <ol>{smulor.map((s, i) => <li>{i < smulor.length - 1 ? <a href={s.href}>{s.namn}</a> : <span aria-current="page">{s.namn}</span>}</li>)}</ol>
+          </nav>
+        )}
+        {kapitel && <p class="hb-kapitelnr">{kapitel}</p>}
+        <slot />
+        {uppdaterad && <p class="hb-kalla">Källor kontrollerade {dag(uppdaterad)}, sidan byggd {dag(BYGGDAG)}</p>}
+      </main>
+    </div>
+    <footer class="hb-fot">
+      <div class="hb-fot-inre">
+        <div><b>{SAJTNAMN}</b>En fristående handbok för dig som vill plugga som vuxen. Vi är varken skola eller myndighet; ansökan görs hos kommunen.</div>
+        <div><b>Handboken</b><ul>{MENY.slice(0, 5).map((m) => <li><a href={m.href}>{m.namn}</a></li>)}<li><a href="/handbok/nivaer-och-kurser/">Nivåer och kurser</a></li></ul></div>
+        <div><b>Om sajten</b><ul><li><a href="/om/">Vem som står bakom, källor och metod</a></li><li><a href="/kommunerna/">Alla kommuner</a></li><li><a href="/integritet/">Integritet</a></li></ul></div>
+      </div>
+    </footer>
+    {genvag !== false && <Genvag {...genvag} />}
+  </body>
+</html>
