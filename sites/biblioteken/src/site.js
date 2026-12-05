@@ -60,11 +60,17 @@ export const SITE = {
   url: "https://biblioteken.nu",
   beskrivning: "Alla folkbibliotek i Sverige med adress, telefon och öppettider – se vilka bibliotek som har öppet nu och på helger. Uppdateras varje natt.",
   organisation: "biblioteken.nu",
+  // Utgivar-ID från AdSense ("ca-pub-" + 16 siffror). När det fylls i laddas AdSense-skriptet,
+  // ads.txt skapas och länken "Cookieinställningar" visas i sidfoten.
+  adsense: null,
+  kontakt: "info@biblioteken.nu",
+  ansvar: "Fristående tjänst utan koppling till Kungliga biblioteket, kommuner eller bibliotek.",
   farg: "#7a3e9d",
   meny: [{"namn":"Stadsbibliotek","href":"/stadsbibliotek/"},{"namn":"Guider","href":"/guider/"},{"namn":"Alla län","href":"/#lan"},{"namn":"Om","href":"/om/"}],
   sidfot: [
     { namn: "Om biblioteken.nu", href: "/om/" },
     { namn: "Källor", href: "/om/#kallor" },
+    { namn: "Kontakt", href: "/om/#kontakt" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],
   sidfotText: "Källor: Kungliga bibliotekets biblioteksdatabas och öppna kartdata.",
