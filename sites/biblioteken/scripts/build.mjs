@@ -433,7 +433,7 @@ for (const r of libs) {
   const t = r.osm?.tags || {};
   const osmP = t.opening_hours ? parseOsmHours(t.opening_hours, TODAY) : null;
   const bibText = r.l.open_hours || r.extraHoursText || null;
-  const bibP = bibText ? parseSwedishHours(bibText) : null;
+  const bibP = bibText ? parseSwedishHours(bibText, TODAY) : null;
   const webP = web.results[r.sigel]?.week ? web.results[r.sigel] : null;
   const osmSelf = t['opening_hours:self_service'] ? parseOsmHours(t['opening_hours:self_service'], TODAY) : null;
   let week = null, kalla = null;

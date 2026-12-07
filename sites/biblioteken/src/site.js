@@ -22,7 +22,7 @@ const RATTELSER = JSON.parse(readFileSync(resolve(process.cwd(), "src/data/ratte
 const STANGT = { mon: "stängt", tue: "stängt", wed: "stängt", thu: "stängt", fri: "stängt", sat: "stängt", sun: "stängt" };
 const rattad = (e) => {
   const r = RATTELSER[e.id];
-  if (!r || (r.fran && UPPDATERAD < r.fran)) return e;
+  if (!r || (r.fran && UPPDATERAD < r.fran) || (r.till && UPPDATERAD > r.till)) return e;
   const extra = { ...(e.extra ?? {}) };
   if ("meroppet" in r) { extra.meroppet = r.meroppet; extra.meroppet_tider = r.meroppet_tider ?? null; }
   if (r.stangt) extra.tillfalligt_stangt = r.stangt;

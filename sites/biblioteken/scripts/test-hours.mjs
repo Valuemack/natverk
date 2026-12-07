@@ -94,3 +94,33 @@ test('Swedish text with a dated summer section', () => {
   assert.equal(r.week.mon, '09:00-19:00');
   assert.deepEqual([r.sommar.fran, r.sommar.till], ['06-18', '08-14']);
 });
+
+// Seasonal clauses on single day lines (bibdb). Before: the whole line was ignored, so Saturday showed as unknown or closed.
+const DEC = new Date(2026, 11, 7);
+test('day line valid only part of the year: applies inside the period, unknown outside (Salem)', () => {
+  const t = 'måndag, torsdag  13.00-19.00 \r\n \r\ntisdag,onsdag fredag  10.00-17.00 \r\n \r\nlördag  10.00-15.00  (sept - maj)\r\n\r\n(Begränsade öppettider under sommaren.)';
+  assert.deepEqual(parseSwedishHours(t, DEC).week, W('13:00-19:00', '10:00-17:00', '10:00-17:00', '13:00-19:00', '10:00-17:00', '10:00-15:00', C));
+  assert.equal(parseSwedishHours(t, JUL15).week.sat, null);
+});
+
+test('clause before the time, without parentheses, and "stängt under"/"ej" periods', () => {
+  assert.equal(parseSwedishHours('Måndag 10-18\r\nTisdag 10-18\r\nOnsdag 13-19\r\nLördag(sep-maj) 11.00-14.00', DEC).week.sat, '11:00-14:00');
+  assert.equal(parseSwedishHours('Måndag 13 - 19\r\nTisdag 13- 17\r\nFredag  10 - 13  sept - april', DEC).week.fri, '10:00-13:00');
+  const bjuv = 'Måndag 13.00-18.00\r\nTisdag 13.00-18.00\r\nOnsdag 13.00-17.00\r\nLördag 10.00-13.00 (stängt under juni-augusti)';
+  assert.equal(parseSwedishHours(bjuv, DEC).week.sat, '10:00-13:00');
+  assert.equal(parseSwedishHours(bjuv, JUL15).week.sat, C);
+  assert.equal(parseSwedishHours('Må-To 10-20\r\nFr    10-17\r\nLö    10-13 (ej juni-aug.)', DEC).week.sat, '10:00-13:00');
+  const svalov = 'Måndagar 10 - 19 (10-17 under perioden 1/6-31/8)\r\nTisdagar 10 - 17\r\nOnsdagar 13 - 17';
+  assert.equal(parseSwedishHours(svalov, DEC).week.mon, '10:00-19:00');
+  assert.equal(parseSwedishHours(svalov, JUL15).week.mon, '10:00-17:00');
+});
+
+test('"Torsdag: meröppet" does not swallow the following days (Kävlinge)', () => {
+  const r = parseSwedishHours('Måndag-tisdag: 10-18\r\nOnsdag: 10-17\r\nTorsdag: meröppet\r\nFredag: 10-17\r\nLördag: 10-14 (sept-april)', DEC);
+  assert.deepEqual(r.week, W('10:00-18:00', '10:00-18:00', '10:00-17:00', null, '10:00-17:00', '10:00-14:00', C));
+});
+
+test('day after a time without comma, and a span broken over two lines', () => {
+  assert.deepEqual(parseSwedishHours('Måndag-torsdag 10-19, fredag 10-18 lördag 11-15.', DEC).week, W('10:00-19:00', '10:00-19:00', '10:00-19:00', '10:00-19:00', '10:00-18:00', '11:00-15:00', C));
+  assert.equal(parseSwedishHours('måndag - torsdag 10.00 - \r\n19.00\r\nfredag 10.00 - 18.00', DEC).week.mon, '10:00-19:00');
+});

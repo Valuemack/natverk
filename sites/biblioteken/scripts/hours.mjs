@@ -201,6 +201,48 @@ function svDay(w) {
   for (const [re, i] of SV_DAYS) if (re.test(w)) return i;
   return -1;
 }
+// Seasonal clause on a single day line: "Lördag 10-15 (sept - maj)", "Lördag(sep-maj) 11-14", "Fredag 10 - 13  sept - april",
+// "Lördag 10-13 (stängt under juni-augusti)", "Lördag 10:30-13:30 (stängt 1/6-31/8)", "Måndag 10-19 (10-17 under perioden 1/6-31/8)".
+const SV_MON = String.raw`(?:jan|feb|mar|apr|maj|jun|jul|aug|sep|okt|nov|dec)[a-zåäö]*\.?`;
+const SV_DM = String.raw`\d{1,2}\/\d{1,2}`;
+const SV_PERIOD = String.raw`(${SV_MON}|${SV_DM})\s*[-–]\s*(${SV_MON}|${SV_DM})`;
+const SV_MON_IDX = ['jan', 'feb', 'mar', 'apr', 'maj', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
+function svPoint(s, end) {
+  const dm = s.match(/^(\d{1,2})\/(\d{1,2})$/);
+  if (dm) return +dm[2] * 100 + +dm[1];
+  const m = SV_MON_IDX.indexOf(s.toLowerCase().slice(0, 3));
+  if (m < 0) return null;
+  return (m + 1) * 100 + (end ? new Date(2001, m + 1, 0).getDate() : 1);
+}
+/** true/false if `date` falls in the period "sept - maj" / "1/6-31/8" (wrapping over new year), null if unreadable */
+function svInPeriod(a, b, date) {
+  const x = svPoint(a, false), y = svPoint(b, true);
+  if (x == null || y == null) return null;
+  const md = (date.getMonth() + 1) * 100 + date.getDate();
+  return x <= y ? md >= x && md <= y : md >= x || md <= y;
+}
+/** Strip a seasonal clause from a day line. Returns { line, kind: 'only'|'stangt'|'annan', inne, alt } or null. */
+export function svSeasonClause(line, date) {
+  const P = new RegExp(SV_PERIOD, 'i');
+  let m = line.match(/\(([^)]*)\)/);
+  let inner = null, stripped = null;
+  if (m && P.test(m[1])) { inner = m[1]; stripped = line.replace(m[0], ' '); }
+  else {
+    const t = line.match(new RegExp(String.raw`\s+${SV_PERIOD}\s*\.?\s*$`, 'i'));
+    if (t && /\d/.test(line.slice(0, t.index))) { inner = t[0]; stripped = line.slice(0, t.index); }
+  }
+  if (inner == null) return null;
+  const pm = inner.match(P);
+  const inne = svInPeriod(pm[1], pm[2], date);
+  if (inne == null) return null;
+  const utan = inner.replace(pm[0], ' ');
+  const spans = [...utan.matchAll(/(\d{1,2})(?:[.:](\d{2}))?\s*(?:-|–|—|till)\s*(\d{1,2})(?:[.:](\d{2}))?/g)]
+    .map((x) => range(hm(x[1], x[2]), hm(x[3], x[4]))).filter(Boolean);
+  // "(ej juni-aug.)" / "(utom juni-augusti)" = closed in that period, like "(stängt under juni-augusti)"
+  const kind = /st[äa]ng|(^|\s)(ej|inte|utom|förutom)\s/i.test(utan) ? 'stangt' : spans.length ? 'annan' : 'only';
+  return { line: stripped.replace(/\s+/g, ' ').trim(), kind, inne, alt: spans.join(',') };
+}
+
 const SEASONAL = /sommar|vinter|\bjul\b|påsk|midsommar|helg(dag|afton)|\bv\.?\s?\d|vecka|\d{1,2}\/\d{1,2}|januari|februari|mars|april|\bmaj\b|juni|juli|augusti|september|oktober|november|december|\bfrån\b|fr\.?\s?o\.?\s?m|t\.o\.m|tills vidare|ombyggnad|renover/i;
 const SELF = /mer[öo]ppet|meröppen|självservice|obemannat/i;
 
@@ -208,7 +250,7 @@ const SELF = /mer[öo]ppet|meröppen|självservice|obemannat/i;
  * Parse Swedish opening-hours text like "Måndag 10:00 - 19:00\r\nSöndag Stängt" or "Mån-tors 10-19".
  * Returns { week, meroppet, meroppetWeek, ok, notes, closedIndefinitely }.
  */
-export function parseSwedishHours(text) {
+export function parseSwedishHours(text, date = new Date()) {
   const notes = [];
   const res = { week: null, meroppet: false, meroppetWeek: null, ok: false, notes, closedIndefinitely: false };
   if (!text) return res;
@@ -219,7 +261,7 @@ export function parseSwedishHours(text) {
   // join "Måndag" + "12:00 - 19:00" written on separate lines
   const lines = [];
   // "må 12-17, ti 12-19" -> separate groups (but keep "Mån, tis, tors 10-19" together)
-  const DAYGROUP = /,\s*(?=(?:m[åa]n|tis|ons|tor|fre|l[öo]r|s[öo]n|m[åa]|ti|on|to|fr|l[öo]|s[öo])[a-zåäö]*\.?\s*[-–:\d])/i;
+  const DAYGROUP = /(?:,\s*|(?<=\d\.?)\s+)(?=(?:m[åa]n|tis|ons|tor|fre|l[öo]r|s[öo]n|m[åa]|ti|on|to|fr|l[öo]|s[öo])[a-zåäö]*\.?\s*[-–:\d])/i;
   const splitGroups = (l) => {
     const out = [];
     let acc = '';
@@ -235,18 +277,27 @@ export function parseSwedishHours(text) {
     if (!line) continue;
     const prev = lines[lines.length - 1];
     const prevIsDaysOnly = prev && /^[a-zåäö\s,–-]+:?$/i.test(prev) && prev.split(/[\s,–:-]+/).filter(Boolean).every((w) => svDay(w) >= 0);
-    if (prevIsDaysOnly) lines[lines.length - 1] = `${prev} ${line}`;
+    // "måndag - torsdag 10.00 -" + "19.00": a time span broken over two lines
+    const prevOpenSpan = prev && /\d\s*[-–]$/.test(prev) && /^\d/.test(line);
+    if (prevIsDaysOnly || prevOpenSpan) lines[lines.length - 1] = `${prev} ${line}`;
     else lines.push(line);
   }
   let mode = 'staffed';
   const ALL = /alla dagar|varje dag|dagligen|alla veckans dagar/i;
   outer: for (let li = 0; li < lines.length; li++) {
-    const line = lines[li];
+    let line = lines[li];
     if (/telefon|tfn/i.test(line)) continue;
+    // a seasonal clause on a day line decides whether the line applies on `date` (see svSeasonClause)
+    const sc = /\d/.test(line) ? svSeasonClause(line, date) : null;
+    if (sc) line = sc.line;
     const hasTime = /\d/.test(line) || /st[äa]ng(t|d)/i.test(line);
     const hasDay = line.split(/[^a-zåäö]+/i).some((w) => w && svDay(w) >= 0) || ALL.test(line);
     if (!hasTime || !hasDay) {
-      // header or prose line
+      // header or prose line. "Torsdag: meröppet" = no staffed hours that day (unknown, not closed); it is not a header.
+      if (SELF.test(line) && !hasTime && hasDay) {
+        for (const w of line.split(/[^a-zåäö]+/i)) { const d = svDay(w); if (d >= 0 && staffed[d] === undefined) staffed[d] = null; }
+        continue;
+      }
       if (SELF.test(line) && !hasTime) { mode = 'self'; continue; }
       if (SEASONAL.test(line)) {
         if (parsedLines > 0) {
@@ -268,6 +319,8 @@ export function parseSwedishHours(text) {
     const days = [];
     if (ALL.test(dayPart)) days.push(0, 1, 2, 3, 4, 5, 6);
     else for (const seg of dayPart.split(/,|\boch\b|&|\//i).map((x) => x.trim()).filter(Boolean)) {
+      const all = seg.split(/\s+/).filter(Boolean);
+      if (/,/.test(dayPart) && !/-/.test(seg) && all.length > 1 && all.every((w) => svDay(w) >= 0)) { for (const w of all) days.push(svDay(w)); continue; } // "onsdag fredag"
       const words = seg.split(/\s*-\s*/).map((x) => x.trim().split(/\s+/)[0]).filter(Boolean);
       const segDays = words.map(svDay);
       if (segDays.some((d) => d < 0)) continue;
@@ -282,6 +335,11 @@ export function parseSwedishHours(text) {
         .map((x) => range(hm(x[1], x[2]), hm(x[3], x[4]))).filter(Boolean);
       if (!spans.length) { unparsed++; continue; }
       val = spans.join(',');
+    }
+    if (sc) {
+      if (sc.kind === 'only' && !sc.inne) val = null; // stated only for another part of the year: unknown now
+      else if (sc.kind === 'stangt' && sc.inne) val = 'stängt';
+      else if (sc.kind === 'annan' && sc.inne) val = sc.alt;
     }
     // a day that is already set means a new (seasonal/alternative) section has started
     if (days.some((d) => target[d] !== undefined)) { notes.push('nytt avsnitt ignorerat från: ' + line); break outer; }
@@ -298,7 +356,7 @@ export function parseSwedishHours(text) {
   if (parsedLines === 0) res.ok = false;
   // a "Sommartider ..." section after the regular hours -> parse it as the summer week
   if (res.sommarSection && res.week) {
-    const sub = parseSwedishHours(res.sommarSection.text);
+    const sub = parseSwedishHours(res.sommarSection.text, date);
     if (sub.week && sub.ok) res.sommar = { ...svPeriod(res.sommarSection.header), tider: sub.week };
   }
   delete res.sommarSection;

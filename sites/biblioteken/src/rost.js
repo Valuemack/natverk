@@ -116,7 +116,7 @@ export const ROST = {
     // Core inleder redan beskrivningen med namn och adress; upprepa dem inte.
     const utanUpprepning = (s) => (s.startsWith(e.namn) ? "Biblioteket" + s.slice(e.namn.length) : s)
       .replace(e.gatuadress ? ` på ${e.gatuadress}` : /^$/, "").replace(/^Biblioteket,? /, "Biblioteket ");
-    return fd ? meningarAv(fd.beskrivning).map(utanUpprepning) : ["Veckans öppettider och kontaktuppgifter.", `Alla bibliotek i ${kommun.namn}.`, "Från KB:s biblioteksdatabas."];
+    return fd?.beskrivning ? meningarAv(fd.beskrivning).map(utanUpprepning) : ["Veckans öppettider och kontaktuppgifter.", `Alla bibliotek i ${kommun.namn}.`, "Från KB:s biblioteksdatabas."];
   },
   kommunTitel: ({ k, n }) => [
     fordjupning(k.href)?.titel,
@@ -128,7 +128,7 @@ export const ROST = {
     `${k.namn} kommun driver ${n === 1 ? "ett folkbibliotek" : `${n} folkbibliotek`}${orter.length > 1 ? ` på ${orter.length} orter` : ""}.`,
   kommunBesk: ({ k }) => {
     const fd = fordjupning(k.href);
-    return fd ? meningarAv(fd.beskrivning) : ["Huvudbibliotek och filialer med öppettider.", `Så tätt ligger biblioteken i ${k.namn} jämfört med landet.`, "Källa: KB:s biblioteksdatabas."];
+    return fd?.beskrivning ? meningarAv(fd.beskrivning) : ["Huvudbibliotek och filialer med öppettider.", `Så tätt ligger biblioteken i ${k.namn} jämfört med landet.`, "Källa: KB:s biblioteksdatabas."];
   },
   lanTitel: ({ l }) => [`Folkbibliotek i ${l.namn}: alla ${l.antal}`, `Bibliotek i ${l.kortnamn}`],
   lanSvar: ({ l, storst }) => `Länets ${l.kommuner.length} kommuner har tillsammans ${l.antal} folkbibliotek. Störst nät har ${storst[0].namn} med ${storst[0].enheter.length}.`,
