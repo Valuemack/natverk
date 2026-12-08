@@ -17,7 +17,7 @@ import { Lokalt, officielltAntal } from "../../components/Lokalt";
 import { KartaRuta, ladPunkt } from "../../components/KartaRuta";
 import { sistaTid, tidLista, dagarText, FASTA_DAGAR } from "../../components/brevlada/tid";
 import { Attribution, Fakta, Knapp, LadTabell, MerOmBrevlador, Ram, START, SenastLista, Sidhuvud, Staplar, Svar, beskrivning, datumSv, forsta, ladNamn, lador, procent, tal } from "../../components/brevlada/ui";
-import { ombudI, rakna, aldersSpann, kommunUrl as ombudKommunUrl, DATALAGE as OMBUD_DATALAGE } from "../../components/postombud/data";
+import { ombudI, rakna, aldersSpann, kommunUrl as ombudKommunUrl, DATALAGE as OMBUD_DATALAGE, BRING_DATUM } from "../../components/postombud/data";
 import { NATVERK_NAMN } from "../../components/postombud/tid";
 import { avstand } from "../../components/brevlada/tid";
 import { TatorterAvsnitt } from "../../components/brevlada/tatorter";
@@ -149,7 +149,7 @@ function OrtTabell({ k, l }: { k: Kommun; l: Brevlada[] }) {
 function PostnummerRad({ gl }: { gl: Brevlada[] }) {
   const pn = [...new Set(gl.map((b) => b.postnummer).filter(Boolean))].sort() as string[];
   if (!pn.length) return null;
-  return <p className="mt-2 text-sm text-muted-foreground">Postnummer: {pn.length > 4 ? `${pn.slice(0, 3).join(", ")} och ${tal(pn.length - 3)} till` : lista(pn)}</p>;
+  return <p data-lista="platser" className="mt-2 text-sm text-muted-foreground">Postnummer: {pn.length > 4 ? `${pn.slice(0, 3).join(", ")} och ${tal(pn.length - 3)} till` : lista(pn)}</p>;
 }
 
 /** Var lådorna står: fördelningen på orter, sedan en lista per ort (eller en enda lista). */
@@ -274,7 +274,7 @@ function OmbudIKommunen({ k, senaste }: { k: Kommun; senaste: string | null }) {
         </tbody>
       </Ram>
       <p className="mt-3"><a href={ombudKommunUrl(k)}>Ombudens adresser</a></p>
-      <p data-mall="gemensam" className="mt-2 text-sm text-muted-foreground">Källa: © OpenStreetMap-bidragsgivare (ODbL), hämtad {datumSv(OMBUD_DATALAGE)}.</p>
+      <p data-mall="gemensam" className="mt-2 text-sm text-muted-foreground">Källa: Brings lista över utlämningsställen{BRING_DATUM ? `, hämtad ${datumSv(BRING_DATUM)}` : ""}, och för övriga nätverk © OpenStreetMap-bidragsgivare (ODbL), hämtad {datumSv(OMBUD_DATALAGE)}.</p>
     </section>
   );
 }

@@ -59,7 +59,9 @@ const smaorter = JSON.parse(fs.readFileSync(path.join(SCB, "Smaorter_2025.json")
 const sistaTid = (v) => (v ? v.split(",").map((s) => s.trim()).filter(Boolean).sort().pop() : null);
 const punkter = lador.map((b) => ({ kommun: b.kommunkod, p: [b.lon, b.lat], daglig: !!b.daglig, tid: sistaTid(b.tomning?.vardag), lor: !!b.tomning?.lordag, adress: b.adress ?? b.plats ?? null, ort: b.ort ?? null }));
 const dagliga = punkter.filter((x) => x.daglig);
-const ombudP = ombud.map((o) => ({ p: [o.lon, o.lat], typ: o.typ, natverk: o.natverk }));
+const ombudP = ombud.map((o) => ({ kommun: o.kommunkod, p: [o.lon, o.lat], typ: o.typ, natverk: o.natverk, adress: o.adress ?? o.namn ?? null, ort: o.ort ?? null, namn: o.namn ?? null }));
+// Brings lista är fullständig (hämtad från Bring), så närmaste ställe räknas bara bland Brings platser.
+const bringP = ombudP.filter((x) => x.natverk === "Bring");
 
 function narmast(mitt, bland) {
   let bast = null, d = Infinity;
@@ -91,6 +93,8 @@ for (const t of tatorter) {
       lador: i.length, dagliga: d.length, lordag: i.filter((x) => x.lor).length,
       sen: tider.at(-1) ?? null,
       ombud: o.length, paketskap: o.filter((x) => x.typ === "paketbox").length,
+      bring: o.filter((x) => x.natverk === "Bring").length,
+      narmastBring: o.some((x) => x.natverk === "Bring") ? null : narmast(t.mitt, bringP.filter((x) => x.kommun === kod)) ?? narmast(t.mitt, bringP),
       // Närmaste låda räknas inom kommunen, som tabellen över orter utan daglig låda på samma sida (annars kan svaret ligga
       // på andra sidan en sjö eller ett sund). Har kommunen ingen daglig låda alls tas närmaste i landet.
       narmastLada: i.length ? null : narmast(t.mitt, punkter.filter((x) => x.kommun === kod)) ?? narmast(t.mitt, punkter),

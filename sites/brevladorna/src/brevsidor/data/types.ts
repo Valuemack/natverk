@@ -30,7 +30,9 @@ export type Ombud = {
   namn: string; adress: string | null; postnummer: string | null; ort: string | null;
   kommun: string; kommunkod: string; lan: string; lat: number; lon: number;
   oppettider: Record<"mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun", string> | null;
-  kalla: "postnord-api" | "dhl-api" | "osm"; uppdaterad: string;
+  kalla: "postnord-api" | "dhl-api" | "bring-api" | "osm"; uppdaterad: string;
+  /** Bara Brings lista: om stället står ute eller inne, och om det tar emot paket och returer med fraktsedel. */
+  lage?: "ute" | "inne" | null; inlamning?: boolean; retur?: boolean;
 };
 
 export type Kommun = {

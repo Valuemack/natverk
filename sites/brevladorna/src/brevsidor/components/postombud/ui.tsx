@@ -4,6 +4,7 @@ import type { Ombud } from "../../data/types";
 import { SITE } from "../../lib/seo";
 import { OK, type KallNyckel } from "./kallor";
 import { NATVERK_NAMN, geoLank, veckaText, visningsnamn, DAGAR } from "./tid";
+import { BRING_DATUM } from "./data";
 
 export const START = { namn: "Hem", href: "/" };
 export const POSTOMBUD = { namn: "Postombud", href: "/postombud" };
@@ -37,7 +38,7 @@ export function Sidhuvud({ h1 }: { h1: string }) {
 export function Uppdaterad({ datum }: { datum: string }) {
   return (
     <p data-mall="gemensam" className="mt-3 text-sm text-muted-foreground">
-      Källa: © OpenStreetMap-bidragsgivare (ODbL), hämtad <time dateTime={datum}>{datumSv(datum)}</time> · <a className="underline underline-offset-2" href="/om#ombud">Om uppgifterna</a>
+      Källa: Brings lista över utlämningsställen{BRING_DATUM ? <>, hämtad <time dateTime={BRING_DATUM}>{datumSv(BRING_DATUM)}</time></> : null}, och för övriga nätverk © OpenStreetMap-bidragsgivare (ODbL), hämtad <time dateTime={datum}>{datumSv(datum)}</time> · <a className="underline underline-offset-2" href="/om#ombud">Om uppgifterna</a>
     </p>
   );
 }

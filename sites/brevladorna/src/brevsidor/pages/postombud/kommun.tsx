@@ -13,6 +13,7 @@ import { beskr, fyll } from "./text";
 import { OmbudJamforelse } from "../../components/Jamforelse";
 import { Lokalt } from "../../components/Lokalt";
 import { KartaRuta, ombudPunkt } from "../../components/KartaRuta";
+import { OppettiderAvsnitt, OmbudTatorter } from "../../components/postombud/oppet";
 
 const NATVERK = ["PostNord", "DHL", "Schenker", "Bring", "Instabox", "Budbee", "Annat"] as const;
 
@@ -180,6 +181,10 @@ function Sida({ k }: { k: Kommun }) {
 
       <Helg k={k} l={l} />
 
+      <OppettiderAvsnitt k={k} l={l} />
+
+      <OmbudTatorter k={k} />
+
       <section aria-labelledby="narliggande" className="prosa">
         <h2 id="narliggande">Grannkommuner</h2>
         <ul data-lista="platser">
@@ -189,7 +194,7 @@ function Sida({ k }: { k: Kommun }) {
       </section>
 
       <Lankar lankar={[...SOKSIDOR, { href: "/postombud#gora", namn: "Vad ombudet gör" }, { href: "/postombud#hitta-ditt-ombud", namn: "Rätt PostNord-ombud" }, ...NATVERKSSIDOR]} />
-      <Kallista nycklar={["osm"]} datalage={DATALAGE} />
+      <Kallista nycklar={["bringApi", "osm"]} datalage={DATALAGE} />
     </div>
   );
 }

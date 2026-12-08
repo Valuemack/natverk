@@ -50,7 +50,7 @@ function Natverk() {
       <h3 id="bring">Bring</h3>
       <p>
         Med Bring kan paketet komma till en paketbox, ett paketombud eller hem till dörren <K k="bringOmbud">Bring</K>. Bolaget uppgav i oktober 2026 att det hade runt 2 400 boxar och 1 650 ombud i landet <K k="bringJul2026">Bring</K>.
-        Hos ombudet väntar paketet oftast 7 dagar och i boxen 4 dagar <K k="bringVillkor">Bring</K>. Vi har {tal(natverkTyp("Bring"))} Bring-ställen på kartan.
+        Hos ombudet väntar paketet oftast 7 dagar och i boxen 4 dagar <K k="bringVillkor">Bring</K>. Brings egen lista över utlämningsställen, som vi hämtar direkt från Bring, har {tal(natverkTyp("Bring", "postombud"))} ombud och {tal(natverkTyp("Bring", "paketbox"))} paketboxar i Sverige <K k="bringApi">Bring</K>. Alla finns på kartan med adress och öppettider.
       </p>
 
     </section>
@@ -234,7 +234,7 @@ function Sida() {
 
       <Lankar lankar={[{ href: "/brevlada", namn: "Brevlådor och tömning" }, { href: "/brevlada#hitta", namn: "Närmaste brevlåda" }, { href: "/om#ombud", namn: "Om uppgifterna" }]} />
       <Kallista
-        nycklar={["pts2026", "ptsAnv2025", "pnForetagscenter", "pnValjOmbud", "pnBoxFaq", "pnLiggetidBox", "pnRetur", "pnHamta", "dhlPrivat", "dhlSparning", "dhlHamta", "dsvKlart", "dsvSverige", "dsvPrivat", "dsvLiggOmbud", "dsvLiggBox", "dsvLeg", "bringOmbud", "bringVillkor", "bringJul2026", "instaboxOm", "instabee", "instaboxTid", "instaboxVad", "instaboxEid", "budbeeKundtjanst", "pnBoxDela", "pnServicestalle", "pnSokOmbud", "pnLeg", "pnFreja", "pnBankId", "osm", ...NATVERK_KALLOR.filter((x) => !["pts2026", "osm"].includes(x))].filter((x, i, a) => a.indexOf(x) === i)}
+        nycklar={["pts2026", "ptsAnv2025", "pnForetagscenter", "pnValjOmbud", "pnBoxFaq", "pnLiggetidBox", "pnRetur", "pnHamta", "dhlPrivat", "dhlSparning", "dhlHamta", "dsvKlart", "dsvSverige", "dsvPrivat", "dsvLiggOmbud", "dsvLiggBox", "dsvLeg", "bringOmbud", "bringVillkor", "bringJul2026", "instaboxOm", "instabee", "instaboxTid", "instaboxVad", "instaboxEid", "budbeeKundtjanst", "pnBoxDela", "pnServicestalle", "pnSokOmbud", "pnLeg", "pnFreja", "pnBankId", "bringApi", "osm", ...NATVERK_KALLOR.filter((x) => !["pts2026", "osm"].includes(x))].filter((x, i, a) => a.indexOf(x) === i)}
         datalage={DATALAGE}
       />
     </div>

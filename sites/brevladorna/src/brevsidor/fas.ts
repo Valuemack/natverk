@@ -21,9 +21,9 @@ export const KOMMUNER_PER_DAG = 290;
 /**
  * Sidor som hålls tillbaka för att datan är för tunn. Ta bort raden och bygg om när datan räcker.
  * - /postombud/lan/gotlands-lan: 4 platser i kartdatan för hela Gotland, utan adresser och öppettider (2026-11-28).
- * - /brevlada/ekero och /brevlada/uddevalla: betyg C i olikhetsgranskningen 2026-12-08 (skelett 56–60 %). Förbättras före publicering.
+ * - /brevlada/ekero, /brevlada/uddevalla, /brevlada/stromsund, /postombud/kalmar, /postombud/norrkoping och /postombud/helsingborg: betyg C i olikhetsgranskningen 2026-12-08. Förbättras före publicering.
  */
-export const HALLS_TILLBAKA = new Set(["/postombud/lan/gotlands-lan", "/brevlada/ekero", "/brevlada/uddevalla"]);
+export const HALLS_TILLBAKA = new Set(["/postombud/lan/gotlands-lan", "/brevlada/ekero", "/brevlada/uddevalla", "/brevlada/stromsund", "/postombud/kalmar", "/postombud/norrkoping", "/postombud/helsingborg"]);
 
 /**
  * Sidor som har slagits ihop med en tjockare sida om samma sökavsikt (ägarens beslut 2026-12-02: ingen sida under

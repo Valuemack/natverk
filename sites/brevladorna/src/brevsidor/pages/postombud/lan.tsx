@@ -203,7 +203,7 @@ function Sida({ l }: { l: Lan }) {
       </section>
 
       <Lankar lankar={[...SOKSIDOR, ...NATVERKSSIDOR, { href: "/postombud", namn: "Postombud i hela Sverige" }]} />
-      <Kallista nycklar={["osm", "pts2026"]} datalage={DATALAGE} />
+      <Kallista nycklar={["bringApi", "osm", "pts2026"]} datalage={DATALAGE} />
     </div>
   );
 }

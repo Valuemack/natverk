@@ -63,6 +63,7 @@ export const OK = {
 
   // Bring
   bringVillkor: { namn: "Tjänstevillkor Bring E-commerce & Logistics", utgivare: "Bring", url: "https://www.bring.se/villkor/Tj%C3%A4nstevillkor-bring-ecommerce-logistics_01102026.pdf", datum: `Gäller från 1 oktober 2026 (avsnitt 5), ${K26}` },
+  bringApi: { namn: "Bring Pickup Point API – alla utlämningsställen i Sverige (ombud och paketboxar)", utgivare: "Bring", url: "https://developer.bring.com/api/pickup-point/", datum: "Hämtad 8 december 2026" },
   bringOmbud: { namn: "Hämta paket hos paketombud", utgivare: "Bring", url: "https://www.bring.se/privat/ta-emot/paketombud", datum: K26 },
   bringBox: { namn: "Hämta paket i paketbox", utgivare: "Bring", url: "https://www.bring.se/privat/ta-emot/paketbox", datum: K26 },
   bringJul2026: { namn: "Pressmeddelande inför julhandeln 2026", utgivare: "Posten Bring", url: "https://www.mynewsdesk.com/se/posten-and-bring/pressreleases/julhandeln-naermar-sig-saa-har-bring-foerberett-sig-3473824", datum: `Utgiven 26 oktober 2026, ${K26}` },

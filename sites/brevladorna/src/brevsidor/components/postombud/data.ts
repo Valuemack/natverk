@@ -34,6 +34,8 @@ export function ombudI(kod: string): Ombud[] {
   return l;
 }
 export const ALLA: Ombud[] = KOMMUNER.flatMap((k) => ombudI(k.kommunkod));
+/** Dagen Brings lista över utlämningsställen hämtades (Bring Pickup Point API). */
+export const BRING_DATUM: string | null = ALLA.find((o) => o.kalla === "bring-api")?.uppdaterad ?? null;
 
 // ------------------------------------------------------------ kvalitetskrav
 // Ägarens regel: inga tunna sidor och ingen noindex. En kommun får en egen sida bara när vår data räcker för en
@@ -105,7 +107,9 @@ export const kommunerI = (l: Lan): Kommun[] =>
 
 /** Äldsta och nyaste ändringsår i OSM för en lista, för ärlig redovisning av hur färsk datan är. */
 export function aldersSpann(l: Ombud[]): { aldst: string; nyast: string; fore2024: number } | null {
-  if (!l.length) return null;
-  const d = l.map((o) => o.uppdaterad).sort();
+  // Bara OSM-platser: för Brings lista är datumet hämtdagen, inte när platsen ändrades.
+  const osm = l.filter((o) => o.kalla === "osm");
+  if (!osm.length) return null;
+  const d = osm.map((o) => o.uppdaterad).sort();
   return { aldst: d[0].slice(0, 4), nyast: d[d.length - 1].slice(0, 4), fore2024: d.filter((x) => x < "2024").length };
 }
