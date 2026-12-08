@@ -54,7 +54,9 @@ const huvudtext = (h) => {
 };
 const ordI = (html) => huvudtext(html).split(/\s+/).filter((w) => /[a-zåäöé0-9]/i.test(w)).length;
 
-let sidor, kartor, ctaHtml, regler, omData;
+let sidor, kartor, ctaHtml, regler, omData, postnummer;
+const LIVE = JSON.parse(fs.readFileSync(path.join(ROT, "src/brevsidor/live-2026-12-08.json"), "utf8"));
+const LAN_AV = new Map(JSON.parse(fs.readFileSync(path.join(ROT, "src/content/brevsidor/data/kommuner.json"), "utf8")).map((k) => [k.slug, k.lanSlug]));
 const underGrans = new Set();
 const sammanslagna = [];
 for (let varv = 1; ; varv++) {
@@ -73,14 +75,29 @@ for (let varv = 1; ; varv++) {
     ctaHtml = mod.ctaHtml();
     regler = mod.omdirigeringar([...underGrans]);
     omData = mod.omData();
+    postnummer = mod.postnummerData();
   } finally {
     await server.close();
   }
   for (const s of sidor) s.ord = ordI(sida({ ...s, css, js, lastmod: s.lastmod }));
   const korta = sidor.filter((s) => s.ord < GRANS);
   // Kommunsidor först: när de blir avsnitt växer länssidan, som då ofta klarar gränsen.
-  const nasta = korta.some((s) => s.niva === "kommun") ? korta.filter((s) => s.niva === "kommun") : korta.filter((s) => s.niva === "lan");
-  if (!nasta.length) break;
+  let nasta = korta.some((s) => s.niva === "kommun") ? korta.filter((s) => s.niva === "kommun") : korta.filter((s) => s.niva === "lan");
+  // Ägarens regel 2026-12-08: länssidor som var live slås inte ihop före core update + en vecka. Hamnar en sådan under
+  // gränsen hålls i stället länets nya kommunsidor (som inte var live) tillbaka, så att de förblir avsnitt på länssidan.
+  if (nasta.length && nasta[0].niva === "lan") {
+    const tillbaka = [];
+    nasta = nasta.filter((s) => {
+      if (!LIVE.lan.includes(s.mallPath)) return true;
+      const [, sektion, , lanSlug] = s.mallPath.split("/");
+      const nya = sidor.filter((x) => x.niva === "kommun" && x.mallPath.startsWith(`/${sektion}/`) && !LIVE.kommuner.includes(x.mallPath) && LAN_AV.get(x.mallPath.split("/")[2]) === lanSlug);
+      tillbaka.push(...nya);
+      return nya.length === 0;
+    });
+    nasta = [...nasta, ...tillbaka];
+  }
+  // BL_ANALYS=1: bygg alla sidor utan sammanslagning (bara för granskning lokalt, aldrig i nattbygget).
+  if (!nasta.length || process.env.BL_ANALYS) break;
   for (const s of nasta) { underGrans.add(s.mallPath); sammanslagna.push({ path: s.path, ord: s.ord }); }
   console.log(`Varv ${varv}: ${nasta.length} sidor under ${GRANS} ord slås ihop (${nasta.slice(0, 6).map((s) => `${s.path} ${s.ord}`).join(", ")}${nasta.length > 6 ? " …" : ""}).`);
 }
@@ -104,7 +121,7 @@ for (const s of sidor) {
 const om = omSida({ sidor, datum, d: omData, regler });
 const omHtml = sida({ ...om, html: om.html + ctaHtml, css, js, lastmod: datum });
 const forKorta = [...sidor.filter((s) => s.ord < GRANS).map((s) => `${s.path} (${s.ord} ord)`), ...(ordI(omHtml) < GRANS ? [`/om (${ordI(omHtml)} ord)`] : [])];
-if (forKorta.length) throw new Error(`Sidor under ${GRANS} ord (ägarens regel): ${forKorta.join(", ")}`);
+if (forKorta.length && !process.env.BL_ANALYS) throw new Error(`Sidor under ${GRANS} ord (ägarens regel): ${forKorta.join(", ")}`);
 skriv("/om", omHtml);
 // Sidor från tidigare bygg som inte längre finns tas bort, så att 301-reglerna gäller och inget gammalt serveras.
 const aktuella = new Set([...sidor.map((s) => s.path), "/om"].map((p) => (p === "/" ? path.join(DIST, "index.html") : path.join(DIST, p.slice(1) + ".html"))));
@@ -121,6 +138,13 @@ fs.writeFileSync(path.join(DIST, "404.html"), sida({
 const KARTA = path.join(DIST, "data/karta");
 fs.mkdirSync(KARTA, { recursive: true });
 for (const [s, punkter] of kartor) fs.writeFileSync(path.join(KARTA, `${s.replace(/^\//, "").replace(/\//g, "__")}.json`), JSON.stringify(punkter));
+// Lådorna per postnummer (ön PostnummerDagar). Länken till kommunsidan tas bort om sidan inte är publicerad, eller blir
+// avsnittets ankare på länssidan om kommunen har slagits ihop dit.
+{
+  const finns = new Set(sidor.map((s) => s.path));
+  for (const r of Object.values(postnummer)) if (r[1] && !finns.has(r[1].replace(/#.*$/, "") || "/")) r[1] = null;
+  fs.writeFileSync(path.join(DIST, "data/postnummer.json"), JSON.stringify(postnummer));
+}
 
 // Sitemap, robots, headers, favicon.
 const alla = [...sidor.map((s) => ({ path: s.path, lastmod: s.lastmod })), { path: "/om", lastmod: datum }].sort((a, b) => a.path.localeCompare(b.path));

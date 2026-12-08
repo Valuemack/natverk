@@ -14,13 +14,16 @@ import type { Kommun } from "./data/types";
 export const LANSERING = process.env.BL_LANSERING ?? "2026-11-30";
 /** Kommunsidor (brevlåda och postombud) dag 0, och därefter per dag. */
 export const KOMMUNER_DAG0 = 20;
-export const KOMMUNER_PER_DAG = 8;
+// Ägarens beslut 2026-12-08: alla kommuner släpps nu. Varje sida måste ändå klara 1 500 ord och unikhetstesterna;
+// de som inte gör det blir avsnitt på länssidan som förut. (Tidigare 8 per dag.)
+export const KOMMUNER_PER_DAG = 290;
 
 /**
  * Sidor som hålls tillbaka för att datan är för tunn. Ta bort raden och bygg om när datan räcker.
  * - /postombud/lan/gotlands-lan: 4 platser i kartdatan för hela Gotland, utan adresser och öppettider (2026-11-28).
+ * - /brevlada/ekero och /brevlada/uddevalla: betyg C i olikhetsgranskningen 2026-12-08 (skelett 56–60 %). Förbättras före publicering.
  */
-export const HALLS_TILLBAKA = new Set(["/postombud/lan/gotlands-lan"]);
+export const HALLS_TILLBAKA = new Set(["/postombud/lan/gotlands-lan", "/brevlada/ekero", "/brevlada/uddevalla"]);
 
 /**
  * Sidor som har slagits ihop med en tjockare sida om samma sökavsikt (ägarens beslut 2026-12-02: ingen sida under

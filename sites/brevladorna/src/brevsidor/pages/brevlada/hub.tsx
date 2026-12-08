@@ -167,6 +167,10 @@ function Sida() {
           brev i lådan börjar klockan när lådan töms, så räkna med upp till tre arbetsdagar därifrån. I några områden provar PostNord två
           fasta utdelningsdagar i veckan (<Kl k={BK.pnFastaDagar}>PostNord</Kl>). Något datum för hela landet har bolaget inte gett.
         </p>
+        <p>
+          Vilken dag ett brev postat i dag senast ska vara framme, och vad som gäller före jul och andra helger, räknar vi ut på sidan{" "}
+          <a href="/nar-kommer-posten">När kommer posten?</a>
+        </p>
       </section>
 
       <section aria-labelledby="gul-eller-bla" className="prosa">

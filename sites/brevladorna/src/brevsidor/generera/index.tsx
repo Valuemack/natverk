@@ -12,7 +12,7 @@ import { routes as postombud } from "../pages/postombud/routes";
 import { routes as guider } from "../pages/guider/routes";
 import { O } from "../components/O";
 import { arPublicerad, SAMMANSLAGNA } from "../fas";
-import { kommunPerSlug, NATIONELL, KOMMUNER as BL_KOMMUNER, DATALAGE as BL_DATALAGE } from "../components/brevlada/data";
+import { kommunPerSlug, kommunPerKod, kommunUrl, ALLA as BL_ALLA, NATIONELL, KOMMUNER as BL_KOMMUNER, DATALAGE as BL_DATALAGE } from "../components/brevlada/data";
 import { RAKNING_ALLA, DATALAGE as PO_DATALAGE } from "../components/postombud/data";
 import { PTS } from "../components/postombud/ui";
 
@@ -176,6 +176,25 @@ export const omData = () => ({
   ombudDatum: PO_DATALAGE,
   pts: PTS,
 });
+
+/**
+ * Lådorna per postnummer till ön PostnummerDagar (/nar-kommer-posten): [kommun, länk, lådor, varje vardag, varannan vardag,
+ * två fasta dagar]. Länken är kommunsidan med sajtens adress; bygget nollar den om sidan inte är publicerad.
+ */
+export function postnummerData(): Record<string, [string, string | null, number, number, number, number]> {
+  const ut: Record<string, [string, string | null, number, number, number, number]> = {};
+  for (const b of BL_ALLA) {
+    if (!b.postnummer) continue;
+    const pn = b.postnummer.replace(/\s/g, "");
+    const k = kommunPerKod.get(b.kommunkod);
+    const r = (ut[pn] ??= [b.kommun, k ? url(kommunUrl(k)) : null, 0, 0, 0, 0]);
+    r[2]++;
+    if (b.daglig) r[3]++;
+    else if (b.varannan === "X" || b.varannan === "Y") r[4]++;
+    else if (b.varannan && /^[1-5]$/.test(b.varannan)) r[5]++;
+  }
+  return ut;
+}
 
 /** Snabbknappen utan bestämd låda, för sidor som bygget lägger till utanför mallarna (/om). */
 export const ctaHtml = () => renderToStaticMarkup(<O namn="StickyCta" props={{ lada: null, status: null }} />);

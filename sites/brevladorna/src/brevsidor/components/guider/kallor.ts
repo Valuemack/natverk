@@ -12,6 +12,12 @@ export const KALLOR = {
     url: "https://pts.se/contentassets/c427052e925a47da832852a2fdaa1749/svensk-postmarknad-2026.pdf",
     datum: `Utgiven 17 april 2026, ${K}`,
   },
+  ptsVillkor2026: {
+    namn: "Ändring av tillståndsvillkor för PostNord Sverige AB (dnr 25-18450)",
+    utgivare: "Post- och telestyrelsen (PTS)",
+    url: "https://pts.se/contentassets/6842e92663574b25989c3ba59be4ba3e/25-18450-andrade-tillstandsvillkor-for-postnord-sverige-ab.pdf",
+    datum: "I kraft 16 juni 2026, läst av oss 8 december 2026",
+  },
   ptsMarknad2025: {
     namn: "Svensk postmarknad 2025 (PTS-ER-2025:6)",
     utgivare: "Post- och telestyrelsen (PTS)",

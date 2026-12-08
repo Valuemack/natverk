@@ -132,6 +132,10 @@ function Sida() {
           när lådan töms. På vissa håll provar PostNord att dela ut brev på två bestämda dagar i veckan
           (<Kl k={BK.pnFastaDagar}>PostNord</Kl>), men något datum för resten av landet har bolaget inte bekräftat.
         </p>
+        <p>
+          Hur lådornas schema skiljer sig mellan länen, och sista dag att posta inför helgerna, finns samlat under{" "}
+          <a href="/nar-kommer-posten">utdelningsdagar och leveranstid</a>.
+        </p>
 
         <h2>Jul och nyår</h2>
         <p>

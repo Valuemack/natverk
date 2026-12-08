@@ -20,6 +20,7 @@ import { Attribution, Fakta, Knapp, LadTabell, MerOmBrevlador, Ram, START, Senas
 import { ombudI, rakna, aldersSpann, kommunUrl as ombudKommunUrl, DATALAGE as OMBUD_DATALAGE } from "../../components/postombud/data";
 import { NATVERK_NAMN } from "../../components/postombud/tid";
 import { avstand } from "../../components/brevlada/tid";
+import { TatorterAvsnitt } from "../../components/brevlada/tatorter";
 
 const UTAN_ORT = "Utan angiven ort";
 export const lanHref = (lanSlug: string) => lanUrl(lanSlug);
@@ -279,6 +280,18 @@ function OmbudIKommunen({ k, senaste }: { k: Kommun; senaste: string | null }) {
 }
 
 /** Vilka dagar lådorna töms: varje vardag (strategiska lådor), varannan vardag eller två fasta dagar. */
+/** För varje ort utan daglig låda: den dagliga låda i kommunen som ligger närmast någon av ortens lådor. Samma svar används
+ * i tätortsavsnittet, så att sidan aldrig ger två olika avstånd för samma ort. */
+function utanDaglig(l: Brevlada[]) {
+  const dagliga = l.filter((b) => b.daglig);
+  const orterUtan = [...new Set(l.filter((b) => b.ort).map((b) => b.ort as string))].filter((o) => !dagliga.some((b) => b.ort === o));
+  return dagliga.length ? orterUtan.map((o) => {
+    let bast: { b: Brevlada; m: number } | null = null;
+    for (const a of l.filter((b) => b.ort === o)) for (const d of dagliga) { const m = avstand(a.lat, a.lon, d.lat, d.lon); if (!bast || m < bast.m) bast = { b: d, m }; }
+    return bast ? { ort: o, b: bast.b, m: bast.m, km: (bast.m / 1000).toFixed(1).replace(".", ",") } : null;
+  }).filter((r): r is { ort: string; b: Brevlada; m: number; km: string } => !!r).sort((a, b) => a.m - b.m) : [];
+}
+
 function Dagar({ k, l, s }: { k: Kommun; l: Brevlada[]; s: Stat }) {
   const dagliga = l.filter((b) => b.daglig);
   const fasta = [...l.reduce((m, b) => (b.varannan && FASTA_DAGAR[b.varannan] ? m.set(b.varannan, (m.get(b.varannan) ?? 0) + 1) : m), new Map<string, number>())]
@@ -290,18 +303,12 @@ function Dagar({ k, l, s }: { k: Kommun; l: Brevlada[]; s: Stat }) {
   const var_ = dagliga.length <= 3
     ? lista(dagliga.map((b) => varText(b, k)))
     : dagligaOrter.length > 1
-    ? `${dagligaOrter.slice(0, 4).map(([o, n]) => `${o} (${tal(n)})`).join(", ")}${dagligaOrter.length > 4 ? ` och ${tal(dagligaOrter.length - 4)} orter till` : ""}`
+    ? `${dagligaOrter.slice(0, 4).map(([o, n]) => `${o} (${tal(n)})`).join(", ")}${dagligaOrter.length > 4 ? ` och ${tal(dagligaOrter.length - 4)} ${dagligaOrter.length - 4 === 1 ? "ort" : "orter"} till` : ""}`
     : dagligaOrter.length ? dagligaOrter[0][0] : "";
   // Varannandagslådorna går i två omgångar som turas om. Står en låda ur den andra omgången (eller en daglig) inom 1 km kan den tömmas i dag.
   const x = l.filter((b) => b.varannan === "X"), y = l.filter((b) => b.varannan === "Y");
   const narmaste = (b: Brevlada, bland: Brevlada[]) => bland.reduce((m, o) => Math.min(m, avstand(b.lat, b.lon, o.lat, o.lon)), Infinity);
-  // För varje ort utan daglig låda: den dagliga låda i kommunen som ligger närmast någon av ortens lådor.
-  const orterUtan = [...new Set(l.filter((b) => b.ort).map((b) => b.ort as string))].filter((o) => !dagliga.some((b) => b.ort === o));
-  const narmastDaglig = dagliga.length ? orterUtan.map((o) => {
-    let bast: { b: Brevlada; m: number } | null = null;
-    for (const a of l.filter((b) => b.ort === o)) for (const d of dagliga) { const m = avstand(a.lat, a.lon, d.lat, d.lon); if (!bast || m < bast.m) bast = { b: d, m }; }
-    return bast ? { ort: o, b: bast.b, m: bast.m, km: (bast.m / 1000).toFixed(1).replace(".", ",") } : null;
-  }).filter((r): r is { ort: string; b: Brevlada; m: number; km: string } => !!r).sort((a, b) => a.m - b.m) : [];
+  const narmastDaglig = utanDaglig(l);
   const omg = x.length && y.length ? [...x, ...y].filter((b) => narmaste(b, [...(b.varannan === "X" ? y : x), ...dagliga]) <= 1000).length : null;
   return (
     <section aria-labelledby="dagar">
@@ -415,6 +422,8 @@ function Sida({ k }: { k: Kommun }) {
       {sen16.length > 0 && <SenTomningAvsnitt k={k} sen={sen16} />}
 
       <Orter k={k} l={l} />
+
+      <TatorterAvsnitt k={k} ladorTotalt={l.length} utanDaglig={new Map(utanDaglig(l).map((r) => [r.ort, { km: r.m / 1000, text: varText(r.b, k) }]))} />
 
       {l.length > 0 && <Dagar k={k} l={l} s={s} />}
 
