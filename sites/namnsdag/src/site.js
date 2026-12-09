@@ -25,6 +25,7 @@ export const SITE = {
   url: "https://namnsdagaridag.se",
   beskrivning: "Vem har namnsdag idag? Alla namnsdagar i den svenska almanackan dag för dag, när varje namn har namnsdag och hur många som bär namnet enligt SCB.",
   organisation: "namnsdagaridag.se",
+  kontakt: "info@namnsdagaridag.se",
   farg: "#7a2e5a",
   meny: [
     { namn: "Idag", href: "/" },

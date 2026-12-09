@@ -28,6 +28,7 @@ export const SITE = {
   url: "https://jourapotek.se",
   beskrivning: "Hitta apotek som har öppet nu, sent på kvällen, tidigt på morgonen, på söndagar, helgdagar och dygnet runt – i hela Sverige, kommun för kommun.",
   organisation: "jourapotek.se",
+  kontakt: "info@jourapotek.se",
   farg: "#0f6b5a",
   meny: [
     { namn: "Öppet nu", href: "/oppet-nu/" },

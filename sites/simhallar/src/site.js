@@ -142,6 +142,7 @@ export const SITE = {
   url: "https://simhallar.se",
   beskrivning: "Alla simhallar, badhus och äventyrsbad i Sverige med öppettider, priser och bassänger – se vilken simhall som har öppet nu. Uppdateras varje natt.",
   organisation: "simhallar.se",
+  kontakt: "info@simhallar.se",
   farg: "#007c91",
   meny: [{"namn":"Äventyrsbad","href":"/aventyrsbad/"},{"namn":"50 meter","href":"/50-meter/"},{"namn":"Priser","href":"/simhall-priser/"},{"namn":"Simskola","href":"/simskola/"},{"namn":"Guider","href":"/guider/"},{"namn":"Alla län","href":"/#lan"}],
   sidfot: [

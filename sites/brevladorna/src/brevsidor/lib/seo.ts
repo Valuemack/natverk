@@ -3,7 +3,8 @@
 // brevladorna.se:s egna adresser med `url()` nedan (/<kommun>, /lan/<län>, /postombud/...).
 export const SITE = "https://brevladorna.se";
 export const NAMN = "Brevlådorna";
-export const ORG = { "@type": "Organization", "@id": `${SITE}/#org`, name: NAMN, url: `${SITE}/` };
+export const KONTAKT = "info@brevladorna.se";
+export const ORG = { "@type": "Organization", "@id": `${SITE}/#org`, name: NAMN, url: `${SITE}/`, email: KONTAKT };
 
 /** Klistrad snabbknapp (islands/StickyCta.tsx): en bestämd låda som sidan handlar om och en kort status att visa direkt. */
 export type Cta = { lada?: [number, number, string, string | null, string | null, ("X" | "Y" | "1" | "2" | "3" | "4" | "5" | "U" | null)?] | null; status?: string | null };

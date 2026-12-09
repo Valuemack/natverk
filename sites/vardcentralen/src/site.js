@@ -56,6 +56,9 @@ export const SITE = {
   url: "https://xn--vrdcentralen-tcb.nu",
   beskrivning: "Alla vårdcentraler och hälsocentraler i Sverige med adress, telefon och öppettider – hitta din närmaste vårdcentral. Uppdateras varje natt.",
   organisation: "vårdcentralen.nu",
+  // Kontaktadressen visas med åäö; mailto är samma adress i punycode (alla e-postklienter klarar inte åäö i länkar).
+  kontakt: "info@vårdcentralen.nu",
+  kontaktMailto: "info@xn--vrdcentralen-tcb.nu",
   farg: "#1f5fa8",
   meny: [{"namn":"Byta vårdcentral","href":"/byta-vardcentral/"},{"namn":"Drop-in","href":"/drop-in/"},{"namn":"Guider","href":"/guider/"},{"namn":"Alla län","href":"/#lan"},{"namn":"Om","href":"/om/"}],
   sidfot: [

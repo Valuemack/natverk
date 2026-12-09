@@ -15,7 +15,7 @@ export const SITE = {
   farg: "#0d5c3f",
   sprak: "sv-SE",
   // E-post och utgivare fylls i av ägaren (se rapporten). Tills dess visas kontaktformulärets ersättning.
-  epost: process.env.PUBLIC_KONTAKT_EPOST || null,
+  epost: process.env.PUBLIC_KONTAKT_EPOST || "info@dagensgodanyheter.se",
   utgivare: process.env.PUBLIC_UTGIVARE || null,
   meny: KATEGORIER.map((k) => ({ namn: k.namn, href: `/${k.slug}/` })),
   sidfot: [

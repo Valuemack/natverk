@@ -198,6 +198,9 @@ export const SITE = {
   url: "https://xn--pollenlget-w5a.se",
   beskrivning: "Dagens pollenprognos för 23 orter i Sverige – björk, gräs, hassel, al och fler pollenslag, med uppmätta halter och en pollenkalender som visar när säsongen brukar börja.",
   organisation: "pollenläget.se",
+  // Kontaktadressen visas med åäö; mailto är samma adress i punycode (alla e-postklienter klarar inte åäö i länkar).
+  kontakt: "info@pollenläget.se",
+  kontaktMailto: "info@xn--pollenlget-w5a.se",
   farg: "#3d6b28",
   meny: [
     { namn: "Pollenkalender", href: "/pollenkalender/" },

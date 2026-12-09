@@ -81,6 +81,7 @@ export const SITE = {
   url: "https://lekplatserna.nu",
   beskrivning: "Lekplatser i alla Sveriges kommuner – temalekplatser, naturlekplatser och lekplatser med linbana, vattenlek och kompisgunga. Uppdateras varje natt.",
   organisation: "lekplatserna.nu",
+  kontakt: "info@lekplatserna.nu",
   farg: "#2f6b2f",
   meny: [{"namn":"Temalekplatser","href":"/temalekplatser/"},{"namn":"Guider","href":"/guider/"},{"namn":"Alla län","href":"/#lan"},{"namn":"Om","href":"/om/"}],
   sidfot: [

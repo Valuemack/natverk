@@ -182,6 +182,7 @@ export const SITE = {
   url: "https://parkeringar.nu",
   beskrivning: "Parkeringar i hela Sverige med pris per timme, öppettider, antal platser och laddplatser – parkeringshus, garage, pendlarparkeringar och gratis parkering. Uppdateras varje natt.",
   organisation: "parkeringar.nu",
+  kontakt: "info@parkeringar.nu",
   farg: "#1659a8",
   meny: [{ namn: "Parkeringshus", href: "/parkeringshus/" }, { namn: "Gratis parkering", href: "/gratis-parkering/" }, { namn: "Pendlarparkering", href: "/pendlarparkering/" }, { namn: "Flygplats", href: "/flygplatsparkering/" }, { namn: "Guider", href: "/guider/" }, { namn: "Om", href: "/om/" }],
   sidfot: [

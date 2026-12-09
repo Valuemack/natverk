@@ -32,13 +32,14 @@ export function omSida({ sidor, datum, d, regler = [] }) {
   const o = d.ombud;
   const pts = d.pts;
   const SITE = "https://brevladorna.se";
+  const KONTAKT = "info@brevladorna.se";
   const sammanslagna = regler;
   return {
     path: "/om",
     title: "Om Brevlådorna – källor, metod och rättelser",
     description: "Så tas brevladorna.se fram: alla lådor och tider från PostNords brevlådelista, regler från lagtext och PostNord, och vad du gör när en låda är fel.",
     ld: [
-      { "@context": "https://schema.org", "@type": "Organization", "@id": `${SITE}/#org`, name: "Brevlådorna", url: `${SITE}/` },
+      { "@context": "https://schema.org", "@type": "Organization", "@id": `${SITE}/#org`, name: "Brevlådorna", url: `${SITE}/`, email: KONTAKT },
       { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
         { "@type": "ListItem", position: 1, name: "Brevlådor", item: `${SITE}/` },
         { "@type": "ListItem", position: 2, name: "Om sajten", item: `${SITE}/om` },
@@ -97,6 +98,9 @@ ${d.scb ? `<h3 id="kallor-tatorter">Tätorter och invånare</h3>
 <h2 id="ratta">Rätta en låda som är fel</h2>
 <p>Lådorna kommer från PostNords lista, så kartan ändras när listan uppdateras. Har en låda flyttats, tagits bort eller fått en ny tid efter januari 2026 kan den därför se annorlunda ut här än på gatan. En låda som satts upp senare saknas tills nästa lista kommer.</p>
 <p>Skadade lådor, lådor som har stått otömda och frågor om ett visst brev hanteras av PostNords kundservice ${k(KALLA.pnKontakt, "PostNord")}. Vi kan inte svara på frågor om enskilda försändelser.</p>
+
+<h2 id="kontakt">Kontakt</h2>
+<p>Frågor om sajten och fel i våra egna texter eller beräkningar skickas till <a href="mailto:${KONTAKT}">${KONTAKT}</a>. Skriv gärna vilken sida eller låda det gäller. Frågor om enskilda brev och paket kan vi inte svara på; dem tar PostNord hand om.</p>
 
 <h2 id="vet-inte">Det sajten inte vet</h2>
 <ul>
