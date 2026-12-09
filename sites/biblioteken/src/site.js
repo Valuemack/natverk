@@ -40,6 +40,7 @@ const rattad = (e) => {
   const extra = { ...(e.extra ?? {}) };
   if ("meroppet" in r) { extra.meroppet = r.meroppet; extra.meroppet_tider = r.meroppet_tider ?? null; }
   if (r.stangt) { extra.tillfalligt_stangt = r.stangt; extra.stangt_till = r.till ?? null; extra.oppnar = r.oppnar ?? null; }
+  if (r.tiderKalla) extra.tider_kalla = r.tiderKalla;
   return { ...e, ...(r.falt ?? {}), oppettider: r.stangt ? STANGT : { ...e.oppettider, ...(r.tider ?? {}) }, extra };
 };
 
@@ -64,6 +65,7 @@ export const KAT = laddaKatalog("data/bibliotek.json", {
       ...e,
       fakta: [
         x.tillfalligt_stangt && { namn: "Tillfälligt stängt", varde: x.tillfalligt_stangt },
+        x.tider_kalla && { namn: "Källa för öppettiderna", varde: x.tider_kalla },
         x.meroppet === true && { namn: "Meröppet", varde: x.meroppet_tider ? `Ja, ${typeof x.meroppet_tider === "string" ? x.meroppet_tider : veckoSammanfattning(x.meroppet_tider) ?? "med lånekort och PIN-kod"}` : "Ja, med lånekort och PIN-kod utanför ordinarie tider" },
         annan && annan.s.tider && { namn: annan.namn, varde: `${veckoSammanfattning(annan.s.tider) ?? ""}${annan.s.fran ? ` (${fran(annan.s.fran)}–${fran(annan.s.till)})` : ""}` },
       ].filter(Boolean),

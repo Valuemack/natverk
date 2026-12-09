@@ -160,7 +160,8 @@ export const ROST = {
     // Core inleder redan beskrivningen med namn och adress; upprepa dem inte.
     const utanUpprepning = (s) => (s.startsWith(e.namn) ? "Biblioteket" + s.slice(e.namn.length) : s)
       .replace(e.gatuadress ? ` på ${e.gatuadress}` : /^$/, "").replace(/^Biblioteket,? /, "Biblioteket ");
-    const tider = tiderBesk(e);
+    // Börjar fördjupningens beskrivning med "Öppettider" (tiderna med källa, t.ex. Dieselverkstaden) upprepas de inte.
+    const tider = fd?.beskrivning?.startsWith("Öppettider") ? [] : tiderBesk(e);
     return [...tider, ...(fd?.beskrivning ? meningarAv(fd.beskrivning).map(utanUpprepning)
       : tider.length ? [...(e.extra?.tillfalligt_stangt ? [] : ["Visar om det är öppet just nu."]), `Ett av ${kommun.enheter.length} bibliotek i ${kommun.namn}.`] : ["Veckans öppettider och kontaktuppgifter.", `Alla bibliotek i ${kommun.namn}.`, "Från KB:s biblioteksdatabas."])]
       .filter((t) => !(kommun.enheter.length === 1 && t.startsWith("Ett av ")));
