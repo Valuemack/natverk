@@ -8,7 +8,10 @@ import { faqLd, besk } from "@natverk/core/seo.js";
 import { invanarePer, talText, FOLK_SVERIGE, FOLKMANGD_AR } from "@natverk/core/katalog.js";
 import { rost, valjTitel60 } from "@natverk/core/rost.js";
 import Fakta from "../../../components/Fakta.astro";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA, CTA } from "../../../site.js";
+import { SITE, KAT, ORD, UPPDATERAD, KALLA, CTA, UTRUSTNING, utrustning, LEKLAND, LEKLAND_DATA, visaLekland } from "../../../site.js";
+import { kommunFakta } from "../../../lib/kommunfakta.js";
+import { iTest, friLank } from "../../../lib/testsidor.js";
+import { NATURLEK, NATURLEK_LAST } from "../../../lib/naturlek.js";
 import { LAN } from "../../../lib/vag1.js";
 
 export const getStaticPaths = () => KAT.lan.map((l) => ({ params: { lan: l.slug }, props: { lan: l } }));
@@ -30,6 +33,39 @@ const fragor = R.faq.lan(c).filter(Boolean);
 const titel = T ? T.titel(talText(l.antal)) : valjTitel60([...(R.lanTitel ? R.lanTitel(c) : []), `${Plur} i ${l.namn}`, `${Plur} i ${l.kortnamn}`]);
 const beskrivning = besk(`${l.antal} ${l.antal === 1 ? ord.sing : ord.plur} i ${l.namn}, ${l.kommuner.length} kommuner.`, ...(R.lanBesk ? R.lanBesk(c) : []));
 const kommunHref = (slug) => KAT.kommuner.find((k) => k.slug === slug)?.href;
+// Länets egna fakta (2026-12-08). Bara på länssidor utanför pågående test (src/lib/testsidor.js); testsidorna byggs som förut.
+// Varje mening och tabell visas bara när länet har något eget att visa. Länkar går bara till sidor utanför testerna.
+const ny = !iTest(l.href);
+const lanAlla = l.kommuner.flatMap((k) => k.enheter);
+const lanKommun = new Set(l.kommuner.map((k) => k.namn));
+const isTema = (e) => e.typ !== "lekplats" || !!e.extra?.tema;
+const medRed = lanAlla.filter((e) => utrustning(e).length);
+const andelLan = medRed.length / l.antal, andelRiket = KAT.enheter.filter((e) => utrustning(e).length).length / allaN;
+// Andelen med kända redskap nämns bara när länet sticker ut åt det bättre (minst dubbelt så hög som i riket).
+const avvikerRed = andelLan >= 2 * andelRiket;
+const iL = `${l.kortnamn === "Gotland" ? "på" : "i"} ${l.kortnamn}`;
+const SPEC = ["linbana", "vattenlek", "kompisgunga", "studsmatta", "klättervägg", "hinderbana", "skatepark"];
+// Öppna kartdata delar ibland en lekplats i flera poster med samma namn (t.ex. Konstruktörsgatan, Skarpan i Linköping).
+// I de nya avsnitten räknas och visas varje namn bara en gång per kommun.
+const unika = (lista) => [...new Map(lista.map((e) => [`${e.kommun}|${e.namn}`, e])).values()];
+const spec = SPEC.map((u) => ({ u, l: unika(lanAlla.filter((e) => e.extra?.utrustning?.includes(u))) })).filter((x) => x.l.length);
+const listaOrd = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
+const specRubrik = `${listaOrd(spec.slice(0, 3).map((x) => UTRUSTNING[x.u].toLowerCase())).replace(/^./, (c) => c.toUpperCase())} ${iL}`;
+const naturBesk = NATURLEK.filter((n) => lanKommun.has(n.kommun));
+const forstaMening = (t) => t.split(/(?<=\.)\s+(?=[A-ZÅÄÖ])/)[0];
+const naturNamn = new Set(naturBesk.map((n) => n.namn.toLowerCase()));
+const temaL = unika(lanAlla.filter(isTema)).filter((e) => !naturNamn.has(e.namn.toLowerCase())).sort((a, b) => a.kommun.localeCompare(b.kommun, "sv") || a.namn.localeCompare(b.namn, "sv"));
+const flestRed = unika(medRed).filter((e) => utrustning(e).length >= 4).sort((a, b) => utrustning(b).length - utrustning(a).length || a.namn.localeCompare(b.namn, "sv")).slice(0, 8);
+const leklandL = LEKLAND.filter((x) => visaLekland(x) && x.kommun_metod === "osm-gräns" && lanKommun.has(x.kommun)).sort((a, b) => a.kommun.localeCompare(b.kommun, "sv"));
+const officiella = l.kommuner.filter((k) => kommunFakta(k).harOfficiell);
+const temaPerK = (k) => k.enheter.filter(isTema).length;
+const redPerK = (k) => k.enheter.filter((e) => utrustning(e).length).length;
+const visaRedKol = ny && medRed.length > 0;
+const visaTemaKol = ny && lanAlla.some(isTema);
+const LEKTYP = { lekland: "lekland", trampolinpark: "trampolinpark", parkourhall: "parkourhall" };
+const SARSK = ["linbana", "vattenlek", "studsmatta", "kompisgunga", "klättervägg", "hinderbana", "skatepark", "grillplats"];
+const enhetLank = (e) => (e.egenSida ? friLank(e.href) : null);
+const kLank = (namn) => friLank(KAT.kommuner.find((k) => k.namn === namn)?.href);
 ---
 <Layout site={site} titel={titel} beskrivning={beskrivning}
   smulor={[{ namn: "Start", href: "/" }, { namn: l.kortnamn, href: l.href }]} jsonld={fragor.length ? [faqLd(fragor)] : []} uppdaterad={UPPDATERAD} cta={CTA}>
@@ -41,17 +77,69 @@ const kommunHref = (slug) => KAT.kommuner.find((k) => k.slug === slug)?.href;
   <div class="kort">{storst.slice(0, 6).map((k) => <a href={k.href}><strong>{k.namn}</strong><small>{enhetText(k.enheter.length)}</small></a>)}</div>
 
   <div class="tabell"><table>
-    <thead><tr><th>Kommun</th><th class="num">{Plur}</th>{perLan && <th class="num">Invånare per {ord.sing}</th>}</tr></thead>
+    <thead><tr><th>Kommun</th><th class="num">{Plur}</th>{perLan && <th class="num">Invånare per {ord.sing}</th>}{visaRedKol && <th class="num">Med kända redskap</th>}{visaTemaKol && <th class="num">Tema/natur</th>}</tr></thead>
     <tbody>{l.kommuner.map((k) => <tr>
       <td><a href={k.href}>{k.namn}</a></td>
       <td class="num">{k.enheter.length}</td>
       {perLan && <td class="num">{k.folk ? talText(invanarePer(k.folk, k.enheter.length)) : "–"}</td>}
+      {visaRedKol && <td class="num">{redPerK(k)}</td>}
+      {visaTemaKol && <td class="num">{temaPerK(k)}</td>}
     </tr>)}</tbody>
   </table></div>
   {perLan && <p class="kalla">Folkmängd 31 december {FOLKMANGD_AR}: SCB.</p>}
   <Annons plats="lan-1" />
 
   {T && <Fakta avsnitt={T.avsnitt} />}
+
+  {ny && (officiella.length > 0 || avvikerRed) && <p>
+    {officiella.length > 0 && <>{officiella.length === 1 ? `${officiella[0].namn} är den enda kommunen ${iL} som publicerar ett eget lekplatsregister som öppen data.` : `${officiella.length} av länets ${l.kommuner.length} kommuner publicerar egna lekplatsregister som öppen data: ${listaOrd(officiella.map((k) => k.namn))}.`}</>}
+    {avvikerRed && <> Redskapen är kända för {medRed.length} av {l.antal} lekplatser, {Math.round(100 * andelLan)} procent mot {Math.round(100 * andelRiket)} procent i hela landet.</>}
+  </p>}
+
+  {ny && naturBesk.length > 0 && <>
+    <h2 id="naturlek">Naturlekplatser {iL}</h2>
+    <ul>{naturBesk.map((n) => <li><strong>{n.namn}</strong>, {kLank(n.kommun) ? <a href={kLank(n.kommun)}>{n.kommun}</a> : n.kommun} ({n.plats}). {forstaMening(n.text)}</li>)}</ul>
+    <p>Vad kommunerna skriver om grillplats, toalett, parkering och hållplats, med källor, finns på sidan <a href="/naturlekplatser/#kommunerna">naturlekplatser i Sverige</a>.</p>
+  </>}
+
+  {ny && spec.length > 0 && <>
+    <h2 id="redskap">{specRubrik}</h2>
+    {spec.length === 1
+      ? <p>{(() => { const x = spec[0]; return <>{x.l.length === 1 ? "En lekplats" : `${x.l.length} lekplatser`} i länet har {UTRUSTNING[x.u].toLowerCase()} enligt våra källor: {x.l.slice(0, 3).map((e, i) => <>{i > 0 && ", "}{enhetLank(e) ? <a href={enhetLank(e)}>{e.namn}</a> : e.namn} ({e.kommun})</>)}{x.l.length > 3 && " med flera"}.</>; })()}</p>
+      : <div class="tabell"><table>
+        <thead><tr><th>Redskap</th><th class="num">Lekplatser</th><th>Till exempel</th></tr></thead>
+        <tbody>{spec.map((x) => <tr><td>{UTRUSTNING[x.u]}</td><td class="num">{x.l.length}</td><td>{x.l.slice(0, 3).map((e, i) => <>{i > 0 && ", "}{enhetLank(e) ? <a href={enhetLank(e)}>{e.namn}</a> : e.namn} ({e.kommun})</>)}</td></tr>)}</tbody>
+      </table></div>}
+  </>}
+
+  {ny && flestRed.length >= 3 && <>
+    <h2 id="flest-redskap">Lekplatserna med flest redskap {iL}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Lekplats</th><th>Kommun</th><th class="num">Redskapstyper</th><th>Utmärker sig med</th></tr></thead>
+      <tbody>{flestRed.map((e) => <tr><td>{enhetLank(e) ? <a href={enhetLank(e)}>{e.namn}</a> : e.namn}</td><td>{e.kommun}</td><td class="num">{utrustning(e).length}</td><td>{[e.extra?.tema, ...SARSK.filter((v) => e.extra?.utrustning?.includes(v)).map((v) => UTRUSTNING[v].toLowerCase())].filter(Boolean).join(", ") || "–"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {ny && temaL.length > 0 && <>
+    <h2 id="tema">Lekplatser med tema {iL}</h2>
+    {temaL.length === 1
+      ? <p>En lekplats i länet har ett tema eller är märkt som naturlekplats i lekplatsdatan: {enhetLank(temaL[0]) ? <a href={enhetLank(temaL[0])}>{temaL[0].namn}</a> : temaL[0].namn} i {temaL[0].kommun}{temaL[0].extra?.tema ? ` (${temaL[0].extra.tema.toLowerCase()})` : ""}.</p>
+      : temaL.length <= 40
+        ? <><p>{temaL.length} lekplatser i länet har ett tema eller är märkta som naturlekplats i lekplatsdatan.</p>
+          <ul class="kolumner">{temaL.map((e) => <li>{enhetLank(e) ? <a href={enhetLank(e)}>{e.namn}</a> : e.namn}, {e.kommun}{e.extra?.tema ? ` (${e.extra.tema.toLowerCase()})` : e.typ === "naturlekplats" ? " (naturlek)" : ""}</li>)}</ul></>
+        : <p>{temaL.length} lekplatser i länet har ett tema eller är märkta som naturlekplats i lekplatsdatan. Flest har {listaOrd(l.kommuner.filter((k) => temaPerK(k)).sort((a, b) => temaPerK(b) - temaPerK(a)).slice(0, 3).map((k) => `${k.namn} (${temaPerK(k)})`))}.</p>}
+  </>}
+
+  {ny && leklandL.length > 0 && <>
+    <h2 id="lekland">Lekland och inomhuslek {iL}</h2>
+    {leklandL.length === 1
+      ? <p>I öppna kartdata finns ett inomhusställe i länet: {leklandL[0].webb ? <a href={leklandL[0].webb} rel="noopener nofollow">{leklandL[0].namn}</a> : leklandL[0].namn} ({LEKTYP[leklandL[0].typ] ?? leklandL[0].typ}) i {leklandL[0].kommun}.</p>
+      : <div class="tabell"><table>
+        <thead><tr><th>Namn</th><th>Typ</th><th>Kommun</th></tr></thead>
+        <tbody>{leklandL.map((x) => <tr><td>{x.webb ? <a href={x.webb} rel="noopener nofollow">{x.namn}</a> : x.namn}</td><td>{(LEKTYP[x.typ] ?? x.typ).replace(/^./, (c) => c.toUpperCase())}</td><td>{x.kommun}</td></tr>)}</tbody>
+      </table></div>}
+    <p class="kalla">Källa: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL), hämtade {LEKLAND_DATA.hamtad}.</p>
+  </>}
 
   {fragor.length > 0 && <Faq fragor={fragor} />}
   <p class="kalla">{KALLA}</p>

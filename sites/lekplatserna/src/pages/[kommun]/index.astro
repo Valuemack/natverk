@@ -7,7 +7,8 @@ import Faq from "@natverk/core/Faq.astro";
 import EnhetLista from "@natverk/core/katalog/EnhetLista.astro";
 import { faqLd, besk } from "@natverk/core/seo.js";
 import { rakna, kommunTathet } from "@natverk/core/katalog.js";
-import { SITE, KAT, UPPDATERAD, KALLA, UTRUSTNING, utrustning, ORD, CTA } from "../../site.js";
+import { SITE, KAT, UPPDATERAD, KALLA, UTRUSTNING, utrustning, ORD, CTA, LEKLAND_DATA, visaLekland } from "../../site.js";
+import { iTest } from "../../lib/testsidor.js";
 import Fakta from "../../components/Fakta.astro";
 import { KOMMUN } from "../../lib/vag1.js";
 import { kommunFakta } from "../../lib/kommunfakta.js";
@@ -40,6 +41,16 @@ const texter = { tathet: tathetText(k, f), orter: orterText(k, f), avstand: avst
 const grannRader = [{ k, n, per: f.per, jag: true }, ...f.grannar].filter((x) => x.per).sort((a, b) => b.per - a.per);
 const storlekar = Object.entries(f.storlek).sort((a, b) => b[1] - a[1]);
 const lekStallen = f.lekland;
+// Leklandsavsnittet (2026-12-08) visas bara på kommunsidor utanför pågående test (src/lib/testsidor.js).
+// Kommunen avgörs av koordinaten mot OpenStreetMaps kommungränser (scripts/lekland-kommun.mjs); poster utanför alla kommunytor visas som "nära".
+const test = iTest(k.href);
+const egnaLek = f.lekland.filter((x) => visaLekland(x) && x.kommun_metod === "osm-gräns");
+const naraLek = f.lekland.filter((x) => visaLekland(x) && x.kommun_metod !== "osm-gräns");
+const LEKTYP = { lekland: "Lekland", trampolinpark: "Trampolinpark", parkourhall: "Parkourhall" };
+const adress = (x) => [x.gatuadress, x.ort].filter(Boolean).join(", ");
+// Samma namn två gånger (t.ex. två Leo's Lekland) skiljs åt med gatuadressen.
+const lekNamn = (x) => egnaLek.filter((y) => y.namn === x.namn).length > 1 && x.gatuadress ? `${x.namn} vid ${x.gatuadress}` : x.namn;
+const webbText = (u) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 
 const fragor = [
   tema.length > 0 && { fraga: `Finns det temalekplatser i ${k.namn}?`, svar: `Ja, till exempel ${tema.slice(0, 3).map((e) => `${e.namn}${e.extra?.tema ? ` (${e.extra.tema.toLowerCase()})` : ""}`).join(", ")}.` },
@@ -143,11 +154,25 @@ const titel = T ? T.titel(n) : [tema.length > 0 && `Lekplatser i ${k.namn} – $
     </table></div>
   </>}
 
-  {texter.lekland && <>
+  {!test && (egnaLek.length + naraLek.length) > 0 && <>
+    <h2 id="lekland">{egnaLek.length ? `Lekland i ${k.namn}` : `Lekland nära ${k.namn}`}</h2>
+    {egnaLek.length === 0 ? null : egnaLek.length === 1
+      ? <p>I öppna kartdata finns ett inomhusställe i {k.namn}: {lekNamn(egnaLek[0])}{adress(egnaLek[0]) && <>, {adress(egnaLek[0])}</>}{egnaLek[0].webb && <> (<a href={egnaLek[0].webb} rel="noopener nofollow">{webbText(egnaLek[0].webb)}</a>)</>}.</p>
+      : <>
+        <p>I öppna kartdata finns {egnaLek.length} inomhusställen i {k.namn}.{egnaLek.some((x) => x.ort && x.ort !== k.namn) && " Kommunen avgörs av var stället ligger på kartan, så postorten i adressen kan vara en annan."}</p>
+        <div class="tabell"><table>
+          <thead><tr><th>Namn</th><th>Typ</th><th>Adress (postort)</th><th>Webbplats</th></tr></thead>
+          <tbody>{egnaLek.map((x) => <tr><td>{lekNamn(x)}</td><td>{LEKTYP[x.typ] ?? x.typ}</td><td>{adress(x) || "–"}</td><td>{x.webb ? <a href={x.webb} rel="noopener nofollow">{webbText(x.webb)}</a> : "–"}</td></tr>)}</tbody>
+        </table></div>
+      </>}
+    {naraLek.length > 0 && <p>{naraLek.every((x) => x.gransavstand_m < 2000) ? `Nära ${k.namn}` : `Utanför kommunens yta, men närmast ${k.namn}`}: {naraLek.map((x, i) => <>{i > 0 && ", "}{x.webb ? <a href={x.webb} rel="noopener nofollow">{lekNamn(x)}</a> : lekNamn(x)}{adress(x) && ` (${adress(x)})`}</>)}.</p>}
+    <p class="kalla">Källa: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL), hämtade {LEKLAND_DATA.hamtad}.</p>
+  </>}
+  {test && texter.lekland && <>
     <h2><a href="/lekland/">Lekland</a> och inomhuslek</h2>
     <p>{texter.lekland}</p>
   </>}
-  {!texter.lekland && f.leklandNara && <>
+  {!(test ? texter.lekland : egnaLek.length + naraLek.length) && f.leklandNara && <>
     <h2><a href="/lekland/">Närmaste lekland</a></h2>
     <div class="tabell"><table>
       <thead><tr><th>Lekland</th><th>Kommun</th><th class="num">Km fågelvägen</th></tr></thead>

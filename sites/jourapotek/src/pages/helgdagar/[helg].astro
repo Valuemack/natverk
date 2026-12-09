@@ -4,7 +4,7 @@ import { cta } from "../../lib/cta.js";
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
-import { faqLd } from "@natverk/core/seo.js";
+import { faqLd, valjTitel } from "@natverk/core/seo.js";
 import LanGrupper from "../../components/LanGrupper.astro";
 import ApotekLista from "../../components/ApotekLista.astro";
 import OppetNuJour from "../../components/OppetNuJour.astro";
@@ -12,6 +12,8 @@ import {
   SITE, UPPDATERAD, HELGDAGAR, MED_TIDER, KOMMUNER, helgStatus, oppetDag, efterStangning,
   klSlut, kl, st, lista, fras, datumText, datumTextAr, veckodagIso, dagText,
 } from "../../site.js";
+import { helgLage } from "../../lib/helgtext.js";
+import { sistText, sistCell, sistGrupp, medOrt } from "../../lib/lika.js";
 
 export function getStaticPaths() {
   return HELGDAGAR.map((h) => ({ params: { helg: h.slug }, props: { h } }));
@@ -36,22 +38,40 @@ const vd = veckodagIso(h.nasta);
 const vdNyckel = { måndag: "mon", tisdag: "tue", onsdag: "wed", torsdag: "thu", fredag: "fri", lördag: "sat", söndag: "sun" }[vd];
 const sondagsOppna = MED_TIDER.filter((a) => oppetDag(a, "sun")).length;
 const andraHelger = HELGDAGAR.filter((x) => x.slug !== h.slug);
+// Våg 3: kedjornas publicering, länen och meningar som bara gäller just den här helgdagen.
+const L = helgLage({ ...h, ord });
+const vantarText = L.vantar.length ? lista(L.vantar.map((x) => x.k)) : null;
+// Titel: antalet öppna bara när en rimlig andel har publicerat (minst 15 %). Bygger på den gamla titeln
+// "Apotek öppet juldagen 2026 – 18 apotek har öppet" (klick i Search Console); "hittills" när många saknas.
+const titel = !harData || L.andelKand < 0.15
+  ? `Apotek öppet ${titelOrd} ${ar} – öppettider`
+  : L.andelKand < 0.6
+    ? valjTitel(`Apotek öppet ${titelOrd} ${ar} – ${oppna.length ? `${oppna.length} apotek har öppet` : "inga har öppet"} hittills`, `Apotek öppet ${titelOrd} ${ar} – ${oppna.length} öppna hittills`)
+    : valjTitel(`Apotek öppet ${titelOrd} ${ar} – ${oppna.length} apotek har öppet`, `Apotek öppet ${titelOrd} ${ar} – ${oppna.length} öppna`);
+const vem = (x) => medOrt(x.a);
+const beskrivning = !harData
+  ? `Vilka apotek har öppet ${ord} ${datumTextAr(h.nasta)}? Helgtiderna publiceras en till två veckor innan. ✓ Per kommun ✓ Storstäderna ✓ Förra årets tider.`
+  : L.fa
+    ? `${Ord} ${vd} ${datumTextAr(h.nasta)}: bara ${st(s.length, "apotek", "apotek")} har publicerat tider än, och ${oppna.length ? `${oppna.length} av dem har öppet` : "inget av dem har öppet"}.`
+    : `${Ord} ${datumTextAr(h.nasta)}: ${oppna.length} av ${s.length} publicerade apotek har öppet. ${vantarText ? "Apotekets och Apotek Hjärtats tider syns i deras apotekssök ungefär en vecka innan." : "Per län och kommun."}`;
 
 const fragor = [
   { fraga: `Har apoteken öppet ${titelOrd} ${ar}?`, svar: harData
-    ? `${st(oppna.length, "apotek", "apotek")} av de ${s.length} som publicerat tider för ${ord} (${datumText(h.nasta)}) har öppet. ${oppna[0] ? `Längst öppet har ${oppna[0].a.namn} i ${oppna[0].a.kommun}, ${oppna[0].tid.toLowerCase()}.` : ""} Övriga apotek har inte publicerat tider ännu.`
+    ? `${st(oppna.length, "apotek", "apotek")} av de ${s.length} som publicerat tider för ${ord} (${datumText(h.nasta)}) har öppet. ${L.sist ? `${sistText(L.sist, vem, { prefix: "Längst öppet har" })}.` : ""} Övriga apotek har inte publicerat tider ännu.`
     : `Apoteken har inte publicerat sina tider för ${ord} ${ar} ännu. Kedjorna lägger oftast ut helgtiderna en till två veckor innan. Många apotek i stormarknader och köpcentrum brukar ha öppet, ofta med kortare tider.` },
   forraOppna.length > 0 && { fraga: `Vilka apotek hade öppet ${ord} förra året?`, svar: `${Ord} ${h.forra.slice(0, 4)} hade ${st(forraOppna.length, "apotek", "apotek")} av ${forra.length} med kända tider öppet.` },
   { fraga: `När är ${ord} ${ar}?`, svar: `${Ord} infaller ${vd} den ${datumTextAr(h.nasta)}. ${h.regel}` },
   { fraga: "Vad gör jag om apoteket har stängt?", svar: "Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112. Har du ett e-recept kan du hämta ut det på vilket apotek som helst som har öppet." },
 ].filter(Boolean);
 ---
-<Layout site={SITE} cta={cta()} titel={harData ? `Apotek öppet ${titelOrd} ${ar} – ${oppna.length} apotek har öppet` : `Apotek öppet ${titelOrd} ${ar} – öppettider`}
-  beskrivning={`Vilka apotek har öppet ${ord} ${datumTextAr(h.nasta)}? ${harData ? `${oppna.length} av ${s.length} apotek med publicerade tider har öppet.` : "Helgtiderna publiceras en till två veckor innan."} ✓ Per kommun ✓ Storstäderna ✓ Förra årets tider.`}
+<Layout site={SITE} cta={cta()} titel={titel}
+  beskrivning={beskrivning}
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Helgdagar", href: "/helgdagar/" }, { namn: h.namn, href: `/helgdagar/${h.slug}/` }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Apotek öppet {titelOrd} {ar}</h1>
   <p class="svar">{Ord} är {vd} den <strong>{datumTextAr(h.nasta)}</strong>{dagarKvar > 0 && <>, om {st(dagarKvar, "dag", "dagar")}</>}{dagarKvar === 0 && <>, idag</>}. {harData
-    ? <><strong>{st(oppna.length, "apotek", "apotek")}</strong> av de {s.length} som hittills publicerat tider har öppet{oppna[0] && <>; längst öppet har {oppna[0].a.namn} i {oppna[0].a.kommun} ({oppna[0].tid.toLowerCase()})</>}.</>
+    ? (L.fa
+      ? <>Bara {st(s.length, "apotek", "apotek")} har publicerat tider för {ord} än, och {oppna.length ? <><strong>{oppna.length}</strong> av dem har öppet</> : "inget av dem har öppet"}.</>
+      : <><strong>{st(oppna.length, "apotek", "apotek")}</strong> av de {s.length} som hittills publicerat tider har öppet{L.sist && <>; {sistText(L.sist, vem)}</>}.</>)
     : <>Apoteken har inte publicerat sina tider för {ord} ännu. Vi uppdaterar sidan varje natt så fort kedjorna lägger ut dem, oftast en till två veckor innan.</>}</p>
 
   {harData && <ul class="tidsrutor">
@@ -59,16 +79,35 @@ const fragor = [
     <li><span class="tnamn">Stängt</span><span class="tal">{stangda.length}</span><span class="tinfo">apotek</span></li>
     <li><span class="tnamn">Ej publicerat</span><span class="tal">{MED_TIDER.length - s.length}</span><span class="tinfo">apotek</span></li>
   </ul>}
+  {dagarKvar <= 1 && <p><strong><a href="/oppet-nu/">Se vilka apotek nära dig som har öppet just nu</a></strong> – listan räknar med kedjornas helgdagstider.</p>}
+  {L.meningar.map((m) => <p>{m}</p>)}
+
+  {harData && L.kedjor.length > 1 && <>
+    <h2 id="kedjor">Vilka kedjor har publicerat tider?</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kedja</th><th class="num">Apotek</th><th class="num">Publicerat för {ord}</th><th class="num">Öppna</th></tr></thead>
+      <tbody>{L.kedjor.map((x) => <tr><td>{x.k}</td><td class="num">{x.antal}</td><td class="num">{x.kanda || (x.veckan && dagarKvar > 7 ? `runt ${datumText(x.runt)}` : "–")}</td><td class="num">{x.kanda ? x.oppna : "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: kedjornas apotekssök och scheman för avvikande öppettider, hämtade varje natt (senast {UPPDATERAD}). <a href="/om/#helgtider">Så samlar vi in helgtiderna</a>.</p>
+  </>}
 
   <h2>{Ord} i storstäderna</h2>
   <div class="tabell"><table>
     <thead><tr><th>Kommun</th><th class="num">Öppna</th><th>Längst öppet</th></tr></thead>
     <tbody>{storstader.map(({ k, oppna: o, kanda }) => (
-      <tr><td><a href={`/${k.slug}/`}>{k.namn}</a></td><td class="num">{kanda ? o.length : "–"}</td><td>{o[0] ? `${o[0].a.namn} ${o[0].tid.toLowerCase()}` : kanda ? "Alla med kända tider har stängt" : "Inte publicerat ännu"}</td></tr>
+      <tr><td><a href={`/${k.slug}/`}>{k.namn}</a></td><td class="num">{kanda ? o.length : "–"}</td><td>{o.length ? sistCell(sistGrupp(o, (y) => y.stanger), (y) => y.a.namn, (y) => y.tid.toLowerCase()) : kanda ? "Alla med kända tider har stängt" : "Inte publicerat ännu"}</td></tr>
     ))}</tbody>
   </table></div>
 
   <Annons plats="helg-1" />
+
+  {L.lan.length > 1 && <>
+    <h2 id="lan">{Ord} län för län</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Län</th><th class="num">Publicerat</th><th class="num">Öppna</th><th>Längst öppet</th></tr></thead>
+      <tbody>{L.lan.map((r) => <tr><td><a href={`/lan/${r.l.slug}/`}>{r.l.kortnamn}</a></td><td class="num">{r.kanda}</td><td class="num">{r.oppna}</td><td>{r.sist ? sistCell(r.sist, (y) => medOrt(y.a, "()"), (y) => y.tid.toLowerCase()) : "alla publicerade har stängt"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
 
   {oppna.length > 0 && <>
     <h2>Alla apotek som har öppet {ord}</h2>
@@ -91,7 +130,7 @@ const fragor = [
 
   {stangda.length > 0 && <>
     <h2>Apotek som har stängt {ord}</h2>
-    <p>{st(stangda.length, "apotek", "apotek")} har meddelat att de håller stängt: {lista(stangda.slice(0, 30).map((x) => `${x.a.namn} (${x.a.kommun})`))}{stangda.length > 30 ? " med flera" : ""}.</p>
+    <p>{st(stangda.length, "apotek", "apotek")} har meddelat att de håller stängt: {lista(stangda.slice(0, 30).map((x) => medOrt(x.a, "()")))}{stangda.length > 30 ? " med flera" : ""}.</p>
   </>}
 
   {["julafton", "juldagen", "annandag-jul", "nyarsafton", "nyarsdagen", "trettondedag-jul"].includes(h.slug) && <p>Se alla dagar från julafton till trettondagen i en tabell: <a href="/jul-och-nyar/">apotekens öppettider i jul och nyår</a>.</p>}

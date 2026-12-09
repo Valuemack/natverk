@@ -1,5 +1,6 @@
 import { GUIDER } from "../lib/guider-lista.js";
-import { SITE, REGIONER, TYPER, SVERIGE, prognosFor, KALENDER_AR, kalenderFor, mmdd, UPPDATERAD } from "../site.js";
+import { RANKING, varstaManad, ortSnittAr } from "../lib/fakta.js";
+import { SITE, REGIONER, TYPER, SVERIGE, prognosFor, KALENDER_AR, kalenderFor, kalenderFullFor, MIN_AR_SUMMA, mmdd, UPPDATERAD } from "../site.js";
 
 export function GET() {
   const bjork = TYPER.find((t) => t.slug === "bjork");
@@ -20,7 +21,7 @@ export function GET() {
     ...GUIDER.map((g) => `- [${g.namn}](${SITE.url}${g.href}): ${g.text}`),
     "",
     "## Orter",
-    ...REGIONER.map((r) => `- [Pollenprognos ${r.namn}](${SITE.url}/${r.slug}/)${bjork && kalenderFor(r, bjork) ? `: björkpollen brukar börja runt ${mmdd(kalenderFor(r, bjork).typisk_start)} (median ${KALENDER_AR[0]}–${KALENDER_AR.at(-1)})` : ""}`),
+    ...REGIONER.map((r) => { const x = RANKING.find((y) => y.r === r); const vm = varstaManad(r); return `- [Pollenprognos ${r.namn}](${SITE.url}/${r.slug}/)${bjork && kalenderFullFor(r, bjork) ? `: björkpollen brukar börja runt ${mmdd(kalenderFullFor(r, bjork).typisk_start)} (median ${(() => { const y = kalenderFullFor(r, bjork).ar.filter((z) => z.summa >= MIN_AR_SUMMA.bjork).map((z) => z.ar); return y[0] === y.at(-1) ? y[0] : `${y[0]}–${y.at(-1)}`; })()})` : ""}${x ? `; i snitt ${x.hoga} dagar per år med höga pollenhalter (${x.delad ? "delad " : ""}plats ${x.plats} av ${RANKING.length}, ${ortSnittAr(r)})` : ""}${vm ? `; värsta månaden ${vm.namn}` : ""}`; }),
   ].filter((x) => x !== null);
   return new Response(rader.join("\n") + "\n", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }

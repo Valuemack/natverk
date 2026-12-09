@@ -29,7 +29,8 @@ export const KONTROLL_NAMN = new Set(TEST.kontroll.map(vag).map((p) => p.match(/
 export const KONTROLL_DAGAR = new Set(TEST.kontroll.map(vag).map((p) => p.match(/^\/(\d+)-([a-z]+)\/$/)).filter(Boolean).map(dagNyckel));
 
 const ISOF = las("data/isof-namn.json", { namn: {} });
-const HIST = las("data/wikipedia-namnsdagshistorik.json", { dagar: {} });
+// Wikitexten innehåller "&nbsp;" (t.ex. "10&nbsp;000") som annars visas bokstavligt på sidan.
+const HIST = JSON.parse(JSON.stringify(las("data/wikipedia-namnsdagshistorik.json", { dagar: {} })).replace(/&nbsp;/g, "\u00a0"));
 const FAKTA = las("data/vag1-fakta.json", { namn: {}, dagar: {}, kallor: {} });
 export const ISOF_HAMTAD = ISOF.hamtad;
 export const HIST_HAMTAD = HIST.hamtad;

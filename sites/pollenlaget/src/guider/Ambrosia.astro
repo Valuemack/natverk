@@ -5,27 +5,33 @@
 import Guide from "@natverk/core/Guide.astro";
 import Annons from "@natverk/core/Annons.astro";
 import TypBlock from "../components/TypBlock.astro";
-import { SITE, KALLA, KALENDER_AR } from "../site.js";
-import { PUBLICERAD, TYP_UPPDATERAD, AR_TEXT, rader, typ, medianDag, mmdd, tal } from "../lib/guide.js";
+import { SITE, KALLA, KALLA_HTML, KALENDER_AR, TUNN_SUMMA } from "../site.js";
+import { lista } from "../lib/fakta.js";
+import { PUBLICERAD, TYP_UPPDATERAD, AR_TEXT, rader, raderDatum, typ, medianDag, mmdd, tal } from "../lib/guide.js";
 
 const { typ: t } = Astro.props;
 const rad = rader(t);
 const g = t.gransvarden;
-const start = medianDag(rad.map((x) => x.k.typisk_start)), topp = medianDag(rad.map((x) => x.k.typisk_topp)), slut = medianDag(rad.map((x) => x.k.typiskt_slut));
 // Summor och dagar per år över alla orter.
 const perAr = KALENDER_AR.map((ar) => {
   const a = rad.map((x) => x.k.ar.find((y) => y.ar === ar)).filter(Boolean);
   return { ar, orter: a.length, summa: a.reduce((s, y) => s + y.summa, 0), hoga: a.reduce((s, y) => s + y.dagar_over_mattlig, 0), mattliga: a.reduce((s, y) => s + y.dagar_over_lag, 0) };
 });
 const storAr = [...perAr].sort((a, b) => b.summa - a.summa)[0];
+// Ambrosia gav bara en tydlig säsong (storAr). Typiska datum över åren går inte att räkna, så datumen gäller det året,
+// och bara orter med en säsongssumma på minst TUNN_SUMMA. Summor, dagar och högsta värden räknas på alla orter.
+const arets = rad.map(({ r, k }) => ({ r, a: k.ar.find((y) => y.ar === storAr.ar) })).filter((x) => x.a && x.a.summa >= TUNN_SUMMA);
+const start = medianDag(arets.map((x) => x.a.start.slice(5))), topp = medianDag(arets.map((x) => x.a.topp_datum.slice(5))), slut = medianDag(arets.map((x) => x.a.slut.slice(5)));
 const toppar = rad.map(({ r, k }) => ({ r, a: k.ar.find((y) => y.ar === storAr.ar) })).filter((x) => x.a && x.a.topp_varde > 0);
 // Hur många orter hade sin högsta dag samma vecka?
 const toppDatum = medianDag(toppar.map((x) => x.a.topp_datum.slice(5)));
 const samma = toppar.filter((x) => Math.abs(new Date(x.a.topp_datum) - new Date(`${storAr.ar}-${toppDatum}`)) <= 2 * 864e5);
 const nordligast = [...samma].sort((a, b) => b.r.lat - a.r.lat)[0], sydligast = [...samma].sort((a, b) => a.r.lat - b.r.lat)[0];
 const hogst = [...toppar].sort((a, b) => b.a.topp_varde - a.a.topp_varde)[0];
+// Orter som hade sin topp samma dag utanför huvudgruppen (t.ex. en senare vindtransport).
+const andraToppar = Object.entries(Object.groupBy(toppar.filter((x) => !samma.includes(x)), (x) => x.a.topp_datum)).map(([d, l]) => ({ d, orter: l.map((x) => x.r.namn) })).filter((x) => x.orter.length >= 2).sort((a, b) => b.orter.length - a.orter.length);
 const grabo = typ("grabo");
-const graboSlut = grabo ? medianDag(rader(grabo).map((x) => x.k.typiskt_slut)) : null;
+const graboSlut = grabo ? medianDag(raderDatum(grabo).map((x) => x.k.typiskt_slut)) : null;
 
 const avsnitt = [
   { id: "vad", rubrik: "Vad är ambrosia?" },
@@ -40,12 +46,13 @@ const avsnitt = [
 
 const fragor = [
   { fraga: "Vad är ambrosia?", svar: "Ambrosia, eller malörtsambrosia (Ambrosia artemisiifolia), är en ettårig ört från Nordamerika. Pollenet räknas till de mest allergiframkallande av alla pollenslag. I Sverige är växten ovanlig och oftast tillfällig." },
-  { fraga: "När blommar ambrosia i Sverige?", svar: `Ambrosian börjar blomma i Sverige i månadsskiftet augusti–september. I mätningarna ${AR_TEXT} kom ambrosiapollen i snitt runt ${mmdd(start)} och försvann runt ${mmdd(slut)}. Naturhistoriska riksmuseet fångar pollen från slutet av augusti och en bra bit in på hösten.` },
+  { fraga: "När blommar ambrosia i Sverige?", svar: `Ambrosian börjar blomma i Sverige i månadsskiftet augusti–september. Hösten ${storAr.ar}, det enda året med en tydlig säsong ${AR_TEXT}, kom ambrosiapollen i snitt runt ${mmdd(start)} och försvann runt ${mmdd(slut)}. Naturhistoriska riksmuseet fångar pollen från slutet av augusti och en bra bit in på hösten.` },
   { fraga: "Hur ser ambrosia ut?", svar: "Malörtsambrosia blir från 20 centimeter till nästan 2 meter hög. Bladen är flikiga och liknar malörtens. Hanblommorna sitter högst upp och honblommorna i bladvecken under." },
   { fraga: "Varför är ambrosia farlig för allergiker?", svar: "Pollenet anses vara bland de starkast allergiframkallande av alla pollenslag. En enda planta kan enligt Wikipedia producera flera miljarder pollenkorn. Den blommar dessutom efter de andra pollenslagen och förlänger säsongen för många allergiker." },
   { fraga: "Hur kommer ambrosia till Sverige?", svar: "Fröna kommer främst med import av solrosfrö och fågelfrö, enligt Naturhistoriska riksmuseet. Därför kan plantor dyka upp under fågelbord och i trädgårdar. Pollen kan också föras hit med vinden från Central- och Sydeuropa." },
   { fraga: "Är ambrosia och gråbo samma sak?", svar: "Nej, men de är släkt och korsreagerar. Gråbo är flerårig och vanlig i hela landet och blommar i juli–augusti. Ambrosia är ettårig, ovanlig i Sverige och blommar från slutet av augusti." },
 ];
+import { CTA } from "../lib/cta.js";
 ---
 <Guide site={SITE} titel="Ambrosia – pollen, allergi och hur växten ser ut"
   beskrivning="Ambrosia (malörtsambrosia) har ett av de mest allergiframkallande pollenen. Se hur växten ser ut, när ambrosiapollen kommer på 23 orter och hur den sprids."
@@ -66,8 +73,8 @@ const fragor = [
     { namn: "Wikipedia – Malörtsambrosia", url: "https://sv.wikipedia.org/wiki/Mal%C3%B6rtsambrosia", text: "pollenproduktion, spridning och risken för etablering", datum: "2026-11-25" },
     { namn: "Wikipedia (engelska) – Ambrosia artemisiifolia", url: "https://en.wikipedia.org/wiki/Ambrosia_artemisiifolia", text: "bladens form", datum: "2026-11-25" },
     { namn: "1177 – Pollenallergi", url: "https://www.1177.se/sjukdomar--besvar/allergier-och-overkanslighet/pollenallergi/", text: "symtom och när du ska söka vård", datum: "2026-11-25" },
-    { namn: `Pollenkalendern på pollenläget.se (${AR_TEXT})`, url: "/pollenkalender/", text: "egen bearbetning av uppmätta dygnsvärden från Naturhistoriska riksmuseet, CC BY-SA 4.0" },
-  ]}>
+    { namn: `Pollenkalendern på pollenläget.se (${AR_TEXT})`, url: "/pollenkalender/" },
+  ]} cta={CTA}>
 
   <TypBlock typ={t} visa="idag" id="idag" ord="Ambrosiapollen" />
 
@@ -83,19 +90,23 @@ const fragor = [
 
   <h2 id="sasong">När kommer ambrosiapollen?</h2>
   <p>Ambrosian blommar senare än nästan alla andra allergiframkallande växter. Den är en kortdagsväxt och behöver enligt Naturhistoriska riksmuseet ungefär 8–9 timmars mörker per dygn för att börja blomma. Därför startar blomningen i Sverige först i månadsskiftet augusti–september, när gråbon{graboSlut && <> (som brukar vara över runt {mmdd(graboSlut)})</>} har blommat klart.</p>
-  <p>I mätningarna {AR_TEXT} kom ambrosiapollen i snitt runt <strong>{mmdd(start)}</strong>, toppade runt <strong>{mmdd(topp)}</strong> och var borta runt <strong>{mmdd(slut)}</strong>. Säsongen syns på alla orter, även i Norrland. Tabellen visar typiska datum per ort.</p>
-  <TypBlock typ={t} visa="sasong" rubrik={false} />
+  <p>Bara {storAr.ar} gav en tydlig ambrosiasäsong under {AR_TEXT}. De andra åren var halterna så låga att det inte går att räkna fram typiska datum per ort. Hösten {storAr.ar} kom ambrosiapollen på de {arets.length} orter som fick minst {TUNN_SUMMA} pollenkorn i snitt runt <strong>{mmdd(start)}</strong>, toppade runt <strong>{mmdd(topp)}</strong> och var borta runt <strong>{mmdd(slut)}</strong>, även i Norrland.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Ort</th><th>Började {storAr.ar}</th><th>Topp</th><th class="num">Högsta dygnsvärde</th><th class="num">Summa</th></tr></thead>
+    <tbody>{arets.map((x) => <tr><td><a href={`/${x.r.slug}/`}>{x.r.namn}</a></td><td>{mmdd(x.a.start.slice(5), false)}</td><td>{mmdd(x.a.topp_datum.slice(5), false)}</td><td class="num">{tal(x.a.topp_varde)}</td><td class="num">{tal(x.a.summa)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: vår bearbetning av uppmätta halter från Naturhistoriska riksmuseet; orter med minst {TUNN_SUMMA} pollenkorn hösten {storAr.ar}, från söder till norr.</p>
 
   <Annons plats="typ-1" />
 
   <h2 id="vinden">Pollen med vinden: hösten {storAr.ar}</h2>
   <p>Naturhistoriska riksmuseet skriver att merparten av det ambrosiapollen som mäts i Sverige i augusti och september har förts hit med vinden från Central- och Sydeuropa. Det syns tydligt i mätningarna. {storAr.ar} var det överlägset största ambrosiaåret under perioden. Summan av alla dygnsvärden på orterna var {tal(storAr.summa)} pollenkorn, mot {perAr.filter((x) => x !== storAr).map((x, i) => <>{i > 0 && " och "}{tal(x.summa)} år {x.ar}</>)}.</p>
-  <p>Hösten {storAr.ar} hade {samma.length} av {toppar.length} orter sin högsta ambrosiadag inom två dagar från {mmdd(toppDatum)}, från {sydligast.r.namn} i söder till {nordligast.r.namn} i norr. Att pollen dyker upp samma dagar över hela landet, även långt norr om där växten brukar hittas, stämmer med museets beskrivning att pollenet förs hit med vinden. Högst dygnsvärde hade {hogst.r.namn} med {hogst.a.topp_varde} korn/m³.</p>
+  <p>Hösten {storAr.ar} hade {samma.length} av {toppar.length} orter sin högsta ambrosiadag inom två dagar från {mmdd(toppDatum)}, från {sydligast.r.namn} i söder till {nordligast.r.namn} i norr. Att pollen dyker upp samma dagar över hela landet, även långt norr om där växten brukar hittas, stämmer med museets beskrivning att pollenet förs hit med vinden. {andraToppar.map((x) => <>{lista(x.orter)} hade sin topp den {mmdd(x.d.slice(5))}.</>)} Högst dygnsvärde hade {hogst.r.namn} med {hogst.a.topp_varde} korn/m³.</p>
   <div class="tabell"><table>
     <thead><tr><th>År</th><th class="num">Orter med ambrosiapollen</th><th class="num">Summa, alla orter</th><th class="num">Dagar med minst måttliga halter*</th><th class="num">Dagar med höga halter*</th></tr></thead>
     <tbody>{perAr.map((x) => <tr><td>{x.ar}</td><td class="num">{x.orter}</td><td class="num">{tal(x.summa)}</td><td class="num">{x.mattliga}</td><td class="num">{x.hoga}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">* Summa av dagar över alla orter: minst måttliga = över {g.lag} korn/m³, höga = över {g.mattlig} korn/m³. Bearbetning av uppmätta halter från Naturhistoriska riksmuseet.</p>
+  <p class="kalla">* Summa av dagar över alla orter: minst måttliga = över {g.lag} korn/m³, höga = över {g.mattlig} korn/m³. Källa: bearbetning av uppmätta halter från Naturhistoriska riksmuseet.</p>
   <p>Enligt museet är det i slutet av september och i oktober mer sannolikt att pollenet kommer från lokala plantor.</p>
 
   <h2 id="halter">Halter och gränsvärden</h2>
@@ -106,7 +117,7 @@ const fragor = [
   <h2 id="allergi">Ambrosiaallergi</h2>
   <p>Naturhistoriska riksmuseet skriver att ambrosiapollen anses vara bland de starkast allergiframkallande av alla pollenslag. Enligt Wikipedia kan pollenet ge andningsbesvär och astma, och växten kan ge eksem vid direkt hudkontakt. Ambrosia och gråbo korsreagerar, så den som är allergisk mot gråbo kan också reagera på ambrosia.</p>
   <p>Eftersom ambrosian blommar när de andra pollenslagen är över kan den förlänga säsongen in i september. Besvären är desamma som vid annan pollenallergi: snuva, nästäppa, nysningar och kliande ögon. Den som får besvär i september utan att vara förkyld kan jämföra med när ambrosiapollen mättes på närmaste ort.</p>
-  <div class="akut"><p><strong>Svårt att andas?</strong> Kontakta genast en vårdcentral eller jouröppen mottagning, eller en akutmottagning om det är stängt. Vid akuta andningsbesvär, ring <strong>112</strong>. För råd om symtom, ring <strong>1177</strong>.</p></div>
+  <div class="akut"><p><strong>Svårt att andas?</strong> Ring <strong>112</strong>. Råd om symtom: <strong>1177</strong>. <a href="/pollenallergi/#soka-vard">Mer om akuta besvär</a>.</p></div>
   <p>Läs mer i guiderna om <a href="/pollenallergi/">pollenallergi</a> och <a href="/korsallergi/">korsallergi</a>.</p>
 
   <h2 id="sprids">Hur ambrosia kommer till Sverige</h2>
@@ -116,5 +127,5 @@ const fragor = [
   <h2 id="framtid">Kan ambrosian etablera sig i Sverige?</h2>
   <p>Hittills har ambrosian inte etablerat sig i Sverige. Enligt Wikipedia beror det på att den blommar först när nätterna blivit tillräckligt långa, alltså sent på säsongen. Naturhistoriska riksmuseet skriver att milda och långa höstar ändå kan göra att fröna i vissa områden hinner mogna och sprida sig.</p>
   <p>Wikipedia återger också forskning från SLU 2016 om att det i norra Tyskland finns populationer som är anpassade till tidigare blomning. Enligt forskarna innebär det en reell risk att arten etablerar sig här.</p>
-  <p class="kalla">{KALLA}</p>
+  <p class="kalla" set:html={KALLA_HTML} />
 </Guide>

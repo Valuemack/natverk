@@ -14,6 +14,12 @@ const FN = las("fn-dagar.json", { dagar: {} });
 const FODDA = las("wikipedia-datum.json", { dagar: {} });
 export const FN_KALLA = { namn: FN.kalla, url: FN.url, hamtad: FN.hamtad };
 export const FODDA_KALLA = { namn: FODDA.kalla, licens: FODDA.licens, hamtad: FODDA.hamtad };
+// Wikitexten innehåller HTML-entiteter (t.ex. "18&nbsp;000") som annars visas bokstavligt på sidan.
+const avkoda = (s) => (s ?? "").replace(/&nbsp;/g, "\u00a0").replace(/&amp;/g, "&");
+// En händelse som delats vid en förkortad mellaninitial ("George C.", "John F.", "Alexander L.") eller vid ett
+// ordningstal efter "besegra" ("besegra 1." av "1. FFC Frankfurt") är inte ett ordagrant citat utan ett avbrutet.
+// Sådana rader visas inte. Romerska siffror ("Karl I.", "Pius X.") och tal som "Windows 95." är hela meningar.
+const avbruten = (t) => /\s[A-ZÅÄÖ][a-zåäöé]+\s[A-HJ-UWYZÅÄÖ]\.$/.test(t) || /\bbesegra(?:r|de)?\s\d\.$/.test(t);
 
 /** FN:s internationella dagar på datumet: [{ sv, en, url }] */
 export const fnDagar = (k) => FN.dagar[k] ?? [];
@@ -22,7 +28,7 @@ export const fodda = (k) => {
   const d = FODDA.dagar[k];
   if (!d?.fodda?.length) return null;
   // Länkmål som "Curt Lindström (tränare)" visas utan förtydligandet; avslutande punkt tas bort.
-  return { ...d, fodda: d.fodda.map((x) => ({ ...x, namn: x.namn.replace(/\s*\([^)]*\)$/, ""), beskr: x.beskr.replace(/\.$/, "") })) };
+  return { ...d, fodda: d.fodda.map((x) => ({ ...x, namn: avkoda(x.namn).replace(/\s*\([^)]*\)$/, ""), beskr: avkoda(x.beskr).replace(/\.$/, "") })) };
 };
 
 // Riksdagsval hålls andra söndagen i september vart fjärde år (2026, 2030 …) och är allmän flaggdag.
@@ -68,6 +74,6 @@ export function rorligaPa(k) {
 }
 
 /** Historiska händelser på datumet enligt svenska Wikipedia (avsnittet Händelser): [{ ar, text }]. */
-export const historia = (k) => FODDA.dagar[k]?.handelser ?? [];
+export const historia = (k) => (FODDA.dagar[k]?.handelser ?? []).map((x) => ({ ...x, text: avkoda(x.text) })).filter((x) => !avbruten(x.text));
 /** Inledningen till Wikipedias artikel om helgdagen, för dagar utan namn i almanackan: { titel, url, text } eller null. */
 export const helgWiki = (k) => FODDA.dagar[k]?.helg ?? null;

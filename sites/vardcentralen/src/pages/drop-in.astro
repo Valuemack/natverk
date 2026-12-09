@@ -12,21 +12,29 @@ import { ctaDropin } from "../lib/cta.js";
 
 const dropin = KAT.enheter.filter((e) => e.extra?.dropin === true)
   .map((e) => ({ ...e, listaRad: e.extra.dropin_tider ? `Drop-in ${veckoSammanfattning(e.extra.dropin_tider)}` : "Drop-in" }));
+// 2026-12-08 (granskning): mottagningar med drop-in-tider på 1177 utan angiven inriktning listas i en egen grupp
+// och ingår i summan i titeln; de räknas inte som drop-in till läkare eller sjuksköterska.
+const okand = KAT.enheter.filter((e) => e.extra?.dropin_okand)
+  .map((e) => ({ ...e, listaRad: `Tider utan angiven inriktning: ${e.extra.dropin_okand}` }));
+const summa = dropin.length + okand.length;
 const perLan = KAT.lan.map((l) => ({ lan: l, enheter: dropin.filter((e) => e.lan === l.namn) })).filter((x) => x.enheter.length);
 const fragor = [
   { fraga: "Vad är drop-in på vårdcentralen?", svar: "Drop-in betyder att du kan komma till vårdcentralen utan att boka tid, under vissa tider. Du får vänta på din tur och det kan bli kö. Många vårdcentraler har bara drop-in för provtagning eller vaccination." },
-  { fraga: "Hur många vårdcentraler har drop-in?", svar: `Enligt våra uppgifter har ${dropin.length} vårdcentraler i Sverige drop-in för läkar- eller sjuksköterskebesök. För många vårdcentraler saknas uppgift, så ring eller kontrollera på 1177.se.` },
+  { fraga: "Hur många vårdcentraler har drop-in?", svar: `Enligt våra uppgifter har ${dropin.length} vårdcentraler i Sverige drop-in för läkar- eller sjuksköterskebesök. Ytterligare ${okand.length} visar drop-in-tider på 1177 utan att ange vad de gäller. För många vårdcentraler saknas uppgift, så ring eller kontrollera på 1177.se.` },
   { fraga: "Vart vänder jag mig om det är akut?", svar: "Ring 112 vid akut, livshotande sjukdom eller skada. För sjukvårdsrådgivning dygnet runt, ring 1177." },
 ];
 ---
-<Layout site={SITE} titel={`Vårdcentral med drop-in – ${dropin.length} utan tidsbokning`}
-  beskrivning={`${dropin.length} vårdcentraler i Sverige har drop-in utan tidsbokning. ✓ Drop-in-tider per vårdcentral ✓ Per län och kommun ✓ Uppdateras varje natt.`}
+<Layout site={SITE} titel={`Vårdcentral med drop-in – ${summa} utan tidsbokning`}
+  beskrivning={`${summa} vårdcentraler i Sverige har drop-in enligt 1177, ${dropin.length} uttryckligen till läkare eller sjuksköterska. ✓ Drop-in-tider per vårdcentral ✓ Per län och kommun ✓ Uppdateras varje natt.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Drop-in", href: "/drop-in/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={ctaDropin(dropin.length)}>
   <h1>Vårdcentraler med drop-in</h1>
-  <p class="svar"><strong>{dropin.length} vårdcentraler</strong> har drop-in där du kan komma utan att boka tid. Flest finns i {[...perLan].sort((a, b) => b.enheter.length - a.enheter.length)[0]?.lan.namn}. Akut? Ring 112. Rådgivning dygnet runt: 1177.</p>
+  <p class="svar"><strong>{summa} vårdcentraler</strong> har drop-in där du kan komma utan att boka tid enligt 1177: {dropin.length} uttryckligen till läkare eller sjuksköterska och {okand.length} med tider utan angiven inriktning. Flest finns i {[...perLan].sort((a, b) => b.enheter.length - a.enheter.length)[0]?.lan.namn}. Akut? Ring 112. Rådgivning dygnet runt: 1177.</p>
   <div class="lank-rad">{perLan.map((x) => <a href={`#${x.lan.slug}`}>{x.lan.kortnamn} ({x.enheter.length})</a>)}</div>
   <Annons plats="dropin-1" />
   {perLan.map((x) => <><h2 id={x.lan.slug}>Drop-in i {x.lan.namn}</h2><EnhetLista enheter={x.enheter} visaKommun /></>)}
+  {okand.length > 0 && <><h2 id="utan-inriktning">Drop-in-tider utan angiven inriktning</h2>
+  <p>De här {okand.length} mottagningarna har drop-in-tider på 1177 men anger inte om tiderna gäller läkare, sjuksköterska eller till exempel provtagning. Fråga mottagningen innan du går dit.</p>
+  <EnhetLista enheter={okand} visaKommun /></>}
   <Faq fragor={fragor} />
   <p class="kalla">{KALLA}</p>
   <OppetNuSkript slot="skript" />

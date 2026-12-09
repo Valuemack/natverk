@@ -25,9 +25,16 @@ const ANTAL_NAMN = (() => {
   for (const e of lasJson("data/simhallar.json", [])) if (e.namn && e.kommun) m.set(e.namn, new Set([...(m.get(e.namn) ?? []), e.kommun]));
   return m;
 })();
-const tillampaRattelse = (e) => {
+// Orter som källan skrivit med versaler ("DANDERYD") syntes i titel och H1-rad: skrivs som vanliga namn (2026-12-08).
+const ortForm = (o) => (o && o.length > 2 && o === o.toUpperCase() && /\p{Lu}{2}/u.test(o)
+  ? o.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : o);
+// Undantag tills testerna v1/v3 är utvärderade: på de här sidorna syntes versalorten inte i titel eller metabeskrivning,
+// men rättningen skulle ändra metan (core lägger då inte till "(X kommun)"). Test- och kontrollsidor byggs som live.
+const BEHALL_ORT = new Set(["osm-way-103203079", "osm-node-5257577058", "web-0583-motala-simhall"]);
+const tillampaRattelse = (e0) => {
+  const e = e0.ort && !BEHALL_ORT.has(e0.id) && ortForm(e0.ort) !== e0.ort ? { ...e0, ort: ortForm(e0.ort) } : e0;
   const r = FAKTA_RATTELSER[e.id];
-  let x = r ? { ...e, ...(r.falt ?? {}), extra: { ...(e.extra ?? {}), ...(r.extra ?? {}), ...(r.extra?.faciliteter && { faciliteter: { ...(e.extra?.faciliteter ?? {}), ...r.extra.faciliteter } }) } } : e;
+  let x = r ?{ ...e, ...(r.falt ?? {}), extra: { ...(e.extra ?? {}), ...(r.extra ?? {}), ...(r.extra?.faciliteter && { faciliteter: { ...(e.extra?.faciliteter ?? {}), ...r.extra.faciliteter } }) } } : e;
   if ((ANTAL_NAMN.get(e.namn)?.size ?? 0) > 1 && !r?.falt?.namn) x = { ...x, namn: `${e.namn} i ${e.kommun}`, slug: x.slug ?? slug(e.namn) };
   return x;
 };
@@ -62,12 +69,19 @@ const bassangText = (b) => {
   return [b.namn, visaLangd && `${b.langd_m} m`, b.banor && `${b.banor} banor`, b.temp_c && `${b.temp_c} °C`].filter(Boolean).join(", ");
 };
 
+// Bad som fick tider/adress genom rättelserna i våg 4 (2026-12-08) men saknade egen sida: de visas som avsnitt
+// på kommunsidan, som redan tar sökningarna. En ny URL kräver egen efterfrågan i Search Console (publiceringsspärren p. 3).
+const UTAN_EGEN_SIDA = new Set(["osm-node-9152780384", "osm-way-318857625", "osm-way-1106442633", "osm-way-662955023", "osm-way-105254412",
+  "osm-node-6978249502", "osm-way-1131518822", "osm-way-188671593", "osm-way-296849346", "osm-node-4473468171"]);
+
 export const KAT = laddaKatalog("data/simhallar.json", {
-  harEgenSida: (e) => !!(e.oppettider || e.extra?.priser || e.gatuadress),
+  harEgenSida: (e) => !UTAN_EGEN_SIDA.has(e.id) && !!(e.oppettider || e.extra?.priser || e.gatuadress),
   forbered: (e0) => {
     const e = tillampaRattelse(e0);
     const r = RATTELSER[e.id];
-    const x = r ? { ...(e.extra ?? {}), priser: r.priser } : (e.extra ?? {});
+    const x0 = r ? { ...(e.extra ?? {}), priser: r.priser } : (e.extra ?? {});
+    // Tidsbegränsad status (t.ex. underhållsstängning) visas bara till och med extra.status_till.
+    const x = x0.status_till && x0.status_till < UPPDATERAD ? { ...x0, status_text: null, status_titel: null } : x0;
     const tider = e.oppettider && !(x.oppettider_etikett && FEL_TIDER.test(x.oppettider_etikett.trim())) ? e.oppettider : null;
     // Ett pris per rad: korta rader är data, inte meningar som upprepas över sajten.
     const priser = Object.entries(PRIS).filter(([k]) => x.priser?.[k] != null).map(([k, n]) => ({ namn: `Entré ${n.toLowerCase()}`, varde: krText(x.priser[k]) }));
@@ -80,10 +94,13 @@ export const KAT = laddaKatalog("data/simhallar.json", {
       // Typen som egen kort rad och punkt sist, så att listraden inte blir en mening som upprepas över sajten.
       listaRad: [e.typ && `${e.typ[0].toUpperCase() + e.typ.slice(1)}.`, [x.priser?.vuxen != null && `Vuxen ${krText(x.priser.vuxen)}`, x.faciliteter?.rutschkana === true && "rutschkana", x.faciliteter?.bastu === true && "bastu"].filter(Boolean).join(" · ")].filter(Boolean).join(" ").replace(/([^.])$/, "$1."),
       fakta: [
-        x.tillfalligt_stangd === true && { namn: "Obs!", varde: "Badets webbplats anger att anläggningen är tillfälligt stängd. Kontrollera innan du åker." },
+        x.tillfalligt_stangd === true && { namn: "Obs!", varde: x.status_text ?? "Badets webbplats anger att anläggningen är tillfälligt stängd. Kontrollera innan du åker." },
         ...priser,
         bass.length > 0 && { namn: "Bassänger", varde: { __html: bass.map((b) => b.replace(/&/g, "&amp;").replace(/</g, "&lt;")).join("<br>") } },
         fac.length > 0 && { namn: "Finns här", varde: fac.join(", ") },
+        // Driftare i två nivåer: "Drivs av" (core, fältet kedja) bara där källan säger det uttryckligen; annars det källan
+        // faktiskt visar, t.ex. "Entré och prislista: Eslövs kommun" och "Gymmet: Actic" (extra.drift, 2026-12-08).
+        ...(x.drift ?? []).map(([namn, varde]) => ({ namn, varde })),
         x.senast_kontrollerad && x.oppettider_kalla === "webb" && { namn: "Uppgifterna kontrollerade", varde: x.senast_kontrollerad },
       ].filter(Boolean),
     };

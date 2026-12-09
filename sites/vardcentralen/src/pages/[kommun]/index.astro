@@ -1,24 +1,26 @@
 ---
 import KatalogKommun from "@natverk/core/katalog/KatalogKommun.astro";
 import KommunData from "../../components/KommunData.astro";
+import KommunDataFryst from "../../components/KommunDataFryst.astro";
 import KommunFordjup from "../../components/KommunFordjup.astro";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA, TITEL_ORD } from "../../site.js";
 import { info, NPE_PERIOD } from "../../lib/kommun.js";
 import { TEST_KOMMUNER } from "../../lib/vag1.js";
+import { fryst } from "../../lib/unik.js";
 
 export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
 const { kommun } = Astro.props;
-
-// Frågor som bara den här kommunens data kan besvara. Frågorna om drop-in, BVC och jour togs bort
-// 2026-12-02: de upprepade avsnitten i KommunData ordagrant på alla 290 kommunsidor.
+// Kommunsidorna i seo-test.json (test och kontroll) byggs som förut. Övriga får KommunData (2026-12-08), där
+// frågan om bästa betyg är borttagen: den blev samma fråga på 167 sidor, och betygen står i tabellen.
+const frys = fryst(kommun) || TEST_KOMMUNER.has(kommun.slug);
 const komma = (x) => x.toFixed(1).replace(".", ",");
 const npe = kommun.enheter.map((e) => ({ e, x: info(e).npe })).filter((r) => r.x).sort((a, b) => b.x.till - a.x.till);
 const extraFragor = [
-  npe.length >= 2 && { fraga: `Vilken vårdcentral i ${kommun.namn} får bäst betyg av patienterna?`, svar: `För tillgänglighet i Nationell patientenkät ${NPE_PERIOD} får ${npe[0].e.namn} högst betyg i kommunen, ${komma(npe[0].x.till)} av 100. ${npe[1].e.namn} kommer tvåa med ${komma(npe[1].x.till)}.` },
+  frys && npe.length >= 2 && { fraga: `Vilken vårdcentral i ${kommun.namn} får bäst betyg av patienterna?`, svar: `För tillgänglighet i Nationell patientenkät ${NPE_PERIOD} får ${npe[0].e.namn} högst betyg i kommunen, ${komma(npe[0].x.till)} av 100. ${npe[1].e.namn} kommer tvåa med ${komma(npe[1].x.till)}.` },
 ].filter(Boolean);
 const vag1 = TEST_KOMMUNER.has(kommun.slug);
 ---
 <KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} extraFragor={extraFragor}>
   {vag1 && <KommunFordjup kommun={kommun} />}
-  <KommunData kommun={kommun} />
+  {frys ? <KommunDataFryst kommun={kommun} /> : <KommunData kommun={kommun} />}
 </KatalogKommun>

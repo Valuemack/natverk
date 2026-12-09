@@ -13,6 +13,7 @@ export function GET() {
     `- Öppet till minst 21 på vardagar: ${n(21)} apotek. Till 22: ${n(22)}. Söndagsöppna: ${MED_TIDER.filter((a) => oppetDag(a, "sun")).length}.`,
     `- Öppet dygnet runt: ${dygnet.length ? dygnet.map((a) => `${a.namn}, ${a.adress}`).join("; ") : "inga"}.`,
     `- Nästa helgdag: ${h.namn} ${datumTextAr(h.nasta)}. ${hs.length ? `${hs.filter((x) => x.oppet).length} av ${hs.length} apotek med publicerade tider har öppet.` : "Tider ej publicerade ännu."}`,
+    ...HELGDAGAR.slice(1, 6).map((x) => { const s = helgStatus(x.nasta); return `- ${x.namn} ${datumTextAr(x.nasta)}: ${s.length ? `${s.filter((y) => y.oppet).length} av ${s.length} apotek med publicerade tider har öppet` : "tider ej publicerade ännu"} (${SITE.url}/helgdagar/${x.slug}/).`; }),
     "- Sajten ger inga medicinska råd. Sjukvårdsrådgivning: 1177. Akut: 112.",
     "",
     "## Viktiga sidor",

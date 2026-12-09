@@ -6,7 +6,7 @@ import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
 import TypBlock from "../../../components/TypBlock.astro";
-import { SITE, UPPDATERAD, KALLA, REGIONER, TYPER, prognosFor, aktuell, kalenderFor, KALENDER_AR, mmdd, nivaText, OM_TYP } from "../../../site.js";
+import { SITE, UPPDATERAD, KALLA, KALLA_HTML, REGIONER, TYPER, prognosFor, aktuell, kalenderFor, KALENDER_AR, mmdd, nivaText, OM_TYP } from "../../../site.js";
 
 // Pollenslag → guidefil i src/guider/. Hassel-guiden täcker även al (de blommar samtidigt); /pollen/al/ länkar dit.
 const FIL = { bjork: "Bjork", gras: "Gras", grabo: "Grabo", malortsambrosia: "Ambrosia", hassel: "HasselAl" };
@@ -25,7 +25,7 @@ const idag = REGIONER.map((r) => {
   const n = d.nivaer.find((x) => x.pollen === t.namn);
   return n ? { r, niva: n.niva } : null;
 }).filter(Boolean);
-const kal = REGIONER.map((r) => ({ r, k: kalenderFor(r, t) })).filter((x) => x.k);
+const kal = REGIONER.map((r) => ({ r, k: kalenderFor(r, t) })).filter((x) => x.k && !x.k.tunn);
 const tidigast = [...kal].sort((a, b) => a.k.typisk_start.localeCompare(b.k.typisk_start))[0];
 const senast = [...kal].sort((a, b) => b.k.typisk_start.localeCompare(a.k.typisk_start))[0];
 const mest = [...kal].sort((a, b) => b.k.dagar_over_mattlig_snitt - a.k.dagar_over_mattlig_snitt)[0];
@@ -33,15 +33,15 @@ const arText = KALENDER_AR.length ? `${KALENDER_AR[0]}–${KALENDER_AR.at(-1)}` 
 const g = t.gransvarden ?? {};
 const fragor = [
   tidigast && { fraga: `När börjar ${ord}säsongen?`, svar: `${Ord} kommer först i södra Sverige. Under ${arText} började säsongen i ${tidigast.r.namn} i snitt runt ${mmdd(tidigast.k.typisk_start)}${senast && senast !== tidigast ? ` och i ${senast.r.namn} runt ${mmdd(senast.k.typisk_start)}` : ""}.` },
-  mest && mest.k.dagar_over_mattlig_snitt > 0 && { fraga: `Var är halterna av ${ord} högst?`, svar: `Av de 23 mätorterna hade ${mest.r.namn} flest dagar med halter över måttliga nivåer, i snitt ${mest.k.dagar_over_mattlig_snitt} dagar per år (${arText}).` },
   g.lag != null && { fraga: `Vad räknas som höga halter av ${ord}?`, svar: `Naturhistoriska riksmuseet räknar för ${lag} upp till ${g.lag} korn/m³ som låga halter, upp till ${g.mattlig} som måttliga, upp till ${g.hog} som höga och däröver som mycket höga halter.` },
   OM_TYP[t.slug] && { fraga: `Vad är ${ord}?`, svar: OM_TYP[t.slug] },
 ].filter(Boolean);
+import { CTA } from "../../../lib/cta.js";
 ---
 {LangGuide ? <LangGuide typ={t} /> : (
 <Layout site={SITE} titel={`${Ord} idag – prognos och säsong i hela Sverige`.length <= 60 ? `${Ord} idag – prognos och säsong i hela Sverige` : `${Ord} – prognos och säsong`}
   beskrivning={`${Ord} i Sverige: dagens halter på 23 orter, när säsongen brukar börja och toppa på din ort och vad som räknas som höga halter.`}
-  smulor={[{ namn: "Start", href: "/" }, { namn: Ord, href: `/pollen/${t.slug}/` }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+  smulor={[{ namn: "Start", href: "/" }, { namn: Ord, href: `/pollen/${t.slug}/` }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={CTA}>
   <h1>{Ord}</h1>
   <p class="svar">
     {idag.length
@@ -57,12 +57,13 @@ const fragor = [
 
   <TypBlock typ={t} visa="sasong" ord={ord} />
   <TypBlock typ={t} visa="grans" ord={ord} />
+  <TypBlock typ={t} visa="ar" ord={ord} rubrik={`${Ord} år för år`} />
 
   <h2>Andra pollenslag</h2>
   <ul class="kolumner">{TYPER.filter((x) => x !== t).map((x) => <li><a href={`/pollen/${x.slug}/`}>{x.namn}</a></li>)}</ul>
 
   <Annons plats="typ-2" />
   <Faq fragor={fragor} />
-  <p class="kalla">{KALLA}</p>
+  <p class="kalla" set:html={KALLA_HTML} />
 </Layout>
 )}

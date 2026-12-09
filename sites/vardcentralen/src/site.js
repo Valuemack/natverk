@@ -1,6 +1,8 @@
 import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog, veckoSammanfattning } from "@natverk/core/katalog.js";
+import { dropinKlass, dropinTider, raderText } from "./lib/dropin.js";
+import { kort } from "./lib/vag1.js";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -14,17 +16,27 @@ export const KALLA = "Källor: 1177 Hitta vård (Inera), regionernas öppna data
 
 const lank = (href, text) => ({ __html: `<a href="${href}" rel="nofollow noopener" target="_blank">${text}</a>` });
 export const KAT = laddaKatalog("data/enheter.json", {
-  forbered: (e) => {
-    const x = e.extra ?? {};
-    const dropin = x.dropin_tider && veckoSammanfattning(x.dropin_tider);
+  forbered: (e0) => {
+    // Drop-in tolkas om ur 1177-kortet (lib/dropin.js): bara läkar- och sjuksköterskebesök räknas, inte
+    // provtagning, labb eller tillfälligt stängd drop-in. Gäller alla sidor, filtret och /drop-in/.
+    const k = dropinKlass(e0);
+    const x0 = e0.extra ?? {};
+    const x = k.dropin === null && x0.dropin === true && !kort(e0)
+      ? x0
+      : { ...x0, dropin: k.dropin === true ? true : k.dropin === false ? false : null, dropin_endast_provtagning: k.dropin === false && k.prov.length > 0, dropin_tider: dropinTider(e0) ?? (k.prov.length ? x0.dropin_tider : null), dropin_strikt: k.strikt, dropin_prov: k.dropin === false && k.prov.length ? raderText(k.prov) : null, dropin_okand: k.dropin === "okand" ? raderText(k.okand) : null, dropin_blodtryck: k.dropin === false && !k.prov.length && k.blodtryck.length ? raderText(k.blodtryck) : null };
+    const e = { ...e0, extra: x };
+    const dropin = k.vard.length ? raderText(k.vard) : null;
     return {
       ...e,
       fakta: [
         x.huvudman && { namn: "Huvudman", varde: x.huvudman === "privat" ? "Privat vårdgivare (ingår i vårdvalet)" : x.huvudman === "region" ? "Regionen" : x.huvudman },
         x.vardgivare && x.vardgivare !== e.kedja && { namn: "Vårdgivare", varde: x.vardgivare },
         x.dropin === true && { namn: "Drop-in", varde: dropin ? `Ja, ${dropin}` : "Ja" },
-        x.dropin === false && x.dropin_endast_provtagning && { namn: "Drop-in", varde: "Endast provtagning" },
-        x.dropin === false && !x.dropin_endast_provtagning && { namn: "Drop-in", varde: "Nej, boka tid" },
+        x.dropin === false && x.dropin_endast_provtagning && { namn: "Drop-in", varde: `Bara för provtagning: ${raderText(k.prov)}` },
+        x.dropin_blodtryck && { namn: "Drop-in", varde: `Bara för blodtryckskontroll: ${x.dropin_blodtryck}` },
+        x.dropin === false && !x.dropin_endast_provtagning && k.stangd && { namn: "Drop-in", varde: "Tillfälligt stängd enligt 1177" },
+        x.dropin === false && !x.dropin_endast_provtagning && !x.dropin_blodtryck && !k.stangd && { namn: "Drop-in", varde: "Nej, boka tid" },
+        x.dropin_okand && { namn: "Drop-in", varde: `Tider utan angiven inriktning på 1177: ${x.dropin_okand}` },
         x.narakut && { namn: "Närakut", varde: "Ja" },
         x.listning === true && { namn: "Lista dig", varde: "Ja, via 1177" },
         x.url_1177 && { namn: "1177", varde: lank(x.url_1177, "Kontaktkort och e-tjänster på 1177.se") },

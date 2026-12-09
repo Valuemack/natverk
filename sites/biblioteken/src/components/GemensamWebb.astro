@@ -1,0 +1,59 @@
+---
+// Omgång 2 (2026-12-08): många kommuner har ingen egen bibliotekswebbplats utan delar en med grannarna
+// (bibblo.se i Norrbotten, dalabiblioteken.se, snokabibliotek.se …). Det är där katalogen, lånekortet och
+// tiderna finns, och folk söker på namnen ("bibblo gällivare", "snoka bibliotek åhus"). Rutan visar vilken
+// webbplats KB:s biblioteksdatabas anger för kommunens bibliotek och vilka andra kommuner som anger samma.
+// Bara när minst två kommuner delar värden; ingen löptext som upprepas mellan sidorna.
+import { KAT } from "../site.js";
+import { kbVard } from "../lib/kbwebb.js";
+
+const { kommun: k } = Astro.props;
+// Webbadressen tas direkt ur KB:s biblioteksdatabas, inte ur sidans data, så att antalet kommuner stämmer med
+// "enligt KB:s databas" även där en rättelse har bytt webbadress.
+const varden = kbVard;
+const perVard = new Map();
+for (const ko of KAT.kommuner) for (const e of ko.enheter) {
+  const v = varden(e);
+  if (v) (perVard.get(v) ?? perVard.set(v, new Map()).get(v)).set(ko.href, ko);
+}
+// Kommunens värd = den som flest av dess bibliotek anger.
+const antal = new Map();
+for (const e of k.enheter) { const v = varden(e); if (v) antal.set(v, (antal.get(v) ?? 0) + 1); }
+const vard = [...antal].sort((a, b) => b[1] - a[1])[0]?.[0];
+// Bara kommuner där samma webbplats är huvudvärd länkas; annars hamnar man på en sida utan rutan (t.ex. Linköping,
+// där bara några av biblioteken anger gotabiblioteken.se). De övriga nämns på en egen rad, utan länk.
+const huvudvard = (ko) => { const m = new Map(); for (const e of ko.enheter) { const v = varden(e); if (v) m.set(v, (m.get(v) ?? 0) + 1); } return [...m].sort((a, b) => b[1] - a[1])[0]?.[0]; };
+const sv = (a, b) => a.namn.localeCompare(b.namn, "sv");
+const iRutan = vard ? [...perVard.get(vard).values()].filter((x) => x.href !== k.href) : [];
+const andra = iRutan.filter((x) => huvudvard(x) === vard).sort(sv);
+const delvis = iRutan.filter((x) => huvudvard(x) !== vard).sort(sv);
+const egna = vard ? k.enheter.filter((e) => varden(e) === vard).length : 0;
+// Det som sticker ut i just den här kommunen, som högst en mening: störst i samarbetet, samarbete över länsgräns,
+// eller vilka av kommunens egna bibliotek som har en annan webbplats.
+const alla = vard ? [k, ...andra] : [];
+const iVard = (x) => x.enheter.filter((e) => varden(e) === vard).length;
+const storst = [...alla].sort((a, b) => iVard(b) - iVard(a))[0];
+const lanen = [...new Set(alla.map((x) => x.lan))];
+const utanfor = k.enheter.filter((e) => varden(e) !== vard);
+// Länsgränsmeningen bara på en sida per samarbete: kommunen som kommer först i bokstavsordning.
+const forst = [...alla].sort((a, b) => a.namn.localeCompare(b.namn, "sv"))[0];
+const lista = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
+const extra = !vard ? null
+  : storst?.href === k.href && iVard(k) > 1 && alla.filter((x) => iVard(x) === iVard(k)).length === 1 ? `${k.namn} har flest bibliotek med den adressen, ${iVard(k)} stycken.`
+  : lanen.length > 1 && forst?.href === k.href ? `Samarbetet går över länsgränsen: kommunerna ligger i ${lista(lanen)}.`
+  : utanfor.length > 0 && utanfor.length <= 3 ? `${lista(utanfor.map((e) => e.namn))} har ${utanfor.some((e) => varden(e)) ? "en annan webbadress" : "ingen webbadress"} i databasen.`
+  : null;
+---
+{andra.length > 0 && (
+  <section>
+    <h2 id="webbplats">{vard} – samma webbplats i {andra.length + 1} kommuner{delvis.length ? ` och delvis i ${delvis.length === 1 ? "en" : delvis.length} till` : ""}</h2>
+    <p>Enligt KB:s biblioteksdatabas har {egna === k.enheter.length ? (egna === 1 ? `biblioteket i ${k.namn}` : `alla ${egna} bibliotek i ${k.namn}`) : `${egna} av ${k.enheter.length} bibliotek i ${k.namn}`} webbplatsen <a href={`https://${vard}/`} rel="nofollow noopener" target="_blank">{vard}</a>, liksom biblioteken i {andra.length === 1 ? "en kommun till" : `${andra.length} andra kommuner`}:</p>
+    <ul class="bib-webb">{andra.map((x) => <li><a href={x.href}>{x.namn}</a></li>)}</ul>
+    {delvis.length > 0 && <p>Dessutom anger {lista(delvis.map((x) => `${x.enheter.filter((e) => varden(e) === vard).length} av ${x.enheter.length} bibliotek i ${x.namn}`))} samma webbplats.</p>}
+    {extra && <p>{extra}</p>}
+  </section>
+)}
+
+<style>
+  .bib-webb { columns: 2; max-width: 32rem; }
+</style>

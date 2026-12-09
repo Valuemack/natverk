@@ -4,6 +4,9 @@
 import { talText, kmText, veckoSammanfattning, kmText as km2, talText as tt2 } from "@natverk/core/katalog.js";
 import { arTest, noter, telefoner, avgift, listningsUrl, listningsKo, TEST_KOMMUNER } from "./lib/vag1.js";
 import { kommunSvarVag1, kommunTitelVag1, kommunBeskVag1 } from "./lib/vag1-kommun.js";
+// Sidor utanför seo-test.json får text byggd av det som sticker ut för just dem (lib/unik.js, 2026-12-08).
+import * as U from "./lib/unik.js";
+const ny = (x) => !U.fryst(x);
 const sonText = (e) => veckoSammanfattning({ sun: e.oppettider.sun }).replace(/^sön /, "");
 
 // Våg 1 (seo-test.json): svaret först, 50–80 ord, i den ordning som sidans sökfrågor efterfrågar.
@@ -18,7 +21,10 @@ function svarVag1(e, adress, vs) {
     telefon: t ? `Telefonnumret är ${t.nummer}${t.tider ? ` och telefonen är öppen ${t.tider}` : ""}.` : null,
     dropin: N.dropin ? N.dropin.split(/(?<=\.)\s/)[0]
       : x.dropin === true ? `Drop-in finns${dv ? ` ${dv}` : ""}.`
-      : x.dropin === false && x.dropin_endast_provtagning ? `Drop-in finns bara för provtagning${dv ? `, ${dv}` : ""}.`
+      : x.dropin === false && x.dropin_endast_provtagning ? `Drop-in finns bara för provtagning${x.dropin_prov ? `: ${x.dropin_prov}` : dv ? `, ${dv}` : ""}.`
+      // Rättat 2026-12-08 (granskning): tider utan angiven inriktning och blodtryckskontroll visas som de står på 1177.
+      : x.dropin_okand ? `1177 visar drop-in-tider utan angiven inriktning: ${x.dropin_okand}.`
+      : x.dropin_blodtryck ? `Drop-in finns bara för blodtryckskontroll, ${x.dropin_blodtryck}.`
       : x.dropin === false ? "Det finns ingen drop-in, så du behöver boka tid."
       : "1177 anger inga drop-in-tider, så ring eller boka i e-tjänsterna.",
   };
@@ -34,23 +40,24 @@ function svarVag1(e, adress, vs) {
 export const ROST = {
   enhetTitel: ({ e, titelNamn: n, plats, harOrt, vs }) => [
     arTest(e) && noter(e)?.titel,
+    ...(ny(e) && !arTest(e) ? U.enhetTitlar({ e, titelNamn: n, plats, harOrt, vs }) : []),
     `${n}${harOrt ? "" : `, ${plats}`} | ${vs ? "öppet idag, adress, telefon" : "adress och telefon"}`,
     `${n}${harOrt ? "" : `, ${plats}`} | ${vs ? "öppet idag" : "kontakt"}`,
   ],
-  enhetSvar: ({ e, adress, plats, vs }) => arTest(e) ? svarVag1(e, adress || plats, vs) :
+  enhetSvar: ({ e, adress, plats, vs, kommun }) => arTest(e) ? svarVag1(e, adress || plats, vs) : ny(e) ? U.enhetSvar(e, kommun, adress || plats) :
     `${e.namn} tar emot patienter på ${adress || plats}.${e.kedja && e.kedja !== e.namn ? ` Huvudman eller vårdgivare: ${e.kedja}.` : ""}${vs ? ` Mottagningen har öppet ${vs}.` : ""}`,
-  enhetBesk: ({ nara, vs, e }) => arTest(e)
+  enhetBesk: ({ nara, vs, e }) => !arTest(e) && ny(e) ? U.enhetBesk({ e, vs }) : arTest(e)
     ? [telefoner(e)[0] && `Telefon ${telefoner(e)[0].nummer}${telefoner(e)[0].tider ? ` (${telefoner(e)[0].tider})` : ""}.`, "Drop-in, lista dig, avgift och jour när det är stängt."]
     : [vs && "Se om mottagningen har öppet just nu.", e.kedja && `Vårdgivare: ${e.kedja}.`, nara.length && "Närmaste andra vårdcentral med avstånd.", "Vid akut sjukdom: 112."],
   kommunTitel: ({ k, n }) => [TEST_KOMMUNER.has(k.slug) && kommunTitelVag1(k, n), `Vårdcentraler i ${k.namn} | ${n} st, öppet idag`, `Vårdcentraler i ${k.namn} | ${n} st`],
-  kommunSvar: ({ k, n, kedjor }) => TEST_KOMMUNER.has(k.slug) ? kommunSvarVag1(k) :
+  kommunSvar: ({ k, n, kedjor }) => TEST_KOMMUNER.has(k.slug) ? kommunSvarVag1(k) : ny(k) ? U.kommunSvar(k) :
     `${n === 1 ? `${k.namn} har en vårdcentral` : `Invånarna i ${k.namn} kan välja mellan ${n} vårdcentraler`}.${kedjor.length > 1 ? ` De drivs av ${kedjor.length} olika vårdgivare, oftast ${kedjor[0][0]}.` : ""}`,
-  kommunBesk: ({ k }) => TEST_KOMMUNER.has(k.slug) ? kommunBeskVag1(k) : ["Öppettider, vårdgivare och närmaste alternativ i grannkommunerna.", "Du får lista dig var du vill.", "Vid akut sjukdom: ring 112."],
+  kommunBesk: ({ k }) => TEST_KOMMUNER.has(k.slug) ? kommunBeskVag1(k) : ny(k) ? U.kommunBesk(k) : ["Öppettider, vårdgivare och närmaste alternativ i grannkommunerna.", "Du får lista dig var du vill.", "Vid akut sjukdom: ring 112."],
   lanTitel: ({ l }) => [`Vårdcentraler i ${l.namn} | ${l.antal} st`, `Vårdcentraler i ${l.kortnamn}`],
   lanSvar: ({ l, perLan, talText: tt }) => `${l.namn} har ${l.antal} vårdcentraler i ${l.kommuner.length} kommuner${perLan ? `, i snitt en per ${tt(perLan)} invånare` : ""}. Region och privata vårdgivare driver dem sida vid sida.`,
   lanBesk: () => ["Antal per kommun och invånare per vårdcentral.", "Jämför täckningen mellan kommunerna i länet.", "Regionens och de privata vårdgivarnas mottagningar."],
   rubrik: {
-    tider: (e) => `När har ${e.namn} öppet?`,
+    tider: (e) => (ny(e) && !arTest(e) ? "Öppettider" : `När har ${e.namn} öppet?`),
     kontakt: () => "Hitta dit och kontakta mottagningen",
     nara: () => "Andra vårdcentraler i närheten",
     fler: (k) => `Fler mottagningar i ${k.namn}`,

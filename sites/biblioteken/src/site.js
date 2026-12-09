@@ -20,18 +20,42 @@ const fran = (f) => (!f ? null : /^v\d+/.test(f) ? `vecka ${+f.slice(1)}` : `${+
 // fel öppettider är värre än saknade, så de verifierade uppgifterna går före nattens data.
 const RATTELSER = JSON.parse(readFileSync(resolve(process.cwd(), "src/data/rattelser.json"), "utf8"));
 const STANGT = { mon: "stängt", tue: "stängt", wed: "stängt", thu: "stängt", fri: "stängt", sat: "stängt", sun: "stängt" };
+// Ägarbeslut 2026-12-09: data som redan samlats in får stå kvar oavsett källa, så länge den är rätt. Flaggan
+// kallaBlockerad är bara dokumentation och styr inte vad som visas. Där en tillåten källa visar något annat
+// (avviker) har posten rättats i rattelser.json, eller så listar hoppaOver de delar som inte ska användas
+// (t.ex. ["tider"]), med förklaring i hoppaOverKommentar.
+const tillaten = (r) => {
+  if (!r?.hoppaOver?.length) return r;
+  const ut = { ...r, falt: { ...(r.falt ?? {}) } };
+  for (const d of r.hoppaOver) {
+    if (d.startsWith("falt.")) delete ut.falt[d.slice(5)];
+    else if (d === "meroppet") { delete ut.meroppet; delete ut.meroppet_tider; }
+    else delete ut[d];
+  }
+  return ut;
+};
 const rattad = (e) => {
-  const r = RATTELSER[e.id];
+  const r = tillaten(RATTELSER[e.id]);
   if (!r || (r.fran && UPPDATERAD < r.fran) || (r.till && UPPDATERAD > r.till)) return e;
   const extra = { ...(e.extra ?? {}) };
   if ("meroppet" in r) { extra.meroppet = r.meroppet; extra.meroppet_tider = r.meroppet_tider ?? null; }
-  if (r.stangt) extra.tillfalligt_stangt = r.stangt;
+  if (r.stangt) { extra.tillfalligt_stangt = r.stangt; extra.stangt_till = r.till ?? null; extra.oppnar = r.oppnar ?? null; }
   return { ...e, ...(r.falt ?? {}), oppettider: r.stangt ? STANGT : { ...e.oppettider, ...(r.tider ?? {}) }, extra };
+};
+
+// Några gatuadresser i KB har postnummer och ort på slutet ("Hamntorget 1 234 40 Lomma"). De står redan i egna
+// fält, så de tas bort ur gatuadressen; annars hamnar de dubbelt i texten och i JSON-LD:s streetAddress.
+const renAdress = (e) => {
+  if (!e.gatuadress || !e.postnummer) return e;
+  const pn = e.postnummer.replace(/\s/g, "");
+  const re = new RegExp(",?\\s+" + pn.slice(0, 3) + "\\s?" + pn.slice(3) + "\\s+" + (e.ort ?? "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$", "i");
+  const g = e.gatuadress.replace(re, "").trim();
+  return g === e.gatuadress ? e : { ...e, gatuadress: g };
 };
 
 export const KAT = laddaKatalog("data/bibliotek.json", {
   forbered: (ra) => {
-    const e = rattad(ra);
+    const e = renAdress(rattad(ra));
     const x = e.extra ?? {};
     const sommar = x.oppettider_sommar, vinter = x.oppettider_vinter;
     const annan = x.oppettider_sasong === "vinter" ? sommar && { namn: "Sommartider", s: sommar } : vinter && { namn: "Vintertider", s: vinter };

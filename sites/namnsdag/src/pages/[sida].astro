@@ -14,6 +14,10 @@ import { fnDagar, fodda, nedrakning, rorligaPa, handelser, historia, helgWiki, F
 import { scb, ursprung, kandaPersoner, sammaNamn, harEgenSida, WIKI_HAMTAD, PERS_HAMTAD, WDN_HAMTAD, nyfodda, medelalder, utlandskaDagar, WDD_HAMTAD, trend, nyfRang, rang, ANTAL_TILLTALSNAMN } from "../lib/namndata.js";
 import { VAG1_DAGAR, KONTROLL_DAGAR, isof, historikDag, faktaNamn, faktaDag, ISOF_HAMTAD, HIST_HAMTAD } from "../lib/vag1.js";
 import Kallref from "../components/Kallref.astro";
+import { dagensNamnHistoria, tidigareNamn, nyDatumsida } from "../lib/dagnamn.js";
+import { ICS_SIDOR } from "../lib/namnsidor.js";
+// Kalenderfil finns inte för alla sammanslagna namn (de äldsta omdirigeras helt) – länka bara till filer som byggs.
+const ICS_SLUGGAR = new Set(ICS_SIDOR.map((s) => s.slug));
 
 export function getStaticPaths() {
   const dagar = DAGAR.map((k) => ({ params: { sida: dagHref(k).slice(1, -1) }, props: { typ: "dag", k } }));
@@ -49,6 +53,9 @@ if (typ === "dag") {
   // Namn som slagits ihop med datumsidan får ett eget avsnitt (#slug) med all fakta som namnsidan hade.
   data.ren = !data.v1 && !KONTROLL_DAGAR.has(k);
   if (data.ren) data.almHist = historikDag(k);
+  // 2026-12-08: övriga datumsidor (inte test/kontroll) får namnen som haft dagen sedan 1901 och var de finns i dag.
+  data.ny = data.ren && nyDatumsida(k);
+  if (data.ny) { data.nh = dagensNamnHistoria(k); data.tidigare = tidigareNamn(k); data.kort = `${delMmdd(k).d}/${mn}`; }
   data.sam = data.ren ? namn.filter((n) => SAMMANSLAGNA.has(n.namn) && scb(n.namn)).map((n) => {
     const s = scb(n.namn), serie = nyfodda(n.namn), nyfSist = serie.findLast((r) => r.x > 0);
     return {
@@ -67,17 +74,25 @@ if (typ === "dag") {
     data.utlSamma = namn.flatMap((n) => utlandskaDagar(n.namn).filter((x) => x.datum === k).map((x) => ({ namn: n.namn, land: x.land })));
   }
   const fodda1 = fodd?.fodda?.find((x) => /svensk/i.test(x.beskr)) ?? fodd?.fodda?.[0];
-  titel = data.v1 && namnText ? valjTitel(`Namnsdag ${dt}: ${namnText} – historik & antal`, `Namnsdag ${dt}: ${namnText} – historik`, `Namnsdag ${dt}: ${namnText}`)
+  const nyaText = senare.length ? lista(senare.map((n) => n.namn)) : null;
+  titel = data.ny && namnText ? valjTitel(
+      nyaText && `Namnsdag ${dt}: ${namnText} – och ${nyaText} från ${senare[0].fran}`,
+      data.tidigare && `Namnsdag ${dt}: ${namnText} – ${data.tidigare.krok}`,
+      `Namnsdag ${dt}: ${namnText}`)
+    : data.v1 && namnText ? valjTitel(`Namnsdag ${dt}: ${namnText} – historik & antal`, `Namnsdag ${dt}: ${namnText} – historik`, `Namnsdag ${dt}: ${namnText}`)
     : ett
     ? valjTitel(`${versal(dt)}: ${ett.namn} har namnsdag – temadagar och födda`, `${versal(dt)}: ${ett.namn} har namnsdag`)
     : namnText
       ? valjTitel(`Namnsdag ${dt}: ${namnText}${senare.length ? ` (från ${senare[0].fran} även ${lista(senare.map((n) => n.namn))})` : ""}`, `Namnsdag ${dt}: ${namnText}`)
       : valjTitel(`Namnsdag ${dt} – ingen namnsdag, ${helgnamn(utan?.split(" –")[0])}`, `${versal(dt)} – ingen namnsdag, ${helgnamn(utan?.split(" –")[0].split(" (")[0])}`, `${versal(dt)} – ingen namnsdag`);
   beskrivning = beskriv(
-    namnText ? `Vem har namnsdag ${dt}? ${namnText}.` : `${versal(dt)} har ingen namnsdag i almanackan – dagen är ${helgnamn(utan?.split(" –")[0])}.`,
+    namnText ? `Vem har namnsdag ${dt}? ${namnText}.${data.ny && nyaText ? ` Från ${senare[0].fran} även ${nyaText}.` : ""}` : `${versal(dt)} har ingen namnsdag i almanackan – dagen är ${helgnamn(utan?.split(" –")[0])}.`,
     data.v1 && sammanlagt > 0 && `${tal(sammanlagt)} i Sverige bär något av namnen (SCB 2020).`,
     data.v1 && data.fd?.meta,
-    fast && `Dagen är ${fast.replace(/ (.*)/, "")}.`,
+    data.ny && data.tidigare && `Dagen var förr ${genitiv(data.tidigare.namn)}.`,
+    // Frysta testsidor behåller sin gamla text tills testet är klart; övriga får hela namnet på dagen, och ingen
+    // upprepning på dagar utan namn, där första meningen redan säger vilken dag det är.
+    fast && (nyDatumsida(k) ? !utan && `Dagen är ${fast.replace(/ \([^)]*\)/, "")}.` : `Dagen är ${fast.replace(/ (.*)/, "")}.`),
     fn.length && `✓ ${fn.length === 1 ? "FN-dag" : `${fn.length} FN-dagar`}`,
     fodd && "✓ Födda",
     vecka && `✓ Vecka ${vecka}`,
@@ -145,12 +160,13 @@ const idagK = mmddAv(IDAG);
     <>
       <h1>{data.ett ? <>{versal(data.dt)} – namnsdag, temadagar och födda</> : <>Namnsdag {data.dt}</>}</h1>
       <p class="svar">{data.namnText
-        ? <>Den {data.dt} har <strong>{data.namnText}</strong> namnsdag.{data.v1 && data.sammanlagt > 0 && <> Tillsammans bär {tal(data.sammanlagt)} personer i Sverige något av namnen som tilltalsnamn (SCB 2020).</>}{data.v1 && data.fd?.svar && <> {data.fd.svar}</>}</>
+        ? <>Den {data.dt}{data.ny && <> ({data.kort})</>} har <strong>{data.namnText}</strong> namnsdag.{data.ny && data.senare.length > 0 && <> Från {data.senare[0].fran} får även {lista(data.senare.map((n) => n.namn))} namnsdag den dagen (Namnlängdskommitténs beslut 2025).</>}{data.v1 && data.sammanlagt > 0 && <> Tillsammans bär {tal(data.sammanlagt)} personer i Sverige något av namnen som tilltalsnamn (SCB 2020).</>}{data.v1 && data.fd?.svar && <> {data.fd.svar}</>}</>
         : <>Den {data.dt} finns inget namn i almanackan – dagen är {helgnamn(data.utan)}.</>}
         {data.nasta && <> {versal(data.dt)} {data.nasta.getUTCFullYear()} är en {veckodag(data.nasta)} i vecka {data.vecka}.</>}
         {data.fast && <> Dagen är {data.fast}.</>}
         {data.fn.length > 0 && <> FN uppmärksammar {data.fn.length === 1 ? helgnamn(data.fn[0].sv) : `${data.fn.length} internationella dagar`}.</>}
         {data.ned?.jul > 0 && !data.ren && <> Det är {data.ned.jul} dagar kvar till julafton.</>}</p>
+      {data.ny && <p class="kalla">Källa: namnlängden enligt <a href={NAMN_KALLA.url} rel="noopener">{NAMN_KALLA.utgivare}</a>, hämtad {NAMN_KALLA.hamtad}.</p>}
 
       {data.ren ? <ul class="dagkort">
         {data.vecka && <li><div class="etikett">Vecka</div><span class="stor">{data.vecka}</span><span>{data.nasta.getUTCFullYear()}</span></li>}
@@ -234,6 +250,23 @@ const idagK = mmddAv(IDAG);
         <p class="kalla">Källa: svenska Wikipedia, artikeln <a href={data.almHist.url} rel="noopener">{data.dt}</a>, avsnittet Namnsdagar (som i sin tur bygger på Eva Brylla, Namnlängdsboken, 2000, och Bengt af Klintberg, Namnen i almanackan, 2001), licens <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>, hämtad {HIST_HAMTAD}.</p>
       </>}
 
+      {data.nh && (data.nh.meningar.length > 0 || data.nh.rader.length > 0) && <>
+        <h2>Namn som har haft namnsdag den {data.dt} sedan 1901</h2>
+        {data.nh.meningar.map((m) => <p>{m}</p>)}
+        {data.nh.rader.length > 0 && <div class="tabell"><table>
+          <thead><tr><th>Namn</th><th>Namnsdag den {data.dt}</th><th>Namnsdag i dag</th><th class="num">Tilltalsnamn 2020</th></tr></thead>
+          <tbody>{data.nh.rader.map((r) => <tr>
+            <td>{r.href ? <a href={r.href}>{r.namn}</a> : r.namn}</td>
+            <td>{r.tid}</td>
+            <td>{r.idag ? <>{r.fran && "får namnsdag "}<a href={dagHref(r.idag)}>{dagText(r.idag)}</a>{r.fran && ` från ${r.fran}`}</>
+              : r.variant ? <>kan firas {r.variant.datum === data.k ? "samma dag" : <a href={dagHref(r.variant.datum)}>{dagText(r.variant.datum)}</a>} (som {r.variant.namn})</>
+              : r.inofficiell ? <>inte i namnlängden, firas inofficiellt {r.inofficiell.datum === data.k ? "samma dag" : <a href={dagHref(r.inofficiell.datum)}>{dagText(r.inofficiell.datum)}</a>} (som {r.inofficiell.namn})</>
+              : "inte i namnlängden"}</td>
+            <td class="num">{r.barare ? tal(r.barare) : "färre än 10"}</td></tr>)}</tbody>
+        </table></div>}
+        <p class="kalla">Källor: perioderna ur svenska Wikipedias artikel <a href={data.almHist.url} rel="noopener">{data.dt}</a> (CC BY-SA 4.0, hämtad {HIST_HAMTAD}); dagens namnsdag enligt {NAMN_KALLA.utgivare}; antal från {SCB_KALLA}, folkbokförda 31 december 2020.</p>
+      </>}
+
       {data.v1 && (data.almHist?.finland || data.om.some((x) => x.utl.length || x.isf?.finland)) && <>
         <h2>Namnsdag den {data.dt} i andra länder</h2>
         {data.almHist?.finland && <p>I den finlandssvenska almanackan, som ges ut av Helsingfors universitets almanacksbyrå, har {data.almHist.finland} namnsdag den {data.dt}{data.almHist.finlandFran && <> (enligt den namnlängd som gäller från {data.almHist.finlandFran})</>}.{data.utlSamma.length > 0 && <> Enligt Wikidata firas {lista([...new Set(data.utlSamma.map((x) => x.namn))])} samma dag också i {lista([...new Set(data.utlSamma.map((x) => x.land))])}.</>}</p>}
@@ -264,7 +297,7 @@ const idagK = mmddAv(IDAG);
             {x.nr && <tr><th scope="row">Bästa placering bland nyfödda {x.nr.kon === "K" ? "flickor" : "pojkar"}</th><td>{tal(x.nr.bast.plats)} ({x.nr.bast.ar})</td></tr>}
             {x.utl.length > 0 && <tr><th scope="row">Namnsdag i andra länder</th><td>{x.utl.slice(0, 5).map((u) => `${u.land} ${dagText(u.datum)}`).join(", ")}</td></tr>}
             {x.former.length > 0 && <tr><th scope="row">Samma namn (Wikidata)</th><td>{x.former.map((f, i) => <>{i > 0 && ", "}{f.namn}{f.antal ? ` (${tal(f.antal)})` : ""}</>)}</td></tr>}
-            <tr><th scope="row">Kalender</th><td><a href={`/namn/${n.slug}/kalender.ics`} download={`namnsdag-${n.slug}.ics`}>namnsdag-{n.slug}.ics</a></td></tr>
+            {ICS_SLUGGAR.has(n.slug) && <tr><th scope="row">Kalender</th><td><a href={`/namn/${n.slug}/kalender.ics`} download={`namnsdag-${n.slug}.ics`}>namnsdag-{n.slug}.ics</a></td></tr>}
           </tbody>
         </table></div>
         {x.var.length > 0 && <div class="tabell"><table>
@@ -288,7 +321,7 @@ const idagK = mmddAv(IDAG);
         <p class="kalla">Antal: {SCB_KALLA}, folkbokförda 31 december 2020.{f.length > 0 && ` Samma namn: Wikidata (CC0), hämtad ${WDN_HAMTAD}.`}</p>
       </>; })}
 
-      {data.senare.length > 0 && <p><strong>Nytt namn:</strong> från {data.senare[0].fran} får även {lista(data.senare.map((n) => n.namn))} namnsdag den {data.dt} (Namnlängdskommitténs beslut 2025). Se <a href="/namnsdagar-2027/">namnsdagarna 2027</a>.</p>}
+      {data.senare.length > 0 && !data.ny && <p><strong>Nytt namn:</strong> från {data.senare[0].fran} får även {lista(data.senare.map((n) => n.namn))} namnsdag den {data.dt} (Namnlängdskommitténs beslut 2025). Se <a href="/namnsdagar-2027/">namnsdagarna 2027</a>.</p>}
 
       <h2>Är {data.dt} en röd dag eller flaggdag?</h2>
       {data.fast

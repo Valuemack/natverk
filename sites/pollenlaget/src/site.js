@@ -11,7 +11,13 @@ const las = (fil, standard = null) => {
 };
 
 export const KALLA_NRM = "Palynologiska laboratoriet, Naturhistoriska riksmuseet";
-export const KALLA = `Källa: ${KALLA_NRM} (Pollenrapporten). Prognoser återges oförändrade under CC BY-ND 4.0. Uppmätta halter och vår pollenkalender (bearbetning av uppmätta halter) under CC BY-SA 4.0.`;
+export const KALLA = `Källa: ${KALLA_NRM} (Pollenrapporten); prognoserna återges oförändrade under CC BY-ND 4.0, och uppmätta halter och våra bearbetningar av dem sprids under CC BY-SA 4.0.`;
+export const LICENS_ND = '<a href="https://creativecommons.org/licenses/by-nd/4.0/deed.sv" rel="nofollow">CC BY-ND 4.0</a>';
+export const LICENS_SA = '<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="nofollow">CC BY-SA 4.0</a>';
+/** Källraden med länkade licensnamn (för set:html). */
+export const KALLA_HTML = `Källa: ${KALLA_NRM} (<a href="https://pollenrapporten.se/" rel="nofollow">Pollenrapporten</a>); prognoserna återges oförändrade under ${LICENS_ND}, och uppmätta halter och våra bearbetningar av dem sprids under ${LICENS_SA}.`;
+/** Gränserna för höga halter i klartext. */
+export const HOG_GRANS_TEXT = "över 100 pollenkorn per kubikmeter luft och dygn (gräs, gråbo och ambrosia: över 30)";
 
 /** Mätorter, utan riskprognosen för hela landet. */
 const REGIONER_ALLA = las("pollen-regioner.json", []);
@@ -35,9 +41,35 @@ export const MATNINGAR = MAT.matningar ?? [];
 export const MATT_FRAN = MAT._meta?.fran, MATT_TILL = MAT._meta?.till;
 
 const KAL = las("pollenkalender.json", { kalender: [], _meta: {} });
-export const KALENDER = KAL.kalender ?? [];
+// Typiska datum räknas om här från varje års datum, med månad och dag mot samma referensår (2025).
+// Då ger skottåret 2024 ingen extra dag, och medianen avrundas inte till dagen efter.
+const mdDag = (d) => (Date.UTC(2025, +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(2025, 0, 1)) / 864e5;
+const dagMd = (n) => new Date(Date.UTC(2025, 0, 1) + n * 864e5).toISOString().slice(5, 10);
+const medianDagar = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : Math.floor((s[m - 1] + s[m]) / 2); };
+/** Säsongssumma under denna gräns (median över åren) räknas som för tunt underlag för egna datum: enstaka korn, inte en säsong. */
+export const TUNN_SUMMA = 30;
+/** Ett år under denna säsongssumma räknas inte som en säsong för slaget (Malmö 2024 gav 31 björkpollenkorn). */
+export const MIN_AR_SUMMA = { bjork: 500 };
+export const KALENDER = (KAL.kalender ?? []).map((k) => {
+  const ar = k.ar ?? [];
+  if (!ar.length) return k;
+  const sum = [...ar.map((a) => a.summa)].sort((x, y) => x - y);
+  // Typiska datum bara från år som nådde slagets årsgräns (björk: MIN_AR_SUMMA.bjork korn), om något år gör det.
+  const min = MIN_AR_SUMMA[k.pollen_slug] ?? 0;
+  const arD = ar.some((a) => a.summa >= min) ? ar.filter((a) => a.summa >= min) : ar;
+  return {
+    ...k,
+    typisk_start: dagMd(medianDagar(arD.map((a) => mdDag(a.start)))),
+    typisk_topp: dagMd(medianDagar(arD.map((a) => mdDag(a.topp_datum)))),
+    typiskt_slut: dagMd(medianDagar(arD.map((a) => mdDag(a.slut)))),
+    // Riktig median: med två år medelvärdet av dem (inte det större värdet).
+    tunn: (sum.length % 2 ? sum[sum.length >> 1] : (sum[sum.length / 2 - 1] + sum[sum.length / 2]) / 2) < TUNN_SUMMA,
+  };
+});
 export const KALENDER_AR = KAL._meta?.ar ?? [];
 export const kalenderFor = (region, typ) => KALENDER.find((k) => k.region_slug === region.slug && k.pollen_slug === typ.slug) ?? null;
+/** Kalenderraden bara när underlaget räcker för egna datum (annars visas "–"). */
+export const kalenderFullFor = (region, typ) => { const k = kalenderFor(region, typ); return k && !k.tunn ? k : null; };
 
 const MAN = ["jan", "feb", "mars", "april", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec"];
 const MANLANG = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];

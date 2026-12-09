@@ -1,0 +1,126 @@
+---
+// /naturlekplatser/ – egen sida för sökintentionen "naturlekplats" (Search Console dec 2026: "naturlekplats" 74 visningar
+// på plats 19 och "naturlekplatser" 17 på plats 13, fördelade på /temalekplatser/ och startsidan).
+// Innehåll: kommunernas egna beskrivningar (src/lib/naturlek.js, lästa 2026-12-08) + naturlekplatserna i sajtens lekplatsdata.
+// Inga FAQ-rutor (ingen ny FAQPage-schema).
+import Guide from "../components/Guide.astro";
+import { SITE, KAT } from "../site.js";
+import { E, tal, kommun, rakna } from "../lib/guider.js";
+import { NATURLEK, NATURLEK_LAST, HAR_TEXT, BOVERKET_LEKOTOP } from "../lib/naturlek.js";
+import { friLank } from "../lib/testsidor.js";
+
+const PUBLICERAD = "2026-12-08";
+const norm = (s) => s.toLowerCase().replace(/[^a-zåäö0-9]/g, "");
+// Naturlekplatser i sajtens data: typen naturlekplats (12 st, samma tal som "natur" på /temalekplatser/) eller naturlek/skogslek
+// i namnet. Lekplatser som bara har ett natur- eller skogstema (Borås, Stenungsund) räknas inte: Borås beskriver dem som
+// vanliga lekplatser med gungor, klätterlek och sandlåda. De visas för sig.
+const arNatur = (e) => e.typ === "naturlekplats" || /naturlek|skogslek/i.test(e.namn);
+const iData = E.filter(arNatur);
+const naturTema = E.filter((e) => !arNatur(e) && /natur|skog/i.test(e.extra?.tema ?? "")).sort((a, b) => a.kommun.localeCompare(b.kommun, "sv") || a.namn.localeCompare(b.namn, "sv"));
+const nTypNatur = E.filter((e) => e.typ === "naturlekplats").length;
+const lank = (e) => (e?.egenSida ? friLank(e.href) : null);
+const kLank = (k) => friLank(k?.href);
+// Koppla kommunernas beskrivningar till lekplatsdatan (samma kommun och namnet matchar) för länk till lekplatsens sida.
+const traff = (n) => iData.find((e) => e.kommun === n.kommun && (n.match ? n.match.test(e.namn) : norm(e.namn) === norm(n.namn)))
+  ?? (n.match ? E.find((e) => e.kommun === n.kommun && n.match.test(e.namn)) : null);
+const beskrivna = NATURLEK.map((n) => ({ ...n, e: traff(n), k: kommun(n.kommun) }));
+const kopplade = new Set(beskrivna.map((b) => b.e).filter(Boolean));
+const ovriga = iData.filter((e) => !kopplade.has(e)).sort((a, b) => a.kommun.localeCompare(b.kommun, "sv") || a.namn.localeCompare(b.namn, "sv"));
+const totalt = beskrivna.length + ovriga.length;
+
+// Per län, båda listorna tillsammans.
+const lanAv = (namn) => KAT.lan.find((l) => l.kommuner.some((k) => k.namn === namn));
+const perLan = rakna([...beskrivna.map((b) => b.kommun), ...ovriga.map((e) => e.kommun)], (k) => lanAv(k)?.slug ?? "").filter(([s]) => s)
+  .map(([s, n]) => ({ l: KAT.lan.find((x) => x.slug === s), n }));
+const perKommun = rakna([...beskrivna.map((b) => b.kommun), ...ovriga.map((e) => e.kommun)], (k) => k);
+const kommunerMed = perKommun.length;
+// "Flest finns i Skåne och Västra Götaland (10 var)" när flera län delar förstaplatsen.
+const toppLan = perLan.filter((x) => x.n === perLan[0].n).map((x) => x.l.kortnamn);
+const flestLanText = toppLan.length === 1 ? `${perLan[0].l.namn} (${perLan[0].n})` : `${toppLan.slice(0, -1).join(", ")} och ${toppLan.at(-1)} (${perLan[0].n} var)`;
+const lanUtan = KAT.lan.filter((l) => !perLan.some((x) => x.l === l));
+// Grupper för listan över kommunernas beskrivningar.
+const grupper = rakna(beskrivna, (b) => lanAv(b.kommun)?.slug ?? "").map(([s]) => ({ l: KAT.lan.find((x) => x.slug === s), lista: beskrivna.filter((b) => lanAv(b.kommun)?.slug === s) }));
+// Vad kommunerna uttryckligen nämner.
+const harN = (h) => beskrivna.filter((b) => b.har.includes(h)).length;
+const harRader = Object.keys(HAR_TEXT).map((h) => [h, harN(h)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+const nyast = beskrivna.filter((b) => b.byggar).map((b) => [b.namn, b.kommun, b.byggar]).sort((a, b) => b[2] - a[2]);
+const typText = (e) => e.typ === "naturlekplats" ? "Naturlekplats" : /naturlek/i.test(e.namn) ? "Naturlek i namnet" : "Skogslek i namnet";
+const listaOrd = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
+const listaMed = (h) => listaOrd(beskrivna.filter((b) => b.har.includes(h)).map((b) => `${b.namn} (${b.kommun})`));
+const kallorLista = [...new Map(beskrivna.map((b) => [b.kalla[1], b.kalla])).values()];
+
+const avsnitt = [
+  { id: "vad", rubrik: "Vad är en naturlekplats?" },
+  { id: "lekotop", rubrik: "Lekotoper: naturlek enligt Örebro kommun och Boverket" },
+  { id: "kommunerna", rubrik: `${beskrivna.length} naturlekplatser som kommunerna beskriver` },
+  { id: "data", rubrik: `${ovriga.length} fler naturlekplatser i lekplatsdatan` },
+  { id: "lan", rubrik: "Naturlekplatser per län" },
+  { id: "finns", rubrik: "Grill, toalett och linbana: vad finns på plats?" },
+  { id: "tema", rubrik: "Naturlekplats eller lekplats med naturtema?" },
+];
+---
+<Guide site={SITE} titel={`Naturlekplatser i Sverige – ${totalt} st per kommun och län`}
+  beskrivning={`Vad är en naturlekplats? ${totalt} naturlekplatser i ${kommunerMed} kommuner, med vad kommunerna själva skriver om grillplats, toalett, linbana och parkering.`}
+  h1="Naturlekplatser i Sverige"
+  svar={`En <strong>naturlekplats</strong> bygger leken på stockar, stenar, stubbar, kullar och växter i stället för färdiga redskap, och ligger ofta i kanten av en skog. Vi har samlat <strong>${totalt} naturlekplatser i ${kommunerMed} kommuner</strong>: ${beskrivna.length} som kommunerna själva beskriver på sina webbplatser och ${ovriga.length} till i lekplatsdatan. Flest finns i ${flestLanText}.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Naturlekplatser", href: "/naturlekplatser/" }]}
+  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad={NATURLEK_LAST} avsnitt={avsnitt}
+  relaterat={[
+    { namn: "Lekplatser med linbana", href: "/lekplatser-med-linbana/", text: `Linbana nämns för ${harN("linbana")} av naturlekplatserna` },
+    { namn: "Guider", href: "/guider/", text: "Fler guider om lekplatser" },
+  ].filter((r) => friLank(r.href))}
+  kallor={[
+    { namn: BOVERKET_LEKOTOP[0], url: BOVERKET_LEKOTOP[1], text: "intervju med Örebro kommun och Urbio om lekotoper (publicerad 13 maj 2022)", datum: NATURLEK_LAST },
+    ...kallorLista.map(([namn, url]) => ({ namn, url, datum: NATURLEK_LAST })),
+    { namn: "Lekplatsdata: kommunernas öppna data och öppna kartdata", url: "/datakallor/", text: "typ, tema och namn per lekplats" },
+  ]}>
+
+  <h2 id="vad">Vad är en naturlekplats?</h2>
+  <p>En naturlekplats är en lekplats där naturen själv är det viktigaste redskapet. I stället för en färdig klätterställning i plast och metall finns stockar att balansera på, stubbar att hoppa mellan, stenblock, slänter, buskage och träd. Det som är byggt är oftast i trä och ser ut att höra hemma i skogen, som snidade djur, lekhus av stock eller en hinderbana mellan träden.</p>
+  <p>Kommunernas egna beskrivningar visar hur det ser ut i praktiken. Visättra naturlekplats i Huddinge har redskap och möbler mest av trä och ett underlag av grus, bark och gräs. I Partille står alla redskap i massivt trä, och i Svarte Mosse i Göteborg är alla lekredskap i naturmaterial. Flera naturlekplatser är byggda för kojbygge: Vilbergsparken i Norrköping har stenar, stockar och växter för just det, och i Klimatleken i Lund finns lekmiljöer för kojlek.</p>
+  <p>Ordet används ändå brett. Mjölby kallar en stadsdelslekplats med gungor, klätterlek och belysning för naturlekplats, och Sollentunas naturlekplats i Väsjön har studsmatta och gruppgunga. Det som förenar dem är att miljön runt omkring, skogen, berget eller ängen, är en del av leken.</p>
+
+  <h2 id="lekotop">Lekotoper: naturlek enligt Örebro kommun och Boverket</h2>
+  <p>Boverket publicerade 2022 en intervju om lekotoper med Mimmi Beckman på parkenheten i Örebro kommun och Emma Simonsson på Urbio. Kärnan i en lekotop är att terrängen, växterna och materialet på platsen bär leken, och att redskap och byggda delar kommer i andra hand. I intervjun beskrivs en lekotop som en plats där "lek och landskap är sammanflätade".</p>
+  <p>Naturen kallas i intervjun "okodad": en stock eller en sten har ingen bestämd användning, så barnen hittar själva på vad leken ska handla om. En lekotop kan anläggas från början, men det går också att ta en skog eller äng som redan finns och lägga till sådant som lockar till lek. Platsen ska dessutom göra nytta på flera sätt, både för leken och för grönskan i staden.</p>
+  <p>Intervjupersonerna ser inte naturlek som en specialvariant för vissa platser. De vill att varje ny lekmiljö ska ha en grundnivå av växtlighet, varierad terräng och små detaljer att upptäcka. Örebro kallar ett rekreationslandskap i Norra Ormesta i sydöstra delen av staden för en testbädd för lekotoper, och Boverket hänvisar också till Varbergaskogen i Örebro, där <a href="#kommunerna">Fantasigläntan</a> ligger.</p>
+
+  <h2 id="kommunerna">{beskrivna.length} naturlekplatser som kommunerna beskriver</h2>
+  <p>De här naturlekplatserna beskrivs på kommunernas egna webbplatser. Vi har läst varje sida {NATURLEK_LAST} och skriver bara det som står där. Saknas grill eller toalett i texten betyder det att kommunen inte nämner det, inte att det saknas.</p>
+  {grupper.map((g) => <>
+    <h3>{g.l?.namn ?? "Övriga"}</h3>
+    <ul>{g.lista.map((b) => <li>
+      <strong>{lank(b.e) ? <a href={lank(b.e)}>{b.namn}</a> : b.namn}</strong>, {kLank(b.k) ? <a href={kLank(b.k)}>{b.kommun}</a> : b.kommun} ({b.plats}). {b.text} <small class="kalla-ref">(<a href={b.kalla[1]} rel="noopener">{b.kalla[0]}</a>)</small>
+    </li>)}</ul>
+  </>)}
+  {nyast.length > 0 && <p>Kommunerna anger byggår för {nyast.length === 1 ? "en av dem" : `${nyast.length} av dem`}: {nyast.map(([n, k, ar], i) => <>{i > 0 && (i === nyast.length - 1 ? " och " : ", ")}{n} i {k} ({ar})</>)}.</p>}
+
+  <h2 id="data">{ovriga.length} fler naturlekplatser i lekplatsdatan</h2>
+  <p>I kommunernas öppna data och öppna kartdata finns fler lekplatser som är märkta som naturlekplats eller har naturlek eller skogslek i namnet. Om dem vet vi oftast bara namn och läge. {nTypNatur} av lekplatserna i datan har typen naturlekplats; det är det tal som står som "natur" på sidan om temalekplatser. Här räknar vi också in namnen med naturlek eller skogslek och kommunernas egna beskrivningar.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Lekplats</th><th>Kommun</th><th>Ort</th><th>Märkt som</th></tr></thead>
+    <tbody>{ovriga.map((e) => { const k = kommun(e.kommun); return <tr><td>{lank(e) ? <a href={lank(e)}>{e.namn}</a> : e.namn}</td><td>{kLank(k) ? <a href={kLank(k)}>{e.kommun}</a> : e.kommun}</td><td>{e.ort ?? "–"}</td><td>{typText(e)}</td></tr>; })}</tbody>
+  </table></div>
+  <p class="kalla">Källa: kommunernas öppna data och öppna kartdata, se <a href="/datakallor/">datakällor</a>. Av sajtens {tal(E.length)} lekplatser är det få som har typ eller tema registrerat, så det finns säkert fler naturlekplatser än de som syns här.</p>
+
+  <h2 id="lan">Naturlekplatser per län</h2>
+  <p>Tabellen räknar båda listorna ovan. {lanUtan.length > 0 && <>I {lanUtan.length} län har vi ännu ingen naturlekplats: {lanUtan.map((l) => l.kortnamn).join(", ")}. Det betyder att varken kommunernas webbplatser vi läst eller den öppna datan nämner någon, inte att de saknas.</>}</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Naturlekplatser</th></tr></thead>
+    <tbody>{perLan.map((x) => <tr><td>{friLank(x.l.href) ? <a href={x.l.href}>{x.l.namn}</a> : x.l.namn}</td><td class="num">{x.n}</td></tr>)}</tbody>
+  </table></div>
+  <p>Flest per kommun: {perKommun.slice(0, 6).map(([k, n], i) => <>{i > 0 && ", "}{kLank(kommun(k)) ? <a href={kLank(kommun(k))}>{k}</a> : k} {n}</>)}.</p>
+
+  <h2 id="finns">Grill, toalett och linbana: vad finns på plats?</h2>
+  <p>Så här ofta nämner kommunerna olika saker i sina beskrivningar av de {beskrivna.length} naturlekplatserna:</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommunen nämner</th><th class="num">Naturlekplatser</th></tr></thead>
+    <tbody>{harRader.map(([h, n]) => <tr><td>{HAR_TEXT[h][0].toUpperCase() + HAR_TEXT[h].slice(1)}</td><td class="num">{n}</td></tr>)}</tbody>
+  </table></div>
+  <p>Grillplats är det vanligaste, och flera ligger i friluftsområden där grillplatserna hör till området snarare än lekplatsen, som i Fjällnora naturreservat och vid Sundbyholms badplats. Toalett nämns för {harN("toalett")} av dem: {listaMed("toalett")}. Gottsundagipen har utedass, Vilbergsparken en tillfällig toalett maj–september och Klimatleken en toalett precis intill lekplatsen.</p>
+  <p>Linbana nämns för {harN("linbana")}: {listaMed("linbana")}. Om ni ska dit på vintern: Stockholms stad skriver att Blockriket inte snöröjs, och skogsstigarna i till exempel Myternas skog i Ale beskrivs som kuperade.</p>
+
+  <h2 id="tema">Naturlekplats eller lekplats med naturtema?</h2>
+  <p>En temalekplats är byggd kring en berättelse, som ett piratskepp, rymden eller en bondgård, medan en naturlekplats utgår från landskapet. Gränsen är inte skarp: Väderkvarnsbacken i Skänninge är en naturlekplats med väderkvarnstema.</p>
+  {naturTema.length > 0 && <p>{naturTema.length} lekplatser har ett natur- eller skogstema i kommunernas data men räknas inte som naturlekplatser här: {listaOrd([...new Set(naturTema.map((e) => e.kommun))].map((k) => `${k} (${naturTema.filter((e) => e.kommun === k).map((e) => `${e.namn}${e.extra?.tema ? `, ${e.extra.tema.toLowerCase()}` : ""}`).join("; ")})`))}. Borås beskriver sina som lekplatser med bland annat gungor, klätterlek och sandlåda, alltså vanliga redskap med ett tema. Stenungsunds data anger bara temat.</p>}
+</Guide>

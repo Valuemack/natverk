@@ -1,0 +1,51 @@
+---
+// "Pollenåret" för en mätort, bara ur ortens egna uppmätta dygnsvärden (src/data/pollenfakta.json).
+// Meningarna väljs centralt i lib/fakta.js (ORT_MENINGAR): varje sorts mening står bara på de högst tre orter
+// där den skiljer ut orten mest. Orter utan något som sticker ut får bara tabellerna.
+import { TYPER, KALLA_NRM, LICENS_SA, HOG_GRANS_TEXT, datumText } from "../site.js";
+import { fakta, fullaAr, ORT_MENINGAR, RIKET_MANAD, MANADER, forstaMattlig, ortAr, tal } from "../lib/fakta.js";
+
+const { region: r } = Astro.props;
+const f = fakta(r);
+const ar = fullaAr(f);
+const meningar = ORT_MENINGAR[r.slug] ?? [];
+const arLista = f ? Object.keys(f.ar).sort() : [];
+// Första dagen med måttliga halter per pollenslag och år (de slag som ger besvär och har värden här).
+const forstaRader = ["hassel", "al", "bjork", "gras", "grabo", "malortsambrosia"].map((slug) => ({ t: TYPER.find((t) => t.slug === slug), d: forstaMattlig(r, slug) }))
+  .filter((x) => x.t && Object.keys(x.d).length > 0);
+const manader = MANADER.map((namn, i) => ({ namn, ort: f?.manad?.[i], riket: RIKET_MANAD[i] })).filter((x) => (x.ort ?? 0) > 0 || (x.riket ?? 0) > 0);
+const avr = (x) => Math.round(x * 10) / 10;
+---
+{f && ar.length > 0 && <>
+  <h2 id="pollenaret">Pollenåret i {r.namn}</h2>
+  {meningar.length > 0 && meningar.map((m) => <p>{m}</p>)}
+
+  <h3>Höga halter per månad</h3>
+  <div class="tabell"><table>
+    <thead><tr><th>Månad</th><th class="num">{r.namn}</th><th class="num">Median för orterna</th></tr></thead>
+    <tbody>{manader.map((x) => <tr><td>{x.namn[0].toUpperCase() + x.namn.slice(1)}</td><td class="num">{tal(x.ort ?? 0)}</td><td class="num">{tal(avr(x.riket ?? 0))}</td></tr>)}</tbody>
+  </table></div>
+
+  <h3>År för år</h3>
+  <div class="tabell"><table>
+    <thead><tr><th>År</th><th class="num">Mätdagar</th><th class="num">Dagar med minst måttliga halter</th><th class="num">Dagar med höga halter</th><th>Sista dagen med höga halter</th></tr></thead>
+    <tbody>{Object.entries(f.ar).map(([a, x]) => <tr><td>{a}</td><td class="num">{x.matdagar}</td><td class="num">{x.mattliga}</td><td class="num">{x.hoga}</td><td>{x.sistaHog ? datumText(x.sistaHog) : "–"}</td></tr>)}</tbody>
+  </table></div>
+
+  {forstaRader.length > 0 && <>
+    <h3>Första dagen med måttliga halter</h3>
+    <div class="tabell"><table>
+      <thead><tr><th>Pollenslag</th>{arLista.map((a) => <th>{a}</th>)}</tr></thead>
+      <tbody>{forstaRader.map((x) => <tr><td><a href={`/pollen/${x.t.slug}/`}>{x.t.namn}</a></td>{arLista.map((a) => <td>{x.d[a] ? `${+x.d[a].slice(8, 10)} ${MANADER[+x.d[a].slice(5, 7) - 1].slice(0, 3)}` : "–"}</td>)}</tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {(f.varstaDagar ?? []).length > 0 && <>
+    <h3>De värsta dagarna</h3>
+    <div class="tabell"><table>
+      <thead><tr><th>Datum</th><th>Pollenslag</th><th class="num">Korn/m³</th><th class="num">Gånger gränsen för höga</th></tr></thead>
+      <tbody>{f.varstaDagar.map((x) => <tr><td>{datumText(x.datum)}</td><td>{x.pollen}</td><td class="num">{tal(x.varde)}</td><td class="num">{tal(x.ggrHog)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+  <p class="kalla">Källa: egen räkning på uppmätta dygnsvärden i {r.namn} från {KALLA_NRM}, {ortAr(r)}, <Fragment set:html={LICENS_SA} />; höga halter betyder {HOG_GRANS_TEXT}, och gran och tall räknas inte.</p>
+</>}

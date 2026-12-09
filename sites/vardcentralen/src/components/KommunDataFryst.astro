@@ -1,0 +1,112 @@
+---
+// Oförändrad version (2026-12-03) för kommunsidorna i seo-test.json, så att testet går att utvärdera. Övriga: KommunData.astro.
+// Kommunens egen data under vårdcentralslistan: huvudman och vårdgivare, patientenkät per vårdcentral,
+// drop-in och helgöppet, e-tjänster på 1177, BVC/MVC/UMO och jour. Varje mening bygger på kommunens
+// siffror jämförda med länet och riket – inga fasta stycken med bara namnet utbytt.
+import { veckoSammanfattning, rakna } from "@natverk/core/katalog.js";
+import { KAT } from "../site.js";
+import { stat, RIKET, lanStat, info, tillRang, kommunExtra, NPE_PERIOD, forstaOppning, minText } from "../lib/kommun.js";
+
+const { kommun: k } = Astro.props;
+const S = stat(k.enheter);
+const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
+const L = lan ? lanStat(lan.namn) : null;
+const X = kommunExtra(k);
+const n = S.n;
+const ett = n === 1;
+const komma = (x) => x.toFixed(1).replace(".", ",");
+const lista = (xs) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
+const namn = (es) => lista(es.map((e) => e.namn));
+const jmf = (a, b, enhet = "", tol = 0.5) => (a == null || b == null ? "" : a > b + tol ? "högre än" : a < b - tol ? "lägre än" : "ungefär som");
+
+// Huvudman och vårdgivare.
+const givare = rakna(k.enheter, (e) => e.extra?.vardgivare || e.kedja).filter(([g]) => g);
+const enda = ett ? k.enheter[0] : null;
+
+// Patientenkät.
+const npeRader = k.enheter.map((e) => ({ e, x: info(e).npe })).filter((r) => r.x).sort((a, b) => b.x.till - a.x.till);
+const utanNpe = n - npeRader.length;
+const rangK = tillRang(k);
+
+// Öppet.
+const tidigast = k.enheter.map((e) => ({ e, m: forstaOppning(e) })).filter((r) => r.m != null).sort((a, b) => a.m - b.m)[0];
+
+// Jour i länet om kommunen saknar egen.
+const jourLan = !X.jour.length && lan ? [...new Set(KAT.kommuner.filter((kk) => kk.lanSlug === k.lanSlug && kommunExtra(kk).jour.length).map((kk) => kk.namn))] : [];
+const extLank = (u) => ({ href: u, rel: "nofollow noopener", target: "_blank" });
+const MAX = 30;
+---
+<h2 id="huvudman">Region eller privat?</h2>
+{ett ? (
+  <p>{enda.namn} är kommunens enda vårdcentral och {enda.extra?.huvudman === "privat" ? <>drivs av en privat vårdgivare{(enda.extra?.vardgivare || enda.kedja) && <>, {enda.extra?.vardgivare || enda.kedja}</>}, på uppdrag av regionen</> : enda.extra?.huvudman === "region" ? <>drivs av regionen</> : <>ingår i regionens vårdval</>}.{L && <> I {lan.namn} som helhet är {L.privatAndel} procent av vårdcentralerna privata, och i hela landet {RIKET.privatAndel} procent.</>}</p>
+) : (
+  <p>Av de {n} vårdcentralerna i {k.namn} drivs {S.region === 0 ? "ingen" : S.region} av regionen och {S.privat === 0 ? "ingen" : S.privat} av privata vårdgivare{S.n - S.region - S.privat > 0 && <>; för {S.n - S.region - S.privat} saknas uppgift</>}.
+    {S.privatAndel != null && L && <> Andelen privata, {S.privatAndel} procent, är {jmf(S.privatAndel, L.privatAndel, "", 2)} i {lan.namn} ({L.privatAndel} procent) och {jmf(S.privatAndel, RIKET.privatAndel, "", 2)} i hela landet ({RIKET.privatAndel} procent).</>}</p>
+)}
+{givare.length > 1 && <>
+  <div class="tabell"><table>
+    <thead><tr><th>Vårdgivare</th><th class="num">Vårdcentraler i {k.namn}</th></tr></thead>
+    <tbody>{givare.map(([g, c]) => <tr><td>{g}</td><td class="num">{c}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: 1177 och regionernas öppna data. {givare[0][1] > 1 ? `${givare[0][0]} har flest mottagningar i kommunen.` : "Ingen vårdgivare har mer än en mottagning i kommunen."}</p>
+</>}
+
+{npeRader.length > 0 && <>
+  <h2 id="betyg">Patienternas betyg i {k.namn}</h2>
+  <p>I Nationell patientenkät {NPE_PERIOD} svarade {S.svar.toLocaleString("sv-SE")} patienter om {npeRader.length === 1 ? `${npeRader[0].e.namn}` : `${npeRader.length} av kommunens vårdcentraler`}.
+    {npeRader.length === 1
+      ? <> Mottagningen fick {komma(npeRader[0].x.till)} av 100 för tillgänglighet, {jmf(npeRader[0].x.till, L?.till)} snittet i länet ({L?.till != null ? komma(L.till) : "–"}) och {jmf(npeRader[0].x.till, RIKET.till)} riket ({komma(RIKET.till)}).</>
+      : <> Snittet för tillgänglighet blev {komma(S.till)} av 100, {jmf(S.till, L?.till)} i länet ({L?.till != null ? komma(L.till) : "–"}) och {jmf(S.till, RIKET.till)} i hela landet ({komma(RIKET.till)}).{rangK && <> Bland de {rangK.av} kommuner som har minst tre vårdcentraler i enkäten hamnar {k.namn} på plats {rangK.plats}.</>} Högst betyg för tillgänglighet har {npeRader[0].e.namn} ({komma(npeRader[0].x.till)}), lägst {npeRader.at(-1).e.namn} ({komma(npeRader.at(-1).x.till)}).</>}
+    {S.bem != null && <> För bemötande är kommunens snitt {komma(S.bem)}, mot {komma(RIKET.bem)} i landet.</>}</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Vårdcentral</th><th class="num">Tillgänglighet</th><th class="num">Bemötande</th><th class="num">Kontinuitet</th><th class="num">Svar</th></tr></thead>
+    <tbody>{npeRader.map(({ e, x }) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td class="num">{komma(x.till)}</td><td class="num">{x.bem != null ? komma(x.bem) : "–"}</td><td class="num">{x.kont != null ? komma(x.kont) : "–"}</td><td class="num">{x.svar}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Nationell patientenkät {NPE_PERIOD} per vårdcentral via Vårdbetyg (vardbetyg.se, CC BY 4.0), skala 0–100.{utanNpe > 0 && ` Utan resultat: ${utanNpe}.`} <a href="/vardcentral-betyg/">Om betygen</a>.</p>
+</>}
+
+<h2 id="oppet">Drop-in, kvällar och helger</h2>
+<p>
+  {S.dropin.length === 0
+    ? <>Ingen av vårdcentralerna i {k.namn} har drop-in för läkar- eller sjuksköterskebesök enligt 1177, så du behöver ringa eller boka tid.</>
+    : S.dropin.length === n && n > 1
+      ? <>Alla {n} vårdcentraler i {k.namn} tar emot på drop-in, att jämföra med {RIKET.dropinAndel} procent i hela landet.</>
+      : <>{S.dropin.length === 1 ? `${S.dropin[0].namn} är den enda vårdcentralen i ${k.namn} med drop-in` : `${S.dropin.length} av ${n} vårdcentraler har drop-in`}, att jämföra med {RIKET.dropinAndel} procent i hela landet.</>}
+  {S.dropinProv.length > 0 && <> {namn(S.dropinProv)} har drop-in bara för provtagning.</>}
+</p>
+{S.dropin.length > 0 && <ul>{S.dropin.slice(0, MAX).map((e) => { const t = e.extra?.dropin_tider && veckoSammanfattning(e.extra.dropin_tider); return <li>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}{t ? `: ${t}` : ""}</li>; })}</ul>}
+{S.nTider > 0 && <p>
+  {S.lordag.length === 0 && S.sondag.length === 0
+    ? <>Ingen vårdcentral i kommunen har öppet på helgen{lan && L && L.lordag.length > 0 && <> – i {lan.namn} har {L.lordag.length} lördagsöppet</>}.</>
+    : <>{S.lordag.length > 0 && <>På lördagar har {S.lordag.length <= 4 ? namn(S.lordag) : `${S.lordag.length} vårdcentraler`} öppet</>}{S.lordag.length > 0 && S.sondag.length > 0 && "; "}{S.sondag.length > 0 && <>{S.lordag.length > 0 ? "på" : "På"} söndagar {S.sondag.length <= 4 ? namn(S.sondag) : `${S.sondag.length} stycken`}</>}.</>}
+  {S.kvall.length > 0 && <> Efter klockan 20 en vardag kan du gå till {S.kvall.length <= 4 ? namn(S.kvall) : `${S.kvall.length} av vårdcentralerna`}.</>}
+  {tidigast && <> Tidigast på morgonen öppnar {tidigast.e.namn}, kl. {minText(tidigast.m)}.</>}</p>}
+
+<h2 id="e-tjanster">E-tjänster på 1177</h2>
+<p>
+  {S.boka.length === 0
+    ? <>Ingen av vårdcentralerna i {k.namn} erbjuder tidsbokning direkt i 1177:s e-tjänster; du bokar i stället genom att kontakta mottagningen.</>
+    : <>{S.boka.length === n ? (ett ? "Vårdcentralen" : `Alla ${n}`) : `${S.boka.length} av ${n}`} låter dig boka tid direkt i e-tjänsterna på 1177.se, {jmf(S.bokaAndel, RIKET.bokaAndel, "", 2) === "ungefär som" ? "ungefär som i resten av landet" : `${jmf(S.bokaAndel, RIKET.bokaAndel, "", 2)} riksgenomsnittet på ${RIKET.bokaAndel} procent`}.</>}
+  {S.digital.length > 0 && <> {S.digital.length === n && !ett ? "Samtliga" : S.digital.length === 1 ? S.digital[0].namn : `${S.digital.length} stycken`} har också en digital vårdentré där du kan söka vård via chatt eller formulär.</>}
+  {S.ko.length > 0
+    ? <> {namn(S.ko)} visade kö för nya patienter när vi hämtade uppgifterna, så det kan ta tid innan listningen går igenom.</>
+    : <> Ingen hade kö för listning.</>}
+  {" "}Guider: <a href="/fornya-recept/">förnya recept</a>, <a href="/byta-vardcentral/">byta vårdcentral</a>.
+</p>
+
+<h2 id="barn">BVC, MVC och ungdomsmottagning</h2>
+<p>
+  1177 listar {X.bvc.length === 0 ? "ingen barnavårdscentral" : X.bvc.length === 1 ? "en barnavårdscentral" : `${X.bvc.length} barnavårdscentraler`}, {X.mvc.length === 0 ? "ingen barnmorskemottagning" : X.mvc.length === 1 ? "en barnmorskemottagning" : `${X.mvc.length} barnmorskemottagningar`} och {X.umo.length === 0 ? "ingen ungdomsmottagning" : X.umo.length === 1 ? "en ungdomsmottagning" : `${X.umo.length} ungdomsmottagningar`} i {k.namn}{X.prov > 0 && <>, plus {X.prov} {X.prov === 1 ? "mottagning" : "mottagningar"} registrerade för provtagning</>}.</p>
+{[["BVC", X.bvc, "/bvc/"], ["Barnmorskemottagning", X.mvc, "/barnmorskemottagning/"], ["Ungdomsmottagning", X.umo, "/ungdomsmottagning/"]].filter(([, l]) => l.length).map(([rub, l, guide]) => <>
+  <h3>{rub} i {k.namn} <small>(<a href={guide}>om {rub.toLowerCase()}</a>)</small></h3>
+  <ul class="kolumner">{l.slice(0, MAX).map((m) => <li>{m.url ? <a {...extLank(m.url)}>{m.namn}</a> : m.namn}</li>)}</ul>
+  {l.length > MAX && <p class="kalla">och {l.length - MAX} till på 1177.se.</p>}
+</>)}
+
+<h2 id="jour">Jour och närakut för {k.namn}</h2>
+{X.jour.length > 0 ? (
+  <p>I {k.namn} finns {X.jour.length === 1 ? "en mottagning" : `${X.jour.length} mottagningar`} som 1177 registrerar som jourmottagning eller närakut: {lista(X.jour.map((j) => j.namn + (j.narakut ? " (närakut)" : "")))}.</p>
+) : (
+  <p>{k.namn} har ingen jourmottagning eller närakut i 1177:s register.{jourLan.length > 0 && <> I {lan.namn} finns de i {lista(jourLan)}.</>} Rådgivning dygnet runt: 1177.</p>
+)}
+<p>Livshotande: ring 112. Om <a href="/akut-narakut-jourcentral/">akut och jour</a>.</p>

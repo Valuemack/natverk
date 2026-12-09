@@ -6,8 +6,52 @@
 // just den kommunen (topp eller botten tio procent i landet). Sidor med en fördjupning (src/data/fordjupning)
 // får egen titel, eget svar och egen beskrivning därifrån.
 
-import { talText as tt2 } from "@natverk/core/katalog.js";
+import { talText as tt2, DAGAR, dagText } from "@natverk/core/katalog.js";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fordjupning, meningarAv } from "./lib/fordjupning.js";
+
+// Omgång 2 (2026-12-08): den som söker på ett biblioteks namn vill nästan alltid veta när det är öppet, men
+// beskrivningen i sökresultatet innehöll bara adress och historik. Nu kommer veckans tider direkt efter adressen
+// (samma data som tabellen "Öppet den här veckan" på sidan). Sidor i besk-undantag.json (kontrollsidor, pågående
+// tester och sidor som redan får ovanligt många klick) behåller sin gamla beskrivning. Mäts i biblioteken-v4.
+export const BESK_UNDANTAG = JSON.parse(readFileSync(resolve(process.cwd(), "src/data/besk-undantag.json"), "utf8")).sidor;
+// Bara öppna dagar, i följd när tiden är densamma: "mån–tors 10–19, fre 10–17, lör 11–15". Stängda dagar utelämnas,
+// lunchstängning skrivs "10–13 och 14–19".
+const KORT = { mon: "mån", tue: "tis", wed: "ons", thu: "tors", fri: "fre", sat: "lör", sun: "sön" };
+const oppnaDagar = (t) => {
+  if (!t) return null;
+  const g = [];
+  for (const d of DAGAR) {
+    const x = dagText(t[d]);
+    const sista = g.at(-1);
+    if (sista && sista.x === x && DAGAR.indexOf(sista.till) === DAGAR.indexOf(d) - 1) sista.till = d; else g.push({ fran: d, till: d, x });
+  }
+  const oppna = g.filter((y) => y.x !== "–" && y.x !== "Stängt");
+  if (!oppna.length || g.some((y) => y.x === "–")) return null;
+  return oppna.map((y) => `${KORT[y.fran]}${y.till === y.fran ? "" : (DAGAR.indexOf(y.till) - DAGAR.indexOf(y.fran) > 1 ? "–" : " och ") + KORT[y.till]} ${y.x.replace(", ", " och ")}`).join(", ");
+};
+// Enhetligt tidsformat i beskrivningen: "15:00-21:00" → "15–21", "07:30-22:00" → "7.30–22", "07–22" → "7–22",
+// "mån-fre" → "mån–fre". (Datat i rattelser.json lämnas orört så att sidorna i v1–v3 inte ändras.)
+const DAG_RE = "(måndag|tisdag|onsdag|torsdag|fredag|lördag|söndag|mån|tis|ons|tors|tor|fre|lör|sön)";
+const kortTid = (s) => s.replace(/\b(\d{1,2})[:.](\d{2})\b/g, (_, h, m) => String(Number(h)) + (m === "00" ? "" : "." + m))
+  .replace(/(\d)\s*-\s*(\d)/g, "$1–$2").replace(new RegExp(`${DAG_RE}-${DAG_RE}`, "gi"), "$1–$2")
+  .replace(/(^|[^\d.])0(\d)(?=[–\s,;)]|$)/g, "$1$2");
+const MANAD = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+const datumText = (iso) => { const [, m, d] = iso.split("-").map(Number); return `${d} ${MANAD[m - 1]}`; };
+// "Ordinarie tider" eftersom helgveckor kan avvika.
+const tiderBesk = (e, prefix = "Ordinarie tider:") => {
+  if (BESK_UNDANTAG[e.href] !== undefined) return [];
+  if (e.extra?.tillfalligt_stangt) {
+    const till = e.extra.stangt_till ? ` till ${datumText(e.extra.stangt_till)}`
+      : e.extra.oppnar ? `, planerar att öppna i ${e.extra.oppnar}` : "";
+    return [prefix === "Ordinarie tider:" ? `Tillfälligt stängt${till}.` : `${prefix.replace(/, ordinarie tider:$/, ":")} tillfälligt stängt${till}.`];
+  }
+  const vs = oppnaDagar(e.oppettider);
+  if (!vs) return [];
+  const m = e.extra?.meroppet === true ? (typeof e.extra.meroppet_tider === "string" ? `Meröppet ${kortTid(e.extra.meroppet_tider)}.` : "Har meröppet.") : null;
+  return [`${prefix} ${kortTid(vs)}.`, m].filter(Boolean);
+};
 
 const tal1 = (x) => (x == null ? "–" : x.toFixed(1).replace(".", ","));
 const tal0 = (x) => (x == null ? "–" : String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, " "));
@@ -116,7 +160,10 @@ export const ROST = {
     // Core inleder redan beskrivningen med namn och adress; upprepa dem inte.
     const utanUpprepning = (s) => (s.startsWith(e.namn) ? "Biblioteket" + s.slice(e.namn.length) : s)
       .replace(e.gatuadress ? ` på ${e.gatuadress}` : /^$/, "").replace(/^Biblioteket,? /, "Biblioteket ");
-    return fd?.beskrivning ? meningarAv(fd.beskrivning).map(utanUpprepning) : ["Veckans öppettider och kontaktuppgifter.", `Alla bibliotek i ${kommun.namn}.`, "Från KB:s biblioteksdatabas."];
+    const tider = tiderBesk(e);
+    return [...tider, ...(fd?.beskrivning ? meningarAv(fd.beskrivning).map(utanUpprepning)
+      : tider.length ? [...(e.extra?.tillfalligt_stangt ? [] : ["Visar om det är öppet just nu."]), `Ett av ${kommun.enheter.length} bibliotek i ${kommun.namn}.`] : ["Veckans öppettider och kontaktuppgifter.", `Alla bibliotek i ${kommun.namn}.`, "Från KB:s biblioteksdatabas."])]
+      .filter((t) => !(kommun.enheter.length === 1 && t.startsWith("Ett av ")));
   },
   kommunTitel: ({ k, n }) => [
     fordjupning(k.href)?.titel,
@@ -128,7 +175,17 @@ export const ROST = {
     `${k.namn} kommun driver ${n === 1 ? "ett folkbibliotek" : `${n} folkbibliotek`}${orter.length > 1 ? ` på ${orter.length} orter` : ""}.`,
   kommunBesk: ({ k }) => {
     const fd = fordjupning(k.href);
-    return fd?.beskrivning ? meningarAv(fd.beskrivning) : ["Huvudbibliotek och filialer med öppettider.", `Så tätt ligger biblioteken i ${k.namn} jämfört med landet.`, "Källa: KB:s biblioteksdatabas."];
+    // Huvudbibliotekets tider (eller det enda bibliotekets) först, om kommunsidan inte är undantagen.
+    const hb = k.enheter.length === 1 ? k.enheter[0] : k.enheter.filter((e) => e.typ === "huvudbibliotek").length === 1 ? k.enheter.find((e) => e.typ === "huvudbibliotek") : null;
+    const tider = hb && BESK_UNDANTAG[k.href] === undefined ? tiderBesk({ ...hb, href: k.href }, k.enheter.length === 1 ? "Ordinarie tider:" : `${hb.namn}, ordinarie tider:`) : [];
+    const n = k.enheter.length, mer = k.enheter.filter((e) => e.extra?.meroppet === true).length;
+    // Med tider i beskrivningen: säg vad sidan har mer (alla tider sida vid sida, meröppet) i stället för utfyllnad.
+    // Utan tider (kontrollsidor m.fl.) står den gamla texten kvar oförändrad.
+    // Kommuner med ett enda bibliotek har inga filialer; den gamla meningen står bara kvar på undantagna sidor.
+    const mer2 = tider.length && n > 1 ? [`Tider för alla ${n} bibliotek sida vid sida${mer ? `, ${mer} med meröppet` : ""}.`]
+      : n === 1 && BESK_UNDANTAG[k.href] === undefined ? (tider.length ? [] : ["Adress och kontaktuppgifter."])
+      : ["Huvudbibliotek och filialer med öppettider."];
+    return [...tider, ...(fd?.beskrivning ? meningarAv(fd.beskrivning) : [...mer2, `Så tätt ligger biblioteken i ${k.namn} jämfört med landet.`, "Källa: KB:s biblioteksdatabas."])];
   },
   lanTitel: ({ l }) => [`Folkbibliotek i ${l.namn}: alla ${l.antal}`, `Bibliotek i ${l.kortnamn}`],
   lanSvar: ({ l, storst }) => `Länets ${l.kommuner.length} kommuner har tillsammans ${l.antal} folkbibliotek. Störst nät har ${storst[0].namn} med ${storst[0].enheter.length}.`,

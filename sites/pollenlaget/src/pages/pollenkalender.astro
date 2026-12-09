@@ -1,43 +1,138 @@
 ---
-// Pollenkalender för hela landet: när varje pollenslag brukar börja på varje ort.
+// Pollenkalender för hela landet: när varje pollenslag brukar börja på varje ort, månadskalender per landsdel,
+// hur åren skilde sig och vilka orter som har flest dagar med höga halter. Allt räknas ur NRM:s uppmätta dygnsvärden.
 import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
-import { SITE, UPPDATERAD, KALLA, KALLA_NRM, REGIONER, TYPER, kalenderFor, KALENDER_AR, mmdd } from "../site.js";
+import { SITE, UPPDATERAD, KALLA, KALLA_HTML, KALLA_NRM, LICENS_SA, HOG_GRANS_TEXT, TUNN_SUMMA, REGIONER, TYPER, kalenderFor, kalenderFullFor, KALENDER_AR, mmdd, datumText } from "../site.js";
+import { CTA } from "../lib/cta.js";
+import { fakta, fullaAr, RANKING, platsText, ortSnittAr, DELAR as LANDSDELAR, varstaManad, MANADER, manadsniva, KLASSNAMN, KLASSFARG, perArNationellt, forstaMattlig, dagNr, FAKTA_AR_TEXT, tal, lista } from "../lib/fakta.js";
 
 const arText = KALENDER_AR.length ? `${KALENDER_AR[0]}–${KALENDER_AR.at(-1)}` : "";
 // Pollenslag i den ordning de brukar börja (median över orterna).
 const median = (a) => { const s = [...a].sort(); return s[s.length >> 1]; };
-const typer = TYPER.map((t) => ({ t, start: median(REGIONER.map((r) => kalenderFor(r, t)?.typisk_start).filter(Boolean)) }))
+const typer = TYPER.map((t) => ({ t, start: median(REGIONER.map((r) => kalenderFullFor(r, t)?.typisk_start).filter(Boolean)), slut: median(REGIONER.map((r) => kalenderFullFor(r, t)?.typiskt_slut).filter(Boolean)) }))
   .filter((x) => x.start).sort((a, b) => a.start.localeCompare(b.start));
-const MAN = ["Januari", "Februari", "Mars", "April", "Maj", "Juni", "Juli", "Augusti", "September"];
-const perManad = MAN.map((m, i) => ({ m, typer: typer.filter((x) => +x.start.slice(0, 2) === i + 1) })).filter((x) => x.typer.length);
+const typ = (slug) => typer.find((x) => x.t.slug === slug);
+// Ambrosia har bara ett år med en tydlig säsong; den visas som händelse (september 2024), inte som typisk start per ort.
+const typerOrt = typer.filter((x) => x.t.slug !== "malortsambrosia");
+const lag = (x) => x.t.namn.toLowerCase();
+
+// Landsdelar efter mätortens latitud.
+const DELAR = LANDSDELAR.map((d) => ({ ...d, rader: typer.map((x) => ({ ...x, m: manadsniva(d.orter, x.t) })) }));
+const KOL = [1, 2, 3, 4, 5, 6, 7, 8]; // februari–september
+const KORT = ["", "låga", "måttl.", "höga", "mkt höga"];
+
+// Pollen månad för månad: orter med minst en dag med höga halter i snitt, och pollenslag som börjar.
+const allaFakta = REGIONER.map((r) => ({ r, f: fakta(r) })).filter((x) => x.f);
+const manadRad = MANADER.map((namn, i) => {
+  const orter = allaFakta.filter((x) => (x.f.manad[i] ?? 0) >= 1);
+  const flest = [...allaFakta].sort((a, b) => (b.f.manad[i] ?? 0) - (a.f.manad[i] ?? 0))[0];
+  const borjar = typer.filter((x) => +x.start.slice(0, 2) === i + 1);
+  const pagar = typer.filter((x) => +x.start.slice(0, 2) < i + 1 && +x.slut.slice(0, 2) >= i + 1);
+  return { i, namn, orter, flest, borjar, pagar };
+});
+const stor = (s) => s[0].toUpperCase() + s.slice(1);
+const tyst = manadRad.filter((x) => !x.orter.length && !x.borjar.length && !x.pagar.length).map((x) => x.namn);
+
+// Ambrosia i september 2024: orter där säsongens sista dag med höga halter berodde på ambrosia.
+const ambrosiaSep = allaFakta.map((x) => ({ r: x.r, d: (x.f.ambrosiaHoga ?? []).filter((y) => y.slice(5, 7) === "09") })).filter((x) => x.d.length)
+  .sort((a, b) => b.d.length - a.d.length || a.r.namn.localeCompare(b.r.namn, "sv"));
+const ambrosiaAr = [...new Set(ambrosiaSep.flatMap((x) => x.d.map((y) => y.slice(0, 4))))].sort();
+
+// Åren jämförda: nationell median för säsongsstart per pollenslag och år.
+const ARSLAG = ["hassel", "al", "bjork", "ek", "gras", "grabo", "malortsambrosia"].map(typ).filter(Boolean).map((x) => ({ ...x, ar: perArNationellt(x.t) }));
+const AREN = [...new Set(ARSLAG.flatMap((x) => x.ar.map((a) => a.ar)))].sort();
+const skift = ARSLAG.flatMap((x) => x.ar.slice(1).map((a, i) => ({ x, fran: x.ar[i], till: a })).filter((s) => s.fran.start && s.till.start).map((s) => ({ ...s, d: dagNr(s.till.start) - dagNr(s.fran.start) })))
+  .filter((s) => s.fran.start && s.till.start).sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+const storstaSkift = skift.slice(0, 2);
+
+// När kom vårens första pollen? Första dagen med måttliga halter av hassel eller al, tidigaste orten per år.
+const forstaPerAr = FAKTA_AR_TEXT ? [...new Set(allaFakta.flatMap((x) => Object.keys(x.f.ar)))].sort().map((ar) => {
+  const kand = allaFakta.flatMap((x) => ["hassel", "al"].map((s) => ({ r: x.r, s, d: forstaMattlig(x.r, s)[ar] }))).filter((y) => y.d).sort((a, b) => a.d.localeCompare(b.d));
+  const norr = kand.filter((y) => y.r.lat >= 61);
+  return { ar, forst: kand[0], antalFeb: new Set(kand.filter((y) => y.d.slice(5, 7) <= "02").map((y) => y.r.slug)).size, norrForst: norr[0] };
+}).filter((x) => x.forst) : [];
+
+// Flest dagar med höga halter.
+const rank = RANKING.map((x) => ({ ...x, vm: varstaManad(x.r) }));
+const forstaR = rank[0], sistaR = rank.at(-1);
+const norrAlla = rank.filter((x) => x.r.lat >= 61), norrMaj = norrAlla.filter((x) => x.vm?.i === 4).length;
+
 const fragor = [
-  { fraga: "När börjar pollensäsongen i Sverige?", svar: `Säsongen börjar med ${typer[0]?.t.namn.toLowerCase() ?? "hassel"} i södra Sverige, oftast i februari eller mars beroende på vädret. I norra Sverige börjar den flera veckor senare.` },
-  { fraga: "Vilka månader är värst för pollenallergiker?", svar: "Maj är oftast värst eftersom björken blommar då. Gräset tar över från juni och håller i sig till augusti. Ambrosia och gråbo kan ge besvär i augusti och september." },
+  { fraga: "När börjar pollensäsongen i Sverige?", svar: `Säsongen börjar med ${lag(typer[0])} och al i södra Sverige, oftast i februari eller början av mars. Under ${FAKTA_AR_TEXT} uppmättes de första måttliga halterna ${forstaPerAr.map((x) => `${datumText(x.forst.d)} i ${x.forst.r.namn}`).join(", ")}. I Norrland börjar säsongen flera veckor senare.` },
+  { fraga: "Vilka månader är värst för pollenallergiker?", svar: `På de flesta orter är maj och juni värst: maj för björken och juni för gräset. Ambrosia och gråbo kan ge höga halter i augusti och september. Mellan oktober och januari uppmättes inga höga halter på någon ort ${FAKTA_AR_TEXT}.` },
   { fraga: "Hur är pollenkalendern framtagen?", svar: `Den bygger på Naturhistoriska riksmuseets uppmätta dygnsvärden för ${arText}. För varje ort och pollenslag räknar vi säsongen som dagarna mellan 5 och 95 procent av årets totala pollenmängd och tar medianen över åren.` },
 ];
 ---
-<Layout site={SITE} titel={`Pollenkalender – när kommer björk, gräs och hassel?`}
-  beskrivning={`Pollenkalender för 23 orter i Sverige: när hassel, al, björk, gräs och fler pollenslag brukar börja, toppa och ta slut. Räknad från uppmätta halter ${arText}.`}
-  smulor={[{ namn: "Start", href: "/" }, { namn: "Pollenkalender", href: "/pollenkalender/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+<Layout site={SITE} titel="Pollenkalender – när kommer björk, gräs och hassel?"
+  beskrivning={`Pollenkalender för 23 orter: när hassel, al, björk, gräs, gråbo och ambrosia brukar börja, toppa och sluta, månad för månad i tre landsdelar. Uppmätta halter ${arText}.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Pollenkalender", href: "/pollenkalender/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={CTA}>
   <h1>Pollenkalender för Sverige</h1>
-  <p class="svar">Pollensäsongen börjar i söder och flyttar norrut. Tabellerna visar när säsongen för varje pollenslag brukar börja på varje ort, räknat från uppmätta halter {arText}.</p>
+  <p class="svar">Pollensäsongen börjar med <strong>{lag(typer[0])} och al</strong> runt {mmdd(typer[0].start)}, sedan kommer <strong>björk</strong> runt {mmdd(typ("bjork")?.start)}, <strong>gräs</strong> runt {mmdd(typ("gras")?.start)} och <strong>gråbo</strong> och <strong>ambrosia</strong> i slutet av sommaren. Datumen är medianer för mätorterna med egna data. I söder kommer allt några veckor tidigare och i norr senare. Kalendern bygger på uppmätta halter {arText}.</p>
 
-  <h2>Pollenslagen månad för månad</h2>
-  <ul>{perManad.map((x) => <li><strong>{x.m}:</strong> {x.typer.map((y, i) => <>{i > 0 && ", "}<a href={`/pollen/${y.t.slug}/`}>{y.t.namn.toLowerCase()}</a></>)}</li>)}</ul>
-  <p class="kalla">Månaden då säsongen brukar börja, median över alla mätorter.</p>
+  <h2 id="manad">Pollenkalendern månad för månad</h2>
+  <p>Tabellerna visar den högsta halten som en vanlig vecka brukar nå varje månad, i tre landsdelar. Varje värde är medianen för veckan över åren och orterna, och klassas efter Naturhistoriska riksmuseets gränser för pollenslaget. En enskild dag kan bli betydligt högre.</p>
+  {DELAR.map((d) => <>
+    <h3 id={d.id}>{d.namn}</h3>
+    <p class="kalla">Mätorter: {lista(d.orter.map((r) => r.namn))}.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Pollenslag</th>{KOL.map((i) => <th>{MANADER[i].slice(0, 3)}</th>)}</tr></thead>
+      <tbody>{d.rader.filter((x) => x.m.some((v) => v > 0)).map((x) => <tr><td><a href={`/pollen/${x.t.slug}/`}>{x.t.namn}</a></td>{KOL.map((i) => <td>{x.m[i] > 0 ? <span class={`niva niva-${KLASSFARG[x.m[i]]}`} title={KLASSNAMN[x.m[i]]}>{KORT[x.m[i]]}</span> : ""}</td>)}</tr>)}</tbody>
+    </table></div>
+  </>)}
+  <p class="kalla">Källa: vår bearbetning av uppmätta dygnsvärden från {KALLA_NRM} ({arText}), <Fragment set:html={LICENS_SA} />. Tom ruta = inga eller enstaka pollen en vanlig vecka.</p>
 
   <Annons plats="kalender-1" />
 
-  <h2>Säsongsstart per ort</h2>
+  <h2 id="manader">Pollen i varje månad</h2>
+  {manadRad.filter((x) => x.orter.length || x.borjar.length || x.pagar.length).map((x) => <>
+    <h3>{stor(x.namn)}</h3>
+    <p>
+      {x.borjar.length > 0 && <>Säsongen för {lista(x.borjar.map(lag))} brukar börja i {x.namn}. </>}
+      {x.pagar.length > 0 && <>Fortfarande igång: {lista(x.pagar.map(lag))}. </>}
+      {x.orter.length > 0
+        ? <>{x.orter.length} av {allaFakta.length} mätorter hade i snitt minst en dag med höga halter i {x.namn}{(x.flest.f.manad[x.i] ?? 0) >= 2 && <>, flest {x.flest.r.namn} med {tal(x.flest.f.manad[x.i])} dagar per år</>}.</>
+        : <>Ingen mätort hade i snitt en hel dag per år med höga halter i {x.namn}.</>}
+      {x.i === 8 && ambrosiaSep.length > 0 && <> I september {lista(ambrosiaAr)} gav ambrosia höga halter på {ambrosiaSep.length} orter: {lista(ambrosiaSep.map((y) => `${y.r.namn} (${y.d.length === 1 ? `1 dag, ${+y.d[0].slice(8, 10)} sep` : `${y.d.length} dagar, senast ${+y.d.at(-1).slice(8, 10)} sep`})`))}.</>}
+    </p>
+  </>)}
+  {tyst.length > 0 && <p>Under {lista(tyst)} uppmättes inga höga halter på någon ort {FAKTA_AR_TEXT}. Mätningarna görs i stort sett bara under säsongen.</p>}
+
+  <h2 id="borjar">När börjar pollensäsongen?</h2>
+  <p>Vårens första pollen kommer från hassel och al. Så här tidigt kom de första måttliga halterna de senaste åren:</p>
   <div class="tabell"><table>
-    <thead><tr><th>Ort</th>{typer.map((x) => <th><a href={`/pollen/${x.t.slug}/`}>{x.t.namn}</a></th>)}</tr></thead>
-    <tbody>{[...REGIONER].reverse().map((r) => <tr><td><a href={`/${r.slug}/#kalender`}>{r.namn}</a></td>{typer.map((x) => <td>{mmdd(kalenderFor(r, x.t)?.typisk_start, false)}</td>)}</tr>)}</tbody>
+    <thead><tr><th>År</th><th>Första dagen</th><th>Ort</th><th class="num">Orter med måttliga halter redan i februari</th><th>Första i Norrland</th></tr></thead>
+    <tbody>{forstaPerAr.map((x) => <tr><td>{x.ar}</td><td>{datumText(x.forst.d)}</td><td><a href={`/${x.forst.r.slug}/`}>{x.forst.r.namn}</a> ({x.forst.s === "al" ? "al" : "hassel"})</td><td class="num">{x.antalFeb}</td><td>{x.norrForst ? <>{datumText(x.norrForst.d)}, {x.norrForst.r.namn}</> : "–"}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Orterna står från söder till norr. Bearbetning av uppmätta halter från {KALLA_NRM} (CC BY-SA 4.0).</p>
+  <p>Måttliga halter betyder för hassel och al fler än 10 pollenkorn per kubikmeter luft och dygn. Den som är känslig kan få besvär redan då. Under säsongen 2026 kom den första prognosen från Naturhistoriska riksmuseet den 21 januari.</p>
+
+  <h2 id="aren">Så skilde sig åren {AREN.join(", ").replace(/, (?=[^,]*$)/, " och ")}</h2>
+  {storstaSkift.length > 0 && <p>{storstaSkift.map((s, i) => <>{i > 0 && " "}{stor(lag(s.x))} började {Math.abs(s.d)} dagar {s.d < 0 ? "tidigare" : "senare"} {s.till.ar} än {s.fran.ar} (median över orterna).</>)} Vädret under våren avgör mycket, så ett enskilt år kan avvika med flera veckor från tabellen per ort.</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>Pollenslag</th>{AREN.map((a) => <th>{a}</th>)}</tr></thead>
+    <tbody>{ARSLAG.map((x) => <tr><td><a href={`/pollen/${x.t.slug}/`}>{x.t.namn}</a></td>{AREN.map((a) => { const y = x.ar.find((z) => z.ar === a); return <td>{y?.start ? mmdd(y.start.slice(5), false) : "–"}</td>; })}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: säsongsstart (5 procent av årets pollenmängd) per år, median över orterna som fick minst {TUNN_SUMMA} pollenkorn det året (”–” om färre än fem orter), ur uppmätta halter från {KALLA_NRM}, <Fragment set:html={LICENS_SA} />.</p>
+
+  <h2 id="orter">Säsongsstart per ort</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Ort</th>{typerOrt.map((x) => <th><a href={`/pollen/${x.t.slug}/`}>{x.t.namn}</a></th>)}</tr></thead>
+    <tbody>{[...REGIONER].reverse().map((r) => <tr><td><a href={`/${r.slug}/#kalender`}>{r.namn}</a></td>{typerOrt.map((x) => <td>{mmdd(kalenderFullFor(r, x.t)?.typisk_start, false)}</td>)}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: median {arText} ur uppmätta halter från {KALLA_NRM}, <Fragment set:html={LICENS_SA} />; orterna står från söder till norr, och ”–” betyder att säsongssumman är under {TUNN_SUMMA} pollenkorn. Ambrosia saknas eftersom bara 2024 gav en tydlig säsong, se <a href="/pollen/malortsambrosia/">ambrosiaguiden</a>.</p>
+
+  <Annons plats="kalender-2" />
+
+  <h2 id="flest">Orterna med flest dagar med höga halter</h2>
+  <p>Höga halter betyder här {HOG_GRANS_TEXT}. {forstaR.r.namn} hade flest sådana dagar av något allergiframkallande pollenslag, i snitt {forstaR.hoga} per år {ortSnittAr(forstaR.r)}. {sistaR.r.namn} hade färst, {sistaR.hoga}. I söder och mitt i landet är juni oftast värst, när gräset blommar. I Norrland är maj värst på {norrMaj} av {norrAlla.length} mätorter, när björken blommar.</p>
+  <div class="tabell"><table>
+    <thead><tr><th class="num">Plats</th><th>Ort</th><th class="num">Dagar med höga halter per år</th><th class="num">Dagar med minst måttliga halter</th><th>Värsta månaden</th></tr></thead>
+    <tbody>{rank.map((x) => <tr><td class="num">{platsText(x)}</td><td><a href={`/${x.r.slug}/#pollenaret`}>{x.r.namn}</a>{ortSnittAr(x.r) !== FAKTA_AR_TEXT && <small> ({ortSnittAr(x.r)})</small>}</td><td class="num">{x.hoga}</td><td class="num">{x.mattliga}</td><td>{x.vm?.namn ?? "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: egen räkning på uppmätta dygnsvärden från {KALLA_NRM}, {FAKTA_AR_TEXT}, <Fragment set:html={LICENS_SA} />; gran och tall räknas inte eftersom de sällan ger besvär, år med under 75 procent av ortens mätdagar räknas inte, och orter med samma avrundade snitt delar plats.</p>
 
   <Faq fragor={fragor} />
-  <p class="kalla">{KALLA}</p>
+  <p class="kalla" set:html={KALLA_HTML} />
 </Layout>

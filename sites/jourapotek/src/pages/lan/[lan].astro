@@ -8,7 +8,10 @@ import ApotekLista from "../../components/ApotekLista.astro";
 import OppetNuJour from "../../components/OppetNuJour.astro";
 import { cta } from "../../lib/cta.js";
 import { TEST_LAN } from "../../lib/vag1.js";
-import { SITE, UPPDATERAD, LAN, HELGDAGAR, senastVardag, oppetDag, efterStangning, helgStatus, klSlut, st, lista, dagText, datumText , fras } from "../../site.js";
+import { V3_LAN } from "../../lib/vag3.js";
+import { lanLage } from "../../lib/lantext.js";
+import { sistCell, medOrt } from "../../lib/lika.js";
+import { SITE, UPPDATERAD, LAN, HELGDAGAR, senastVardag, oppetDag, efterStangning, helgStatus, klSlut, st, lista, dagText, datumText, fras, kmText, veckodagIso } from "../../site.js";
 
 export function getStaticPaths() {
   return LAN.filter((l) => l.kommuner.length).map((l) => ({ params: { lan: l.slug }, props: { l } }));
@@ -28,7 +31,12 @@ const rader = l.kommuner.map((k) => {
 // Våg 1: Stockholms län får en titel som skiljer länet från staden (/stockholm/ äger "jourapotek stockholm").
 const v1 = TEST_LAN.has(l.slug);
 const stadSida = v1 ? l.kommuner.find((k) => k.slug === l.slug) : null;
-const titel = v1
+// Våg 3: övriga län utom kontrollänen (se lib/vag3.js).
+const v3 = V3_LAN(l.slug);
+const L = v3 ? lanLage(l) : null;
+const titel = v3
+  ? valjTitel(`Jourapotek i ${l.namn} – öppet sent och söndag`, `Jourapotek i ${l.namn} – kväll och söndag`, `Jourapotek i ${l.namn}`)
+  : v1
   ? valjTitel(`Apotek i ${l.namn} – öppet sent och söndag, kommun för kommun`, `Apotek i ${l.namn} – kvällsöppet per kommun`)
   : valjTitel(`Jourapotek ${l.kortnamn} – apotek öppet sent och söndag i ${l.namn}`, `Jourapotek ${l.kortnamn} – apotek öppet sent och söndag`, `Jourapotek ${l.kortnamn} – öppet sent och söndag`);
 const fragor = [
@@ -37,12 +45,15 @@ const fragor = [
 ];
 ---
 <Layout site={SITE} titel={titel} cta={cta({ status: sent[0] ? `Längst öppet i länet: ${sent[0].namn}` : null })}
-  beskrivning={`${v1 ? "Apotek" : "Jourapotek"} i ${l.namn}: ${sent.length} apotek öppna till 21 eller senare, ${son.length} söndagsöppna. ✓ Per kommun ✓ ${h.namn} ✓ Öppet nu.`}
-  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Kommuner", href: "/kommuner/" }, { namn: l.namn, href: `/lan/${l.slug}/` }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+  beskrivning={v3
+    ? `Jourapotek i ${l.namn}: ${sent.length === 0 ? "inget apotek öppet" : sent.length === 1 ? "1 apotek öppet" : `${sent.length} apotek öppna`} till 21 eller senare, ${st(son.length, "söndagsöppet", "söndagsöppna")}${L.utanSon.length ? `, ${st(L.utanSon.length, "kommun", "kommuner")} utan söndagsöppet` : ""}. Kommun för kommun och helgdagarna framåt.`
+    : `${v1 ? "Apotek" : "Jourapotek"} i ${l.namn}: ${sent.length} apotek öppna till 21 eller senare, ${son.length} söndagsöppna. ✓ Per kommun ✓ ${h.namn} ✓ Öppet nu.`}
+  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Kommuner", href: "/kommuner/" }, { namn: l.namn, href: `/lan/${l.slug}/` }]} jsonld={v3 ? [] : [faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>{v1 ? `Apotek öppet sent i ${l.namn}, kommun för kommun` : `Jourapotek i ${l.namn}`}</h1>
-  <p class="svar">{sent.length
+  {v3 && <div class="svar">{L.meningar.map((m) => <p>{m}</p>)}</div>}
+  {!v3 && <p class="svar">{sent.length
     ? <><strong>{st(sent.length, "apotek", "apotek")}</strong> i {l.namn} har öppet till 21 eller senare på vardagar, längst <strong>{sent[0].namn}</strong> i {sent[0].kommun} till {klSlut(senastVardag(sent[0]))}.</>
-    : <>Inget apotek i {l.namn} har öppet efter 21 på vardagar.</>} {st(son.length, "apotek", "apotek")} har öppet på söndagar.{dygnet.length > 0 && <> {lista(dygnet.map((a) => a.namn))} har öppet dygnet runt.</>}</p>
+    : <>Inget apotek i {l.namn} har öppet efter 21 på vardagar.</>} {st(son.length, "apotek", "apotek")} har öppet på söndagar.{dygnet.length > 0 && <> {lista(dygnet.map((a) => a.namn))} har öppet dygnet runt.</>}</p>}
 
   {stadSida && <p>Söker du apotek i själva staden? Se <a href={`/${stadSida.slug}/`}>jourapotek i {stadSida.namn}</a> med alla stadsdelar. Här nedan står länets {l.kommuner.length} kommuner.</p>}
   <h2>Längst öppet i varje kommun</h2>
@@ -56,7 +67,7 @@ const fragor = [
   <Annons plats="lan-1" />
 
   {sent.length > 0 && <>
-    <h2>Apotek med öppet till 21 eller senare</h2>
+    <h2>{v3 ? `Kvällsöppet i ${l.kortnamn}` : "Apotek med öppet till 21 eller senare"}</h2>
     <ApotekLista rader={sent.map((a) => ({ a, info: `vardagar till ${klSlut(senastVardag(a))}` }))} visaKommun />
   </>}
 
@@ -65,12 +76,37 @@ const fragor = [
     <ApotekLista rader={son.map((a) => ({ a, info: `söndag ${dagText(a.oppettider.sun).toLowerCase()}` }))} visaKommun />
   </>}
 
+  {v3 && L.utanSon.length > 0 && <>
+    <h2 id="utan-sondag">Kommuner utan söndagsöppet apotek</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th>Närmaste söndagsöppna</th><th class="num">Avstånd</th></tr></thead>
+      <tbody>{L.utanSon.map(({ k, n }) => <tr><td><a href={`/${k.slug}/`}>{k.namn}</a></td><td>{n ? `${medOrt(n.a, "()")}, söndag ${dagText(n.a.oppettider.sun).toLowerCase()}` : "inget inom 150 km"}</td><td class="num">{n ? kmText(n.km) : "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Avstånd fågelvägen från kommunens mittpunkt.</p>
+  </>}
+
+  {v3 && L.utanKvall.length > 0 && <>
+    <h2 id="utan-kvall">Kommuner där allt stänger före 20</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Sist stänger</th><th>Närmaste med öppet till 21</th><th class="num">Avstånd</th></tr></thead>
+      <tbody>{L.utanKvall.map(({ k, sist, n }) => <tr><td><a href={`/${k.slug}/`}>{k.namn}</a></td><td class="num">{klSlut(sist)}</td><td>{n ? `${medOrt(n.a, "()")}, till ${klSlut(senastVardag(n.a))}` : "inget inom 150 km"}</td><td class="num">{n ? kmText(n.km) : "–"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {v3 ? <>
+    <h2 id="helgdagar">Helgdagarna framåt i länet</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Helgdag</th><th class="num">Publicerat</th><th class="num">Öppna</th><th>Längst öppet</th></tr></thead>
+      <tbody>{L.helger.map((x) => <tr><td><a href={`/helgdagar/${x.h.slug}/`}>{x.h.namn}</a><br /><small>{veckodagIso(x.h.nasta)} {datumText(x.h.nasta)}</small></td><td class="num">{x.kanda || "–"}</td><td class="num">{x.kanda ? x.oppna : "–"}</td><td>{x.sist ? sistCell(x.sist, (y) => medOrt(y.a, "()"), (y) => y.tid.toLowerCase()) : x.kanda ? "alla publicerade har stängt" : "inte publicerat ännu"}</td></tr>)}</tbody>
+    </table></div>
+  </> : <>
   <h2><a href={`/helgdagar/${h.slug}/`}>{h.namn}</a> ({datumText(h.nasta)})</h2>
   {hs.length > 0
     ? <ApotekLista rader={hs.map((x) => ({ a: x.a, info: x.tid.toLowerCase() }))} visaKommun />
     : <p>Inga apotek i {l.namn} har publicerat öppna tider för {fras(h.namn)} ännu.</p>}
 
   <Faq fragor={fragor} />
-  {v1 && <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas publicerade öppettider, uppdaterade varje natt.</p>}
+  </>}
+  {(v1 || v3) && <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas publicerade öppettider, uppdaterade varje natt.</p>}
   <OppetNuJour slot="skript" />
 </Layout>

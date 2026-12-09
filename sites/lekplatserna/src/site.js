@@ -107,3 +107,5 @@ export const PARKERINGAR = existsSync(PFIL)
 const LFIL = resolve(process.cwd(), "data/lekland.json");
 export const LEKLAND_DATA = existsSync(LFIL) ? JSON.parse(readFileSync(LFIL, "utf8")) : { poster: [] };
 export const LEKLAND = LEKLAND_DATA.poster;
+// Lekland som visas i nya avsnitt (kommun- och länssidor): namngivna, inte inomhuslekplatser och inte poster som bara heter "Lekland".
+export const visaLekland = (x) => !!x.namn && x.typ !== "inomhuslekplats" && !/^lekland$/i.test(x.namn.trim());

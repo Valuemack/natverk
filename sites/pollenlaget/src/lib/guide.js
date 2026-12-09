@@ -16,8 +16,11 @@ const MDAGAR = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
 export const doy = (s) => (s ? MDAGAR[+s.slice(0, 2) - 1] + +s.slice(3, 5) : null);
 export const dagarMellan = (a, b) => (a && b ? doy(b) - doy(a) : null);
 
-/** Kalenderrader för ett pollenslag, söder → norr, bara orter med data. */
+/** Kalenderrader för ett pollenslag, söder → norr, alla orter med data (för summor, dagar och högsta värden). */
 export const rader = (t) => SODER_NORR.map((r) => ({ r, k: kalenderFor(r, t) })).filter((x) => x.k);
+/** Bara orter med tillräckligt underlag för egna datum (säsongssumma minst TUNN_SUMMA). Används när datum visas. */
+export const raderDatum = (t) => rader(t).filter((x) => !x.k.tunn);
+export { arJmf } from "./fakta.js";
 
 /** Årssumma (summan av dygnsvärden under säsongen) per ort och år. */
 export const arSumma = (k, ar) => k.ar.find((a) => a.ar === ar)?.summa ?? null;
@@ -27,10 +30,14 @@ export const median = (a) => { const s = a.filter((x) => x != null).sort((x, y) 
 /** Median av "MM-DD"-strängar. */
 export const medianDag = (a) => { const s = a.filter(Boolean).sort(); return s.length ? s[s.length >> 1] : null; };
 
-/** Tidigaste och senaste typiska säsongsstart bland orterna. */
+/** Tidigaste och senaste typiska säsongsstart bland orterna. Delade platser ger alla orternas namn (forstNamn, sistNamn). */
+const listaNamn = (x) => (x.length <= 1 ? x.join("") : `${x.slice(0, -1).join(", ")} och ${x.at(-1)}`);
 export const ytterlagen = (rad) => {
   const s = [...rad].sort((a, b) => a.k.typisk_start.localeCompare(b.k.typisk_start));
-  return { forst: s[0], sist: s.at(-1) };
+  const forst = s[0], sist = s.at(-1);
+  return { forst, sist,
+    forstNamn: listaNamn(s.filter((x) => x.k.typisk_start === forst?.k.typisk_start).map((x) => x.r.namn)),
+    sistNamn: listaNamn(s.filter((x) => x.k.typisk_start === sist?.k.typisk_start).map((x) => x.r.namn)) };
 };
 
 export const tal = (n) => (n == null ? "–" : Number(n).toLocaleString("sv-SE"));

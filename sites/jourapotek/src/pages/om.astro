@@ -1,8 +1,12 @@
 ---
 import { cta } from "../lib/cta.js";
 import Layout from "@natverk/core/Layout.astro";
-import { SITE, UPPDATERAD, APOTEK, MED_TIDER, KOMMUNER, APOTEKEN_URL, st } from "../site.js";
+import { SITE, UPPDATERAD, APOTEK, MED_TIDER, KOMMUNER, APOTEKEN_URL, HELGDAGAR, st, datumTextAr, fras } from "../site.js";
 const medAvv = APOTEK.filter((a) => Object.keys(a.avvikande).length).length;
+// Hur långt framåt Kronans schema med avvikande tider brukar sträcka sig: mittenvärdet av varje apoteks sista datum.
+const sistaPer = APOTEK.filter((a) => a.kedja === "Kronans Apotek").map((a) => Object.keys(a.avvikande).sort().at(-1)).filter(Boolean).sort();
+const kronansTyp = sistaPer.length ? sistaPer[sistaPer.length >> 1] : null;
+const kronansHelg = kronansTyp ? HELGDAGAR.find((h) => h.nasta === kronansTyp || h.forra === kronansTyp) : null;
 ---
 <Layout site={SITE} cta={cta()} titel={`Om ${SITE.visningsnamn} – källor och metod`}
   beskrivning={`Så tar ${SITE.visningsnamn} fram vilka apotek som har öppet sent, på söndagar och helgdagar: ${st(MED_TIDER.length, "apotek", "apotek")} med öppettider i ${KOMMUNER.length} kommuner.`}
@@ -15,8 +19,8 @@ const medAvv = APOTEK.filter((a) => Object.keys(a.avvikande).length).length;
   <p>Grunden är Läkemedelsverkets register över öppenvårdsapotek, som listar alla apotek med tillstånd att sälja läkemedel till allmänheten. Vi visar apotek som tar emot kunder på plats – inte e-handel, dosapotek eller sjukhusens interna apotek.</p>
   <h3>Öppettider</h3>
   <p>Öppettiderna kommer från apotekskedjornas egna apotekssök (Apoteket, Apotek Hjärtat, Kronans Apotek, DOZ Apotek med flera). {st(MED_TIDER.length, "apotek", "apotek")} av {APOTEK.length.toLocaleString("sv-SE")} har publicerade tider. Vi räknar ut vem som stänger sist och öppnar först per dag och kommun. "Öppet nu" räknas i din webbläsare efter svensk tid.</p>
-  <h3>Helgdagar</h3>
-  <p>Kedjorna publicerar avvikande tider inför helgdagar, oftast en till två veckor innan. Just nu har {st(medAvv, "apotek", "apotek")} publicerat sådana tider. Vi sparar dem varje natt, så att tiderna finns kvar även när kedjan bara visar de närmaste dagarna – och så att du kan se förra årets tider inför nästa helgdag.</p>
+  <h3 id="helgtider">Helgdagar</h3>
+  <p>Kedjorna publicerar helgtiderna på olika sätt. Kronans Apotek har ett eget schema med avvikande tider{kronansTyp ? <>, som för de flesta av de Kronansapotek som har publicerat avvikande tider just nu sträcker sig till och med {datumTextAr(kronansTyp)}{kronansHelg && <> ({fras(kronansHelg.namn)})</>}</> : null}. Apoteket och Apotek Hjärtat visar bara de närmaste dagarnas öppettider i sina apotekssök (sju respektive åtta dagar), så deras tider för en helgdag syns ungefär en vecka innan. För DOZ Apotek och fristående apotek finns inga helgtider i källorna. Just nu har {st(medAvv, "apotek", "apotek")} publicerat avvikande tider. Vi sparar dem varje natt, så att tiderna finns kvar även när kedjan bara visar de närmaste dagarna – och så att du kan se förra årets tider inför nästa helgdag.</p>
   <h3>Vad är ett jourapotek?</h3>
   <p>Sverige har inget officiellt jourapotekssystem. När Apoteket AB hade monopol fanns ett fåtal utpekade jourapotek; sedan omregleringen 2009 bestämmer varje apotek själv sina öppettider. Med jourapotek menar vi därför apotek med långa öppettider – och vi visar exakt vilka som har det.</p>
 

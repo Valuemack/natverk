@@ -6,24 +6,28 @@
 import Guide from "@natverk/core/Guide.astro";
 import Annons from "@natverk/core/Annons.astro";
 import TypBlock from "../components/TypBlock.astro";
-import { SITE, KALLA, KALENDER_AR, kalenderFor } from "../site.js";
-import { PUBLICERAD, TYP_UPPDATERAD, AR_TEXT, SODER_NORR, typ, rader, medianDag, median, mmdd, tal, arSumma, dagarMellan } from "../lib/guide.js";
+import { SITE, TUNN_SUMMA, KALLA, KALLA_HTML, KALENDER_AR, kalenderFor } from "../site.js";
+import { PUBLICERAD, TYP_UPPDATERAD, AR_TEXT, SODER_NORR, typ, rader, arJmf, medianDag, median, mmdd, tal, arSumma, dagarMellan } from "../lib/guide.js";
 
 const { typ: t } = Astro.props;
 const al = typ("al"), bjork = typ("bjork");
 const g = t.gransvarden;
 const jmf = SODER_NORR.map((r) => ({ r, h: kalenderFor(r, t), a: kalenderFor(r, al), b: kalenderFor(r, bjork) })).filter((x) => x.h && x.a);
 const sum = (k) => median(k.ar.map((y) => y.summa));
-const hStart = medianDag(jmf.map((x) => x.h.typisk_start)), aStart = medianDag(jmf.map((x) => x.a.typisk_start));
-const hTopp = medianDag(jmf.map((x) => x.h.typisk_topp)), aTopp = medianDag(jmf.map((x) => x.a.typisk_topp));
-const kvot = Math.round(median(jmf.map((x) => sum(x.a) / Math.max(1, sum(x.h)))));
+// Datum bara där underlaget räcker (säsongssumma minst TUNN_SUMMA), annars "–". Summor och dagar räknas på alla orter.
+const hD = jmf.filter((x) => !x.h.tunn), aD = jmf.filter((x) => !x.a.tunn), bada = jmf.filter((x) => !x.h.tunn && !x.a.tunn);
+const hStart = medianDag(hD.map((x) => x.h.typisk_start)), aStart = medianDag(aD.map((x) => x.a.typisk_start));
+const hTopp = medianDag(hD.map((x) => x.h.typisk_topp)), aTopp = medianDag(aD.map((x) => x.a.typisk_topp));
+const kvot = Math.round(median(bada.map((x) => sum(x.a) / Math.max(1, sum(x.h)))));
 const hogaHassel = jmf.reduce((s, x) => s + x.h.ar.reduce((t2, y) => t2 + y.dagar_over_mattlig, 0), 0);
 const hogaAl = jmf.reduce((s, x) => s + x.a.ar.reduce((t2, y) => t2 + y.dagar_over_mattlig, 0), 0);
 const alHogst = [...jmf].sort((a, b) => b.a.hogsta_dygnsvarde - a.a.hogsta_dygnsvarde)[0];
-const forsprang = median(jmf.filter((x) => x.b).map((x) => dagarMellan(medianDag([x.h.typisk_start, x.a.typisk_start].sort().slice(0, 1)), x.b.typisk_start)));
+const forsprang = median(jmf.filter((x) => x.b && !x.b.tunn && (!x.h.tunn || !x.a.tunn)).map((x) => dagarMellan([!x.h.tunn && x.h.typisk_start, !x.a.tunn && x.a.typisk_start].filter(Boolean).sort()[0], x.b.typisk_start)));
 // Tidigaste säsongsstart något år (milda vintrar).
-const tidigast = jmf.flatMap((x) => [...x.h.ar.map((y) => ({ r: x.r, n: "hassel", d: y.start })), ...x.a.ar.map((y) => ({ r: x.r, n: "al", d: y.start }))]).sort((a, b) => a.d.slice(5).localeCompare(b.d.slice(5)))[0];
-const perAr = KALENDER_AR.map((ar) => ({ ar, h: jmf.reduce((s, x) => s + (arSumma(x.h, ar) ?? 0), 0), a: jmf.reduce((s, x) => s + (arSumma(x.a, ar) ?? 0), 0) }));
+const tidigast = jmf.flatMap((x) => [...x.h.ar.filter((y) => y.summa >= TUNN_SUMMA).map((y) => ({ r: x.r, n: "hassel", d: y.start })), ...x.a.ar.filter((y) => y.summa >= TUNN_SUMMA).map((y) => ({ r: x.r, n: "al", d: y.start }))]).sort((a, b) => a.d.slice(5).localeCompare(b.d.slice(5)))[0];
+// Åren jämförs på samma urval som på alla andra sidor: orter med mätningar alla år (arJmf).
+const hJmf = arJmf(t), aJmf = arJmf(al);
+const perAr = KALENDER_AR.map((ar, i) => ({ ar, h: hJmf.perAr[i].summa, a: aJmf.perAr[i].summa }));
 
 const avsnitt = [
   { id: "forst", rubrik: "Vårens första pollen" },
@@ -44,6 +48,7 @@ const fragor = [
   { fraga: "Hur skiljer man gråal från klibbal?", svar: "Klibbalens kottar sitter på skaft och barken är mörk och skrovlig. Gråalens kottar och knoppar sitter direkt mot kvisten, och barken är slät och silvergrå." },
   { fraga: "Vad räknas som höga halter av hassel- och alpollen?", svar: `Samma gränser som för björk: ${g.lag + 1}–${g.mattlig} pollenkorn per kubikmeter luft är måttliga halter, ${g.mattlig + 1}–${g.hog} höga och över ${g.hog} mycket höga.` },
 ];
+import { CTA } from "../lib/cta.js";
 ---
 <Guide site={SITE} titel="Hasselpollen och alpollen – vårens första pollen"
   beskrivning={`Hassel och al blommar i februari–april, flera veckor före björken. Se när hassel- och alpollen kommer på 23 orter, vilket som ger högst halter och hur du känner igen dem.`}
@@ -65,8 +70,8 @@ const fragor = [
     { namn: "Naturhistoriska riksmuseet – Liten pollenskola: al", url: "https://www.nrm.se/natur--och-miljoovervakning/pollenovervakning/pollenrapporten/liten-pollenskola/liten-pollenskola-al", text: "utbredning, kännetecken och pollen från Centraleuropa", datum: "2026-11-25" },
     { namn: "Naturhistoriska riksmuseet – Halter och risker", url: "https://www.nrm.se/natur--och-miljoovervakning/pollenovervakning/pollenrapporten/halter-och-risker", text: "gränsvärden för träd", datum: "2026-11-25" },
     { namn: "1177 – Pollenallergi", url: "https://www.1177.se/sjukdomar--besvar/allergier-och-overkanslighet/pollenallergi/", text: "säsonger och när du ska söka vård", datum: "2026-11-25" },
-    { namn: `Pollenkalendern på pollenläget.se (${AR_TEXT})`, url: "/pollenkalender/", text: "egen bearbetning av uppmätta dygnsvärden från Naturhistoriska riksmuseet, CC BY-SA 4.0" },
-  ]}>
+    { namn: `Pollenkalendern på pollenläget.se (${AR_TEXT})`, url: "/pollenkalender/" },
+  ]} cta={CTA}>
 
   <TypBlock typ={t} visa="idag" id="idag" ord="Hasselpollen" />
   <TypBlock typ={al} visa="idag" id="idag-al" ord="Alpollen" />
@@ -76,7 +81,7 @@ const fragor = [
   <p>1177 skriver att hasselpollen kommer från slutet av februari och alpollen från mitten av mars. Det stämmer med mätningarna för södra och mellersta Sverige. Hasseln är en buske som främst växer i lövskogslundar i södra Sverige, men också i örtrik granskog i Svealand och längs södra Norrlands kust. Al finns i hela landet.</p>
 
   <h2 id="sasong">När kommer hassel och al?</h2>
-  <p>Typiskt börjar hasselpollensäsongen runt <strong>{mmdd(hStart)}</strong> och toppar runt {mmdd(hTopp)}. Alpollensäsongen börjar runt <strong>{mmdd(aStart)}</strong> och toppar runt {mmdd(aTopp)}. Värdena är medianer över de {jmf.length} mätorterna {AR_TEXT}. Längre norrut kommer båda senare, och i Norrland är hasselpollen sällsynt eftersom hasseln främst växer längre söderut. Tabellen visar hasselns säsong per ort. Alens finns på sidan <a href="/pollen/al/">alpollen</a>.</p>
+  <p>Typiskt börjar hasselpollensäsongen runt <strong>{mmdd(hStart)}</strong> och toppar runt {mmdd(hTopp)}. Alpollensäsongen börjar runt <strong>{mmdd(aStart)}</strong> och toppar runt {mmdd(aTopp)}. Värdena är medianer över de {hD.length} mätorter som har tillräckligt med hasselpollen för egna datum ({aD.length} för al), {AR_TEXT}. Längre norrut kommer båda senare, och i Norrland är hasselpollen sällsynt eftersom hasseln främst växer längre söderut. Tabellen visar hasselns säsong per ort. Alens finns på sidan <a href="/pollen/al/">alpollen</a>.</p>
   <TypBlock typ={t} visa="sasong" rubrik={false} />
 
   <Annons plats="typ-1" />
@@ -86,12 +91,12 @@ const fragor = [
   <p>Det stämmer med Naturhistoriska riksmuseets beskrivning: höga halter av hasselpollen förekommer sällan mer än lokalt, medan al vissa år kan ge mycket höga halter.</p>
   <div class="tabell"><table>
     <thead><tr><th>Ort</th><th>Hassel börjar</th><th>Al börjar</th><th class="num">Hassel, korn per säsong</th><th class="num">Al, korn per säsong</th><th class="num">Dagar med höga halter, al</th></tr></thead>
-    <tbody>{jmf.map((x) => <tr><td><a href={`/${x.r.slug}/#kalender`}>{x.r.namn}</a></td><td>{mmdd(x.h.typisk_start, false)}</td><td>{mmdd(x.a.typisk_start, false)}</td><td class="num">{tal(sum(x.h))}</td><td class="num">{tal(sum(x.a))}</td><td class="num">{x.a.dagar_over_mattlig_snitt}</td></tr>)}</tbody>
+    <tbody>{jmf.map((x) => <tr><td><a href={`/${x.r.slug}/#kalender`}>{x.r.namn}</a></td><td>{x.h.tunn ? "–" : mmdd(x.h.typisk_start, false)}</td><td>{x.a.tunn ? "–" : mmdd(x.a.typisk_start, false)}</td><td class="num">{tal(sum(x.h))}</td><td class="num">{tal(sum(x.a))}</td><td class="num">{x.a.dagar_over_mattlig_snitt}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Typiska datum och säsongssumma (median {AR_TEXT}). Dagar med höga halter = snitt per år med dygnsvärden över {g.mattlig} korn/m³. Orterna står från söder till norr. Bearbetning av uppmätta halter från Naturhistoriska riksmuseet.</p>
+  <p class="kalla">Typiska datum och säsongssumma (median {AR_TEXT}); ”–” betyder säsongssumma under {TUNN_SUMMA} pollenkorn. Dagar med höga halter = snitt per år med dygnsvärden över {g.mattlig} korn/m³. Källa: bearbetning av uppmätta halter från Naturhistoriska riksmuseet.</p>
 
   <h2 id="ar">Hassel och al år för år</h2>
-  <p>Alens pollenmängd varierar kraftigt från år till år, skriver Naturhistoriska riksmuseet. Summan av alla dygnsvärden på orterna var för al {perAr.map((x, i) => <>{i > 0 && (i === perAr.length - 1 ? " och " : ", ")}{tal(x.a)} år {x.ar}</>)}. För hassel var den {perAr.map((x, i) => <>{i > 0 && (i === perAr.length - 1 ? " och " : ", ")}{tal(x.h)} år {x.ar}</>)}. Variationen syns ännu tydligare på enskilda orter, där ett år kan ge flera gånger mer än ett annat.</p>
+  <p>Alens pollenmängd varierar kraftigt från år till år, skriver Naturhistoriska riksmuseet. Summan av alla dygnsvärden var för al, på de {aJmf.n} orter som mätt alla år, {perAr.map((x, i) => <>{i > 0 && (i === perAr.length - 1 ? " och " : ", ")}{tal(x.a)} år {x.ar}</>)}. För hassel, på {hJmf.n} orter, var den {perAr.map((x, i) => <>{i > 0 && (i === perAr.length - 1 ? " och " : ", ")}{tal(x.h)} år {x.ar}</>)}. Variationen syns ännu tydligare på enskilda orter, där ett år kan ge flera gånger mer än ett annat.</p>
 
   <h2 id="vader">Milda vintrar och köldknäppar</h2>
   <p>Hassel och al är känsliga för temperaturen. Enligt Naturhistoriska riksmuseet behöver hasselns hängen ungefär två plusgrader för att släppa pollen. Under milda vintrar kan enstaka hasselbuskar blomma redan i november eller december, och gråal kan börja blomma i januari eller februari i södra Sverige. Den tidigaste säsongsstarten i mätningarna {AR_TEXT} var {tidigast.n} i {tidigast.r.namn} den {mmdd(tidigast.d.slice(5))} {tidigast.d.slice(0, 4)}.</p>
@@ -108,8 +113,8 @@ const fragor = [
 
   <h2 id="allergi">Hassel, al och björkallergi</h2>
   <p>Naturhistoriska riksmuseet skriver att många björkallergiker också är känsliga för hasselpollen, och att alpollen ger besvär hos en del björkallergiker. För den som är allergisk mot björk börjar pollensäsongen därför ofta flera veckor innan björken blommar. Besvären är desamma: snuva, nästäppa, nysningar och kliande ögon.</p>
-  <div class="akut"><p><strong>Svårt att andas?</strong> Kontakta genast en vårdcentral eller jouröppen mottagning, eller en akutmottagning om det är stängt. Vid akuta andningsbesvär, ring <strong>112</strong>. För sjukvårdsrådgivning, ring <strong>1177</strong>.</p></div>
+  <div class="akut"><p><strong>Svårt att andas?</strong> Ring <strong>112</strong>. Råd om symtom: <strong>1177</strong>. <a href="/pollenallergi/#soka-vard">Mer om akuta besvär</a>.</p></div>
   <p>Mer om symtom och när du ska söka vård finns i guiden om <a href="/pollenallergi/">pollenallergi</a>. Om björksäsongen kan du läsa i guiden om <a href="/pollen/bjork/">björkpollen</a>, och om mat som kan ge besvär i guiden om <a href="/korsallergi/">korsallergi</a>.</p>
   <TypBlock typ={t} visa="grans" id="grans" rubrik="Gränsvärden för hassel och al" />
-  <p class="kalla">{KALLA}</p>
+  <p class="kalla" set:html={KALLA_HTML} />
 </Guide>

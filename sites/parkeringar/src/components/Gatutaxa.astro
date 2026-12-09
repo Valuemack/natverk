@@ -1,23 +1,38 @@
 ---
 // Kommunens gatutaxa per zon, betalsätt och felparkeringsavgifter – från kommunens egen webbplats (data/kommuntaxor.json).
-const { kommun: k, rubrik = `Gatuparkering i ${k.namn} – taxa per zon`, kort = false } = Astro.props;
+// Valfria fält: rubrik (egen rubrik, t.ex. när gatan är gratis med p-skiva), prisText (när kommunen bara anger ett spann)
+// avgiftstid_not (när avgiftstiderna inte är publicerade), ingaAutomater (bara app/sms) och lokalt (lokala regler från kommunens sidor, var och en med egen källa).
+const { kommun: k, kort = false } = Astro.props;
 const t = k.taxa;
 const kr = (n) => String(n).replace(".", ",");
+const priser = t?.zoner.filter((z) => z.timpris).map((z) => z.timpris) ?? [];
+// Avgiftsfria rader (timpris 0) räknas inte som taxor.
+const antal = t?.zoner.filter((z) => z.timpris !== 0).length ?? 0;
+const allaGratis = t?.zoner.every((z) => z.timpris === 0);
+const rubrik = Astro.props.rubrik ?? t?.rubrik ?? `Gatuparkering i ${k.namn} – taxa per zon`;
 ---
 {t && <>
   <h2 id="gatutaxa">{rubrik}</h2>
-  <p>På gatorna sätter kommunen priset. {k.namn} har {t.zoner.length} taxor{t.zoner.some((z) => z.timpris) && <>, från <strong>{kr(Math.min(...t.zoner.filter((z) => z.timpris).map((z) => z.timpris)))} kr</strong> till <strong>{kr(Math.max(...t.zoner.filter((z) => z.timpris).map((z) => z.timpris)))} kr i timmen</strong></>}. Vilken taxa som gäller står på skylten eller automaten vid platsen.</p>
+  {allaGratis
+    ? <p>Kommunens gatuplatser i tabellen är avgiftsfria i {k.namn}. Tidsgränsen står på skylten vid platsen.</p>
+    : <p>På gatorna sätter kommunen priset{t.prisText ? <>: <strong>{t.prisText}</strong>.</> : <>. {antal > 1 ? <>{k.namn} har {antal} taxor</> : <>{k.namn} har en taxa</>}{priser.length > 1 ? <>, från <strong>{kr(Math.min(...priser))} kr</strong> till <strong>{kr(Math.max(...priser))} kr i timmen</strong></> : priser.length === 1 ? <>: <strong>{kr(priser[0])} kr i timmen</strong></> : null}.</>} Vilken taxa som gäller står på skylten{!t.ingaAutomater && " eller automaten"} vid platsen.</p>}
   <div class="tabell"><table>
     <thead><tr><th>Taxa/zon</th><th class="num">Kr/tim</th><th>Avgiftstid</th>{!kort && <th>Längsta tid</th>}</tr></thead>
-    <tbody>{t.zoner.map((z) => <tr><td>{z.namn}{!kort && z.anmarkning && <><br /><small>{z.anmarkning}</small></>}</td><td class="num">{z.timpris != null ? kr(z.timpris) : "–"}</td><td>{z.avgiftstid ?? "–"}</td>{!kort && <td>{z.maxtid ?? "–"}</td>}</tr>)}</tbody>
+    <tbody>{t.zoner.map((z) => <tr><td>{z.namn}{!kort && z.anmarkning && <><br /><small>{z.anmarkning}</small></>}</td><td class="num">{z.timpris === 0 ? "gratis" : z.timpris != null ? kr(z.timpris) : "–"}</td><td>{z.avgiftstid ?? "–"}</td>{!kort && <td>{z.maxtid ?? "–"}</td>}</tr>)}</tbody>
   </table></div>
+  {t.avgiftstid_not && <p>{t.avgiftstid_not}</p>}
   {t.sondag_helg && <p><strong>Sön- och helgdagar:</strong> {t.sondag_helg}</p>}
   {t.betalning?.length > 0 && <p><strong>Så betalar du på gatan i {k.namn}:</strong> {t.betalning.join(", ")}.{t.anmarkning_betalning && <> {t.anmarkning_betalning}</>} Jämför apparna i <a href="/guider/parkeringsappar/">guiden om parkeringsappar</a>.</p>}
   {!kort && t.boende && <p><strong>Boendeparkering:</strong> {t.boende.pris} {t.boende.villkor} Mer i <a href="/guider/boendeparkering/">guiden om boendeparkering</a>.</p>}
+  {!kort && t.lokalt?.length > 0 && <>
+    <h3>Lokala regler i {k.namn}</h3>
+    <ul>{t.lokalt.map((x) => <li>{x.text} <small>(<a href={x.url} rel="nofollow noopener">{x.namn}</a>)</small></li>)}</ul>
+  </>}
   {!kort && t.felparkering?.length > 0 && <>
     <h3>Felparkeringsavgifter i {k.namn}</h3>
     <div class="tabell"><table><thead><tr><th>Överträdelse</th><th class="num">Avgift</th></tr></thead>
       <tbody>{t.felparkering.map((f) => <tr><td>{f.fel}</td><td class="num">{kr(f.belopp)} kr</td></tr>)}</tbody></table></div>
+    {t.felparkering_not && <p class="kalla">{t.felparkering_not}</p>}
     <p>Skillnaden mot en kontrollavgift på privat mark förklaras i <a href="/guider/parkeringsbot-eller-kontrollavgift/">parkeringsbot eller kontrollavgift</a>.</p>
   </>}
   {!kort && t.hcp && <p><strong>Med parkeringstillstånd för rörelsehindrade:</strong> {t.hcp} Läs <a href="/guider/parkeringstillstand-rorelsehindrade/">guiden om parkeringstillstånd</a>.</p>}

@@ -19,13 +19,18 @@ const badetHar = (e) => {
 };
 
 export const ROST = {
-  enhetTitel: ({ titelNamn: n, plats, harOrt, vs, titelOrd }) => [
+  // extra.status_text/status_titel (data/fakta-rattelser.json): badets läge enligt en daterad officiell källa
+  // (tillfälligt stängt, ny ägare utan badtider). Det står då först i titel, svar och metabeskrivning.
+  enhetTitel: ({ e, titelNamn: n, plats, harOrt, vs, titelOrd }) => [
+    ...(e?.extra?.status_titel ? [e.extra.status_titel] : []),
     `${n}${harOrt ? "" : ` ${plats}`} · ${vs ? titelOrd : "adress"}`,
     `${n} · ${vs ? "öppettider" : "adress"}`,
   ],
   enhetSvar: ({ e, adress, plats, kommun }) =>
-    `${e.namn} är ${kommun.enheter.length === 1 ? `badhuset i ${kommun.namn}` : `ett av ${kommun.enheter.length} bad i ${kommun.namn}`} och ligger på ${adress || plats}.`,
-  enhetBesk: ({ nara }) => ["Bassänger, entré och öppettider för bad och motionssim.", nara.length && "Fler bad i närheten.", "Kolla badtiderna innan du åker."],
+    `${e.extra?.status_text ? `${e.extra.status_text} ` : ""}${e.namn} är ${kommun.enheter.length === 1 ? `badhuset i ${kommun.namn}` : `ett av ${kommun.enheter.length} bad i ${kommun.namn}`} och ligger på ${adress || plats}.`,
+  // Med status_text lovar metan inga öppettider: bara statusmeningarna (så många som ryms).
+  enhetBesk: ({ e, nara }) => (e?.extra?.status_text ? e.extra.status_text.split(/(?<=[.!?])\s+/)
+    : ["Bassänger, entré och öppettider för bad och motionssim.", nara.length && "Fler bad i närheten.", "Kolla badtiderna innan du åker."]),
   kommunSvar: ({ k, n, orter }) => {
     const E = k.enheter, e0 = E[0];
     const pr = E.map((e) => e.extra?.priser?.vuxen).filter((x) => x != null);

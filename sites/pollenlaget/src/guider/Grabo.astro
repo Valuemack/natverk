@@ -5,13 +5,14 @@
 import Guide from "@natverk/core/Guide.astro";
 import Annons from "@natverk/core/Annons.astro";
 import TypBlock from "../components/TypBlock.astro";
-import { SITE, KALLA, REGIONER, KALENDER_AR, kalenderFor, kommunerNara } from "../site.js";
-import { PUBLICERAD, TYP_UPPDATERAD, AR_TEXT, rader, typ, ytterlagen, medianDag, median, mmdd, tal, dagarMellan, arSumma } from "../lib/guide.js";
+import { SITE, KALLA, KALLA_HTML, REGIONER, KALENDER_AR, kalenderFor, kommunerNara } from "../site.js";
+import { PUBLICERAD, TYP_UPPDATERAD, AR_TEXT, rader, raderDatum, typ, ytterlagen, medianDag, median, mmdd, tal, dagarMellan, arSumma } from "../lib/guide.js";
 
 const { typ: t } = Astro.props;
 const rad = rader(t);
-const { forst, sist } = ytterlagen(rad);
-const start = medianDag(rad.map((x) => x.k.typisk_start)), topp = medianDag(rad.map((x) => x.k.typisk_topp)), slut = medianDag(rad.map((x) => x.k.typiskt_slut));
+const radD = raderDatum(t);
+const { forst, sist, forstNamn, sistNamn } = ytterlagen(radD);
+const start = medianDag(radD.map((x) => x.k.typisk_start)), topp = medianDag(radD.map((x) => x.k.typisk_topp)), slut = medianDag(radD.map((x) => x.k.typiskt_slut));
 const langd = dagarMellan(start, slut);
 const g = t.gransvarden;
 // Dagar per år med minst måttliga halter (över gränsen för låga, 10 korn/m³), snitt över åren.
@@ -24,8 +25,8 @@ const sodra = rad.slice(0, 7), norra = rad.slice(-7);
 const snittSumma = (lista) => Math.round(median(lista.map((x) => median(x.k.ar.map((a) => a.summa)))));
 // Ambrosia tar vid när gråbon slutar.
 const amb = typ("malortsambrosia");
-const ambStart = amb ? medianDag(rader(amb).map((x) => x.k.typisk_start)) : null;
-const bjY = ytterlagen(rader(typ("bjork")));
+const ambStart = amb ? medianDag(raderDatum(amb).map((x) => x.k.typisk_start)) : null;
+const bjY = ytterlagen(raderDatum(typ("bjork")));
 const bjSkillnad = dagarMellan(bjY.forst.k.typisk_start, bjY.sist.k.typisk_start);
 // Orten Gråbo ligger i Lerums kommun: vilken mätort är närmast?
 const lerum = REGIONER.map((r) => ({ r, k: kommunerNara(r).find((x) => x.namn === "Lerum") })).find((x) => x.k);
@@ -50,6 +51,7 @@ const fragor = [
   { fraga: "Var växer gråbo?", svar: "Gråbo växer på kväverik och störd mark: vägkanter, byggarbetsplatser, jordhögar, banvallar, gårdsplaner och havsstränder. Den finns i nästan hela landet." },
   lerum && { fraga: "Var hittar jag pollenprognos för orten Gråbo?", svar: `Orten Gråbo ligger i Lerums kommun. Närmaste mätstation är ${lerum.r.namn}, så prognosen för ${lerum.r.namn} ger den bästa bilden av pollenläget i Gråbo.` },
 ].filter(Boolean);
+import { CTA } from "../lib/cta.js";
 ---
 <Guide site={SITE} titel="Gråbo – pollensäsong på 23 orter, allergi och växten"
   beskrivning={`Gråbo blommar i juli–september. Se när gråbopollen kommer på 23 orter, hur höga halterna blir, hur du känner igen växten och vilken mat som kan ge korsallergi.`}
@@ -71,8 +73,8 @@ const fragor = [
     { namn: "1177 – Pollenallergi", url: "https://www.1177.se/sjukdomar--besvar/allergier-och-overkanslighet/pollenallergi/", text: "säsong, symtom, korsallergi och när du ska söka vård", datum: "2026-11-25" },
     { namn: "Astma- och Allergiförbundet – Matallergi", url: "https://astmaoallergiforbundet.se/allergi/matallergi/", text: "livsmedel som kan korsreagera med gråbo", datum: "2026-11-25" },
     { namn: "Wikipedia – Gråbo", url: "https://sv.wikipedia.org/wiki/Gr%C3%A5bo", text: "botanik, höjd och utbredning", datum: "2026-11-25" },
-    { namn: `Pollenkalendern på pollenläget.se (${AR_TEXT})`, url: "/pollenkalender/", text: "egen bearbetning av uppmätta dygnsvärden från Naturhistoriska riksmuseet, CC BY-SA 4.0" },
-  ]}>
+    { namn: `Pollenkalendern på pollenläget.se (${AR_TEXT})`, url: "/pollenkalender/" },
+  ]} cta={CTA}>
 
   {lerum && <p>Söker du orten Gråbo i Lerums kommun? Närmaste mätstation är <a href={`/${lerum.r.slug}/`}>{lerum.r.namn}</a>, ungefär {lerum.k.km} km från kommunens mitt. Där finns pollenprognosen som gäller för Gråbo.</p>}
 
@@ -86,7 +88,7 @@ const fragor = [
 
   <h2 id="sasong">När blommar gråbo? Säsongen per ort</h2>
   <p>Gråbo är sommarens sista stora pollenslag och blommar medan gräset börjar ebba ut. Enligt våra beräkningar på uppmätta halter {AR_TEXT} börjar säsongen i mitten av landet runt <strong>{mmdd(start)}</strong> och toppar runt <strong>{mmdd(topp)}</strong>. Den är i stort sett över runt <strong>{mmdd(slut)}</strong>, vilket ger en säsong på ungefär {langd} dagar. 1177 skriver att en del får besvär ända in i september.</p>
-  <p>Gråbo skiljer sig från björk och gräs på en viktig punkt. Säsongen börjar nästan samtidigt i hela landet. Tidigast kom den i {forst.r.namn} (runt {mmdd(forst.k.typisk_start)}) och senast i {sist.r.namn} (runt {mmdd(sist.k.typisk_start)}). Skillnaden mellan första och sista ort är {dagarMellan(forst.k.typisk_start, sist.k.typisk_start)} dagar. För björk är motsvarande skillnad {bjSkillnad} dagar, eftersom björken följer våren norrut.</p>
+  <p>Gråbo skiljer sig från björk och gräs på en viktig punkt. Säsongen börjar nästan samtidigt i hela landet. Tidigast kom den i {forstNamn} (runt {mmdd(forst.k.typisk_start)}) och senast i {sistNamn} (runt {mmdd(sist.k.typisk_start)}). Skillnaden mellan första och sista ort är {dagarMellan(forst.k.typisk_start, sist.k.typisk_start)} dagar. För björk är motsvarande skillnad {bjSkillnad} dagar, eftersom björken följer våren norrut.</p>
   <TypBlock typ={t} visa="sasong" rubrik={false} />
 
   <Annons plats="typ-1" />
@@ -103,7 +105,7 @@ const fragor = [
     <thead><tr><th>Ort</th>{KALENDER_AR.map((a) => <th class="num">{a}</th>)}</tr></thead>
     <tbody>{[...sodra, ...norra].map(({ r, k }) => <tr><td><a href={`/${r.slug}/`}>{r.namn}</a></td>{KALENDER_AR.map((a) => <td class="num">{tal(arSumma(k, a))}</td>)}</tr>)}</tbody>
   </table></div>
-  <p class="kalla">Summan av uppmätta dygnsvärden (korn/m³) mellan säsongens början och slut. Orterna står från söder till norr. Alla orter finns i <a href="/pollenkalender/">pollenkalendern</a>.</p>
+  <p class="kalla">Summan av uppmätta dygnsvärden (korn/m³) mellan säsongens början och slut. Alla orter finns i <a href="/pollenkalender/">pollenkalendern</a>.</p>
 
   <h2 id="allergi">Gråboallergi och symtom</h2>
   <p>Naturhistoriska riksmuseet räknar gråbo till Sveriges tre stora pollenallergen, tillsammans med gräs och björk. 1177 skriver att de flesta med pollenallergi reagerar på björk och gräs, men att även gråbo kan ge allergi.</p>
@@ -141,5 +143,5 @@ const fragor = [
     <li>Byt kläder och skölj håret när du varit ute länge.</li>
     <li>Följ pollenprognosen, så att du vet när halterna stiger.</li>
   </ul>
-  <p class="kalla">{KALLA}</p>
+  <p class="kalla" set:html={KALLA_HTML} />
 </Guide>

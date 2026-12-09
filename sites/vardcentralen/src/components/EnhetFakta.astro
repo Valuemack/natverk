@@ -1,0 +1,72 @@
+---
+// Mottagningens egna uppgifter på enhetssidor utanför SEO-testet (2026-12-08): alla telefonlinjer med
+// telefontider, drop-in-schemat, patientenkäten jämförd med kommunen, länet och riket, och närmaste jour.
+// Allt kommer från mottagningens kontaktkort på 1177 och öppna data; avsnitt utan data visas inte.
+// Inga förklarande stycken som skulle bli lika på varje sida: data i tabeller, källa under.
+import { KAT } from "../site.js";
+import { telefoner } from "../lib/vag1.js";
+import { dropinSchema, enhetNpe, jourNara, kortDatum, JOUR_HAMTAD, oppetText } from "../lib/unik.js";
+import { oppetKommentarer, telefonFlera } from "../lib/dropin.js";
+import { schemaTillTider, kort as kortet } from "../lib/vag1.js";
+
+const { enhet: e } = Astro.props;
+const kommun = KAT.kommuner.find((k) => k.slug === e.kommunSlug);
+const namn = e.namn.replace(/,.*$/, "");
+const datum = kortDatum(e);
+const c = kortet(e);
+const tel = (c?.Phone ?? []).filter((p) => p.Numbers?.[0]?.National && !p.IsEmail)
+  .map((p) => ({ titel: p.Title, nummer: p.Numbers[0].National, tid: telefonFlera(p.Schedule)?.tabell ?? oppetText(schemaTillTider(p.Schedule)) }))
+  .filter((p, i, a) => a.findIndex((x) => x.titel === p.titel && x.nummer === p.nummer) === i);
+const visaTel = tel.length > 1 || tel.some((p) => p.tid);
+const dr = dropinSchema(e);
+const N = enhetNpe(e, kommun);
+const komma = (x) => (x == null ? "–" : x.toFixed(1).replace(".", ","));
+const jour = jourNara(e, 3, 120, e);
+const omTider = oppetKommentarer(e);
+const TYP = { vard: "Läkare/sjuksköterska", okand: "Ej angivet", prov: "Provtagning", blodtryck: "Blodtryckskontroll", stangd: "Stängt", annat: "Annat" };
+const ext = (u) => ({ href: u, rel: "nofollow noopener", target: "_blank" });
+const telHref = (n) => `tel:${n.replace(/[^\d+]/g, "").replace(/^0/, "+46")}`;
+---
+{visaTel && <>
+  <h2 id="telefon">Telefon och telefontider</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Linje</th><th>Nummer</th><th>Svarar</th></tr></thead>
+    <tbody>{tel.map((p) => <tr><td>{p.titel}</td><td><a href={telHref(p.nummer)}>{p.nummer}</a></td><td>{p.tid ?? "–"}</td></tr>)}</tbody>
+  </table></div>
+</>}
+
+{omTider.length > 0 && <>
+  <h2 id="kommentarer">1177 om öppettiderna</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Dagar</th><th>Tid</th><th>Kommentar</th></tr></thead>
+    <tbody>{omTider.map((g) => <tr><td>{g.dagar}</td><td>{g.tid}</td><td>{g.om}</td></tr>)}</tbody>
+  </table></div>
+</>}
+
+{dr.length > 0 && <>
+  <h2 id="drop-in">Drop-in hos {namn}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Dagar</th><th>Tid</th><th>Kommentar på 1177</th><th>Slag</th></tr></thead>
+    <tbody>{dr.map((g) => <tr><td>{g.dagar}</td><td>{g.tid}</td><td>{g.om || "–"}</td><td>{TYP[g.typ]}</td></tr>)}</tbody>
+  </table></div>
+</>}
+
+{N && <>
+  <h2 id="betyg">Patienternas betyg</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Område</th><th class="num">{namn.length > 22 ? "Här" : namn}</th>{N.nKommun >= 2 && <th class="num">{kommun.namn}</th>}<th class="num">Länet</th><th class="num">Riket</th></tr></thead>
+    <tbody>{N.rader.map((r) => <tr><td>{r.namn}</td><td class="num"><strong>{komma(r.har)}</strong>{r.namn === "Tillgänglighet" && N.ci != null && ` (±${komma(N.ci)})`}</td>{N.nKommun >= 2 && <td class="num">{komma(r.kommun)}</td>}<td class="num">{komma(r.lan)}</td><td class="num">{komma(r.riket)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Nationell patientenkät {N.period} via Vårdbetyg (CC BY 4.0), skala 0–100, {N.svar} svar{N.ci != null && `, felmarginal för tillgänglighet ±${komma(N.ci)}`}.{N.ytter && ` Tillgängligheten är ${N.ytter}, även med felmarginalen.`} <a href="/vardcentral-betyg/">Om betygen</a>.</p>
+</>}
+
+{jour.length > 0 && <>
+  <h2 id="jour">Jour och närakut i närheten</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Mottagning</th><th class="num">Avstånd</th></tr></thead>
+    <tbody>{jour.map((j) => <tr><td>{j.marke === "den här mottagningen" ? <>{j.namn} <small>(den här mottagningen)</small></> : <><a {...ext(j.url)}>{j.namn}</a>{j.marke && <small> ({j.marke})</small>}</>}</td><td class="num">{j.marke === "den här mottagningen" ? "–" : j.km}</td></tr>)}</tbody>
+  </table></div>
+  <p><a href="/akut-narakut-jourcentral/">Akut, närakut eller jourcentral?</a></p>
+</>}
+
+{(visaTel || dr.length > 0 || jour.length > 0 || omTider.length > 0) && <p class="kalla">Källa: kontaktkortet för {namn} på 1177{datum && ` (hämtat ${datum})`}{jour.length > 0 && JOUR_HAMTAD && `; jourmottagningar och närakuter ur 1177:s register (${JOUR_HAMTAD}), avstånd fågelvägen`}.</p>}
