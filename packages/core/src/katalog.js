@@ -111,7 +111,13 @@ export function narmaste(e, alla, n = 5, filter = () => true, maxKm = 100) {
     .sort((a, b) => a.km - b.km).slice(0, n);
 }
 
-export const kmText = (km) => (km < 1 ? `${Math.round(km * 1000 / 10) * 10} m` : `${km.toFixed(km < 10 ? 1 : 0).replace(".", ",")} km`);
+// Avrundningen avgör enheten: 0,996 km blir "1,0 km" (inte "1000 m") och 9,96 km blir "10 km" (inte "10,0 km").
+export const kmText = (km) => {
+  const m = Math.round(km * 100) * 10;
+  if (m < 1000) return `${m} m`;
+  const en = Math.round(km * 10) / 10;
+  return en < 10 ? `${en.toFixed(1).replace(".", ",")} km` : `${Math.round(km)} km`;
+};
 
 export const telLank = (t) => (t ? `tel:${t.replace(/[^\d+]/g, "").replace(/^0/, "+46")}` : null);
 export const kartLank = (e) => e.lat != null

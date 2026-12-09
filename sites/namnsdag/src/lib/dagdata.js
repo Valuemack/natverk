@@ -74,6 +74,10 @@ export function rorligaPa(k) {
 }
 
 /** Historiska händelser på datumet enligt svenska Wikipedia (avsnittet Händelser): [{ ar, text }]. */
-export const historia = (k) => (FODDA.dagar[k]?.handelser ?? []).map((x) => ({ ...x, text: avkoda(x.text) })).filter((x) => !avbruten(x.text));
+// Testgruppen historia-egen-text-2026-12-09: händelserna återberättade med egna ord (data/historia-egen.json).
+const EGEN = las("historia-egen.json", { dagar: {} });
+/** true om datumets händelser är återberättade med egna ord i stället för citerade ur Wikipedia. */
+export const egenHistoria = (k) => Boolean(EGEN.dagar[k]?.length);
+export const historia = (k) => (EGEN.dagar[k] ?? (FODDA.dagar[k]?.handelser ?? []).map((x) => ({ ...x, text: avkoda(x.text) })).filter((x) => !avbruten(x.text)));
 /** Inledningen till Wikipedias artikel om helgdagen, för dagar utan namn i almanackan: { titel, url, text } eller null. */
 export const helgWiki = (k) => FODDA.dagar[k]?.helg ?? null;
