@@ -1,5 +1,6 @@
-// tandläkarpriser.se – en prissajt. Ingen klinikkatalog i första lanseringen: uppgifterna om enskilda kliniker
-// (1177/HSA) publiceras inte förrän licensfrågan är klar, se data/LICENS-OCH-KALLOR.txt.
+// tandläkarpriser.se – en prissajt med TLV:s referens- och kommunpriser, Folktandvårdens regionala prislistor och
+// privata klinikers publicerade priser. Mottagningarna (1177 Hitta vård + OpenStreetMap) visas enligt ägarbeslut
+// 2026-12-09; licensfrågan med Inera är öppen, se data/LICENS-OCH-KALLOR.txt.
 
 // Datum då innehållet och datan senast granskades (inte byggdagen – ändra bara när något faktiskt ändras).
 export const UPPDATERAD = "2026-12-09";
@@ -9,7 +10,7 @@ export const SITE = {
   tema: "tand",
   tagline: "Vad tandvården kostar – och vad du betalar själv",
   tjanstText: "Oberoende tjänst · Prisinformation, inte vårdråd · Tandvärk när kliniken är stängd: 1177 · Livsfara: 112",
-  kallor: ["TLV: referenspriser och Tandpriskollens kommunstatistik", "Försäkringskassan: tandvårdsstödet", "Regeringen: tandvård för äldre 2026"],
+  kallor: ["TLV: referenspriser och Tandpriskollens kommunstatistik", "Folktandvården: regionernas prislistor", "Klinikernas egna prislistor", "1177 Vårdguiden och © OpenStreetMaps bidragsgivare: mottagningar", "Försäkringskassan: tandvårdsstödet", "Regeringen: tandvård för äldre 2026"],
   namn: "Tandläkarpriser",
   visningsnamn: "tandläkarpriser.se",
   url: "https://xn--tandlkarpriser-9hb.se",

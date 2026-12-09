@@ -1,9 +1,10 @@
 // Meningar som väljs efter vad som sticker ut på varje sida (län, kommun, led, område).
 // Varje kandidat får en poäng (hur mycket området avviker från riket). De starkaste väljs, och varje
 // formulering används på högst MAX_PER_MALL sidor – sajten får inga mallmeningar (kvalitet.mjs).
-import { RIKET, statistik, tal, pct, mText, reservatAv, LANSIDOR, KOMMUNSIDOR, LEDER, OMRADEN, iLan, iKommun, iOmrade, KOMMUNER, VS, lanRubrik } from "./site.js";
+import { RIKET, statistik, tal, pct, mText, kmTal, reservatAv, LANSIDOR, KOMMUNSIDOR, LEDER, OMRADEN, iLan, iKommun, iOmrade, KOMMUNER, VS, lanRubrik, notering } from "./site.js";
 
 const MAX_PER_MALL = 3;
+const resOrd = (id) => ({ nationalpark: "Nationalparken", kulturreservat: "Kulturreservatet" })[reservatAv(id)?.typ] ?? "Naturreservatet";
 const andel = (a, b) => (b ? a / b : 0);
 const R = { eld: andel(RIKET.eld, RIKET.n), vatten: andel(RIKET.vatten, RIKET.n), reservat: andel(RIKET.reservat, RIKET.n), led: andel(RIKET.led, RIKET.n), park: andel(RIKET.park500, RIKET.n), hall: andel(RIKET.hall1000, RIKET.n), namn: andel(RIKET.namngivna, RIKET.n) };
 const P = (x) => Math.round(x * 100);
@@ -42,7 +43,7 @@ const TYPER = {
     ],
   },
   reservat: {
-    poang: (s) => (s.n >= 8 ? Math.abs(andel(s.reservat, s.n) - R.reservat) * 2.2 : 0),
+    poang: (s) => (s.n >= 8 && s.reservat > 0 ? Math.abs(andel(s.reservat, s.n) - R.reservat) * 2.2 : 0),
     v: [
       (s, p) => `${s.reservat} av vindskydden ${p.i} ligger inne i naturreservat eller nationalpark, där reservatets föreskrifter gäller utöver allemansrätten.`,
       (s, p) => `Skyddad natur omger ${pct(s.reservat, s.n)} procent av vindskydden ${p.i}, mot ${P(R.reservat)} procent i landet.`,
@@ -51,7 +52,7 @@ const TYPER = {
     ],
   },
   led: {
-    poang: (s) => (s.n >= 8 ? Math.abs(andel(s.led, s.n) - R.led) * 1.8 : 0),
+    poang: (s) => (s.n >= 8 && s.led > 0 ? Math.abs(andel(s.led, s.n) - R.led) * 1.8 : 0),
     v: [
       (s, p) => `${s.led} av ${s.n} vindskydd ${p.i} ligger högst 150 meter från en märkt vandringsled.`,
       (s, p) => `Vandrare har nytta av ${pct(s.led, s.n)} procent av vindskydden ${p.i}, som ligger längs någon led – i riket är andelen ${P(R.led)} procent.`,
@@ -60,7 +61,7 @@ const TYPER = {
     ],
   },
   park: {
-    poang: (s) => (s.n >= 8 && s.parkMedian != null ? Math.abs(andel(s.park500, s.n) - R.park) * 2 : 0),
+    poang: (s) => (s.n >= 8 && s.park500 > 0 && s.parkMedian != null ? Math.abs(andel(s.park500, s.n) - R.park) * 2 : 0),
     v: [
       (s, p) => `${s.park500} av vindskydden ${p.i} har en parkering inom 500 meter, och hälften har parkering närmare än ${mText(s.parkMedian)}.`,
       (s, p) => `Med bil kommer man ${andel(s.park500, s.n) > R.park ? "nära" : "sällan ända fram"}: ${pct(s.park500, s.n)} procent av vindskydden ${p.i} ligger högst 500 meter från en parkering, mot ${P(R.park)} procent i landet.`,
@@ -69,7 +70,7 @@ const TYPER = {
     ],
   },
   hall: {
-    poang: (s) => (s.n >= 8 ? Math.abs(andel(s.hall1000, s.n) - R.hall) * 2 : 0),
+    poang: (s) => (s.n >= 8 && s.hall1000 > 0 ? Math.abs(andel(s.hall1000, s.n) - R.hall) * 2 : 0),
     v: [
       (s, p) => `Utan bil når man ${s.hall1000} av vindskydden ${p.i}, som har en buss- eller tåghållplats inom en kilometer.`,
       (s, p) => `Kollektivtrafiken går ${andel(s.hall1000, s.n) > R.hall ? "nära" : "sällan nära"} vindskydden ${p.i}: ${pct(s.hall1000, s.n)} procent har hållplats inom en kilometer, mot ${P(R.hall)} procent i riket.`,
@@ -84,14 +85,16 @@ const TYPER = {
       (s, p) => `${s.toppVatten[0]} har ${s.toppVatten[1]} vindskydd inom 150 meter från vattnet, fler än någon annan sjö ${p.i}.`,
       (s, p) => `För den som vill paddla mellan lägerplatser är ${s.toppVatten[0]} ett naturligt val med ${s.toppVatten[1]} vindskydd vid stranden.`,
       (s, p) => `Inget vatten ${p.i} har fler vindskydd än ${s.toppVatten[0]} (${s.toppVatten[1]} stycken).`,
+      (s, p) => `Vid ${s.toppVatten[0]} ligger ${s.toppVatten[1]} av vindskydden ${p.i}, flest vid något enskilt vatten.`,
     ],
   },
   toppRes: {
     poang: (s) => (s.toppRes && s.toppRes[1] >= 3 ? 0.3 + s.toppRes[1] / 25 : 0),
     v: [
-      (s, p) => `Naturreservatet ${reservatAv(s.toppRes[0])?.namn} har flest vindskydd ${p.i}, ${s.toppRes[1]} stycken inom reservatets gränser.`,
+      (s, p) => `${resOrd(s.toppRes[0])} ${reservatAv(s.toppRes[0])?.namn} har flest vindskydd ${p.i}, ${s.toppRes[1]} stycken inom reservatets gränser.`,
       (s, p) => `${s.toppRes[1]} vindskydd ligger i ${reservatAv(s.toppRes[0])?.namn}, mer än i något annat skyddat område ${p.i}.`,
       (s, p) => `Det skyddade område som har flest vindskydd ${p.i} är ${reservatAv(s.toppRes[0])?.namn} med ${s.toppRes[1]}.`,
+      (s, p) => `I ${reservatAv(s.toppRes[0])?.namn} finns ${s.toppRes[1]} av vindskydden ${p.i} – fler än i något annat skyddat område där.`,
     ],
   },
   toppLed: {
@@ -100,6 +103,8 @@ const TYPER = {
       (s, p) => `${s.toppLed[0]} passerar ${s.toppLed[1]} av vindskydden ${p.i} och är därmed den led som har flest.`,
       (s, p) => `Längs ${s.toppLed[0]} står ${s.toppLed[1]} vindskydd ${p.i}, fler än vid någon annan märkt led.`,
       (s, p) => `Den som vandrar ${s.toppLed[0]} har ${s.toppLed[1]} vindskydd att övernatta i på sträckan ${p.i}.`,
+      (s, p) => `Flest vindskydd ${p.i} har ${s.toppLed[0]}, med ${s.toppLed[1]} stycken inom 150 meter från leden.`,
+      (s, p) => `${s.toppLed[1]} vindskydd ${p.i} står vid ${s.toppLed[0]}, mer än vid någon annan led.`,
     ],
   },
   toppOrt: {
@@ -108,6 +113,7 @@ const TYPER = {
       (s, p) => `Tätast ligger vindskydden kring ${s.toppOrt[0]}, som har ${s.toppOrt[1]} inom några kilometer.`,
       (s, p) => `Runt ${s.toppOrt[0]} finns ${s.toppOrt[1]} vindskydd, flest kring någon enskild ort ${p.i}.`,
       (s, p) => `${s.toppOrt[0]} är den ort ${p.i} som har flest vindskydd i närheten: ${s.toppOrt[1]}.`,
+      (s, p) => `Närmaste ort för flest vindskydd ${p.i} är ${s.toppOrt[0]}, med ${s.toppOrt[1]} stycken.`,
     ],
   },
   stugor: {
@@ -116,6 +122,58 @@ const TYPER = {
       (s, p) => `Utöver vindskydden finns ${s.stugor} raststugor, grillkåtor och öppna stugor ${p.i}, där man kan ta skydd med väggar på alla sidor.`,
       (s, p) => `${s.stugor} stugor och kåtor kompletterar vindskydden ${p.i} – bra att känna till en blåsig eller kall dag.`,
       (s, p) => `Den som vill ha fyra väggar har ${s.stugor} raststugor och kåtor att välja på ${p.i}.`,
+    ],
+  },
+  // ----- uppgifter om enskilda vindskydd (namn och avstånd), så att sidan svarar konkret
+  buss: {
+    poang: (s) => (s.buss && s.buss.hallplats.m <= 600 ? 0.5 : 0),
+    v: [
+      (s, p) => `Närmast kollektivtrafiken ${p.i} ligger ${s.buss.namn}, ${mText(s.buss.hallplats.m)} från hållplatsen ${s.buss.hallplats.namn ?? ""}.`.replace(" .", "."),
+      (s, p) => `Utan bil är ${s.buss.namn} enklast att nå ${p.i}: ${s.buss.hallplats.slag === "tåg" ? "tågstationen" : "busshållplatsen"} ${s.buss.hallplats.namn ?? ""} ligger ${mText(s.buss.hallplats.m)} bort.`,
+      (s, p) => `Kortast väg från ${s.buss.hallplats.slag === "tåg" ? "tåget" : "bussen"} ${p.i} har ${s.buss.namn}, som ligger ${mText(s.buss.hallplats.m)} från ${s.buss.hallplats.namn ?? "hållplatsen"}.`,
+      (s, p) => `Från hållplatsen ${s.buss.hallplats.namn ?? ""} är det ${mText(s.buss.hallplats.m)} fågelvägen till ${s.buss.namn}, det vindskydd ${p.i} som ligger närmast kollektivtrafik.`,
+      (s, p) => `${s.buss.namn} ligger bara ${mText(s.buss.hallplats.m)} från ${s.buss.hallplats.namn ?? "närmaste hållplats"} och är det vindskydd ${p.i} som är lättast att nå utan bil.`,
+      (s, p) => `Den som åker kollektivt ${p.i} kommer närmast ${s.buss.namn}: hållplatsen ${s.buss.hallplats.namn ?? ""} ligger ${mText(s.buss.hallplats.m)} därifrån.`,
+    ],
+  },
+  sov: {
+    poang: (s) => (s.sovMax && s.sovMax.sovplatser >= 4 ? 0.45 : 0),
+    v: [
+      (s, p) => `Flest sovplatser ${p.i} enligt kartdatan har ${s.sovMax.namn}, med plats för ${s.sovMax.sovplatser}.`,
+      (s, p) => `${s.sovMax.namn} rymmer ${s.sovMax.sovplatser} sovande, mest av de vindskydd ${p.i} där antalet är angivet.`,
+      (s, p) => `Störst ${p.i} är ${s.sovMax.namn}, som enligt kartdatan har ${s.sovMax.sovplatser} sovplatser.`,
+    ],
+  },
+  noter: {
+    poang: (s) => (s.noter >= 3 ? 0.13 + s.noter / 100 : 0),
+    v: [
+      (s, p) => `${s.noter} av vindskydden ${p.i} har en notering från kartläggarna, till exempel om skick, ved eller utsikt, och den står på respektive kort.`,
+      (s, p) => `Kartläggarna har skrivit egna noteringar om ${s.noter} vindskydd ${p.i}; de står under namnet på varje kort.`,
+      (s, p) => `För ${s.noter} vindskydd ${p.i} finns en beskrivning i kartdatan, ofta om ved, dass eller hur många som får plats.`,
+    ],
+  },
+  kmPer: {
+    poang: (s, p) => (p.kind === "led" && p.km > 0 && s.n > 0 ? 1.2 : 0),
+    v: [
+      (s, p) => `Med ${s.n} vindskydd på ${kmTal(p.km)} km kartlagd led blir det i snitt ett vindskydd per ${kmTal(p.km / s.n)} km.`,
+      (s, p) => `Räknat på de ${kmTal(p.km)} km som finns i kartdatan står det ett vindskydd ungefär var ${kmTal(p.km / s.n)} km ${p.i}.`,
+      (s, p) => `Delar man ledens ${kmTal(p.km)} km i kartdatan med ${s.n} vindskydd blir snittavståndet ${kmTal(p.km / s.n)} km.`,
+    ],
+  },
+  ledKommun: {
+    poang: (s, p) => (p.kind === "led" && p.kommunTopp ? 1.0 : 0),
+    v: [
+      (s, p) => `Vindskydden vid leden ligger i ${p.kommunAntal} kommuner, flest i ${p.kommunTopp[0]} med ${p.kommunTopp[1]}.`,
+      (s, p) => `Flest vindskydd ${p.i} finns i ${p.kommunTopp[0]} (${p.kommunTopp[1]} stycken) av sammanlagt ${p.kommunAntal} kommuner längs leden.`,
+      (s, p) => `Leden passerar vindskydd i ${p.kommunAntal} kommuner, och ${p.kommunTopp[0]} har flest av dem, ${p.kommunTopp[1]}.`,
+    ],
+  },
+  rangLan: {
+    poang: (s, p) => (p.kind === "kommun" && p.lanRank && p.lanRank <= 3 && p.lanAv >= 4 ? 0.5 - p.lanRank / 20 : 0),
+    v: [
+      (s, p) => p.lanRank === 1 ? `Ingen annan kommun i ${p.lanNamn} har fler vindskydd än ${p.namn}.` : `${p.namn} har ${p.lanRank === 2 ? "näst" : "tredje"} flest vindskydd av kommunerna i ${p.lanNamn}.`,
+      (s, p) => `Bland länets ${p.lanAv} kommuner med vindskydd ligger ${p.namn} ${p.lanRank === 1 ? "först" : `på plats ${p.lanRank}`} räknat i antal.`,
+      (s, p) => `I ${p.lanNamn} är ${p.namn} ${p.lanRank === 1 ? "den kommun som har flest vindskydd" : `nummer ${p.lanRank} i antal vindskydd`}, med ${s.n} stycken.`,
     ],
   },
   rang: {
@@ -132,11 +190,27 @@ const TYPER = {
 const rangKommun = new Map([...KOMMUNER].map((k) => [k.namn, VS.filter((o) => o.kommun === k.namn).length]).sort((a, b) => b[1] - a[1]).map(([n, c], i, a) => [n, a.filter((x) => x[1] > c).length + 1]));
 const lanLista = [...LANSIDOR].map((l) => [l.namn, iLan(l, "vindskydd").length]).sort((a, b) => b[1] - a[1]);
 const rangLan = new Map(lanLista.map(([n, c]) => [n, lanLista.filter((x) => x[1] > c).length + 1]));
+// Extra uppgifter om enskilda platser i samlingen.
+function extra(lista) {
+  const vs = lista.filter((o) => o.typ === "vindskydd");
+  const buss = vs.filter((o) => o.hallplats && o.hallplats.namn).sort((a, b) => a.hallplats.m - b.hallplats.m)[0] ?? null;
+  const sovMax = vs.filter((o) => o.sovplatser).sort((a, b) => b.sovplatser - a.sovplatser)[0] ?? null;
+  return { buss, sovMax, noter: vs.filter((o) => notering(o)).length };
+}
+const ledExtra = (f) => { const m = new Map(); for (const o of f.vs) m.set(o.kommun, (m.get(o.kommun) ?? 0) + 1); const t = [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "sv")); return { km: f.km, kommunAntal: t.length, kommunTopp: t.length > 1 ? t[0] : null }; };
+// Kommunens plats i länet (tävlingsrang på antal vindskydd, bara kommuner med vindskydd).
+function lanPlats(k) {
+  const i = KOMMUNER.filter((x) => x.lan === k.lan).map((x) => [x.namn, VS.filter((o) => o.kommun === x.namn).length]).filter((x) => x[1] > 0);
+  const n = i.find((x) => x[0] === k.namn)?.[1] ?? 0;
+  const l = LANSIDOR.find((x) => x.namn === k.lan);
+  return { lanRank: i.filter((x) => x[1] > n).length + 1, lanAv: i.length, lanNamn: l ? lanRubrik(l) : k.lan };
+}
+// Leder och områden först: de har få andra texter. Sedan län och kommuner.
 const SIDOR = [
-  ...LANSIDOR.map((l) => ({ nyckel: `lan:${l.slug}`, s: statistik(iLan(l)), p: { namn: lanRubrik(l), i: `i ${lanRubrik(l)}`, kind: "lan", rank: rangLan.get(l.namn), av: 21 } })),
-  ...KOMMUNSIDOR.map((k) => ({ nyckel: `kommun:${k.slug}`, s: statistik(iKommun(k)), p: { namn: k.namn, i: `i ${k.namn}`, kind: "kommun", rank: rangKommun.get(k.namn), av: 290 } })),
-  ...LEDER.map((f) => ({ nyckel: `led:${f.slug}`, s: { ...statistik(f.platser), toppLed: null }, p: { namn: f.namn, i: `längs ${f.namn}`, kind: "led" } })),
-  ...OMRADEN.map((x) => ({ nyckel: `omr:${x.r.slug}`, s: { ...statistik(iOmrade(x.r)), toppRes: null, reservat: 0 }, p: { namn: x.r.namn, i: `i ${x.r.namn}`, kind: "omr" } })),
+  ...LEDER.map((f) => ({ nyckel: `led:${f.slug}`, s: { ...statistik(f.platser), ...extra(f.platser), toppLed: null, led: 0 }, p: { namn: f.namn, i: `längs ${f.namn}`, kind: "led", ...ledExtra(f) } })),
+  ...OMRADEN.map((x) => ({ nyckel: `omr:${x.r.slug}`, s: { ...statistik(iOmrade(x.r)), ...extra(iOmrade(x.r)), toppRes: null, reservat: 0 }, p: { namn: x.r.namn, i: `i ${x.r.namn}`, kind: "omr" } })),
+  ...LANSIDOR.map((l) => ({ nyckel: `lan:${l.slug}`, s: { ...statistik(iLan(l)), ...extra(iLan(l)) }, p: { namn: lanRubrik(l), i: `i ${lanRubrik(l)}`, kind: "lan", rank: rangLan.get(l.namn), av: 21 } })),
+  ...KOMMUNSIDOR.map((k) => ({ nyckel: `kommun:${k.slug}`, s: { ...statistik(iKommun(k)), ...extra(iKommun(k)) }, p: { namn: k.namn, i: `i ${k.namn}`, kind: "kommun", rank: rangKommun.get(k.namn), av: 290, ...lanPlats(k) } })),
 ];
 const anv = new Map();
 const VAL = new Map();

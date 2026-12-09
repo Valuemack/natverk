@@ -3,7 +3,7 @@
 import Sida from "../components/Sida.astro";
 import {
   SITE, TOTALT, KOMMUNER, KOMMUNSIDOR, ORTER, MIN_KOMMUN, MIN_ORT, REGISTERDATUM, HAMTAD, FOLKMANGD_AR, MCF_KARTA, KRISINFO, SK16,
-  tal, pct, datumText,
+  TATORTER, I_TATORT, SR15, SCB_TATORT, tal, pct, datumText,
 } from "../site.js";
 const dataset = {
   "@context": "https://schema.org", "@type": "Dataset",
@@ -29,6 +29,8 @@ const adressAndel = TOTALT.medAdress / TOTALT.antal;
     <li><strong>Skyddsrumsregistret</strong> – Myndigheten för civilt försvar (MCF, tidigare MSB). Hämtas från myndighetens öppna INSPIRE-nedladdningstjänst: skyddsrumsnummer, fastighetsbeteckning, antal platser, status och läge. Senaste version: {datumText(REGISTERDATUM)} (hämtad {datumText(HAMTAD)}).</li>
     <li><strong>Skyddsrumskartan</strong> – samma register i MCF:s öppna kartdatatjänst bakom <a href={MCF_KARTA} rel="noopener">mcf.se/skyddsrumskarta</a>, som också har gatuadress, teknisk regel, luftrenare och datum för tillfälliga begränsningar. Kopplas på skyddsrumsnummer. Gatuadress finns för {pct(adressAndel, 1)} av skyddsrummen; saknas den visar vi fastighetsbeteckningen.</li>
     <li><strong>Folkmängd</strong> – SCB, folkmängd per kommun 31 december {FOLKMANGD_AR} (CC0).</li>
+    <li><strong>Tätorter</strong> – SCB, statistiska tätorter {SCB_TATORT.ar}: namn, folkmängd 31 december {SCB_TATORT.ar} och tätortsgräns (öppna geodata, CC0).</li>
+    <li><strong>Skyddsrumstätorter</strong> – Myndigheten för civilt försvars tekniska regler <a href={SR15.url} rel="noopener">Skyddsrum SR 15</a> (2025-12-15), bilaga A, med de 140 orter som myndigheten fastställt som skyddsrumstätorter.</li>
     <li><strong>Kommungränser och stadsdelar</strong> – © OpenStreetMap-bidragsgivare, <a href="https://www.openstreetmap.org/copyright" rel="nofollow">ODbL 1.0</a>.</li>
     <li><strong>Byggreglernas årtal</strong> – MCF:s handbok <a href={SK16} rel="noopener">Skyddsrumskontroll SK 16</a>. Lagar och regler i guiderna: riksdagen.se (SFS 2026:440 och 2026:443), MCF:s skyddsrumsregler SR 15, länsstyrelserna och krisinformation.se.</li>
   </ul>
@@ -44,6 +46,7 @@ const adressAndel = TOTALT.medAdress / TOTALT.antal;
     <li><strong>Platser per invånare:</strong> skyddsrumsplatserna i kommunen delat med folkmängden. Måttet säger hur stor del av de folkbokförda som teoretiskt får plats, inte var människor befinner sig när ett larm går.</li>
     <li><strong>Byggregel:</strong> registrets tekniska regel, med de år regeln gällde enligt SK 16.</li>
     <li><strong>Specialskyddsrum:</strong> {tal(KOMMUNER.reduce((a, k) => a + k.skyddsrum.filter((s) => s.special).length, 0))} av skyddsrummen är specialskyddsrum i registret. De är märkta i tabellerna; registret anger inte vem de är avsedda för.</li>
+    <li id="tatorter"><strong>Tätorter:</strong> ett skyddsrum räknas till en tätort när dess läge i registret ligger innanför SCB:s tätortsgräns. Vi använder förenklade gränser (ungefär 50–90 meters noggrannhet), så ett skyddsrum precis vid gränsen kan hamna fel. {tal(I_TATORT)} av {tal(TOTALT.antal)} skyddsrum ligger i någon av SCB:s {tal(TATORTER.length)} tätorter. "Får plats" för en tätort är platserna innanför gränsen delat med tätortens folkmängd. Saknar tätorten skyddsrum visar vi det närmaste, räknat fågelvägen från tätortens mittpunkt. En tätort som SCB slagit ihop av flera orter (till exempel Sundsvall och Timrå) räknas som skyddsrumstätort om något av namnen finns i bilaga A. Orter i bilaga A som inte är egna tätorter hos SCB, som Solna eller Nacka, kopplas till kommunen med samma namn; Boo till Nacka och Trångsund till Huddinge.</li>
     <li><strong>Avstånd:</strong> fågelvägen. Vägbeskrivningen öppnas i Google Maps med skyddsrummets koordinater.</li>
     <li><strong>Utmärkande meningar:</strong> på kommun-, stadsdels- och länssidor skriver vi bara meningar om det som sticker ut jämfört med länet eller riket, räknat ur samma data.</li>
     <li><strong>Uppdatering:</strong> registret uppdateras dagligen hos MCF. Vi hämtar det och bygger om sajten automatiskt; datumet för registret står på varje sida.</li>

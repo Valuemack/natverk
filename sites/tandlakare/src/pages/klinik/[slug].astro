@@ -5,20 +5,36 @@
 import Layout from "@natverk/core/Layout.astro";
 import Prisskylt from "../../components/Prisskylt.astro";
 import { SITE, CTA, UPPDATERAD } from "../../site.js";
-import { ref, kr, kommunPris, kommunHref, KP_PERIOD, lanFor } from "../../priser.js";
+import { ref, kr, kommunPris, kommunHref, KP_PERIOD, REF_NASTA, lanFor } from "../../priser.js";
 import { betala, kortNamn } from "../../rakna.js";
 import { steKod } from "../../stod.js";
-import { kortAtgard, MED_SIDA, klinikerI, klinikHref, klinikAnkare, oppetRader, motRef, procentText, webbVisning, webbHref } from "../../kliniker.js";
+import { kortAtgard, MED_SIDA, KLINIKER, klinikerI, klinikHref, klinikAnkare, oppetRader, motRef, procentText, webbVisning, webbHref } from "../../kliniker.js";
+import { ftvPris, REGIONER, regionPris } from "../../regioner.js";
+import { KOMMUNATGARDER } from "../../priser.js";
 
 export const getStaticPaths = () => MED_SIDA.map((k) => ({ params: { slug: k.slug }, props: { k } }));
 const { k } = Astro.props;
 const rader = Object.entries(k.priser).map(([nr, p]) => ({ nr, ...p, ref: ref(nr) })).filter((x) => x.ref?.allman).sort((a, b) => a.nr.localeCompare(b.nr));
 const kp = kommunPris(k.kommun);
+// Folktandvårdens median över regionerna för samma kod (minst tio regioner med fast pris).
+const regMed = (nr) => { const r = regionPris([nr]); return r && r.antal >= 10 ? r.med : null; };
 const kmed = (nr) => kp?.atgarder?.[nr]?.median ?? null;
 const egen = (nr, pris, alder) => betala({ koder: [nr], alder, pris: { [nr]: pris }, ste: alder >= 67 ? "alla" : "ingen", ...(alder >= 67 ? { bidrag: 0 } : {}) });
 const over = rader.filter((x) => x.pris > x.ref.allman).length, under = rader.filter((x) => x.pris < x.ref.allman).length, lika = rader.length - over - under;
 const viktiga = ["101", "111", "705", "503", "800", "103", "207"].filter((nr) => k.priser[nr]).slice(0, 3);
-const grannar = klinikerI(k.kommun).filter((x) => x !== k && x.priser).slice(0, 12);
+// Andra kliniker i kommunen: privata med publicerade priser listas, Folktandvården sammanfattas på en rad.
+const iKommun = klinikerI(k.kommun);
+const grannar = iKommun.filter((x) => x !== k && x.priser && x.prisTyp !== "ftv");
+const ftvIKommun = iKommun.filter((x) => x.prisTyp === "ftv" && x.priser);
+// Jämförelse med Folktandvårdens prislista i samma region (samma kod, båda med fast pris).
+const region = REGIONER.find((r) => r.kort === k.lan);
+const motFtv = rader.filter((x) => !x.benamning && ftvPris(k.lan, x.nr)).map((x) => ({ ...x, ftv: ftvPris(k.lan, x.nr), d: x.pris - ftvPris(k.lan, x.nr) }));
+const billigare = motFtv.filter((x) => x.d < 0).length, dyrare = motFtv.filter((x) => x.d > 0).length;
+// TLV:s spann bland kommunens mottagningar (december 2024) för de fyra åtgärder som redovisas per kommun.
+const lage = (p, a) => (p < a.lagst ? "under lägsta" : p === a.lagst ? "lika med lägsta" : p < a.median ? "mellan lägsta och median" : p === a.median ? "lika med median" : p <= a.hogst ? "mellan median och högsta" : "över högsta");
+const spann = KOMMUNATGARDER.filter((a) => k.priser[a.nr] && !k.priser[a.nr].benamning && kp?.atgarder?.[a.nr]?.median).map((a) => ({ ...a, ...kp.atgarder[a.nr], pris: k.priser[a.nr].pris }));
+// Övriga privata kliniker i länet med publicerade priser.
+const iLanet = KLINIKER.filter((x) => x !== k && x.lan === k.lan && x.priser && x.prisTyp !== "ftv").sort((a, b) => Object.keys(b.priser).length - Object.keys(a.priser).length || a.namn.localeCompare(b.namn, "sv"));
 const l = lanFor(k.lan);
 const ort = k.ort && k.ort !== k.kommun ? `${k.ort}, ${k.kommun}` : k.kommun;
 const titel = [`${k.namn} – priser och referenspris (${k.kommun})`, `${k.namn} – priser i ${k.kommun}`, `${k.namn} – priser`].find((t) => t.length <= 62) ?? k.namn.slice(0, 60);
@@ -38,12 +54,35 @@ const hamtad = rader.map((x) => x.hamtad).sort().at(-1);
 
   <h2 id="priser">Klinikens priser</h2>
   <div class="tabell"><table>
-    <thead><tr><th>Kod</th><th>Åtgärd</th><th class="num">Kliniken</th><th class="num">Referens­pris</th><th class="num">Skillnad</th><th class="num">Kommun­median</th><th class="num">Du betalar*</th><th class="num">67+*</th></tr></thead>
+    <thead><tr><th>Kod</th><th>Åtgärd</th><th class="num">Kliniken</th><th class="num">Referens­pris</th><th class="num">Skillnad</th><th class="num">Kommun­median</th><th class="num">Folktand­vården, riket</th><th class="num">Referens­pris 2027</th><th class="num">Du betalar*</th><th class="num">67+*</th></tr></thead>
     <tbody>{rader.map((x) => (
-      <tr><td>{x.benamning ? `(${x.nr})` : x.nr}</td><td>{x.benamning ? `${x.benamning} – klinikens benämning` : kortAtgard(x.nr, kortNamn)}</td><td class="num"><strong>{kr(x.pris)}</strong></td><td class="num">{kr(x.ref.allman)}</td><td class="num">{procentText(motRef(x.nr, x.pris))}</td><td class="num">{kr(kmed(x.nr))}</td><td class="num">{kr(egen(x.nr, x.pris, 40))}</td><td class="num">{kr(egen(x.nr, x.pris, 70))}{steKod(x.nr) === "framtand" && <sup>1–5</sup>}</td></tr>
+      <tr><td>{x.benamning ? `(${x.nr})` : x.nr}</td><td>{x.benamning ? `${x.benamning} – klinikens benämning` : kortAtgard(x.nr, kortNamn)}</td><td class="num"><strong>{kr(x.pris)}</strong></td><td class="num">{kr(x.ref.allman)}</td><td class="num">{procentText(motRef(x.nr, x.pris))}</td><td class="num">{kr(kmed(x.nr))}</td><td class="num">{kr(regMed(x.nr))}</td><td class="num">{x.ref.utgar ? "utgår" : kr(x.ref.nasta)}</td><td class="num">{kr(egen(x.nr, x.pris, 40))}</td><td class="num">{kr(egen(x.nr, x.pris, 70))}{steKod(x.nr) === "framtand" && <sup>1–5</sup>}</td></tr>
     ))}</tbody>
   </table></div>
-  <p class="kalla">Källa*: egen beräkning till klinikens pris som periodens första behandling – 40 år efter 300 kr i allmänt tandvårdsbidrag, 70 år före bidraget (<sup>1–5</sup> = tandposition 1–5); kommunmedian från TLV, {KP_PERIOD}; se <a href="/hogkostnadsskydd-tandvard/">högkostnadsskyddet</a>.</p>
+  <p class="kalla">Källa*: egen beräkning till klinikens pris som periodens första behandling – 40 år efter 300 kr i allmänt tandvårdsbidrag, 70 år före bidraget (<sup>1–5</sup> = tandposition 1–5); kommunmedian från TLV, {KP_PERIOD}; Folktandvården, riket = median av regionernas prislistor 2026; referenspris från {REF_NASTA} enligt TLV; se <a href="/hogkostnadsskydd-tandvard/">högkostnadsskyddet</a>.</p>
+
+  {motFtv.length > 0 && <>
+    <h2 id="folktandvarden">{k.namn} mot Folktandvården i {l?.namn ?? k.lan}</h2>
+    <dl class="fakta">
+      <dt>Jämförda åtgärder</dt><dd>{motFtv.length} åtgärder</dd>
+      <dt>Billigare än Folktandvården</dt><dd>{billigare} av {motFtv.length}</dd>
+      <dt>Dyrare än Folktandvården</dt><dd>{dyrare} av {motFtv.length}</dd>
+    </dl>
+    <div class="tabell"><table>
+      <thead><tr><th>Kod</th><th>Åtgärd</th><th class="num">{k.namn}</th><th class="num">Folktand­vården</th><th class="num">Skillnad</th></tr></thead>
+      <tbody>{motFtv.map((x) => <tr><td>{x.nr}</td><td>{kortAtgard(x.nr, kortNamn)}</td><td class="num">{kr(x.pris)}</td><td class="num">{kr(x.ftv)}</td><td class="num">{x.d === 0 ? "lika" : `${x.d > 0 ? "+" : "−"}${kr(Math.abs(x.d))}`}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: klinikens prislista (se ovan) och <a href={region.url} rel="nofollow">Folktandvårdens prislista för {l?.namn ?? k.lan}</a>{region.galler ? `, gäller från ${region.galler}` : ""}, hämtad {region.hamtad}; Folktandvårdens pris gäller alla dess allmäntandvårdskliniker i länet.</p>
+  </>}
+
+  {spann.length > 0 && <>
+    <h2 id="kommunen">Priset mot mottagningarna i {k.kommun}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Behandling</th><th class="num">Lägst</th><th class="num">Median</th><th class="num">Högst</th><th class="num">{k.namn}</th><th>Läge</th></tr></thead>
+      <tbody>{spann.map((a) => <tr><td><a href={a.guide}>{a.kort}</a> ({a.nr})</td><td class="num">{kr(a.lagst)}</td><td class="num">{kr(a.median)}</td><td class="num">{kr(a.hogst)}</td><td class="num"><strong>{kr(a.pris)}</strong></td><td>{lage(a.pris, a)}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: TLV, Tandpriskollen – lägsta, median- och högsta pris bland mottagningarna i {k.kommun}, {KP_PERIOD}; klinikens pris är hämtat {hamtad}, så jämförelsen spänner över två år.</p>
+  </>}
 
   <h2 id="oppet">Öppettider</h2>
   <div class="tabell"><table class="smal">
@@ -61,16 +100,31 @@ const hamtad = rader.map((x) => x.hamtad).sort().at(-1);
   </table></div>
   <p class="kalla">Källor: {k.kallor.map((s, i) => <>{i > 0 && "; "}<a href={s.url} rel="nofollow">{s.typ === "osm" ? "© OpenStreetMaps bidragsgivare (ODbL)" : s.namn}</a> ({s.datum})</>)}.</p>
 
-  {grannar.length > 0 && <>
-    <h2 id="fler">Fler kliniker i {k.kommun}</h2>
+  <h2 id="fler">Fler kliniker i {k.kommun}</h2>
+  <dl class="fakta">
+    <dt>Tandvårdsmottagningar i registret</dt><dd><a href={kommunHref({ namn: k.kommun, lan: k.lan })}>{iKommun.length} i {k.kommun}</a></dd>
+    {ftvIKommun.length > 0 && <><dt>Folktandvården</dt><dd>{ftvIKommun.length} allmäntandvårdskliniker, undersökning {kr(ftvIKommun[0].priser["101"]?.pris)}</dd></>}
+    <dt>Privata med publicerad prislista</dt><dd>{grannar.length + 1} inklusive {k.namn}</dd>
+  </dl>
+  {grannar.length > 0 && (
     <div class="tabell"><table>
-      <thead><tr><th>Klinik</th><th class="num">Undersökning</th><th class="num">Fyllning 705</th></tr></thead>
-      <tbody>{grannar.map((g) => <tr><td><a href={klinikHref(g)}>{g.namn}</a></td><td class="num">{kr(g.priser["101"]?.pris)}</td><td class="num">{kr(g.priser["705"]?.pris)}</td></tr>)}</tbody>
+      <thead><tr><th>Klinik</th><th class="num">Undersökning 101</th><th class="num">Fyllning 705</th><th class="num">Priser</th></tr></thead>
+      <tbody>{grannar.map((g) => <tr><td><a href={klinikHref(g)}>{g.namn}</a></td><td class="num">{kr(g.priser["101"]?.pris)}</td><td class="num">{kr(g.priser["705"]?.pris)}</td><td class="num">{Object.keys(g.priser).length}</td></tr>)}</tbody>
     </table></div>
+  )}
+
+  {iLanet.filter((x) => x.kommun !== k.kommun).length > 0 && <>
+    <h2 id="lanet">Privata prislistor i {l?.namn ?? k.lan}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Klinik</th><th>Kommun</th><th class="num">Undersökning 101</th><th class="num">Mot {k.namn}</th><th class="num">Priser</th></tr></thead>
+      <tbody>{iLanet.filter((x) => x.kommun !== k.kommun).map((g) => { const u = g.priser["101"]?.pris, m = k.priser["101"]?.pris; return <tr><td><a href={klinikHref(g)}>{g.namn}</a></td><td>{g.kommun}</td><td class="num">{kr(u)}</td><td class="num">{u && m && !k.priser["101"].benamning ? (u === m ? "lika" : `${u > m ? "+" : "−"}${kr(Math.abs(u - m))}`) : "–"}</td><td class="num">{Object.keys(g.priser).length}</td></tr>; })}</tbody>
+    </table></div>
+    <p class="kalla">Källa: klinikernas egna prislistor, hämtade {hamtad}; bara kliniker vars prislista vi kunde läsa.</p>
   </>}
   <nav class="lank-rad" aria-label="Fler sidor"><a href={kommunHref({ namn: k.kommun, lan: k.lan })}>Alla kliniker i {k.kommun}</a><a href="/priser/">Alla referenspriser</a><a href="/#kalkylator">Räkna ut ditt pris</a></nav>
 </Layout>
 <style>
   .ingress { color: var(--dampad); margin-top: -.4rem; }
   .smal { max-width: 28rem; }
+  .fakta dd { font-weight: 600; }
 </style>

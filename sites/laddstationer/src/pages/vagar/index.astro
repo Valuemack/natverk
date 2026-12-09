@@ -2,11 +2,17 @@
 // Hubb: laddning längs E4, E6, E18 och E20 – jämförelse av stopp, snittavstånd och längsta glapp.
 import Layout from "@natverk/core/Layout.astro";
 import Stil from "../../components/Stil.astro";
-import { SITE, UPPDATERAD, KALLA, VAGAR, tal } from "../../site.js";
+import { SITE, UPPDATERAD, KALLA, VAGAR, tal, sumUttag, lista } from "../../site.js";
 const ort = (v, s) => s.st[0].e.ort ?? s.st[0].e.kommun;
 const nasta = (v, s) => v.stopp[v.stopp.indexOf(s) + 1];
 const tatast = [...VAGAR].sort((a, b) => a.snitt - b.snitt)[0];
 const hpcGlapp = (v) => { const h = v.stopp.filter((s) => s.maxKw >= 150); return h.length > 1 ? Math.max(...h.slice(1).map((s, i) => s.km - h[i].km)) : null; };
+const over60 = VAGAR.flatMap((v) => v.stopp.filter((s) => s.tillNasta > 60).map((s) => ({ v, s, n: nasta(v, s) }))).sort((a, b) => b.s.tillNasta - a.s.tillNasta);
+const storsta = VAGAR.flatMap((v) => v.stopp.map((s) => ({ v, s, u: sumUttag(s.st.map((r) => r.e)), ops: [...new Set(s.st.map((r) => r.e.kedja).filter(Boolean))] })))
+  .sort((a, b) => b.u - a.u).filter((x, i, a) => a.findIndex((y) => y.s.st[0].e.id === x.s.st[0].e.id) === i).slice(0, 12);
+const perLan = new Map();
+for (const v of VAGAR) for (const s of v.stopp) { const l = s.st[0].e.lan; const r = perLan.get(l) ?? { l, n: 0, vagar: new Set(), hpc: 0 }; r.n++; r.vagar.add(v.namn); if (s.maxKw >= 150) r.hpc++; perLan.set(l, r); }
+const lanRader = [...perLan.values()].sort((a, b) => b.n - a.n);
 const glesast = [...VAGAR].sort((a, b) => b.storstaGlapp.tillNasta - a.storstaGlapp.tillNasta)[0];
 ---
 <Layout site={SITE} titel="Laddstationer längs E4, E6, E18 och E20 – laddstopp och glapp"
@@ -29,6 +35,28 @@ const glesast = [...VAGAR].sort((a, b) => b.storstaGlapp.tillNasta - a.storstaGl
     <tbody>{VAGAR.map((v) => <tr><td><a href={`${v.href}#glapp`}>{v.namn}</a></td><td class="num">{v.stopp.filter((s) => s.tillNasta > 60).length}</td><td class="num">{hpcGlapp(v) != null ? `${tal(hpcGlapp(v))} km` : "–"}</td></tr>)}</tbody>
   </table></div>
   <p class="kalla">Källa: <a href="https://eur-lex.europa.eu/legal-content/SV/TXT/?uri=CELEX:32023R1804" rel="nofollow noopener">Förordning (EU) 2023/1804 (AFIR)</a>, artikel 3.4 och 3.7–3.9. {KALLA}</p>
+  {over60.length > 0 && <>
+    <h2 id="over-60">Alla sträckor över 60 km utan snabbladdare</h2>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th>Väg</th><th>Från</th><th>Till</th><th class="num">Km</th><th>Län</th></tr></thead>
+      <tbody>{over60.map(({ v, s, n }) => <tr><td><a href={`${v.href}#over-60`}>{v.namn}</a></td><td>{ort(v, s)} <small>km {tal(s.km)}</small></td><td>{ort(v, n)} <small>km {tal(n.km)}</small></td><td class="num glapp">{tal(s.tillNasta)}</td><td>{s.st[0].e.lan === n.st[0].e.lan ? s.st[0].e.lan : `${s.st[0].e.lan} / ${n.st[0].e.lan}`}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  <h2 id="storsta">Största laddstoppen längs E-vägarna</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Väg</th><th>Plats</th><th>Operatörer</th><th class="num">Uttag</th><th class="num">Max kW</th></tr></thead>
+    <tbody>{storsta.map(({ v, s, u, ops }) => <tr><td><a href={v.href}>{v.namn}</a> <small>km {tal(s.km)}</small></td><td>{ort(v, s)}, {s.st[0].e.kommun}</td><td>{ops.length ? lista(ops) : "–"}</td><td class="num">{u}</td><td class="num">{s.maxKw ?? "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA} Uttag räknas som summan av angivna kontakter hos alla stationer i stoppet.</p>
+
+  <h2 id="lan">Laddstopp längs E-vägarna per län</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Län</th><th class="num">Laddstopp</th><th class="num">med 150 kW+</th><th>Vägar</th></tr></thead>
+    <tbody>{lanRader.map((r) => <tr><td>{r.l}</td><td class="num">{r.n}</td><td class="num">{r.hpc}</td><td>{[...r.vagar].join(", ")}</td></tr>)}</tbody>
+  </table></div>
+  <p>Längs E6 och E20 mellan Malmö och Göteborg går vägarna på samma sträcka, så ett stopp där räknas på båda vägarna.</p>
+
   <h2 id="planera">Planera laddningen på långresan</h2>
   <p>Ett laddstopp räknas här när minst en snabbladdare ligger inom 2 km från vägen. Stationer inom 3 km från varandra, till exempel på var sin sida om vägen eller flera operatörer vid samma rastplats, slås ihop till ett stopp. Ladda gärna till omkring 80 procent vid varje stopp: därefter sjunker laddeffekten.</p>
   <p>Vill du veta hur länge du behöver stå vid varje stopp, se <a href="/laddtid/">laddtid för elbil</a>. Laddare med hög effekt finns samlade på sidan om <a href="/snabbladdare/">snabbladdare</a>.</p>

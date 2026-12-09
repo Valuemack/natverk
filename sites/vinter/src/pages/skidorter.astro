@@ -2,13 +2,18 @@
 // Snödjup vid skidorterna: varje skidanläggning med lift i OpenStreetMap och snödjupet vid närmaste SMHI-station.
 import Sida from "../komponenter/Sida.astro";
 import Djup from "../komponenter/Djup.astro";
-import { UPPDATERAD, SKIDORTER, LAN, platsHref, normalNu, lanHref, datumText, datumKort, cm, tal, KALLA_SMHI, KALLA_OSM, OSM_DATUM } from "../site.js";
+import { UPPDATERAD, SKIDORTER, LAN, platsHref, normalNu, lanHref, narmasteStationer, sasongsdagText, datumText, datumKort, cm, tal, P0, P1, KALLA_SMHI, KALLA_OSM, OSM_DATUM } from "../site.js";
 
 const med = SKIDORTER.filter((a) => a.s);
 const storst = med.slice(0, 12);
 const mestSno = [...med].filter((a) => a.kmStation <= 25).sort((a, b) => b.s.senaste.cm - a.s.senaste.cm)[0];
 const grupper = LAN.map((l) => ({ l, a: med.filter((a) => a.lan === l.namn) })).filter((g) => g.a.length);
 const liftar = SKIDORTER.reduce((t, a) => t + a.liftar, 0);
+// Snösäkerhet: anläggningar vars närmaste station med lång serie ligger högst 25 km bort, efter dagar med minst 25 cm.
+const sakra = SKIDORTER.map((a) => {
+  const n = narmasteStationer(a, 1, (s) => s.aktuell && s.stat?.dagar25 != null && s.stat.antalSasonger >= 10)[0];
+  return n && n.km <= 25 ? { a, s: n.s, km: Math.round(n.km) } : null;
+}).filter(Boolean).sort((x, y) => y.s.stat.dagar25 - x.s.stat.dagar25 || y.s.stat.dagar10 - x.s.stat.dagar10 || y.a.liftar - x.a.liftar);
 ---
 <Sida titel={`Snödjup vid skidorterna idag – ${SKIDORTER.length} svenska skidanläggningar`}
   beskrivning={`Snödjupet ${datumText(UPPDATERAD, true)} vid närmaste SMHI-station för ${SKIDORTER.length} skidanläggningar med lift: Sälen, Åre, Vemdalen, Idre och fler, med avstånd och höjd.`}
@@ -29,6 +34,20 @@ const liftar = SKIDORTER.reduce((t, a) => t + a.liftar, 0);
       <tr><td>{a.namn}</td><td class="n">{a.liftar}</td><td>{h ? <a href={h}>{a.s.namn}</a> : a.s.namn}</td><td class="n">{a.kmStation} km</td><td class="n">{a.s.hojd} m</td><td class="n"><Djup v={a.s.senaste.cm} /></td><td class="n">{n ? cm(n.medianCm) : "–"}</td></tr>
     ); })}</tbody>
   </table></div>
+
+  {sakra.length >= 5 && (
+    <>
+      <h2 id="snosakrast">Snösäkrast enligt mätningarna</h2>
+      <p>Hur länge snön brukar ligga kvar vid stationen närmast anläggningen säger något om hur snösäker trakten är. Backarna kan ändå ha både mer och mindre snö än stationen, beroende på höjd, läge och konstsnö. Tabellen tar med de {sakra.length} anläggningar som har en station med minst tio fullständigt mätta vintrar högst 25 km bort, sorterade efter hur många morgnar per vinter som stationen normalt mäter minst 25 cm.</p>
+      <div class="sd-tabell"><table>
+        <thead><tr><th>Anläggning</th><th>Station</th><th class="n">Avstånd</th><th class="n">Minst 25 cm</th><th class="n">Minst 10 cm</th><th>10 cm från</th><th>Sista snön</th></tr></thead>
+        <tbody>{sakra.slice(0, 40).map(({ a, s: st, km: d }) => { const h = platsHref(st); return (
+          <tr><td>{a.namn}</td><td>{h ? <a href={h}>{st.namn}</a> : st.namn} ({st.hojd} m)</td><td class="n">{d} km</td><td class="n">{st.stat.dagar25} dagar</td><td class="n">{st.stat.dagar10} dagar</td><td>{st.stat.forsta10Dag != null ? sasongsdagText(st.stat.forsta10Dag) : "–"}</td><td>{sasongsdagText(st.stat.sistaSnodag)}</td></tr>
+        ); })}</tbody>
+      </table></div>
+      <p class="sd-kalla">Källa: {KALLA_SMHI}; medianer över de fullständigt mätta vintrarna {P0}–{P1}. Anläggningar {KALLA_OSM}.</p>
+    </>
+  )}
 
   {grupper.map(({ l, a }) => (
     <>

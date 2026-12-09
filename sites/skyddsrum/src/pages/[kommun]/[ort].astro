@@ -5,8 +5,9 @@ import Sida from "../../components/Sida.astro";
 import Narmaste from "../../components/Narmaste.astro";
 import Lista from "../../components/Lista.astro";
 import Nyckeltal from "../../components/Nyckeltal.astro";
+import Storlek from "../../components/Storlek.astro";
 import { utmarkandeOrt, gata } from "../../lib/utmarkande.js";
-import { ORTER, REGISTERDATUM, tal, pct, datumText, iOrt, stor, plats, ortHref, regelText, regelOrdning, REGEL_AR } from "../../site.js";
+import { ALLA, ORTER, REGISTERDATUM, tal, pct, datumText, iOrt, stor, plats, ortHref, regelText, regelOrdning, REGEL_AR } from "../../site.js";
 
 export function getStaticPaths() {
   return ORTER.map((o) => ({ params: { kommun: o.kommun.slug, ort: o.slug }, props: { o } }));
@@ -26,12 +27,16 @@ const regler = Object.entries(sr.reduce((m, s) => { const r = s.regel ?? "–"; 
   .sort((a, b) => regelOrdning(a[0]) - regelOrdning(b[0]));
 const kRegel = (r) => k.skyddsrum.filter((s) => (s.regel ?? "–") === r).length / k.antal;
 const efter = [...sr].sort((a, b) => (a.adress ?? a.fastighet ?? "").localeCompare(b.adress ?? b.fastighet ?? "", "sv", { numeric: true }));
+const itemList = {
+  "@context": "https://schema.org", "@type": "ItemList", name: `Största skyddsrummen ${io}`,
+  itemListElement: sr.slice(0, 10).map((s, i) => ({ "@type": "ListItem", position: i + 1, item: { "@type": "Place", name: `Skyddsrum ${plats(s)}`, address: s.adress ? { "@type": "PostalAddress", streetAddress: s.adress, addressLocality: k.namn, addressCountry: "SE" } : undefined, geo: { "@type": "GeoCoordinates", latitude: s.lat, longitude: s.lon }, maximumAttendeeCapacity: s.platser } })),
+};
 const titel = [`Skyddsrum ${io}, ${k.namn} – ${tal(o.antal)} st med adress`, `Skyddsrum ${io} – ${tal(o.antal)} st med adress`, `Skyddsrum ${io}`].find((t) => t.length <= 60);
 ---
 <Sida titel={titel}
   beskrivning={`${tal(o.antal)} skyddsrum ${io} (${k.namn}) med adress, platser och vägbeskrivning. Största: ${plats(s1)}, ${tal(s1.platser)} platser. Registret ${reg}.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: l.namn, href: `/lan/${l.slug}/` }, { namn: k.namn, href: `/${k.slug}/` }, { namn: o.namn, href: ortHref(o) }]}
-  cta={{ huvud: { text: "Närmaste skyddsrum", href: "#narmaste" } }}>
+  jsonld={[itemList]} cta={{ huvud: { text: "Närmaste skyddsrum", href: "#narmaste" } }}>
   <h1>Skyddsrum {io}</h1>
   <div class="svar">
     <p><strong>{stor(io)}: {tal(o.antal)} skyddsrum med {tal(o.platser)} platser.</strong></p>
@@ -67,9 +72,25 @@ const titel = [`Skyddsrum ${io}, ${k.namn} – ${tal(o.antal)} st med adress`, `
     <tbody>{regler.map(([r, n]) => <tr><td>{r === "–" ? "Uppgift saknas" : regelText(r)}</td><td class="num">{tal(n)}</td><td class="num">{pct(n / o.antal)}</td><td class="num">{pct(kRegel(r))}</td></tr>)}</tbody>
   </table></div>
 
+  <h2>Skyddsrummens storlek {io}</h2>
+  <Storlek skyddsrum={sr} jamfor={[[`Andel ${iOrt(k.namn)}`, k.skyddsrum], ["Andel Sverige", ALLA]]} />
+  <p class="kalla">Källa: MCF:s skyddsrumsregister {reg}; nya skyddsrum får rymma 30–120 platser enligt SR 15 (<a href="/sa-fungerar-ett-skyddsrum/#storlek">om storlekarna</a>).</p>
+
   <h2>Alla skyddsrum efter adress</h2>
   <Lista skyddsrum={efter} />
   <p class="kalla">Källa: Myndigheten för civilt försvar, skyddsrumsregistret och skyddsrumskartan {reg}; årtal ur handboken SK 16; stadsdel enligt OpenStreetMap.</p>
+
+  {o.nara.length > 0 && <>
+    <h2>{o.namn} jämfört med grannområdena</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Område</th><th class="num">Skyddsrum</th><th class="num">Platser</th><th class="num">Median</th><th class="num">Begränsade</th><th>Största</th></tr></thead>
+      <tbody>{[o, ...o.nara.slice(0, 8)].map((x) => {
+        const st = [...x.skyddsrum].sort((a, b) => b.platser - a.platser)[0];
+        return <tr><td>{x === o ? <strong>{x.namn}</strong> : <a href={ortHref(x)}>{x.namn}</a>}</td><td class="num">{tal(x.antal)}</td><td class="num">{tal(x.platser)}</td><td class="num">{tal(x.median)}</td><td class="num">{tal(x.skyddsrum.filter((s) => s.begransad).length)}</td><td>{plats(st)} ({tal(st.platser)})</td></tr>;
+      })}</tbody>
+    </table></div>
+    <p class="kalla">Källa: MCF:s skyddsrumsregister {reg}; grannområden är ortnamn i OpenStreetMap vars skyddsrum har sin mittpunkt högst 2 km härifrån; median = platser i det mittersta skyddsrummet.</p>
+  </>}
 
   {syskon.length > 0 && <>
     <h2>Fler stadsdelar {iOrt(k.namn)}</h2>

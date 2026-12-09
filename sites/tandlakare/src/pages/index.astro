@@ -9,6 +9,7 @@ import { ref, kr, procent, RIKS, RANG, RANG_INDEX, KOMMUNATGARDER, LAN, KP_PERIO
 import { STOD } from "../stod.js";
 import { BEHANDLINGAR } from "../behandlingar.js";
 import { betala, summa } from "../rakna.js";
+import { REGIONER, UTAN_LISTA, iReg } from "../regioner.js";
 
 const r101 = ref("101");
 const rader = BEHANDLINGAR.map((b) => {
@@ -18,6 +19,8 @@ const rader = BEHANDLINGAR.map((b) => {
 const alla = allaRef().filter((r) => r.allman && r.nasta);
 const medAndring = (() => { const s = alla.map((r) => r.andring).sort((a, b) => a - b); return s[s.length >> 1]; })();
 const b = RANG_INDEX[0], d = RANG_INDEX.at(-1);
+const regRader = REGIONER.map((r) => ({ r, u: r.priser["101"], f: r.priser["705"], rf: r.priser["503"], k: r.priser["800"] })).sort((a, b) => a.u - b.u || a.r.kort.localeCompare(b.r.kort, "sv"));
+const kMin = regRader.reduce((a, x) => (x.k < a.k ? x : a)), kMax = regRader.reduce((a, x) => (x.k > a.k ? x : a));
 const titel = "Tandläkarpriser 2026 – vad kostar tandläkaren?";
 ---
 <Layout site={SITE} titel={titel} cta={CTA_START} uppdaterad={UPPDATERAD} sokvag="/"
@@ -46,6 +49,14 @@ const titel = "Tandläkarpriser 2026 – vad kostar tandläkaren?";
   <p>TLV redovisar vad mottagningarna tar för fyra vanliga behandlingar i {KOMMUNER_MED_PRIS} kommuner. Sammantaget var tandvården billigast i <a href={kommunHref(b)}>{b.namn}</a> och dyrast i <a href={kommunHref(d)}>{d.namn}</a>. För en tandkrona skilde medianpriset {kr(RANG["800"].at(-1).atgarder["800"].median - RANG["800"][0].atgarder["800"].median)} mellan billigaste och dyraste kommun. <a href="/billigast-tandlakare/">Se alla kommuner rangordnade →</a></p>
   <h3>Priser per län</h3>
   <nav class="lank-rad" aria-label="Fler sidor">{LAN.filter((l) => l.href).map((l) => <a href={l.href}>{l.kort}</a>)}</nav>
+
+  <h2 id="folktandvarden">Folktandvårdens priser region för region</h2>
+  <p>Folktandvården har samma prislista på alla sina allmäntandvårdskliniker i en region, men listorna skiljer sig mellan regionerna. Billigast för en undersökning är {regRader[0].r.kort} ({kr(regRader[0].u)}); en tandkrona kostar från {kr(kMin.k)} {iReg(kMin.r.kort)} till {kr(kMax.k)} {iReg(kMax.r.kort)}. Länssidorna visar hela listan och klinikerna i varje kommun.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Region</th><th class="num">Under­sökning</th><th class="num">Fyllning 705</th><th class="num">Rot­fyllning 503</th><th class="num">Krona 800</th></tr></thead>
+    <tbody>{regRader.map((x) => <tr><td>{x.r.href ? <a href={x.r.href}>{x.r.kort}</a> : x.r.kort}</td><td class="num">{kr(x.u)}</td><td class="num">{kr(x.f)}</td><td class="num">{kr(x.rf)}</td><td class="num">{kr(x.k)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Folktandvårdens gällande prislistor för allmäntandvård i {REGIONER.length} regioner, hämtade {REGIONER[0].hamtad}{UTAN_LISTA.length ? `; ${UTAN_LISTA.join(", ")} publicerar ingen prislista` : ""}. Referenspriser: {kr(ref("101").allman)}, {kr(ref("705").allman)}, {kr(ref("503").allman)} och {kr(ref("800").allman)}.</p>
 
   <h2 id="2027">Nya referenspriser från 15 januari 2027</h2>
   <p>TLV har beslutat nya referenspriser som gäller från {REF_NASTA}. Medianändringen över alla åtgärder är {procent(medAndring)}, men den varierar mycket: rotfyllning av en kanal höjs med {procent(ref("501").andring)}, medan förebyggande tandstensborttagning (207) sänks med {procent(Math.abs(ref("207").andring)).replace("+", "")}. Det är datumet då en åtgärd slutförs som avgör vilket referenspris som gäller. <a href="/priser/#andringar">Alla ändringar 2027 →</a></p>

@@ -3,7 +3,8 @@
 // och vad man gör i stället (MCF: källare, tunnel eller tunnelbanestation).
 import Sida from "../components/Sida.astro";
 import Narmaste from "../components/Narmaste.astro";
-import { UTAN, KOMMUNER, REGISTERDATUM, MCF_BRA_ATT_VETA, tal, pct, lista, datumText, narmast, kmText, plats, vagLank, kommunHref } from "../site.js";
+import Tatorter from "../components/Tatorter.astro";
+import { iOrt, UTAN, KOMMUNER, REGISTERDATUM, MCF_BRA_ATT_VETA, tal, pct, lista, datumText, narmast, kmText, plats, vagLank, kommunHref } from "../site.js";
 
 const reg = datumText(REGISTERDATUM);
 const rader = UTAN.map((k) => ({ k, n: narmast(k.mitt, 5) })).sort((a, b) => b.n[0].km - a.n[0].km);
@@ -17,7 +18,7 @@ const langst = rader[0];
   <h1>Kommuner utan skyddsrum</h1>
   <p class="svar"><strong>{UTAN.length} kommuner har inte ett enda skyddsrum i Myndigheten för civilt försvars register ({reg}).</strong> Tillsammans har de {tal(folk)} invånare. Längst till ett skyddsrum från kommunens mitt är det i {langst.k.namn}: {kmText(langst.n[0].km)} fågelvägen.</p>
 
-  <p>Skyddsrum byggdes främst i tätorter som staten pekat ut som skyddsrumsorter; enligt Myndigheten för civilt försvars regler får skyddsrumsområden bara finnas i orter med minst 5 000 invånare. Därför saknas skyddsrum i många glesbygdskommuner, framför allt i {lista(lan.slice(0, 3))}. Myndigheten råder den som inte når ett skyddsrum att söka skydd i en källare, en tunnel eller en tunnelbanestation (<a href={MCF_BRA_ATT_VETA} rel="noopener">mcf.se</a>).</p>
+  <p>Skyddsrum byggdes främst i tätorter som staten pekat ut som skyddsrumsorter; enligt Myndigheten för civilt försvars regler SR 15 får skyddsrumsområden av typ A och B bara finnas i orter med minst 5 000 invånare. Därför saknas skyddsrum i många glesbygdskommuner, framför allt i {lista(lan.slice(0, 3))}. Myndigheten råder den som inte når ett skyddsrum att söka skydd i en källare, en tunnel eller en tunnelbanestation (<a href={MCF_BRA_ATT_VETA} rel="noopener">mcf.se</a>).</p>
 
   <Narmaste rubrik="Närmaste skyddsrum från där du är" />
 
@@ -26,13 +27,17 @@ const langst = rader[0];
     <thead><tr><th>Kommun</th><th>Län</th><th class="num">Invånare</th><th>Närmaste skyddsrum</th><th class="num">Avstånd</th></tr></thead>
     <tbody>{rader.map(({ k, n }) => <tr><td><a href={`#${k.slug}`}>{k.namn}</a></td><td>{k.lan}</td><td class="num">{tal(k.folkmangd)}</td><td>{n[0].s.kommun}</td><td class="num">{kmText(n[0].km)}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Källa: Myndigheten för civilt försvar, skyddsrumsregistret {reg}; SCB folkmängd. Avstånd fågelvägen från mitten av kommunens utbredning (OpenStreetMap).</p>
+  <p class="kalla">Källa: Myndigheten för civilt försvar, skyddsrumsregistret {reg}; SCB folkmängd per kommun och tätorter 2025 (CC0); avstånd fågelvägen från mitten av kommunens utbredning (OpenStreetMap) respektive från tätortens mitt (<a href="/om/#tatorter">metod</a>).</p>
 
   {rader.map(({ k, n }) => (
     <section id={k.slug}>
       <h2>Skyddsrum {k.namn}</h2>
       <p>{k.namn} ({k.lan}, {tal(k.folkmangd)} invånare) har inga skyddsrum. De fem närmaste från kommunens mitt:</p>
       <ol>{n.map(({ s, km }) => <li><strong>{kmText(km)}</strong> – {plats(s)}, <a href={kommunHref(KOMMUNER.find((x) => x.kommunkod === s.kommunkod))}>{s.kommun}</a>, {tal(s.platser)} platser · <a class="nr-vag" href={vagLank(s)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a></li>)}</ol>
+      {k.tatorter.length > 0 && <>
+        <h3>Tätorter {iOrt(k.namn)}</h3>
+        <Tatorter tatorter={k.tatorter} kommunkod={k.kommunkod} kalla={false} />
+      </>}
     </section>
   ))}
 </Sida>

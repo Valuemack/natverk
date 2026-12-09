@@ -3,12 +3,19 @@
 import Layout from "@natverk/core/Layout.astro";
 import Stil from "../../components/Stil.astro";
 import Siffror from "../../components/Siffror.astro";
-import { SITE, UPPDATERAD, KALLA, KAT, ST, DC, kontaktAntal, tal, procent } from "../../site.js";
+import { SITE, UPPDATERAD, KALLA, KAT, ST, DC, OPERATORER, EFFEKTKLASSER, kontaktAntal, tal, procent } from "../../site.js";
 const k = (typ) => kontaktAntal(ST, typ);
 const kDc = (typ) => kontaktAntal(DC, typ);
 const lan = [...KAT.lan].sort((a, b) => b.enheter.length - a.enheter.length);
 const chaLan = [...KAT.lan].map((l) => ({ l, n: kontaktAntal(l.dc, "chademo") })).sort((a, b) => b.n - a.n);
 const chaKommuner = KAT.kommuner.filter((x) => kontaktAntal(x.dc, "chademo") > 0).length;
+const opDc = OPERATORER.filter((o) => o.dc.length >= 8).sort((a, b) => b.dc.length - a.dc.length).slice(0, 14);
+const chaTopp = KAT.kommuner.map((x) => ({ x, n: kontaktAntal(x.dc, "chademo") })).filter((y) => y.n >= 2).sort((a, b) => b.n - a.n || a.x.namn.localeCompare(b.x.namn, "sv")).slice(0, 15);
+const median = (a) => { const b = a.filter((v) => v).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
+const perKontakt = ["ccs", "chademo", "tesla"].map((t) => { const st = DC.filter((e) => e.extra.kontakter[t]); return { t, n: st.length, med: median(st.map((e) => e.extra.maxKw)), hpc: st.filter((e) => e.extra.maxKw >= 150).length, bara: st.filter((e) => Object.keys(e.extra.kontakter).filter((k) => k !== "typ2").length === 1).length }; });
+const chaCcs = DC.filter((e) => e.extra.kontakter.chademo && e.extra.kontakter.ccs).length;
+const hpcCcs = DC.filter((e) => e.extra.kontakter.ccs && e.extra.maxKw >= 150);
+const NAMN = { ccs: "CCS", chademo: "CHAdeMO", tesla: "Teslas kontakt" };
 const utanKontakt = ST.filter((e) => Object.keys(e.extra.kontakter).length === 0).length;
 ---
 <Layout site={SITE} titel="CCS, Typ 2 eller CHAdeMO? Laddkontakter för elbil förklarade"
@@ -39,6 +46,28 @@ const utanKontakt = ST.filter((e) => Object.keys(e.extra.kontakter).length === 0
   <h2 id="tesla">Teslas kontakt och Schuko</h2>
   <p>På {tal(k("tesla"))} laddplatser finns Teslas äldre kontakt registrerad, varav {tal(ST.filter((e) => e.kedja === "Tesla" && e.extra.kontakter.tesla).length)} drivs av Tesla. Schuko är det vanliga vägguttaget; {tal(k("schuko"))} laddplatser har ett sådant. Elsäkerhetsverket avråder från att ladda elbilen regelbundet i ett vanligt vägguttag och rekommenderar en installerad laddbox.</p>
   <p class="kalla">Källor: Europaparlamentets och rådets förordning (EU) 2023/1804 (AFIR), artikel 5.10; <a href="https://elsakerhetsverket.se/privatpersoner/din-elanlaggning/bygga-och-renovera/installation-av-elbilsladdare" rel="nofollow noopener">Elsäkerhetsverket</a>, läst 2026-12-09.</p>
+
+  <h2 id="effekt">Hur snabbt laddar varje kontakt?</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Kontakt på snabbladdaren</th><th class="num">Snabbladdare</th><th class="num">Median kW</th><th class="num">150 kW eller mer</th><th class="num">Bara den kontakten för likström</th></tr></thead>
+    <tbody>{perKontakt.map((k) => <tr><td>{NAMN[k.t]}</td><td class="num">{tal(k.n)}</td><td class="num">{k.med ?? "–"}</td><td class="num">{tal(k.hpc)} ({procent(k.hpc, k.n)} %)</td><td class="num">{tal(k.bara)}</td></tr>)}</tbody>
+  </table></div>
+  <p>Median betyder att hälften av snabbladdarna med kontakten har lägre registrerad effekt och hälften högre. CHAdeMO sitter nästan alltid på kombinerade laddare: {tal(chaCcs)} av de {tal(perKontakt[1].n)} snabbladdarna med CHAdeMO har också CCS, och medianeffekten bland dem är {perKontakt[1].med ?? "–"} kW. Bland de {tal(hpcCcs.length)} laddarna med CCS och 150 kW eller mer har bara {tal(hpcCcs.filter((e) => e.extra.kontakter.chademo).length)} även CHAdeMO.</p>
+
+  <h2 id="operatorer">Kontakterna hos operatörerna</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Operatör</th><th class="num">Snabbladdare</th><th class="num">med CCS</th><th class="num">med CHAdeMO</th><th class="num">med Teslas kontakt</th></tr></thead>
+    <tbody>{opDc.map((o) => <tr><td>{o.href ? <a href={o.href}>{o.namn}</a> : o.namn}</td><td class="num">{o.dc.length}</td><td class="num">{kontaktAntal(o.dc, "ccs")}</td><td class="num">{kontaktAntal(o.dc, "chademo")}</td><td class="num">{kontaktAntal(o.dc, "tesla")}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA} Snabbladdare utan angivna kontakter räknas som stationer men inte i kolumnerna för kontakter.</p>
+
+  {chaTopp.length > 0 && <>
+    <h2 id="chademo-kommuner">Kommuner med flest snabbladdare med CHAdeMO</h2>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th>Kommun</th><th class="num">Med CHAdeMO</th><th class="num">Alla snabbladdare</th></tr></thead>
+      <tbody>{chaTopp.map(({ x, n }) => <tr><td><a href={x.href}>{x.namn}</a></td><td class="num">{n}</td><td class="num">{x.dc.length}</td></tr>)}</tbody>
+    </table></div>
+  </>}
 
   <h2 id="lan">Kontakter per län</h2>
   <div class="tabell"><table class="ls-tabell">

@@ -10,6 +10,10 @@ const k = karta(konturSverige(), [], { bredd: 420, hojd: 900, marg: 8 });
 const lanRader = [...LAN].sort((a, b) => a.namn.localeCompare(b.namn, "sv")).map((l) => ({ l, s: statistik(iLan(l)) }));
 const kommunVal = KOMMUNER.filter((x) => x.lat != null && iKommun(x).some((o) => o.typ !== "grillplats")).sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
 const toppKommuner = [...KOMMUNSIDOR].map((x) => ({ x, n: iKommun(x, "vindskydd").length })).sort((a, b) => b.n - a.n).slice(0, 12);
+const lanTopp = [...lanRader].sort((a, b) => b.s.n - a.s.n)[0];
+const kommunTopp = toppKommuner[0];
+const avgiftVs = VS.filter((o) => o.avgift === true).length;
+const tagNara = VS.filter((o) => o.hallplats?.slag === "tåg" && o.hallplats.m <= 2000 && !/rastplats/i.test(o.hallplats.namn ?? "")).length;
 const titel = `Vindskydd nära dig – karta över ${tal(VS.length)} vindskydd i Sverige`;
 const besk = `Hitta närmaste vindskydd på karta: ${tal(VS.length)} vindskydd i hela Sverige. Filtrera på eldstad, sjö, parkering och hållplats och få vägbeskrivning direkt.`;
 ---
@@ -65,6 +69,18 @@ const besk = `Hitta närmaste vindskydd på karta: ${tal(VS.length)} vindskydd i
     <li><a href="/sova-i-vindskydd/">Sova i vindskydd<small>allemansrätten och tips</small></a></li>
     <li><a href="/elda-vid-vindskydd/">Elda vid vindskydd<small>eldningsförbud och regler</small></a></li>
   </ul>
+
+  <h2 id="fragor">Snabba svar om vindskydd i Sverige</h2>
+  <h3>Hur många vindskydd finns det?</h3>
+  <p>I OpenStreetMap finns {tal(VS.length)} vindskydd och väderskydd i Sverige som inte är märkta som privata, plus {tal(STUGOR.length)} raststugor, grillkåtor och obemannade stugor. Flest har {lanTopp ? lanRubrik(lanTopp.l) : "–"} med {lanTopp ? tal(lanTopp.s.n) : "–"}, och den kommun som har flest är {kommunTopp?.x.namn} med {kommunTopp?.n}. Det verkliga antalet är troligen högre, eftersom kartan bygger på frivilliga kartläggare.</p>
+  <h3>Får man sova i ett vindskydd?</h3>
+  <p>Naturvårdsverket skriver inget särskilt om fasta vindskydd. Det som beskrivs är tältning, där en eller två nätter på samma plats anges som en tumregel. I naturreservat och nationalparker kan föreskrifterna förbjuda övernattning. Läs mer i guiden <a href="/sova-i-vindskydd/">sova i vindskydd</a>.</p>
+  <h3>Får man elda vid vindskyddet?</h3>
+  <p>Det beror på var du är och om det råder eldningsförbud. Förbuden beslutas av kommunen eller länsstyrelsen och kan gälla även fasta eldstäder, beroende på beslutet, och i naturreservat kan eld vara förbjuden helt. {tal(RIKET.eld)} vindskydd har eldstad eller grill intill. Se <a href="/elda-vid-vindskydd/">elda vid vindskydd</a>.</p>
+  <h3>Kan man boka ett vindskydd?</h3>
+  <p>Kartdatan har ingen uppgift om bokning, och Naturvårdsverkets vägledning har ingen regel om vem som har företräde till ett vindskydd. I kartdatan är {tal(avgiftVs)} vindskydd märkta med avgift; där gäller förvaltarens villkor, som brukar stå på en skylt eller förvaltarens webbplats.</p>
+  <h3>Vilka vindskydd når man utan bil?</h3>
+  <p>{tal(RIKET.hall1000)} vindskydd har en buss- eller tåghållplats inom en kilometer fågelvägen, och {tal(tagNara)} ligger högst två kilometer från en tågstation. Kryssa i ”Hållplats inom 1 km” i kartan ovan, eller se tabellen över vindskydd nära tåg i guiden om att sova i vindskydd.</p>
 
   <h2>Vad räknas som vindskydd här?</h2>
   <p>Ett vindskydd är en enkel byggnad med tak och tre väggar, öppen åt ena hållet – ofta mot en eldstad. Hit räknar vi allt som är kartlagt som vindskydd eller väderskydd i OpenStreetMap och som inte är privat. Raststugor, grillkåtor och obemannade stugor har väggar runt om och visas separat. Platserna läggs in av frivilliga kartläggare, så det kan finnas vindskydd som saknas och enstaka som har rivits. Hur vi räknar står på <a href="/om/">sidan om vindskydden.se</a>.</p>

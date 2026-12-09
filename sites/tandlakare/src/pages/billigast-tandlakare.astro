@@ -5,6 +5,7 @@ import Prisskylt from "../components/Prisskylt.astro";
 import { SITE, CTA, UPPDATERAD } from "../site.js";
 import Klinikrader from "../components/Klinikrader.astro";
 import { klinikerI } from "../kliniker.js";
+import { regionPris, iReg, privataPriser } from "../regioner.js";
 import { kr, RIKS, RANG_INDEX, RANG, KOMMUNATGARDER, KOMMUNPRIS, KP_PERIOD, KALLA_KP, LAN, slug, lanFor, indexText, ref, kommunHref } from "../priser.js";
 
 const n = RANG_INDEX.length;
@@ -22,6 +23,12 @@ const stora = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Linköping", "Ör
   .map((namn) => KOMMUNPRIS[namn]).filter(Boolean).sort((a, c) => (a.index ?? 999) - (c.index ?? 999));
 const plats = (k) => RANG_INDEX.indexOf(k) + 1;
 const lanHref = (k) => lanFor(k.lan)?.href;
+// Folktandvårdens billigaste och dyraste regioner för de fyra kommunåtgärderna, och privata kliniker under referenspriset.
+const ftvBillig = KOMMUNATGARDER.map((a) => ({ ...a, s: regionPris([a.nr]) })).filter((a) => a.s);
+const privUnder = privataPriser(KOMMUNATGARDER.map((a) => a.nr)).filter((p) => p.pris < p.ref);
+// Habo och Håbo får samma slug: lägg till länet när två kommuner krockar, så att ankarna blir unika.
+const slugAntal = Object.values(KOMMUNPRIS).reduce((m, k) => m.set(slug(k.namn), (m.get(slug(k.namn)) ?? 0) + 1), new Map());
+const ankare = (k) => (slugAntal.get(slug(k.namn)) > 1 && /[åäöé]/i.test(k.namn) ? `${slug(k.namn)}-${slug(k.lan)}` : slug(k.namn));
 const ix = (v) => (v == null ? "–" : String(v).replace(".", ","));
 ---
 <Layout site={SITE} titel={`Billigaste tandläkaren – ${n} kommuner jämförda`} cta={CTA} uppdaterad={UPPDATERAD}
@@ -51,16 +58,32 @@ const ix = (v) => (v == null ? "–" : String(v).replace(".", ","));
   </table></div>
   <p class="kalla">Källa: TLV, medianpriser {KP_PERIOD}. Länets index = snitt av kommunernas index.</p>
 
+  <h2 id="folktandvarden">Billigast hos Folktandvården</h2>
+  <p>Kommunsiffrorna ovan är medianer av alla mottagningars priser. Folktandvården har i stället en prislista per region, och den gäller på alla dess allmäntandvårdskliniker där. För en undersökning är {ftvBillig[0].s.min.region.kort} billigast ({kr(ftvBillig[0].s.min.pris)}) och {ftvBillig[0].s.max.region.kort} dyrast ({kr(ftvBillig[0].s.max.pris)}); för en krona skiljer det {kr(ftvBillig.at(-1).s.max.pris - ftvBillig.at(-1).s.min.pris)} mellan {ftvBillig.at(-1).s.min.region.kort} och {ftvBillig.at(-1).s.max.region.kort}.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Behandling</th><th class="num">Referens­pris</th><th>Billigast</th><th>Näst billigast</th><th>Dyrast</th><th class="num">Regioner över referens­priset</th></tr></thead>
+    <tbody>{ftvBillig.map((a) => <tr><td><a href={a.guide}>{a.kort}</a> ({a.nr})</td><td class="num">{kr(a.s.refSumma)}</td><td>{a.s.min.region.kort} {kr(a.s.min.pris)}</td><td>{a.s.rader[1].region.kort} {kr(a.s.rader[1].pris)}</td><td>{a.s.max.region.kort} {kr(a.s.max.pris)}</td><td class="num">{a.s.overAntal} av {a.s.antal}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Folktandvårdens gällande prislistor för allmäntandvård, hämtade {ftvBillig[0].s.min.region.hamtad}; hela listorna per region finns på behandlingssidorna och länssidorna.</p>
+  {privUnder.length > 0 && <>
+    <h3>Privata kliniker under referenspriset</h3>
+    <div class="tabell"><table>
+      <thead><tr><th>Klinik</th><th>Kommun</th><th>Åtgärd</th><th class="num">Pris</th><th class="num">Referens­pris</th></tr></thead>
+      <tbody>{privUnder.map((p) => <tr><td>{p.k.egenSida ? <a href={`/klinik/${p.k.slug}/`}>{p.k.namn}</a> : p.k.namn}</td><td><a href={kommunHref({ namn: p.k.kommun, lan: p.k.lan })}>{p.k.kommun}</a></td><td>{p.nr}</td><td class="num">{kr(p.pris)}</td><td class="num">{kr(p.ref)}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: klinikernas egna prislistor, hämtade {privUnder[0].hamtad}; bara de kliniker vars prislista vi kunde läsa.</p>
+  </>}
+
   <h2 id="alla">Alla {n} kommuner efter prisindex</h2>
   <div class="tabell"><table>
     <thead><tr><th class="num">#</th><th>Kommun</th><th>Län</th>{KOMMUNATGARDER.map((a) => <th class="num">{a.kort}</th>)}<th class="num">Index</th></tr></thead>
-    <tbody>{RANG_INDEX.map((k, i) => <tr id={slug(k.namn)}><td class="num">{i + 1}</td><td><a href={kommunHref(k)}>{k.namn}</a></td><td>{k.lan}</td>{KOMMUNATGARDER.map(({ nr }) => <td class="num">{kr(k.atgarder[nr]?.median)}</td>)}<td class="num">{ix(k.index)}</td></tr>)}</tbody>
+    <tbody>{RANG_INDEX.map((k, i) => <tr id={ankare(k)}><td class="num">{i + 1}</td><td><a href={kommunHref(k)}>{k.namn}</a></td><td>{k.lan}</td>{KOMMUNATGARDER.map(({ nr }) => <td class="num">{kr(k.atgarder[nr]?.median)}</td>)}<td class="num">{ix(k.index)}</td></tr>)}</tbody>
   </table></div>
   {utanIndex.length > 0 && <>
     <h3>Kommuner utan index</h3>
     <div class="tabell"><table>
       <thead><tr><th>Kommun</th><th>Län</th>{KOMMUNATGARDER.map((a) => <th class="num">{a.kort}</th>)}</tr></thead>
-      <tbody>{utanIndex.map((k) => <tr id={slug(k.namn)}><td><a href={kommunHref(k)}>{k.namn}</a></td><td>{k.lan}</td>{KOMMUNATGARDER.map(({ nr }) => <td class="num">{kr(k.atgarder[nr]?.median)}</td>)}</tr>)}</tbody>
+      <tbody>{utanIndex.map((k) => <tr id={ankare(k)}><td><a href={kommunHref(k)}>{k.namn}</a></td><td>{k.lan}</td>{KOMMUNATGARDER.map(({ nr }) => <td class="num">{kr(k.atgarder[nr]?.median)}</td>)}</tr>)}</tbody>
     </table></div>
   </>}
   <p class="kalla">{KALLA_KP} Aktuellt pris för en viss klinik: tandpriskollen.se eller klinikens egen prislista.</p>

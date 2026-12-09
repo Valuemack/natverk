@@ -89,6 +89,9 @@ export const REGLER = ["A6", "S3", "S7", "ASKR", "NSKR", "TB74", "TB78", "TB78 i
 export const regelOrdning = (r) => { const i = REGLER.indexOf(r); return i < 0 ? 99 : i; };
 const OMBYGGD = { "TB78 i bef byggnad": "Ombyggnad i befintlig byggnad (TB78)", "SR ombyggnad": "Ombyggnad i befintlig byggnad (SR)" };
 export const regelText = (r) => (!r ? "Uppgift saknas" : REGEL_AR[r] ? `${r} (${REGEL_AR[r]})` : OMBYGGD[r] ?? r);
+/** Luftrenarens status enligt handboken SK 16 (FAG enda godkända typen för normalskyddsrum; sandfilter ska bytas;
+ * gas- och dimfilter godtas inte längre). LRA och "saknas" kommenteras inte (ej belagt, seo/fakta-kallor.md). */
+export const LUFT_STATUS = { FAG: "Godkänd typ (SK 16)", Sandfilter: "Ska bytas (SK 16)", "Gas- och dimfilter": "Godtas inte längre (SK 16)" };
 const regelGrupp = (r) => (!r ? null : /^(S3|S7|A6)$/.test(r) ? "aldst" : /^(ASKR|NSKR)$/.test(r) ? "mellan" : /^TB/.test(r) ? "tb" : /^SR/.test(r) ? "sr" : null);
 
 // ---------- Skyddsrum ----------
@@ -203,6 +206,59 @@ export const ORTER = KOMMUNER.flatMap((k) => k.orter.filter((o) => o.egenSida));
 export const ortHref = (o) => (o.egenSida ? `/${o.kommun.slug}/${o.slug}/` : o.kommun.egenSida ? `/${o.kommun.slug}/#${o.slug}` : kommunHref(o.kommun));
 export const KOMMUNSIDOR = KOMMUNER.filter((k) => k.egenSida);
 export const UTAN = KOMMUNER.filter((k) => k.antal === 0);
+
+// ---------- SCB:s tätorter 2025 och MCF:s skyddsrumstätorter (SR 15, bilaga A) ----------
+// data/tatorter.json byggs av scripts/04-tatorter.mjs: skyddsrummen innanför SCB:s (förenklade) tätortsgräns
+// och det närmaste skyddsrummet från tätortens mittpunkt.
+const TRAW = existsSync(resolve(process.cwd(), "data/tatorter.json")) ? las("data/tatorter.json") : { tatorter: [] };
+const SR15RAW = las("data/sr15-skyddsrumstatorter.json");
+export const SR15 = { url: SR15RAW.url, kalla: SR15RAW.kalla, orter: SR15RAW.orter };
+export const SCB_TATORT = { kalla: TRAW.kalla, url: TRAW.url, ar: (TRAW.referensdag ?? "2025").slice(0, 4) };
+const srMedNr = new Map(ALLA.map((s) => [s.nr, s]));
+const sr15Namn = new Set(SR15RAW.orter);
+// SCB slår ibland ihop tätorter ("Sundsvall och Timrå"); en tätort räknas som skyddsrumstätort om något av namnen finns i bilaga A.
+const delnamn = (n) => n.split(/, | och /);
+export const TATORTER = TRAW.tatorter.map((t) => {
+  const sr = t.sr.map((nr) => srMedNr.get(nr)).filter(Boolean);
+  const platser = summa(sr);
+  const kommuner = new Set(sr.map((s) => s.kommunkod));
+  const n = t.narmast && srMedNr.get(t.narmast.nr);
+  return {
+    kod: t.kod, namn: t.namn, kommunkod: t.kommunkod, bef: t.bef, lat: t.lat, lon: t.lon, skyddsrum: sr, antal: sr.length, platser,
+    tackning: t.bef ? platser / t.bef : 0, flerKommuner: kommuner.size > 1, narmast: n ? { s: n, km: t.narmast.km } : null,
+    sr15: delnamn(t.namn).filter((x) => sr15Namn.has(x)),
+  };
+});
+// Varje namn i bilaga A kopplas till en kommun: kommunnamnet, annars SCB-tätorten med flest invånare, annars handkopplat.
+export const SR15_KOMMUN = new Map(SR15RAW.orter.map((n) => {
+  const k = KOMMUNER.find((x) => x.namn === n);
+  const t = TATORTER.filter((x) => delnamn(x.namn).includes(n)).sort((a, b) => b.bef - a.bef)[0];
+  return [n, k?.kommunkod ?? SR15RAW.kommun[n] ?? t?.kommunkod ?? null];
+}));
+for (const k of KOMMUNER) {
+  k.sr15 = SR15RAW.orter.filter((n) => SR15_KOMMUN.get(n) === k.kommunkod);
+  // Kommunens egna tätorter plus tätorter i en grannkommun som har skyddsrum i den här kommunen (t.ex. Solna i Stockholms tätort).
+  k.tatorter = TATORTER.filter((t) => t.kommunkod === k.kommunkod || t.skyddsrum.some((s) => s.kommunkod === k.kommunkod))
+    .sort((a, b) => b.bef - a.bef);
+  k.iTatort = k.skyddsrum.length ? k.tatorter.reduce((a, t) => a + t.skyddsrum.filter((s) => s.kommunkod === k.kommunkod).length, 0) : 0;
+}
+for (const l of LAN) l.tatorter = TATORTER.filter((t) => KOMMUNER.find((k) => k.kommunkod === t.kommunkod)?.lan === l.namn).sort((a, b) => b.bef - a.bef);
+// Skyddsrum innanför SCB-gränsen för tätorter som finns i bilaga A (för Sundsvall och Timrå m.fl. hela den sammanslagna tätorten).
+{
+  const tat = new Set();
+  for (const n of SR15RAW.orter) { const t = TATORTER.filter((x) => delnamn(x.namn).includes(n)).sort((a, b) => b.bef - a.bef)[0]; if (t) tat.add(t); }
+  const sr = [...tat].flatMap((t) => t.skyddsrum);
+  SR15.tatorter = [...tat];
+  SR15.antal = sr.length; SR15.platser = summa(sr); SR15.bef = [...tat].reduce((a, t) => a + t.bef, 0);
+}
+export const I_TATORT = TATORTER.reduce((a, t) => a + t.antal, 0);
+/** Storleksklasser. 120 platser är det största som får byggas enligt SR 15 (5:21). */
+export const STORLEK = [
+  { namn: "Under 60 platser", f: (s) => s.platser < 60 },
+  { namn: "60–120 platser", f: (s) => s.platser >= 60 && s.platser <= 120 },
+  { namn: "121–499 platser", f: (s) => s.platser > 120 && s.platser < 500 },
+  { namn: "500 platser eller fler", f: (s) => s.platser >= 500 },
+];
 
 /** Närmaste skyddsrum från en punkt. */
 export function narmast(punkt, n = 5, filter = () => true) {

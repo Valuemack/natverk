@@ -94,7 +94,12 @@ export const OPFAKTA = {
       `Eviny har ${tal(o.antal)} registrerade stationer i Sverige, och ${o.dc.length} av dem är snabbladdare. Hela ${o.hpc.length} är registrerade för 150 kW eller mer, så Eviny är främst ett nät för snabbladdning längs vägarna.`,
       `Stationerna finns i ${o.lan.length} län, med flest i ${topLan(o)}.`,
     ],
-    pris: { rader: [], not: "Vi har inte hittat någon svensk prislista från Eviny att hänvisa till.", url: null },
+    pris: {
+      rader: [["Snabbladdning", "6,29"], ["Normalladdning", "4,59"]],
+      not: "Eviny anger priserna för sina laddstationer i Sverige på startsidan utan att skriva om moms ingår eller om det finns start- eller minutavgifter. Aktuellt pris för varje station står i appen Bilkraft, och laddar du med en biltillverkares app eller bricka gäller den tillverkarens priser.",
+      url: "https://eviny.se/",
+      utanMoms: true,
+    },
   },
   Virta: {
     intro: (o) => [
@@ -108,7 +113,11 @@ export const OPFAKTA = {
       `Aimo Park är ett parkeringsbolag, och dess ${tal(o.antal)} registrerade laddstationer ligger i parkeringshus och på parkeringsplatser. ${o.dc.length} är snabbladdare; resten är Typ 2-laddare där bilen står parkerad en längre stund.`,
       `Vid ${o.stationer.filter((e) => e.extra.parkeringsavgift).length} av stationerna är parkeringsavgift angiven i OpenStreetMap, så räkna med att betala både för parkeringen och för elen.`,
     ],
-    pris: { rader: [], not: "Vi har inte hittat någon prislista för laddningen hos Aimo Park att hänvisa till.", url: null },
+    pris: {
+      rader: [],
+      not: "Aimo Park publicerar ingen prislista för laddningen. Bolagets laddsajt Aimo Charge beskriver i en nyhet från 2026-09-17 tidsstyrda priser per kWh som kan anpassas för varje anläggning, så priset kan skilja mellan två parkeringar. Kontrollera priset i appen eller vid laddaren.",
+      url: "https://www.aimocharge.se/om-aimocharge/nyheter/flexibla-kwh-tariffer/",
+    },
   },
   "Circle K": {
     intro: (o) => [

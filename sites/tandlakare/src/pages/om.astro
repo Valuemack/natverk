@@ -1,8 +1,13 @@
 ---
 import Layout from "@natverk/core/Layout.astro";
 import { SITE, CTA, UPPDATERAD, PUBLICERAD } from "../site.js";
-import { KOMMUNER_MED_PRIS, KP_PERIOD, REF_NASTA, allaRef } from "../priser.js";
-import { KLINIK_STAT, KLINIK_BYGGD, FTV_LAN } from "../kliniker.js";
+import { KOMMUNER_MED_PRIS, KP_PERIOD, REF_NASTA, allaRef, tal } from "../priser.js";
+import { KLINIK_STAT, KLINIK_BYGGD, FTV_LAN, KLINIKER, ftvAllman } from "../kliniker.js";
+import { REGIONER, UTAN_LISTA } from "../regioner.js";
+const specialist = KLINIKER.filter((k) => k.ftv && !ftvAllman(k)).length;
+const medPris = KLINIKER.filter((k) => k.priser && k.prisTyp !== "ftv").length;
+const prisrader = KLINIKER.filter((k) => k.priser && k.prisTyp !== "ftv").reduce((s, k) => s + Object.keys(k.priser).length, 0);
+const ftvRader = REGIONER.reduce((s, r) => s + Object.keys(r.priser).length, 0);
 const ftvLan = Object.values(FTV_LAN).filter((x) => x.priser && Object.keys(x.priser).length).length;
 ---
 <Layout site={SITE} titel={`Om ${SITE.visningsnamn} – källor och metod`} cta={CTA} uppdaterad={UPPDATERAD}
@@ -25,6 +30,24 @@ const ftvLan = Object.values(FTV_LAN).filter((x) => x.priser && Object.keys(x.pr
   <p>Klinikregistret omfattar {KLINIK_STAT.totalt} tandvårdsmottagningar. Namn, adress, telefon och öppettider kommer från 1177 Vårdguidens Hitta vård ({KLINIK_STAT.kalla["1177"]} kliniker), som bygger på HSA-katalogen, och från OpenStreetMap ({KLINIK_STAT.kalla.osm} kliniker), som har kompletterat med mottagningar som saknas i 1177 och med webbadress eller telefon där 1177 saknar dem. Uppgifterna sammanställdes {KLINIK_BYGGD}.</p>
   <p>Priserna per klinik hämtar vi från klinikernas egna webbplatser, där många publicerar sin prislista. Vi läser bara sidor som är öppna för alla, följer webbplatsens robots.txt och hämtar en sida i taget. Ett pris tas med när det står på samma rad som åtgärdens kod eller ett entydigt namn. Från-priser, prisspann, kampanjpriser och priser som skiljer sig mellan en kedjas olika zoner tar vi inte med, och webbplatser som i sin robots.txt spärrar automatiska läsare av vårt slag hoppar vi över. {KLINIK_STAT.egnaPriser} privata kliniker har en egen prislista som vi kunde läsa och {KLINIK_STAT.kedjepriser} visar kedjans gemensamma prislista. Kliniker med en egen prislista med minst fyra åtgärder får en egen sida ({KLINIK_STAT.egenSida} stycken); övriga visas som rader under sin kommun på länssidan.</p>
   <p>Folktandvårdens priser gäller för alla mottagningar i samma region, och kommer från respektive regions publicerade prislista ({ftvLan} regioner). Varje pris på sajten visas med länk till källan och datum när den hämtades. Om två källor säger olika gäller klinikens egen webbplats. Har en klinik ändrat sina priser eller öppettider, eller vill den bli rättad, mejla oss.</p>
+
+  <h2 id="data">Datamängderna</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Data</th><th>Källa</th><th class="num">Omfattning</th><th>Datum</th><th>Villkor</th></tr></thead>
+    <tbody>
+      <tr><td>Referenspriser</td><td>TLV, HSLF-FS 2025:68 och 2026:22</td><td class="num">{allaRef().length} åtgärder</td><td>1 januari 2026 och {REF_NASTA}</td><td>Föreskrift (9 § upphovsrättslagen)</td></tr>
+      <tr><td>Priser per kommun</td><td>TLV, Tandpriskollen</td><td class="num">{KOMMUNER_MED_PRIS} kommuner, 4 åtgärder</td><td>{KP_PERIOD}</td><td>Allmän handling, återges med källa</td></tr>
+      <tr><td>Folktandvårdens prislistor</td><td>Regionernas webbplatser</td><td class="num">{REGIONER.length} regioner, {ftvRader} priser</td><td>Hämtade {REGIONER[0].hamtad}</td><td>Fakta med källa och länk</td></tr>
+      <tr><td>Privata klinikers priser</td><td>Klinikernas webbplatser</td><td class="num">{medPris} kliniker, {prisrader} priser</td><td>Hämtade {KLINIK_BYGGD}</td><td>Fakta med källa och länk</td></tr>
+      <tr><td>Mottagningar</td><td>1177 Hitta vård, OpenStreetMap</td><td class="num">{tal(KLINIK_STAT.totalt)} mottagningar</td><td>Sammanställt {KLINIK_BYGGD}</td><td>1177: citat med källa; OSM: ODbL</td></tr>
+      <tr><td>Regler för tandvårdsstödet</td><td>Försäkringskassan, regeringen</td><td class="num">–</td><td>Regler 2026</td><td>Återges med egna ord</td></tr>
+    </tbody>
+  </table></div>
+  <p class="kalla">Källor: se länkarna vid varje tabell på sajten; {UTAN_LISTA.join(", ")} publicerar ingen prislista för Folktandvården som vi har hittat.</p>
+
+  <h2 id="granskning">Så granskas uppgifterna</h2>
+  <p>Varje automatiskt inläst pris kontrolleras med stickprov mot källan innan det publiceras. Vid den första kontrollen stämde 12 av 18 stickprov, och tolkningsreglerna skärptes tills alla sex felen var borta: ett pris tas bara med när åtgärdens kod står först på raden eller benämningen är entydig, och belopp under halva eller över 2,2 gånger referenspriset tas inte med. Två senare kontroller av 30 och 20 nya poster hittade fel av andra slag – gamla frågor och svar, belopp inom parentes och från-priser – och reglerna skärptes igen. Inget av de sammanlagt 17 påvisade felen finns kvar.</p>
+  <p>Folktandvårdens regionala prislistor gäller allmäntandvård. Vid granskningen i december 2026 upptäckte vi att {specialist} specialist-, sjukhus- och jourmottagningar hade fått allmäntandvårdens pris; de visas nu utan prisuppgift, eftersom specialisttandvården har egna priser. Västmanlands senaste publicerade lista gäller från 1 november 2025, och från Kalmar län har vi bara de vanligaste åtgärderna. Hittar du ett fel som vi har missat vill vi gärna veta det.</p>
 
   <h2 id="begransningar">Det här kan sajten inte svara på</h2>
   <p>Kommunpriserna är från {KP_PERIOD} och mottagningarna har sannolikt ändrat sina priser sedan dess. Klinikernas egna priser är hämtade vid det datum som står vid varje pris, och en klinik kan ha ändrat sin prislista efter det. Beräkningarna är uppskattningar: den slutliga ersättningen räknar kliniken ut tillsammans med Försäkringskassan, och om en behandling ingår i den särskilda tandvårdsersättningen bedömer tandläkaren.</p>

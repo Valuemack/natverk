@@ -4,10 +4,13 @@ import Layout from "@natverk/core/Layout.astro";
 import Stil from "../../components/Stil.astro";
 import Siffror from "../../components/Siffror.astro";
 import Operatorer from "../../components/Operatorer.astro";
-import { OPFAKTA } from "../../operatorfakta.js";
-import { SITE, UPPDATERAD, KALLA, ST, OPERATORER, OP_MED_SIDA, tal, procent } from "../../site.js";
+import { OPFAKTA, PRIS_LAST } from "../../operatorfakta.js";
+import { SITE, UPPDATERAD, KALLA, ST, KAT, OPERATORER, OP_MED_SIDA, tal, procent, rakna } from "../../site.js";
 const medOp = ST.filter((e) => e.kedja).length;
 const topp5 = OPERATORER.slice(0, 5).reduce((s, o) => s + o.antal, 0);
+const dcTopp = [...OPERATORER].sort((a, b) => b.dc.length - a.dc.length).slice(0, 15);
+const prisSpann = (namn) => { const v = (OPFAKTA[namn]?.pris?.rader ?? []).filter(([a]) => !/^Roaming/.test(a)).flatMap(([, p]) => [...p.matchAll(/\d+,\d+/g)].map((m) => +m[0].replace(",", "."))); return v.length ? (Math.min(...v) === Math.max(...v) ? tal(v[0], 2) : `${tal(Math.min(...v), 2)}–${tal(Math.max(...v), 2)}`) : "–"; };
+const lanOp = KAT.lan.map((l) => ({ l, a: rakna(l.enheter.filter((e) => e.kedja), (e) => e.kedja)[0], b: rakna(l.dc.filter((e) => e.kedja), (e) => e.kedja)[0], n: new Set(l.enheter.map((e) => e.kedja).filter(Boolean)).size })).sort((a, b) => a.l.namn.localeCompare(b.l.namn, "sv"));
 const snabbast = [...OPERATORER].filter((o) => o.antal >= 20).sort((a, b) => b.hpc.length / b.antal - a.hpc.length / a.antal).slice(0, 5);
 ---
 <Layout site={SITE} titel={`Laddoperatörer i Sverige – ${OPERATORER.length} operatörer jämförda`}
@@ -25,6 +28,19 @@ const snabbast = [...OPERATORER].filter((o) => o.antal >= 20).sort((a, b) => b.h
   <h2 id="storsta">De största operatörerna</h2>
   <div class="ls-kort">{OP_MED_SIDA.map((o) => <a href={o.href}><div><strong>{o.namn}</strong></div><div><small>{o.antal} stationer · {o.dc.length} snabbladdare{OPFAKTA[o.namn]?.pris?.rader.length ? " · pris" : ""}</small></div></a>)}</div>
   <p>Operatörer som nästan bara har snabbladdare med 150 kW eller mer är {snabbast.map((o) => `${o.namn} (${procent(o.hpc.length, o.antal)} %)`).join(", ")}. Hos de stora nätverken för normalladdning, som Mer och ICA, är de flesta stationerna Typ 2-laddare på 11–22 kW.</p>
+  <h2 id="snabb">Operatörer med flest snabbladdare</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Operatör</th><th class="num">Snabbladdare</th><th class="num">150 kW+</th><th class="num">Högsta kW</th><th class="num">Län</th><th class="num">Uttag per station</th><th class="num">Pris kr/kWh</th></tr></thead>
+    <tbody>{dcTopp.map((o) => <tr><td>{o.href ? <a href={o.href}>{o.namn}</a> : o.namn}</td><td class="num">{o.dc.length}</td><td class="num">{o.hpc.length}</td><td class="num">{o.maxKw ?? "–"}</td><td class="num">{o.lan.length}</td><td class="num">{o.uttag ? tal(o.uttag / o.antal, 1) : "–"}</td><td class="num">{prisSpann(o.namn)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA} Pris: lägsta och högsta pris per kWh för laddning i operatörens eget nät enligt dess prislista, läst {PRIS_LAST}, se <a href="/laddkostnad/">laddkostnad</a>. – betyder att operatören inte publicerar ett pris som vi har kunnat läsa.</p>
+
+  <h2 id="lan">Största operatören i varje län</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Län</th><th>Flest stationer</th><th>Flest snabbladdare</th><th class="num">Operatörer i länet</th></tr></thead>
+    <tbody>{lanOp.map((r) => <tr><td><a href={r.l.href}>{r.l.namn}</a></td><td>{r.a ? `${r.a[0]} (${r.a[1]})` : "–"}</td><td>{r.b ? `${r.b[0]} (${r.b[1]})` : "–"}</td><td class="num">{r.n}</td></tr>)}</tbody>
+  </table></div>
+
   <h2 id="alla">Alla operatörer</h2>
   <Operatorer enheter={ST} max={80} />
   <p class="kalla">{KALLA}</p>

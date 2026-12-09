@@ -7,6 +7,7 @@ import { SITE, CTA, UPPDATERAD } from "../site.js";
 import { kr, ref, REF_NASTA } from "../priser.js";
 import { STOD, steKod } from "../stod.js";
 import { betala, kortNamn } from "../rakna.js";
+import { REGIONER, iReg } from "../regioner.js";
 
 // Vanliga behandlingar: vad en 67-åring betalar med särskild ersättning jämfört med en 66-åring (bara högkostnadsskydd).
 const lista = [
@@ -24,6 +25,15 @@ const paket = [
   { namn: "Hel protes i båda käkarna", koder: ["828", "827"] },
   { namn: "Implantat med krona, tand 1–5", koder: ["420", "421", "858", "850"] },
 ].map((p) => ({ ...p, pris: p.koder.reduce((s, nr) => s + ref(nr).allman, 0), med: betala({ koder: p.koder, alder: 70, ste: "alla", bidrag: 0 }), utan: betala({ koder: p.koder, alder: 66, ste: "ingen", bidrag: 0 }) }));
+// Folktandvården per region för en 70-åring: undersökning och tandsten (vanligt stöd) mot fyllning (särskild ersättning, tak = referenspris).
+const ste705 = Math.round(Math.min(ref("705").allman, ref("705").allman) * 0.1);
+const reg67 = REGIONER.filter((r) => r.priser["101"] && r.priser["705"]).map((r) => ({
+  r, u: r.priser["101"], t: r.priser["207"] ?? null, f: r.priser["705"],
+  besok: r.priser["207"] ? betala({ koder: ["101", "207"], alder: 70, pris: { "101": r.priser["101"], "207": r.priser["207"] } }) : null,
+})).sort((a, b) => (a.besok ?? 1e9) - (b.besok ?? 1e9) || a.u - b.u);
+const medBada = reg67.filter((x) => x.besok != null);
+const rMin = medBada[0], rMax = medBada.at(-1);
+const fMin = Math.min(...reg67.map((x) => x.f)), fMax = Math.max(...reg67.map((x) => x.f));
 const titel = "Tandvård 67 år och äldre 2026 – du betalar 10 procent";
 ---
 <Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
@@ -65,6 +75,14 @@ const titel = "Tandvård 67 år och äldre 2026 – du betalar 10 procent";
 
   <h2 id="tak">Kliniken får inte ta mer än referenspriset</h2>
   <p>I det vanliga tandvårdsstödet får kliniken sätta vilket pris den vill, och det som ligger över referenspriset betalar patienten. Inom den särskilda tandvårdsersättningen är referenspriset i stället ett tak för de åtgärder som ingår. Tar kliniken lägre pris betalar du 10 procent av det lägre priset. För dig som fyller 67 eller mer spelar det därför mindre roll vilken klinik du väljer när det gäller själva behandlingen – men undersökningar och förebyggande vård kan fortfarande kosta olika mycket.</p>
+
+  <h2 id="regioner">Hos Folktandvården: vad som skiljer mellan regionerna</h2>
+  <p>För undersökning och tandstensborttagning, som inte ingår i den särskilda ersättningen, betalar du regionens pris. Ett besök med båda kostar en 70-åring {kr(rMin.besok)} {iReg(rMin.r.kort)} och {kr(rMax.besok)} {iReg(rMax.r.kort)}, efter 600 kr i allmänt tandvårdsbidrag. För en fyllning på två ytor (705) tar Folktandvården mellan {kr(fMin)} och {kr(fMax)}, men inom den särskilda ersättningen betalar du {kr(ste705)} i alla regioner, eftersom kliniken då högst får ta referenspriset.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Region</th><th class="num">Under­sökning 101</th><th class="num">Tandsten 207</th><th class="num">Du betalar för besöket*</th><th class="num">Fyllning 705, pris</th><th class="num">Fyllning, 67+ betalar</th></tr></thead>
+    <tbody>{reg67.map((x) => <tr><td>{x.r.href ? <a href={x.r.href}>{x.r.kort}</a> : x.r.kort}</td><td class="num">{kr(x.u)}</td><td class="num">{kr(x.t)}</td><td class="num"><strong>{x.besok != null ? kr(x.besok) : "–"}</strong></td><td class="num">{kr(x.f)}</td><td class="num">{kr(ste705)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Folktandvårdens gällande prislistor för allmäntandvård ({reg67.length} regioner, se <a href="/priser/undersokning/#regioner">undersökningssidan</a> för länkar). *Egen beräkning: undersökning och tandsten som periodens första behandling, efter 600 kr i allmänt tandvårdsbidrag.</p>
 
   <h2 id="vem">Vem räknas som 67?</h2>
   <p>Det är åldern du fyller under det år behandlingen slutförs som avgör. Fyller du 67 i december 2026 gäller den särskilda ersättningen för behandlingar som slutförs under hela 2026. Det allmänna tandvårdsbidraget är 600 kronor per år från det år du fyller 67. Under 2026 får även den som fyller 66 år 600 kronor, men den särskilda tandvårdsersättningen gäller inte för 66-åringar.</p>

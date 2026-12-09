@@ -4,10 +4,11 @@ import Sida from "../komponenter/Sida.astro";
 import Verktyg from "../komponenter/Verktyg.astro";
 import Karta from "../komponenter/Karta.astro";
 import Djup from "../komponenter/Djup.astro";
-import { SAJTNAMN, absolut } from "../konfig.js";
+import { SAJTNAMN, absolut, KONTAKT_HREF } from "../konfig.js";
+const KONTAKT_EPOST_PUNY = KONTAKT_HREF.replace(/^mailto:/, "");
 import {
   UPPDATERAD, AKTUELLA, MED_SNO, LAN, PLATSER, MED_STAT, platsHref, normalNu, avvikelse, median, datumText, datumKort, cm, tal, st, lista,
-  halvText, HALV_NU, JULTID, JULAR, P0, P1, KALLA_SMHI, sasongsdagText,
+  halvText, HALV_NU, JULTID, JULAR, P0, P1, KALLA_SMHI, sasongsdagText, sasongText,
 } from "../site.js";
 
 const datum = datumText(UPPDATERAD);
@@ -28,7 +29,20 @@ const perLan = LAN.map((l) => {
 }).filter((x) => x.antal);
 // Samma urval som sidan Vit jul: stationer med minst femton julaftnar i serien.
 const forraJul = MED_STAT.filter((s) => s.stat.vitJul?.ar >= 15).map((s) => s.stat.sasonger?.find((v) => v.s === JULAR - 1)).filter((v) => v?.julCm != null);
+// Sverige vinter för vinter: stationer med minst femton fullständigt mätta vintrar, så att urvalet är stabilt.
+const langa = MED_STAT.filter((s) => s.stat.antalSasonger >= 15);
+const sverigeVintrar0 = [...new Set(langa.flatMap((s) => s.stat.sasonger.map((v) => v.s)))].sort((a, b) => b - a).map((a) => {
+  const v = langa.map((s) => ({ s, v: s.stat.sasonger.find((x) => x.s === a) })).filter((x) => x.v);
+  const jul = v.filter((x) => x.v.julCm != null);
+  const max = [...v].sort((x, y) => y.v.maxCm - x.v.maxCm)[0];
+  const syd = v.filter((x) => x.s.lat < 59);
+  return { a, n: v.length, dagar: Math.round(median(v.map((x) => x.v.snodagar))), syd: syd.length >= 10 ? Math.round(median(syd.map((x) => x.v.snodagar))) : null, vit: jul.length ? Math.round((jul.filter((x) => x.v.julCm >= 1).length / jul.length) * 100) : null, max };
+});
+// Bara vintrar där nästan alla stationerna i urvalet är mätta, så att siffrorna går att jämföra mellan åren.
+const sverigeMax = Math.max(0, ...sverigeVintrar0.map((x) => x.n));
+const sverigeVintrar = sverigeVintrar0.filter((x) => x.n >= 0.9 * sverigeMax);
 const platserLan = LAN.map((l) => ({ l, p: PLATSER.filter((p) => p.lan === l.namn) })).filter((x) => x.p.length);
+const orgLd = { "@context": "https://schema.org", "@type": "Organization", name: SAJTNAMN, url: absolut("/"), email: KONTAKT_EPOST_PUNY, description: "Oberoende sammanställning av SMHI:s öppna snödjupsmätningar." };
 const websiteLd = { "@context": "https://schema.org", "@type": "WebSite", name: SAJTNAMN, url: absolut("/"), inLanguage: "sv-SE" };
 const datasetLd = {
   "@context": "https://schema.org", "@type": "Dataset", name: `Snödjup i Sverige ${UPPDATERAD}`,
@@ -39,7 +53,7 @@ const datasetLd = {
 ---
 <Sida titel={`Snödjup idag ${datumKort(UPPDATERAD)} – snö vid ${MED_SNO.length} av ${AKTUELLA.length} stationer`}
   beskrivning={`Snödjupet i Sverige ${datumText(UPPDATERAD, true)}: snö vid ${MED_SNO.length} av ${AKTUELLA.length} SMHI-stationer, mest vid ${topp.namn} (${cm(topp.senaste.cm)}). Se snön nära dig, normalt läge och vit jul.`.slice(0, 158)}
-  jsonld={[websiteLd, datasetLd]}>
+  jsonld={[websiteLd, orgLd, datasetLd]}>
   <h1>Snödjup idag</h1>
   <p class="sd-ingress">Mätningen klockan 06 den <strong>{datum}</strong> visade snö vid <strong>{tal(MED_SNO.length)}</strong> av de <strong>{tal(AKTUELLA.length)}</strong> SMHI-stationer som rapporterade ({andel} procent). Mest snö hade <strong>{topp.namn}</strong> i {topp.kommun} med <strong>{cm(topp.senaste.cm)}</strong>, och längst söderut låg snön vid {sydligast.namn} i {sydligast.lan} ({cm(sydligast.senaste.cm)}).</p>
 
@@ -83,6 +97,19 @@ const datasetLd = {
     ))}</tbody>
   </table></div>
   <p class="sd-kalla">Källa: {KALLA_SMHI}; mot normalt = median över länets stationer av skillnaden mot mediandjupet {halvText(HALV_NU)} {P0}–{P1}.</p>
+
+  {sverigeVintrar.length >= 10 && (
+    <>
+      <h2 id="vintrar">Sverige vinter för vinter</h2>
+      <div class="sd-tabell"><table>
+        <thead><tr><th>Vinter</th><th class="n">Stationer</th><th class="n">Snödagar, median</th><th class="n">Söder om 59°</th><th class="n">Vit jul</th><th>Mest snö</th></tr></thead>
+        <tbody>{sverigeVintrar.map((x) => { const h = platsHref(x.max.s); return (
+          <tr><td>{sasongText(x.a)}</td><td class="n">{x.n}</td><td class="n">{x.dagar}</td><td class="n">{x.syd ?? "–"}</td><td class="n">{x.vit == null ? "–" : `${x.vit} %`}</td><td>{cm(x.max.v.maxCm)}, {h ? <a href={h}>{x.max.s.namn}</a> : x.max.s.namn} ({datumKort(x.max.v.maxDatum)})</td></tr>
+        ); })}</tbody>
+      </table></div>
+      <p class="sd-kalla">Källa: {KALLA_SMHI}, kvalitetskontrollerat arkiv; stationer med minst 15 fullständigt mätta vintrar, bara vintrar där minst 90 procent av dem är fullständigt mätta; vit jul = andel stationer med minst 1 cm kl 06 på julafton.</p>
+    </>
+  )}
 
   <h2>Orter med egen sida</h2>
   <p>Varje ort har en egen mätstation inom 20 km och en sida med dagens snö, vintern hittills, alla fullständigt mätta vintrar sedan {P0}, vit jul och rekord.</p>

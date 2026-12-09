@@ -1,7 +1,7 @@
 ---
 // Guide: sova/övernatta i vindskydd. Regler med källa (Naturvårdsverket), resten är vår egen statistik.
 import Sida from "../components/Sida.astro";
-import { VS, STUGOR, LAN, RESERVAT, RIKET, statistik, iLan, iOmrade, lanRubrik, lanUrl, harLansida, tal, pct, mText, KALLA_OSM, omradeSidaAv, hrefFor, medEld } from "../site.js";
+import { VS, STUGOR, typNamn, versal, notering, LAN, RESERVAT, RIKET, statistik, iLan, iOmrade, lanRubrik, lanUrl, harLansida, tal, pct, mText, KALLA_OSM, omradeSidaAv, hrefFor, medEld } from "../site.js";
 const NV = "https://www.naturvardsverket.se/amnesomraden/allemansratten/";
 const NV_TALT = "https://www.naturvardsverket.se/amnesomraden/allemansratten/sa-gor-vi-allemansratt/taltning";
 const NV_FAQ = "https://www.naturvardsverket.se/vagledning-och-stod/allemansratten/fragor-och-svar";
@@ -15,6 +15,13 @@ const forvaltare = VS.filter((o) => o.operator).length;
 const lanRader = [...LAN].sort((a, b) => a.namn.localeCompare(b.namn, "sv")).map((l) => ({ l, s: statistik(iLan(l)) })).filter((x) => x.s.n > 0);
 const np = RESERVAT.filter((r) => r.typ === "nationalpark").map((r) => ({ r, vs: iOmrade(r, "vindskydd").length, st: iOmrade(r, "stuga").length })).filter((x) => x.vs + x.st > 0).sort((a, b) => b.vs - a.vs || b.st - a.st);
 const tag = VS.filter((o) => o.hallplats?.slag === "tåg" && o.hallplats.m <= 2000 && !/rastplats/i.test(o.hallplats.namn ?? "")).sort((a, b) => a.hallplats.m - b.hallplats.m);
+// Platser med angivet antal sovplatser (vindskydd och stugor), flest först.
+// Fjällstugor/fjällstationer (ofta bemannade och bokningsbara) räknas inte hit.
+const sovRader = [...VS, ...STUGOR].filter((o) => o.sovplatser && o.undertyp !== "alpine_hut").sort((a, b) => b.sovplatser - a.sovplatser || a.namn.localeCompare(b.namn, "sv"));
+const sovStora = sovRader.filter((o) => o.typ === "vindskydd" && o.sovplatser >= 8).length;
+// Noteringar som uttryckligen säger att det inte går att sova i skyddet.
+const ejSova = VS.filter((o) => /(inte|ej|inget)\s+(\w+\s+){0,3}(sova|övernatt)|går ej att övernatta|not possible to sleep/i.test(o.beskrivning ?? ""));
+const toa = VS.filter((o) => o.toalett).length;
 const titel = "Sova i vindskydd – vad gäller enligt allemansrätten?";
 const besk = "Får man sova i vindskydd? Så säger Naturvårdsverket om övernattning, tält, hund och naturreservat – plus statistik över Sveriges vindskydd och tips inför natten.";
 ---
@@ -68,6 +75,14 @@ const besk = "Får man sova i vindskydd? Så säger Naturvårdsverket om överna
     <tbody>{lanRader.map(({ l, s }) => <tr><td>{harLansida(l) ? <a href={lanUrl(l)}>{lanRubrik(l)}</a> : lanRubrik(l)}</td><td class="tal">{s.n}</td><td class="tal">{s.reservat}</td><td class="tal">{s.vatten}</td><td class="tal">{s.hall1000}</td></tr>)}</tbody>
   </table></div>
   <p class="kalla">{KALLA_OSM}</p>
+
+  <h2 id="sovplatser">Vindskydd och stugor med angivna sovplatser</h2>
+  <p>Hur många som får plats står bara för {tal(sovRader.length)} vindskydd och raststugor i kartdatan. Fjällstugor och fjällstationer, som ofta är bemannade och bokas, är inte med i tabellen. Bland vindskydden har {tal(sovStora)} plats för åtta eller fler, vilket är bra att veta för en grupp eller skolklass. Toalett är angiven vid {tal(toa)} vindskydd ({pct(toa, VS.length)} procent). Kartläggarnas noteringar säger uttryckligen att det inte går att sova vid {tal(ejSova.length)} vindskydd – ofta sittskydd med bord och bänkar – så läs noteringen på platsens kort innan du planerar natten.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Plats</th><th>Typ</th><th>Kommun</th><th class="tal">Sovplatser</th><th>Eld</th></tr></thead>
+    <tbody>{sovRader.slice(0, 40).map((o) => <tr><td>{hrefFor(o) ? <a href={hrefFor(o)}>{o.namn}</a> : o.namn}</td><td>{versal(typNamn(o))}</td><td>{o.kommun}</td><td class="tal">{o.sovplatser}</td><td>{medEld(o) ? "ja" : "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA_OSM} Visar {Math.min(40, sovRader.length)} av {sovRader.length} platser med angivna sovplatser.</p>
 
   <h2 id="tag">Vindskydd nära en tågstation</h2>
   <p>Den som vill sova ute utan bil kan utgå från en järnvägsstation. I kartdatan ligger {tag.length} vindskydd högst två kilometer fågelvägen från en station eller hållplats för tåg. Här är de {Math.min(tag.length, 30)} som ligger närmast. Kontrollera tidtabellen hos trafikbolaget, eftersom alla stationer inte trafikeras varje dag.</p>

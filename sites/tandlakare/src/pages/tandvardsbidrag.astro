@@ -6,6 +6,7 @@ import { SITE, CTA, UPPDATERAD } from "../site.js";
 import { kr, ref } from "../priser.js";
 import { STOD, atbBelopp } from "../stod.js";
 import { betala } from "../rakna.js";
+import { REGIONER, UTAN_LISTA, iReg } from "../regioner.js";
 
 const grupper = [
   { namn: "Fyller 19 år eller yngre", alder: 19, not: "Avgiftsfri tandvård i regionen" },
@@ -19,6 +20,9 @@ const u = ref("101").allman, h = ref("111").allman;
 const ettBidrag = betala({ koder: ["101"], alder: 40, bidrag: 300 }), tvaBidrag = betala({ koder: ["101"], alder: 40, bidrag: 600 });
 // Bidraget före högkostnadsskyddet: krona med och utan bidrag.
 const kMed = betala({ koder: ["800"], alder: 40, bidrag: 300 }), kUtan = betala({ koder: ["800"], alder: 40, bidrag: 0 });
+// Hur stor del av Folktandvårdens undersökning som bidraget täcker i varje region.
+const tackning = REGIONER.filter((r) => r.priser["101"]).map((r) => ({ r, u: r.priser["101"], h: r.priser["111"] ?? null, a300: Math.round((300 / r.priser["101"]) * 100), a600: Math.round((600 / r.priser["101"]) * 100) })).sort((a, b) => a.u - b.u);
+const tMin = tackning[0], tMax = tackning.at(-1);
 const titel = "Tandvårdsbidrag 2026 – belopp, spara och särskilt bidrag";
 ---
 <Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
@@ -48,6 +52,14 @@ const titel = "Tandvårdsbidrag 2026 – belopp, spara och särskilt bidrag";
   <h2 id="spara">Spara bidraget till nästa år</h2>
   <p>Ett bidrag som inte används kan sparas ett år. Då kan du använda två bidrag vid samma besök året efter. Längre än så går det inte att spara: ett sparat bidrag som inte heller används året därpå försvinner.</p>
   <p>Det passar den som går på undersökning vartannat år. En basundersökning hos tandläkare har referenspriset {kr(u)} under 2026; med ett bidrag på 300 kr betalar en 40-åring {kr(ettBidrag)}, med två bidrag {kr(tvaBidrag)}. Hos tandhygienist, där referenspriset är {kr(h)}, blir det {kr(h - 600)} med två bidrag.</p>
+
+  <h2 id="regioner">Så långt räcker bidraget hos Folktandvården</h2>
+  <p>Folktandvårdens pris för en basundersökning hos tandläkare (101) skiljer {kr(tMax.u - tMin.u)} mellan regionerna, så bidraget räcker olika långt. Med 300 kr i bidrag betalar en 40-åring {kr(tMin.u - 300)} {iReg(tMin.r.kort)} men {kr(tMax.u - 300)} {iReg(tMax.r.kort)}. Den som fyller 67 eller mer, och har 600 kr, får {tMin.a600} procent av undersökningen betald {iReg(tMin.r.kort)} och {tMax.a600} procent {iReg(tMax.r.kort)}.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Region</th><th class="num">Under­sökning 101</th><th class="num">Du betalar med 300 kr</th><th class="num">Med 600 kr</th><th class="num">Bidraget täcker (300 / 600 kr)</th><th class="num">Tand­hygienist 111</th></tr></thead>
+    <tbody>{tackning.map((t) => <tr><td>{t.r.href ? <a href={t.r.href}>{t.r.kort}</a> : t.r.kort}</td><td class="num">{kr(t.u)}</td><td class="num">{kr(t.u - 300)}</td><td class="num">{kr(t.u - 600)}</td><td class="num">{t.a300} % / {t.a600} %</td><td class="num">{kr(t.h)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Folktandvårdens gällande prislistor för allmäntandvård ({tackning.length} regioner, hämtade {REGIONER[0].hamtad}; länk till varje lista på <a href="/priser/undersokning/#regioner">undersökningssidan</a>){UTAN_LISTA.length ? `; ${UTAN_LISTA.join(", ")} publicerar ingen prislista` : ""}. Undersökningen ensam ligger under {kr(STOD.karens)} och ger ingen ersättning från högkostnadsskyddet.</p>
 
   <h2 id="sarskilt">Särskilt tandvårdsbidrag (STB)</h2>
   <p>Det särskilda tandvårdsbidraget är {kr(STOD.stbBelopp)} per halvår och betalas ut från det år du fyller 20. Det är till för personer med vissa sjukdomar eller funktionsnedsättningar som ökar risken för problem i munnen, och kan användas till undersökning och förebyggande vård, men enligt TLV:s föreskrift också till behandling av tandlossning (340–343) och till vissa sjukdomsbehandlande åtgärder (311–314). Bidraget kommer den 1 januari och den 1 juli och kan inte sparas från ett halvår till nästa.</p>

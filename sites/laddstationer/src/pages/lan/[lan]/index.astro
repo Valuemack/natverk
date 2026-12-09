@@ -9,8 +9,10 @@ import Siffror from "../../../components/Siffror.astro";
 import Jamforelse from "../../../components/Jamforelse.astro";
 import Effekt from "../../../components/Effekt.astro";
 import Operatorer from "../../../components/Operatorer.astro";
+import KortOm from "../../../components/KortOm.astro";
+import Tillgang from "../../../components/Tillgang.astro";
 import { meningarFor } from "../../../meningar.js";
-import { SITE, UPPDATERAD, KALLA, KALLA_BILAR, KAT, RIKET, ELBILAR, arHpc, sorteraStationer, orterI, sumUttag, narmasteDc, tal, pct1 } from "../../../site.js";
+import { SITE, UPPDATERAD, KALLA, KALLA_BILAR, KAT, RIKET, ELBILAR, VAGAR, arHpc, sorteraStationer, orterI, sumUttag, narmasteDc, tal, pct1, laddtidMin, tidText } from "../../../site.js";
 
 export const getStaticPaths = () => KAT.lan.map((l) => ({ params: { lan: l.slug }, props: { l } }));
 const { l } = Astro.props;
@@ -24,7 +26,8 @@ const titel = valjTitel(
   `Laddstationer ${l.kortForm} – ${n} st, ${l.dc.length} snabbladdare`,
   `Laddstationer i ${l.namn} – ${n} st`,
 );
-const beskrivning = `${n} laddstationer för elbil i ${l.namn}, varav ${l.dc.length} snabbladdare och ${l.hpc.length} med 150 kW+. Alla ${l.kommuner.length} kommuner med effekt, operatör och vägbeskrivning.`;
+const beskrivning = `${n} laddstationer för elbil i ${l.namn}, varav ${l.dc.length} snabbladdare och ${l.hpc.length} med 150 kW+. ${l.kommuner.length === 1 ? "Kommunen" : `Alla ${l.kommuner.length} kommuner`} med effekt, operatör och vägbeskrivning.`;
+const vagar = VAGAR.map((v) => ({ v, stopp: v.stopp.filter((s) => s.st.some((r) => r.e.lan === l.namn)) })).filter((x) => x.stopp.length);
 const rader = [...l.allaKommuner].sort((a, b) => (b.k?.enheter.length ?? 0) - (a.k?.enheter.length ?? 0) || a.namn.localeCompare(b.namn, "sv"));
 // Kortform ("Skåne") utom när den är samma som en kommuns namn ("Stockholm"), då skrivs länets fulla namn.
 const kort = l.kortForm && !KAT.kommuner.some((k) => k.namn === l.kortForm) ? l.kortForm : l.namn;
@@ -34,8 +37,10 @@ const kort = l.kortForm && !KAT.kommuner.some((k) => k.namn === l.kortForm) ? l.
   <Stil />
   <h1>Laddstationer i {l.namn}</h1>
   {meningar.length > 0 && <p class="svar">{meningar.slice(0, 2).join(" ")}</p>}
+  <KortOm x={l} slag="lan" />
+  {l.kommuner.length === 1 && egna.length === 1 && <p class="ls-ruta">{l.namn} har bara en kommun. Alla laddstationer ort för ort, närmaste snabbladdare och jämförelsen med riket finns på sidan <a href={egna[0].href}>Laddstationer i {egna[0].namn}</a>.</p>}
   <Siffror rutor={[
-    { etikett: "laddstationer", tal: tal(n), not: `${l.kommuner.length} kommuner` },
+    { etikett: "laddstationer", tal: tal(n), not: l.kommuner.length === 1 ? "en kommun" : `${l.kommuner.length} kommuner` },
     { etikett: "snabbladdare", tal: tal(l.dc.length), fyll: l.dc.length / n },
     { etikett: "150 kW eller mer", tal: tal(l.hpc.length), fyll: l.hpc.length / n },
     l.bilar?.el && { etikett: `elbilar i trafik ${ELBILAR.ar}`, tal: tal(l.bilar.el), not: "Trafikanalys" },
@@ -57,8 +62,8 @@ const kort = l.kortForm && !KAT.kommuner.some((k) => k.namn === l.kortForm) ? l.
   {starkast.length > 0 && <>
     <h2 id="snabbladdare">Kraftigaste snabbladdarna i {kort}</h2>
     <div class="tabell"><table class="ls-tabell">
-      <thead><tr><th>Snabbladdare</th><th>Ort</th><th>Operatör</th><th class="num">kW</th></tr></thead>
-      <tbody>{starkast.map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.ort ?? e.kommun}</td><td>{e.kedja ?? "–"}</td><td class="num">{e.extra.maxKw}</td></tr>)}</tbody>
+      <thead><tr><th>Snabbladdare</th><th>Ort</th><th>Operatör</th><th class="num">kW</th><th class="num">10–80 %, 64 kWh</th></tr></thead>
+      <tbody>{starkast.map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.ort ?? e.kommun}</td><td>{e.kedja ?? "–"}</td><td class="num">{e.extra.maxKw}</td><td class="num">ca {tidText(laddtidMin(64, e.extra.maxKw, 10, 80, 150))}</td></tr>)}</tbody>
     </table></div>
   </>}
 
@@ -99,6 +104,18 @@ const kort = l.kortForm && !KAT.kommuner.some((k) => k.namn === l.kortForm) ? l.
 
   <h2 id="operatorer">Operatörer i {l.namn}</h2>
   <Operatorer enheter={l.enheter} max={20} />
+
+  <h2 id="tillgang">Tillgång och betalning</h2>
+  <Tillgang enheter={l.enheter} namn={kort} />
+  <p class="kalla"><a href="/om/#tillgang">Om uppgifterna</a></p>
+
+  {vagar.length > 0 && <>
+    <h2 id="vagar">Laddstopp längs E-vägarna i {kort}</h2>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th>Väg</th><th class="num">Km</th><th>Laddstopp</th><th>Kommun</th><th class="num">Max kW</th><th class="num">Till nästa</th></tr></thead>
+      <tbody>{vagar.flatMap(({ v, stopp }) => stopp.map((s) => <tr><td><a href={v.href}>{v.namn}</a></td><td class="num">{tal(s.km)}</td><td>{s.st.map((r) => r.e.namn).join(", ")}</td><td>{s.st[0].e.kommun}</td><td class="num">{s.maxKw ?? "–"}</td><td class={`num ${s.tillNasta > 60 ? "glapp" : ""}`}>{s.tillNasta != null ? `${tal(s.tillNasta)} km` : "–"}</td></tr>))}</tbody>
+    </table></div>
+  </>}
 
   <h2 id="elbilar">{l.namn} jämfört med Sverige</h2>
   <Jamforelse kolumner={[{ namn: kort, enheter: l.enheter, bilar: l.bilar, folk: l.folk }, { namn: "Sverige", enheter: KAT.enheter, bilar: RIKET.bilar, folk: RIKET.folk }]} />

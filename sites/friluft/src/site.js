@@ -7,7 +7,6 @@ import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { kmText, slug } from "@natverk/core/katalog.js";
 
 export const IDAG = idagStockholm();
-export const UPPDATERAD = iso(IDAG);
 
 const las = (f, std) => { const p = resolve(process.cwd(), f); return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : std; };
 const D = las(process.env.DATAFIL ?? "data/friluft.json", { objekt: [], reservat: [], kommuner: [], lan: [], leder: [], ledAlla: [], meta: {} });
@@ -15,6 +14,8 @@ const KARTOR = las("data/kartor.json", { lan: {}, kommun: {} });
 const EFTER = las("seo/efterfragan.json", {});
 if (!D.objekt.length) console.warn("[vindskydden] Ingen data i data/friluft.json");
 export const META = D.meta;
+// "Uppdaterad" på sidorna = datum för senaste datauttaget, inte byggdagen (inga tomma färskhetsdatum).
+export const UPPDATERAD = [META.osm_datum, META.nvr_datum].filter(Boolean).sort().at(-1) ?? iso(IDAG);
 
 export const SITE = {
   tema: "friluft",
@@ -79,7 +80,9 @@ for (const o of OBJEKT) {
     n = `${o.typ === "stuga" ? "Raststuga" : "Vindskydd"} ${plats} (${kod[1]})`.replace(/\s+/g, " ");
     if (!kod[2]) o.namngiven = false;
   }
-  n = n.replace(/\s*(wind ?shelter|shelter)\b/gi, " vindskydd").replace(/'s vindskydd/, "s vindskydd").replace(/^Fishing vindskydd$/i, "Fiskeskydd").replace(/^vindskydd /, "Vindskydd ").replace(/\s+/g, " ").trim();
+  n = n.replace(/^Offene Schutzhütte am (.+)$/i, "Vindskydd vid $1").replace(/\(round hut\)/i, "(rund stuga)").replace(/\s+hut$/i, o.typ === "stuga" ? " stuga" : " vindskydd")
+    .replace(/\s*(wind ?shelter|shelter)\s+East\b/gi, " vindskydd öst").replace(/\s*(wind ?shelter|shelter)\s+West\b/gi, " vindskydd väst")
+    .replace(/\s*(wind ?shelter|shelter)\b/gi, " vindskydd").replace(/'s vindskydd/, "s vindskydd").replace(/^Fishing vindskydd$/i, "Fiskeskydd").replace(/^vindskydd /, "Vindskydd ").replace(/\s+/g, " ").trim();
   o.namn = svLed(n);
   for (const l of o.leder ?? []) l.namn = svLed(l.namn);
 }
@@ -101,6 +104,33 @@ export const lanAv = (n) => lanMap.get(n);
 const ledRel = new Map((D.ledAlla ?? []).map((l) => [l.id, l]));
 export const ledRelAv = (id) => ledRel.get(id);
 
+/** Beskrivningen i kartdatan, bara om den är på svenska och säger något mer än namnet (annars null). */
+const SVENSKA = /[åäö]|\b(och|med|finns|stuga|vindskydd|eldstad|ved|plats|bord|bänk|dass|utsikt|grillplats)\b/i;
+export function notering(o) {
+  const ra = o.beskrivning ?? "";
+  // Telefonnummer och e-post (privatpersoner) visas aldrig – då hoppar vi över hela noteringen.
+  if (/@|\b0\d{1,3}[- ]?\d{2,3}[- ]?\d{2}[- ]?\d{2}\b|\+46/.test(ra)) return null;
+  let t = ra.replace(/\d{1,3}°[^A-Za-zÅÄÖåäö]*[NSEWÖV]/g, "").replace(/-?\d{1,2}[.,]\d{3,}\s*[, ]\s*-?\d{1,2}[.,]\d{3,}/g, "")
+    .replace(/\s+([.,])/g, "$1").replace(/\.{2,}/g, ".").replace(/\s+/g, " ").trim();
+  if (t.length < 15 || t.length > 400 || !SVENSKA.test(t) || /https?:|Totalbetyg|\b(the|and|is|for|with)\b/i.test(t)) return null;
+  // OpenStreetMap kapar texter vid 255 tecken: avsluta vid sista hela meningen.
+  if (ra.length >= 240 && !/[.!?]$/.test(t)) { const i = Math.max(t.lastIndexOf(". "), t.lastIndexOf("! "), t.lastIndexOf("? ")); t = i > 40 ? t.slice(0, i + 1) : `${t} …`; }
+  const l = t.toLowerCase();
+  if (l === o.namn.toLowerCase() || o.namn.toLowerCase().includes(l)) return null;
+  return t.endsWith("…") ? versal(t) : versal(t.replace(/[.\s]+$/, "")) + ".";
+}
+/** Säger noteringen att det finns ved (och inte att ved saknas)? */
+export const vedINotering = (o) => {
+  const t = (notering(o) ?? "").toLowerCase();
+  return /\bved\b|vedförråd|vedbod|vedskjul/.test(t) && !/\b(ingen|inget|ej|inte|utan|dåligt med|eller)\s+(\w+\s+){0,2}ved\b|\bved\s*[:,]\s*nej|\bved\s+finns\s+(inte|ej)|alltid varit tomt/.test(t);
+};
+/** Meningen i noteringen som nämner ved (för tabellen på eldguiden). */
+export const vedMening = (o) => {
+  const m = (notering(o) ?? "").split(/(?<=[.!?])\s+/).find((x) => /\bved\b|vedförråd|vedbod|vedskjul|vedspis/i.test(x)) ?? "";
+  return m.length > 140 ? `${m.slice(0, m.lastIndexOf(" ", 137))} …` : m;
+};
+/** Webbadress som visas som domän (förvaltarens eller platsens sida i kartdatan). */
+export const doman = (w) => { try { return new URL(/^https?:/.test(w) ? w : `https://${w}`).hostname.replace(/^www\./, ""); } catch { return null; } };
 export const vidVatten = (o) => !!(o.vatten || o.hav != null);
 export const medEld = (o) => !!(o.eldstad || (o.grillNara != null && o.grillNara <= 60));
 export const iReservat = (o) => !!o.reservat;
@@ -128,10 +158,12 @@ export const MIN_LAN = 10, MIN_KOMMUN = 15, MIN_LED = 10, MIN_OMRADE = 5;
 // Sidorna nedan mättes med scripts/seo/kvalitet.mjs 2026-12-09 och låg under gränsen.
 // De byggs inte; deras vindskydd visas i stället på kommun- eller länssidan.
 // Mät om efter datauppdatering och ta bort en rad när sidan klarar gränsen.
+// 2026-12-09 (granskning): Hallandsleden mätte 1 500+ ord efter snabbval och noteringar och byggs nu.
+// Munkedal klarar också gränsen men står kvar: en egen sida skulle flytta korten från Västra Götalands länssida.
 export const TUNNA = new Set([
   "dalarna/orsa", "dalarna/hedemora", "ostergotland/boxholm", "ostergotland/valdemarsvik", "ostergotland/kinda", "ostergotland/finspang",
   "norrbotten/pitea", "jonkoping/gislaved", "vastra-gotaland/tanum", "vastra-gotaland/vanersborg", "vastra-gotaland/munkedal",
-  "leder/tjustleden", "leder/roslagsleden", "leder/blekingeleden", "leder/bergslagsleden", "leder/hallandsleden",
+  "leder/tjustleden", "leder/roslagsleden", "leder/blekingeleden", "leder/bergslagsleden",
   "omrade/Skrylle", "omrade/Bogesundslandet", "omrade/Fulufjället", "omrade/Färnebofjärden",
 ]);
 export const LANSIDOR = LAN.filter((l) => antalVS(perLan.get(l.namn) ?? []) >= MIN_LAN).sort((a, b) => a.namn.localeCompare(b.namn, "sv"));

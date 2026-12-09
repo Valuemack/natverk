@@ -4,9 +4,25 @@
 //   del="grill"      lista, namn            – grillplatser (högst 40 rader, de mest beskrivna först)
 //   del="reservat"   reservat (lista), plats – skyddade områden med vindskydd/grill/stugor
 //   del="leder"      lista, namn            – leder som passerar platserna
-import { reservatAv, statistik, tal, pct, mText, versal, vattenOrd, medEld, avstand, ledNamn, ledFamiljAv, omradeSidaAv, iOmrade, SKYDD, hrefFor, KALLA_NVR, KALLA_OSM, ha, kmTal, syfteKort } from "../site.js";
+//   del="snabbval"   lista                  – vilket vindskydd passar: närmast buss, parkering, strand, avskilt (svaret först)
+import { reservatAv, statistik, tal, pct, mText, versal, vattenOrd, medEld, avstand, ledNamn, ledFamiljAv, omradeSidaAv, iOmrade, SKYDD, hrefFor, KALLA_NVR, KALLA_OSM, ATTR_OSM, ha, kmTal, syfteKort } from "../site.js";
 const { del, lista = [], namn = "", reservat = [], visaKalla = true } = Astro.props;
 const S = statistik(lista);
+
+// snabbval: ett vindskydd per behov, räknat ur kartdatan (bara vindskydd, inte stugor)
+const vsLista = lista.filter((o) => o.typ === "vindskydd");
+const minst = (arr, f) => arr.reduce((b, o) => (f(o) != null && (b == null || f(o) < f(b)) ? o : b), null);
+const mest = (arr, f) => arr.reduce((b, o) => (f(o) != null && (b == null || f(o) > f(b)) ? o : b), null);
+const vattenM = (o) => (o.vatten ? o.vatten.m : o.hav);
+const snabb = del === "snabbval" ? [
+  (() => { const o = minst(vsLista.filter((x) => x.hallplats), (x) => x.hallplats.m); return o && ["Närmast buss eller tåg", o, `${mText(o.hallplats.m)} till ${o.hallplats.namn ?? "hållplats"} (${o.hallplats.slag})`]; })(),
+  (() => { const o = minst(vsLista.filter((x) => x.parkering), (x) => x.parkering.m); return o && ["Kortast från parkering", o, `${mText(o.parkering.m)}${o.parkering.namn ? `, ${o.parkering.namn}` : ""}`]; })(),
+  (() => { const o = minst(vsLista.filter((x) => medEld(x) && vattenM(x) != null), vattenM); return o && ["Eld och närmast stranden", o, `${o.vatten ? o.vatten.namn : "havet"}, ${mText(vattenM(o))}`]; })(),
+  (() => { const o = mest(vsLista.filter((x) => x.sovplatser), (x) => x.sovplatser); return o && ["Flest angivna sovplatser", o, `${o.sovplatser} platser`]; })(),
+  (() => { const t = vsLista.filter((x) => x.toalett); return t.length ? ["Toalett vid skyddet", t[0], t.length > 1 ? `och ${t.length - 1} till` : "den enda"] : null; })(),
+  (() => { const t = vsLista.filter((x) => x.ved); return t.length ? ["Ved enligt kartdatan", t[0], t.length > 1 ? `och ${t.length - 1} till` : "den enda"] : null; })(),
+  (() => { const ut = vsLista.filter((x) => !x.parkering); const o = ut[0] ?? mest(vsLista.filter((x) => x.parkering), (x) => x.parkering.m); return o && vsLista.length >= 5 ? ["Längst från parkering", o, o.parkering ? `${mText(o.parkering.m)} till parkering` : "ingen parkering inom 3 km"] : null; })(),
+].filter(Boolean) : [];
 
 // grillplatser: namngivna, vid vatten eller i reservat först
 const grill = del === "grill" ? lista.filter((o) => o.typ === "grillplats").map((g) => {
@@ -15,6 +31,20 @@ const grill = del === "grill" ? lista.filter((o) => o.typ === "grillplats").map(
 }).sort((a, b) => b.poang - a.poang || a.g.namn.localeCompare(b.g.namn, "sv")) : [];
 const grillVisas = grill.slice(0, 40);
 
+// reservat: samma namn och skyddsform (t.ex. två beslut för Tullgarn) blir en rad med summerade platser
+const resRader = [];
+if (del === "reservat") {
+  const g = new Map();
+  for (const r of reservat) {
+    const k = `${r.namn}|${r.typ}`;
+    const n = { vs: iOmrade(r, "vindskydd").length, st: iOmrade(r, "stuga").length, gr: iOmrade(r, "grillplats").length };
+    if (!g.has(k)) { g.set(k, { r, ...n, ha: r.areaHa || null, bildat: r.bildat }); continue; }
+    const x = g.get(k); x.vs += n.vs; x.st += n.st; x.gr += n.gr; x.ha = x.ha && r.areaHa ? x.ha + r.areaHa : null;
+    if (r.bildat && (!x.bildat || r.bildat < x.bildat)) x.bildat = r.bildat;
+    if (!omradeSidaAv(x.r.id) && (omradeSidaAv(r.id) || (!x.r.webb && r.webb))) x.r = r;
+  }
+  resRader.push(...g.values());
+}
 // leder
 const ledMap = new Map();
 if (del === "leder") for (const o of lista) for (const l of o.leder) { const n = ledNamn(l); if (!ledMap.has(n)) ledMap.set(n, { namn: n, fam: ledFamiljAv(l.id), vs: new Set(), alla: new Set() }); const x = ledMap.get(n); x.alla.add(o.id); if (o.typ === "vindskydd") x.vs.add(o.id); }
@@ -41,7 +71,7 @@ const leder = [...ledMap.values()].filter((x) => x.vs.size > 0).sort((a, b) => b
           <td>{g.namn}{g.ort && <><br /><small>{g.ort.m < 1500 ? "i" : "nära"} {g.ort.namn}</small></>}</td>
           <td>{g.vatten ? `${g.vatten.namn}, ${mText(g.vatten.m)}` : g.hav != null ? `havet, ${mText(g.hav)}` : "–"}</td>
           <td>{g.reservat ? (omradeSidaAv(g.reservat) ? <a href={omradeSidaAv(g.reservat).href}>{omradeSidaAv(g.reservat).r.namn}</a> : reservatAv(g.reservat)?.namn ?? "–") : "–"}</td>
-          <td>{nv ? <>{hrefFor(nv.o) ? <a href={hrefFor(nv.o)}>{nv.o.namn}</a> : nv.o.namn}, {mText(nv.m)}</> : "–"}</td>
+          <td>{nv ? <>{hrefFor(nv.o) ? <a href={hrefFor(nv.o)}>{nv.o.namn}</a> : nv.o.namn}<br /><small>{mText(nv.m)} bort</small></> : "–"}</td>
           <td><a href={`https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}`} rel="nofollow noopener" target="_blank">Google Maps</a></td>
         </tr>))}</tbody>
     </table></div>
@@ -49,18 +79,28 @@ const leder = [...ledMap.values()].filter((x) => x.vs.size > 0).sort((a, b) => b
   </>
 )}
 
+{del === "snabbval" && snabb.length > 0 && (
+  <>
+    <div class="tabell"><table>
+      <thead><tr><th>Behov</th><th>Vindskydd</th><th>Uppgift</th></tr></thead>
+      <tbody>{snabb.map(([behov, o, upp]) => <tr><th scope="row">{behov}</th><td>{hrefFor(o) ? <a href={hrefFor(o)}>{o.namn}</a> : o.namn}{o.ort && <><br /><small>{o.ort.m < 1500 ? "i" : "nära"} {o.ort.namn}</small></>}</td><td>{upp}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: OpenStreetMap ({ATTR_OSM}), avstånd fågelvägen, ”ingen parkering” = ingen kartlagd allmän parkering inom 3 km</p>
+  </>
+)}
+
 {del === "reservat" && reservat.length > 0 && (
   <>
     <div class="tabell"><table>
       <thead><tr><th>Område</th><th class="tal">Areal</th><th class="tal">Bildat</th><th class="tal">Vindskydd</th><th class="tal">Stugor</th><th class="tal">Grill</th><th>Första syfte</th></tr></thead>
-      <tbody>{reservat.map((r) => (
+      <tbody>{resRader.map(({ r, vs, st, gr, ha: areal, bildat }) => (
         <tr>
           <td>{omradeSidaAv(r.id) ? <a href={omradeSidaAv(r.id).href}>{r.namn}</a> : r.webb ? <a href={r.webb} rel="nofollow noopener" target="_blank">{r.namn}</a> : r.namn}<br /><small>{versal(r.typ)}</small></td>
-          <td class="tal">{r.areaHa != null ? `${ha(r.areaHa)} ha` : "–"}</td>
-          <td class="tal">{r.bildat ?? "–"}</td>
-          <td class="tal">{iOmrade(r, "vindskydd").length}</td>
-          <td class="tal">{iOmrade(r, "stuga").length}</td>
-          <td class="tal">{iOmrade(r, "grillplats").length}</td>
+          <td class="tal">{areal ? `${ha(areal)} ha` : "–"}</td>
+          <td class="tal">{bildat ?? "–"}</td>
+          <td class="tal">{vs}</td>
+          <td class="tal">{st}</td>
+          <td class="tal">{gr}</td>
           <td>{syfteKort(r.syften[0])}</td>
         </tr>))}</tbody>
     </table></div>

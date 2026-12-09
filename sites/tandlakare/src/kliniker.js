@@ -5,7 +5,12 @@ import FTV from "../data/ftv-prislistor.json";
 import { ref, slug, lanFor } from "./priser.js";
 
 // Folktandvårdens kliniker får regionens prislista (lagras en gång per län i ftv-prislistor.json).
-for (const k of DATA.kliniker) if (k.prisTyp === "ftv" && !k.priser && FTV[k.lan]) k.priser = Object.fromEntries(Object.entries(FTV[k.lan].priser).map(([nr, p]) => [nr, { pris: p, url: FTV[k.lan].url, hamtad: FTV[k.lan].hamtad }]));
+// Prislistorna gäller allmäntandvård: specialist-, sjukhus- och jourmottagningar har andra priser och får ingen
+// prisuppgift (granskning 2026-12-09: 61 sådana mottagningar visade tidigare allmäntandvårdens pris).
+const SPECIALIST = /eastmaninstitutet|specialist|käkkirurg|sjukhustandvård|orofacial|jour|akutmottagning/i;
+export const ftvAllman = (k) => k.typ === "allmäntandvård" && !SPECIALIST.test(k.namn);
+for (const k of DATA.kliniker) if (k.prisTyp === "ftv" && !ftvAllman(k)) { k.prisTyp = null; k.priser = null; }
+for (const k of DATA.kliniker) if (k.prisTyp === "ftv" && !k.priser && FTV[k.lan]) k.priser =Object.fromEntries(Object.entries(FTV[k.lan].priser).map(([nr, p]) => [nr, { pris: p, url: FTV[k.lan].url, hamtad: FTV[k.lan].hamtad }]));
 export const KLINIKER = DATA.kliniker;
 export const KLINIK_STAT = DATA.statistik;
 export const KLINIK_BYGGD = DATA.byggd;
@@ -45,3 +50,9 @@ export const PRISTYP = { egen: "klinikens prislista", kedja: "kedjans prislista"
 /** Kort åtgärdsnamn för tabeller: högst fem ord. */
 export const kortAtgard = (nr, kortNamn) => { const w = (kortNamn(nr) ?? "").split(" "); return w.length > 5 ? w.slice(0, 5).join(" ").replace(/,$/, "") + " …" : w.join(" "); };
 export const kommunAnkare = (namn) => slug(namn);
+
+// Öppettider i sammanfattning: har mottagningen tider alls, öppet efter 17 någon vardag, öppet på lördag/söndag.
+const slut = (v) => (v && v !== "stängt" ? v.split(/,\s*/).map((p) => p.split("-")[1]).sort().at(-1) : null);
+export const harTider = (k) => Object.values(k.oppettider ?? {}).some((v) => v && v !== "stängt");
+export const oppenSent = (k) => ["mon", "tue", "wed", "thu", "fri"].some((d) => (slut(k.oppettider?.[d]) ?? "") > "17:00");
+export const oppenHelg = (k, d) => { const v = k.oppettider?.[d]; return !!v && v !== "stängt"; };

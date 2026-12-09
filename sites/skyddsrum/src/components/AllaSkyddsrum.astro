@@ -1,0 +1,22 @@
+---
+// Alla skyddsrum i en kommun, ort för ort (ankare per ort för länkar från andra sidor).
+import Lista from "./Lista.astro";
+import { tal, iOrt, ortHref, MCF_KARTA } from "../site.js";
+const { k, reg, perOrt = Infinity } = Astro.props;
+const sr = k.skyddsrum, flerOrter = k.orter.length > 1;
+const egna = k.orter.filter((o) => o.egenSida), ovriga = k.orter.filter((o) => !o.egenSida);
+// Små kommuner: alla orter öppna.
+const oppen = (o, i) => k.antal <= 10 || (i === 0 && o.antal <= 60);
+---
+<h2>{flerOrter ? "Alla skyddsrum, ort för ort" : `Alla skyddsrum ${iOrt(k.namn)}`}</h2>
+{egna.length > 0 && <p>Egna sidor: {egna.map((o, i) => <>{i > 0 && " · "}<a href={ortHref(o)}>skyddsrum {iOrt(o.namn)}</a> ({tal(o.antal)})</>)}</p>}
+{flerOrter
+  ? ovriga.map((o, i) => (
+    <details class="nr-ort" id={o.slug} open={oppen(o, i)}>
+      <summary>{o.namn} · {tal(o.antal)} skyddsrum · {tal(o.platser)} platser</summary>
+      {o.antal > perOrt && <p class="nr-liten">Visar {perOrt} största av {tal(o.antal)}.</p>}
+      <Lista skyddsrum={o.skyddsrum.slice(0, perOrt)} />
+    </details>
+  ))
+  : <Lista skyddsrum={sr} />}
+<p class="kalla">Källa: Myndigheten för civilt försvar, skyddsrumsregistret och <a href={MCF_KARTA} rel="noopener">skyddsrumskartan</a>, {reg}.</p>

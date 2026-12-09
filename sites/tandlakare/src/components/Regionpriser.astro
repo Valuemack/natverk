@@ -1,0 +1,50 @@
+---
+// Folktandvårdens pris i varje region för en behandling, och privata kliniker som publicerar samma åtgärder.
+// Data: ftv-prislistor.json (regionernas prislistor 2026) och kliniker.json (klinikernas egna prislistor).
+import { kr } from "../priser.js";
+import { kortNamn } from "../rakna.js";
+import { regionPris, privataPriser, UTAN_LISTA, REGIONER } from "../regioner.js";
+import { klinikHref, webbVisning, procentText } from "../kliniker.js";
+import { REGION } from "../regiontext.js";
+
+const { b } = Astro.props;
+const cfg = REGION[b.slug];
+const s = cfg ? regionPris(cfg.huvud) : null;
+const extra = (cfg?.extra ?? []).filter((nr) => REGIONER.filter((r) => r.priser[nr]).length >= 10);
+const text = s ? cfg.text(s, kr).filter(Boolean) : [];
+const saknas = s ? REGIONER.filter((r) => !s.rader.some((x) => x.region === r)).map((r) => r.kort) : [];
+const privata = cfg ? privataPriser([...cfg.huvud, ...(cfg.extra ?? [])]).slice(0, 24) : [];
+const paket = cfg && cfg.huvud.length > 1;
+const hamtad = REGIONER.map((r) => r.hamtad).sort().at(-1);
+const lista = (a) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} och ${a.at(-1)}` : a[0]);
+---
+{(s || privata.length > 0) && (
+  <section id="regioner">
+    {s ? <h2>Folktandvårdens pris för {cfg.namn} i varje region</h2> : <h2>Privata kliniker som publicerar priset</h2>}
+    {text.map((t) => <p>{t}</p>)}
+    {s && <>
+      <div class="tabell"><table>
+        <thead><tr><th>Region</th><th class="num">{paket ? cfg.huvud.join(" + ") : cfg.huvud[0]}</th><th class="num">Mot referens­pris</th>{extra.map((nr) => <th class="num" title={kortNamn(nr)}>{nr}</th>)}<th class="num">Du betalar, 24–65*</th><th class="num">67+*</th></tr></thead>
+        <tbody>{s.rader.map((x) => (
+          <tr><td>{x.region.href ? <a href={x.region.href}>{x.region.kort}</a> : x.region.kort} <a class="src" href={x.region.url} rel="nofollow" aria-label={`Folktandvårdens prislista, ${x.region.namn}`}>lista</a></td>
+            <td class="num"><strong>{kr(x.pris)}</strong></td><td class="num">{x.over === 0 ? "lika" : procentText(Math.round((x.over / x.ref) * 100))}</td>
+            {extra.map((nr) => <td class="num">{kr(x.region.priser[nr])}</td>)}
+            <td class="num">{kr(x.du)}</td><td class="num">{kr(x.du67)}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <p class="kalla">Källa: Folktandvårdens gällande prislistor för allmäntandvård i {s.antal} regioner (länk "lista" på varje rad), hämtade {hamtad}; referenspris {kr(s.refSumma)} (TLV 2026){extra.length > 0 && <>; övriga kolumner: {extra.map((nr) => `${nr} ${kortNamn(nr).toLowerCase()}`).join(", ")}</>}{UTAN_LISTA.length > 0 && `; ${lista(UTAN_LISTA)} publicerar ingen prislista`}{saknas.length > 0 && `; ${lista(saknas)} saknar ${paket ? "någon av åtgärderna" : `åtgärd ${cfg.huvud[0]}`} i sin lista`}.</p>
+      <p class="kalla">Källa*: egen beräkning, periodens första behandling – 40 år efter 300 kr i tandvårdsbidrag; 70 år före tandvårdsbidraget (600 kr) och med särskild tandvårdsersättning där åtgärden kan ingå (kronor och implantat räknade på tandposition 1–5; inom ersättningen får kliniken högst ta referenspriset).</p>
+    </>}
+    {privata.length > 0 && <>
+      {s && <h3>Privata kliniker som publicerar priset</h3>}
+      <div class="tabell"><table>
+        <thead><tr><th>Klinik</th><th>Kommun</th><th>Åtgärd</th><th class="num">Pris</th><th class="num">Mot referens­pris</th></tr></thead>
+        <tbody>{privata.map((p) => <tr><td><a href={klinikHref(p.k)}>{p.k.namn}</a></td><td>{p.k.kommun}</td><td>{p.nr} {kortNamn(p.nr)}</td><td class="num">{kr(p.pris)}</td><td class="num">{procentText(p.diff)}</td></tr>)}</tbody>
+      </table></div>
+      <p class="kalla">Källa: klinikernas egna prislistor på webben (till exempel {webbVisning(privata[0].url)}), hämtade {privata.map((p) => p.hamtad).sort().at(-1)}; bara kliniker vars prislista vi kunde läsa är med, så tabellen visar inte hela marknaden (<a href="/om/#kliniker">så samlas priserna in</a>).</p>
+    </>}
+  </section>
+)}
+<style>
+  .src { font-size: .75rem; color: var(--dampad); margin-left: .25rem; }
+</style>

@@ -25,7 +25,7 @@ const webb = [...new Set(f.rel.map((r) => r.webb).filter(Boolean).map((w) => { t
 const res = new Map(); for (const o of f.platser) if (o.reservat) res.set(o.reservat, (res.get(o.reservat) ?? 0) + 1);
 const val = framhav(`led:${f.slug}`);
 const titel = `Vindskydd längs ${f.namn} – ${S.n} vindskydd på karta`;
-const besk = `${S.n} vindskydd och ${S.stugor} stugor/kåtor längs ${f.namn}, etapp för etapp. Eldplats, vatten, parkering och hållplats vid varje vindskydd.`;
+const besk = `${S.n} vindskydd${S.stugor ? ` och ${S.stugor} stugor/kåtor` : ""} längs ${f.namn}, etapp för etapp. Eldplats, vatten, parkering och hållplats vid varje vindskydd.`;
 ---
 <Sida titel={titel} beskrivning={besk} smulor={[{ namn: "Start", href: "/" }, { namn: "Leder", href: "/#leder" }, { namn: f.namn, href: f.href }]} jsonld={[itemListLd(`Vindskydd längs ${f.namn}`, f.vs)]}>
   <h1>Vindskydd längs {f.namn}</h1>
@@ -40,6 +40,9 @@ const besk = `${S.n} vindskydd och ${S.stugor} stugor/kåtor längs ${f.namn}, e
     {operatorer.length > 0 && <><dt>Huvudman enligt kartdatan</dt><dd>{operatorer.slice(0, 4).join(", ")}</dd></>}
     {webb.length > 0 && <><dt>Ledens webbplats</dt><dd>{webb.map((w, i) => <>{i > 0 && ", "}<a href={w} rel="nofollow noopener" target="_blank">{w.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a></>)}</dd></>}
   </dl></div>
+
+  <h2 id="snabbval">Snabbval längs {f.namn}</h2>
+  <Delar del="snabbval" lista={f.platser} />
 
   <Karta linjer={konturSverige().filter((g) => g.some(([la, lo]) => f.platser.some((o) => Math.abs(o.lat - la) < 1.5 && Math.abs(o.lon - lo) < 2.5)))} platser={f.vs} numrera={false} rubrik={`Vindskydd längs ${f.namn}`} />
 
@@ -77,8 +80,8 @@ const besk = `${S.n} vindskydd och ${S.stugor} stugor/kåtor längs ${f.namn}, e
   </table></div>
 
   {res.size > 0 && <>
-    <h2>Naturreservat som leden passerar</h2>
-    <ul class="rutnat">{[...res].sort((a, b) => b[1] - a[1]).slice(0, 18).map(([id, n]) => { const r = reservatAv(id); const s = omradeSidaAv(id); return <li>{s ? <a href={s.href}>{r.namn}<small>{n} {n === 1 ? "plats" : "platser"} vid leden</small></a> : <span class="ruta">{r.namn} <small>{n} {n === 1 ? "plats" : "platser"} vid leden</small></span>}</li>; })}</ul>
+    <h2>Skyddade områden som leden passerar</h2>
+    <ul class="rutnat">{[...res].sort((a, b) => b[1] - a[1]).slice(0, 18).map(([id, n]) => { const r = reservatAv(id); const s = omradeSidaAv(id); return <li>{s ? <a href={s.href}>{r.namn}<small>{r.typ} · {n} {n === 1 ? "plats" : "platser"} vid leden</small></a> : <span class="ruta">{r.namn} <small>{r.typ} · {n} {n === 1 ? "plats" : "platser"} vid leden</small></span>}</li>; })}</ul>
   </>}
 
   <h2 id="grillplatser">Grillplatser vid leden</h2>

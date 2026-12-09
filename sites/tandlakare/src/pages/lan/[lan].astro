@@ -11,6 +11,8 @@ import { LANFAKTA } from "../../lanfakta.js";
 import Klinikrader from "../../components/Klinikrader.astro";
 import { kortAtgard, klinikerI, klinikerILan, FTV_LAN, motRef, procentText, webbVisning } from "../../kliniker.js";
 import { kortNamn } from "../../rakna.js";
+import { REGIONER, iReg } from "../../regioner.js";
+import { harTider, oppenSent, oppenHelg } from "../../kliniker.js";
 
 export const getStaticPaths = () => LAN.filter((l) => l.href).map((l) => ({ params: { lan: l.slug }, props: { l } }));
 const { l } = Astro.props;
@@ -35,6 +37,23 @@ const utanPris = [...new Set(lanKliniker.map((x) => x.kommun))].filter((namn) =>
 const ftv = FTV_LAN[kort];
 const ftvRader = ftv?.priser ? Object.entries(ftv.priser).filter(([nr]) => ref(nr)?.allman).sort(([a], [b]) => a.localeCompare(b)) : [];
 const medEgen = lanKliniker.filter((x) => x.priser && !x.ftv).length;
+// Folktandvården i länet mot övriga regioner: plats (1 = billigast) och regionernas median per åtgärd.
+const JMF = ["101", "111", "207", "705", "706", "503", "401", "404", "800", "601", "828"];
+const regJmf = JMF.map((nr) => {
+  const alla = REGIONER.filter((r) => r.priser[nr]).sort((a, b) => a.priser[nr] - b.priser[nr]);
+  if (alla.length < 10) return null;
+  const v = alla.map((r) => r.priser[nr]), m = v.length >> 1, med = v.length % 2 ? v[m] : Math.round((v[m - 1] + v[m]) / 2);
+  const egen = ftv?.priser?.[nr] ?? null;
+  return { nr, egen, plats: egen ? alla.filter((r) => r.priser[nr] < egen).length + 1 : null, antal: alla.length, med, min: alla[0], max: alla.at(-1) };
+}).filter(Boolean);
+const billigareAn = regJmf.filter((x) => x.egen && x.egen < x.med).length, dyrareAn = regJmf.filter((x) => x.egen && x.egen > x.med).length;
+// Klinikerna kommun för kommun: antal, Folktandvården, öppet sent och på helger (1177/OSM), med publicerade priser.
+const kommunNamn = [...new Set(lanKliniker.map((x) => x.kommun))].sort((a, b) => a.localeCompare(b, "sv"));
+const klinikOversikt = kommunNamn.map((namn) => {
+  const ks = lanKliniker.filter((x) => x.kommun === namn);
+  return { namn, antal: ks.length, ftv: ks.filter((x) => x.ftv).length, tider: ks.filter(harTider).length, sent: ks.filter(oppenSent).length, lor: ks.filter((x) => oppenHelg(x, "sat")).length, pris: ks.filter((x) => x.priser && !x.ftv).length };
+});
+const summa = (f) => klinikOversikt.reduce((s, x) => s + x[f], 0);
 const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100); return d === 0 ? "±0 %" : `${d > 0 ? "+" : "−"}${Math.abs(d)} %`; };
 ---
 <Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
@@ -68,6 +87,41 @@ const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100);
       <tbody>{ftvRader.map(([nr, p]) => <tr><td>{nr}</td><td>{kortAtgard(nr, kortNamn)}</td><td class="num"><strong>{kr(p)}</strong></td><td class="num">{kr(r(nr))}</td><td class="num">{procentText(motRef(nr, p))}</td><td class="num">{kr(egen(nr, p, 40))}</td></tr>)}</tbody>
     </table></div>
     <p class="kalla">Källa: <a href={ftv.url} rel="nofollow">Folktandvårdens prislista ({webbVisning(ftv.url)})</a>{ftv.galler_fran ? `, gäller från ${ftv.galler_fran}` : ""}, hämtad {ftv.hamtad}; priset gäller alla Folktandvårdens kliniker i länet; *40 år, periodens första behandling, efter 300 kr i tandvårdsbidrag.</p>
+  </>}
+
+  {ftv ? <>
+    <h2 id="regioner">Folktandvården {kort}: plats bland regionerna</h2>
+    <dl class="fakta">
+      <dt>Under regionernas median</dt><dd>{billigareAn} av {regJmf.length} åtgärder</dd>
+      <dt>Över regionernas median</dt><dd>{dyrareAn} av {regJmf.length} åtgärder</dd>
+    </dl>
+    <div class="tabell"><table>
+      <thead><tr><th>Åtgärd</th><th class="num">{kort}</th><th class="num">Plats</th><th class="num">Regionernas median</th><th>Billigast</th><th>Dyrast</th></tr></thead>
+      <tbody>{regJmf.map((x) => <tr><td>{x.nr} {kortNamn(x.nr)}</td><td class="num"><strong>{kr(x.egen)}</strong></td><td class="num">{x.plats ? `${x.plats}/${x.antal}` : "–"}</td><td class="num">{kr(x.med)}</td><td>{x.min.kort} {kr(x.min.priser[x.nr])}</td><td>{x.max.kort} {kr(x.max.priser[x.nr])}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: Folktandvårdens gällande prislistor för allmäntandvård i {REGIONER.length} regioner, hämtade {ftv.hamtad}; plats 1 = lägst pris, lika pris ger samma plats; länkar till alla listor på <a href="/priser/undersokning/#regioner">undersökningssidan</a>.</p>
+  </> : <>
+    <h2 id="regioner">Folktandvården i {l.namn}</h2>
+    <p>Vi har inte hittat någon publicerad prislista för Folktandvården {iReg(kort)}, så priserna här kommer från TLV:s kommunstatistik och från de kliniker som listas nedan. Som jämförelse visar tabellen vad Folktandvården tar i de {REGIONER.length} regioner som publicerar sina listor. Be om en prisuppgift före behandlingen; kliniken ska kunna visa både sitt eget pris och referenspriset.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Åtgärd</th><th class="num">Referens­pris</th><th class="num">Regionernas median</th><th>Billigast</th><th>Dyrast</th></tr></thead>
+      <tbody>{regJmf.map((x) => <tr><td>{x.nr} {kortNamn(x.nr)}</td><td class="num">{kr(ref(x.nr).allman)}</td><td class="num">{kr(x.med)}</td><td>{x.min.kort} {kr(x.min.priser[x.nr])}</td><td>{x.max.kort} {kr(x.max.priser[x.nr])}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: Folktandvårdens gällande prislistor för allmäntandvård i {REGIONER.length} regioner; referenspriser TLV 2026.</p>
+  </>}
+
+  {klinikOversikt.length > 0 && <>
+    <h2 id="kliniker">Tandvårdsmottagningar i {l.namn}</h2>
+    <dl class="fakta">
+      <dt>Mottagningar i registret</dt><dd>{summa("antal")}, varav {summa("ftv")} Folktandvården</dd>
+      <dt>Öppet efter 17</dt><dd>{summa("sent")} av {summa("tider")}</dd>
+      <dt>Öppet på lördag</dt><dd>{summa("lor")}</dd>
+    </dl>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Mottag­ningar</th><th class="num">Folktand­vården</th><th class="num">Efter 17</th><th class="num">Lördag</th><th class="num">Privata med prislista</th></tr></thead>
+      <tbody>{klinikOversikt.map((x) => <tr><td><a href={`#${slug(x.namn)}`}>{x.namn}</a></td><td class="num">{x.antal}</td><td class="num">{x.ftv}</td><td class="num">{x.sent}</td><td class="num">{x.lor}</td><td class="num">{x.pris}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: 1177 Vårdguidens Hitta vård och © OpenStreetMaps bidragsgivare (ODbL), sammanställt {lanKliniker[0] ? "2026-12-09" : ""}; öppettider enligt källan, där {summa("antal") - summa("tider")} mottagningar saknar tider (därför "av {summa("tider")}"); "efter 17" = stänger senare än 17.00 minst en vardag.</p>
   </>}
 
   <h2 id="paket">Rotfyllning plus krona</h2>
@@ -105,4 +159,5 @@ const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100);
 </Layout>
 <style>
   .kommun h3 { margin-top: 1.4rem; }
+  .fakta dd { font-weight: 600; }
 </style>

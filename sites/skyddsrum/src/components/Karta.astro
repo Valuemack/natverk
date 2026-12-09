@@ -1,0 +1,53 @@
+---
+// Statisk karta (SVG, ingen JavaScript och inga kartbilder utifrån): skyddsrummens lägen ur registret och
+// SCB:s tätorter. Fyllda ringar = tätort med skyddsrum, tomma = tätort utan. Många skyddsrum ritas som rutor
+// (antal per ruta) så att sidan inte blir tung.
+import { tal } from "../site.js";
+const { skyddsrum, tatorter = [], orter = [], namn, max = 400 } = Astro.props;
+const B = 640;
+const lat0 = skyddsrum.reduce((a, s) => a + s.lat, 0) / skyddsrum.length;
+const kx = Math.cos((lat0 * Math.PI) / 180);
+const pts = skyddsrum.map((s) => ({ x: s.lon * kx, y: -s.lat, p: s.platser }));
+const tat = tatorter.map((t) => ({ ...t, x: t.lon * kx, y: -t.lat }));
+const alla = [...pts, ...tat];
+const minX = Math.min(...alla.map((p) => p.x)), maxX = Math.max(...alla.map((p) => p.x));
+const minY = Math.min(...alla.map((p) => p.y)), maxY = Math.max(...alla.map((p) => p.y));
+const spann = Math.max(maxX - minX, maxY - minY, 0.01);
+const skala = (B - 60) / spann;
+const W = Math.round((maxX - minX) * skala + 60), H = Math.round((maxY - minY) * skala + 60);
+const X = (x) => +(30 + (x - minX) * skala).toFixed(1), Y = (y) => +(30 + (y - minY) * skala).toFixed(1);
+// Rutnät när skyddsrummen är många: rutans sida i pixlar.
+const rutor = skyddsrum.length > max;
+const R = skyddsrum.length > 2000 ? 14 : skyddsrum.length > 1000 ? 11 : 8;
+const celler = new Map();
+if (rutor) for (const p of pts) { const k = `${Math.floor(X(p.x) / R)}_${Math.floor(Y(p.y) / R)}`; celler.set(k, (celler.get(k) ?? 0) + 1); }
+const cmax = Math.max(1, ...celler.values());
+// Kilometerskala: avståndet per grad latitud är cirka 111 km.
+const kmPerPx = 111 / skala;
+const skalaKm = [1, 2, 5, 10, 20, 50, 100].find((k) => k / kmPerPx >= 60) ?? 100;
+const etiketter = tat.filter((t, i) => i < 10 || t.bef >= 2000).slice(0, 14);
+// Stadsdelar (OSM-ortnamn) som extra orientering i större städer: mittpunkten av deras skyddsrum.
+const ortEt = orter.map((o) => ({ namn: o.namn, x: o.lon * kx, y: -o.lat }));
+const tomma = tatorter.filter((t) => !t.antal).length;
+const beskr = `Karta över ${tal(skyddsrum.length)} skyddsrum i ${namn}${tatorter.length ? ` och ${tal(tatorter.length)} tätorter` : ""}.`;
+---
+<figure class="nr-karta">
+  <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={beskr} preserveAspectRatio="xMidYMid meet">
+    <rect width={W} height={H} class="nr-karta-bg" />
+    {rutor
+      ? [...celler].map(([k, n]) => { const [i, j] = k.split("_").map(Number); return <rect x={i * R} y={j * R} width={R} height={R} class="nr-karta-ruta" fill-opacity={(0.25 + 0.75 * Math.sqrt(n / cmax)).toFixed(2)} />; })
+      : pts.map((p) => <circle cx={X(p.x)} cy={Y(p.y)} r={(1.8 + Math.sqrt(p.p) / 6).toFixed(1)} class="nr-karta-sr" />)}
+    {tat.map((t) => <circle cx={X(t.x)} cy={Y(t.y)} r="4.5" class={t.antal ? "nr-karta-t" : "nr-karta-t tom"} />)}
+    {etiketter.map((t) => <text x={X(t.x) + 7} y={Y(t.y) + 4} class="nr-karta-namn">{t.namn}</text>)}
+    {ortEt.map((o) => <text x={X(o.x)} y={Y(o.y)} text-anchor="middle" class="nr-karta-namn ort">{o.namn}</text>)}
+    <line x1="30" x2={30 + skalaKm / kmPerPx} y1={H - 14} y2={H - 14} class="nr-karta-skala" />
+    <text x="30" y={H - 20} class="nr-karta-namn">{skalaKm} km</text>
+  </svg>
+  <figcaption class="nr-liten"><ul class="nr-karta-teckn">
+    <li>{rutor ? "Gul ruta: skyddsrum" : "Gul prick: skyddsrum"}</li>
+    <li>{rutor ? "Mörkare: fler skyddsrum" : "Större: fler platser"}</li>
+    {tatorter.length > 0 && <li>Ring: tätort ({tal(tatorter.length - tomma)} med skyddsrum)</li>}
+    {tomma > 0 && <li>Tom ring: saknar skyddsrum ({tal(tomma)})</li>}
+    <li>Norr uppåt, skala {skalaKm} km</li>
+  </ul></figcaption>
+</figure>

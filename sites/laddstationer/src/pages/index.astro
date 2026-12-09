@@ -6,13 +6,15 @@ import { websiteLd } from "@natverk/core/seo.js";
 import Hitta from "../components/Hitta.astro";
 import Stil from "../components/Stil.astro";
 import Siffror from "../components/Siffror.astro";
-import { SITE, UPPDATERAD, KALLA, KALLA_BILAR, KAT, ST, DC, HPC, VAGAR, OP_MED_SIDA, KOMMUNER_MED_SIDA, RIKET, ELBILAR, kontaktAntal, tal, procent, pct1 } from "../site.js";
+import { SITE, UPPDATERAD, KALLA, KALLA_BILAR, KAT, ST, DC, HPC, VAGAR, OP_MED_SIDA, KOMMUNER_MED_SIDA, RIKET, ELBILAR, PLATSER, EFFEKTKLASSER, kontaktAntal, tal, procent, pct1 } from "../site.js";
 
 const n = ST.length;
 const lanTabell = [...KAT.lan].sort((a, b) => b.enheter.length - a.enheter.length);
 const kommuner = [...KOMMUNER_MED_SIDA].sort((a, b) => b.enheter.length - a.enheter.length);
 const ccs = kontaktAntal(ST, "ccs"), typ2 = kontaktAntal(ST, "typ2");
 const b = RIKET.bilar;
+const dcKommuner = [...KAT.kommuner].sort((a, b) => b.dc.length - a.dc.length || b.hpc.length - a.hpc.length).slice(0, 10);
+const klasser = EFFEKTKLASSER.map((k) => ({ ...k, n: ST.filter(k.test).length }));
 const EM_STATIONER = 10695; // Energimyndigheten, publika laddstationer november 2026 (sidan uppdaterad 2026-12-07)
 ---
 <Layout site={SITE} titel={`Laddstationer för elbil – hitta närmaste, ${tal(DC.length)} snabbladdare`}
@@ -42,6 +44,26 @@ const EM_STATIONER = 10695; // Energimyndigheten, publika laddstationer november
   <div class="tabell"><table class="ls-tabell">
     <thead><tr><th>Län</th><th class="num">Stationer</th><th class="num">Snabb</th><th class="num">150 kW+</th><th class="num">Elbilar {ELBILAR.ar}</th></tr></thead>
     <tbody>{lanTabell.map((l) => <tr><td><a href={l.href}>{l.namn}</a></td><td class="num">{l.enheter.length}</td><td class="num">{l.dc.length}</td><td class="num">{l.hpc.length}</td><td class="num">{tal(l.bilar?.el)}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="effekt">Så snabbt går det att ladda</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Högsta registrerade effekt</th><th class="num">Stationer</th><th class="num">Andel</th></tr></thead>
+    <tbody>{klasser.map((k) => <tr><td>{k.namn}</td><td class="num">{tal(k.n)}</td><td class="num">{procent(k.n, n)} %</td></tr>)}</tbody>
+  </table></div>
+  <p><a href="/laddtid/">Laddtid per effekt</a> · <a href="/kontakter/">Kontakterna förklarade</a></p>
+
+  <h2 id="platser">Största laddplatserna</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Plats</th><th>Kommun</th><th>Operatörer</th><th class="num">Uttag</th><th class="num">Max kW</th></tr></thead>
+    <tbody>{PLATSER.slice(0, 8).map((p) => <tr><td><a href={p.e.href}>{p.e.namn}</a></td><td>{p.e.kommun}</td><td>{p.ops.join(", ") || "–"}</td><td class="num">{p.uttag}</td><td class="num">{p.maxKw ?? "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Snabbladdare inom 250 meter räknas som en plats. <a href="/snabbladdare/#storsta">Fler platser</a></p>
+
+  <h2 id="snabb-kommuner">Flest snabbladdare per kommun</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Kommun</th><th class="num">Snabbladdare</th><th class="num">150 kW+</th><th class="num">Alla stationer</th></tr></thead>
+    <tbody>{dcKommuner.map((k) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="num">{k.dc.length}</td><td class="num">{k.hpc.length}</td><td class="num">{k.enheter.length}</td></tr>)}</tbody>
   </table></div>
 
   <h2 id="kommuner">Kommuner med flest laddstationer</h2>

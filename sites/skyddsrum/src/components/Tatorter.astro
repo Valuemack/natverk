@@ -1,0 +1,29 @@
+---
+// SCB:s tätorter med skyddsrummen innanför tätortsgränsen. Saknar tätorten skyddsrum visas det närmaste
+// (fågelvägen från tätortens mittpunkt). Skyddsrumstätorter enligt MCF:s SR 15 (bilaga A) märks.
+import { tal, pct, kmText, plats, kommunHref, kommunMedKod, SCB_TATORT, SR15 } from "../site.js";
+const { tatorter, visaKommun = false, kommunkod = null, kalla = true } = Astro.props;
+---
+<div class="tabell"><table>
+  <thead><tr><th>Tätort</th>{visaKommun && <th>Kommun</th>}<th class="num">Invånare</th><th class="num">Skyddsrum</th><th class="num">Platser</th><th class="num">Får plats</th><th>Närmaste skyddsrum</th></tr></thead>
+  <tbody>{tatorter.map((t) => {
+    const k = kommunMedKod(t.kommunkod);
+    const nk = t.narmast && kommunMedKod(t.narmast.s.kommunkod);
+    // På en kommunsida visas bara kommunens del av en tätort som sträcker sig över flera kommuner.
+    const del = kommunkod && (t.flerKommuner || t.kommunkod !== kommunkod) ? t.skyddsrum.filter((s) => s.kommunkod === kommunkod) : null;
+    const antal = del ? del.length : t.antal, platser = del ? del.reduce((a, s) => a + s.platser, 0) : t.platser;
+    const ort = t.narmast && (t.narmast.s.ort && t.narmast.s.ort !== "Övriga" ? t.narmast.s.ort : null);
+    return (
+      <tr>
+        <td>{t.namn}{t.sr15.length > 0 && <><br /><span class="nr-liten">skyddsrumstätort</span></>}{del ? <><br /><span class="nr-liten">del i {kommunMedKod(kommunkod)?.namn}</span><br /><span class="nr-liten">hela tätorten: {tal(t.bef)} invånare</span></> : t.flerKommuner && <><br /><span class="nr-liten">över flera kommuner</span></>}</td>
+        {visaKommun && <td>{k ? <a href={kommunHref(k)}>{k.namn}</a> : "–"}</td>}
+        <td class="num">{del ? "–" : tal(t.bef)}</td>
+        <td class="num">{tal(antal)}</td>
+        <td class="num">{tal(platser)}</td>
+        <td class="num">{!del && t.antal ? pct(t.tackning) : "–"}</td>
+        <td>{antal ? "–" : t.narmast ? <>{kmText(t.narmast.km)}: {plats(t.narmast.s)}{ort && ort !== t.namn && ort !== nk?.namn ? `, ${ort}` : ""}{nk && nk.kommunkod !== t.kommunkod ? <> (<a href={kommunHref(nk)}>{nk.namn}</a>)</> : ""}</> : "–"}</td>
+      </tr>
+    );
+  })}</tbody>
+</table></div>
+{kalla && <p class="kalla">Källa: SCB, tätorter {SCB_TATORT.ar} (folkmängd och gräns, CC0); skyddsrum innanför tätortsgränsen ur Myndigheten för civilt försvars register; skyddsrumstätort enligt <a href={SR15.url} rel="noopener">SR 15, bilaga A</a>; närmaste skyddsrum visas när tätorten saknar egna och räknas fågelvägen från tätortens mitt (<a href="/om/#tatorter">metod</a>).</p>}

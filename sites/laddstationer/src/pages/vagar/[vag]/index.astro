@@ -4,7 +4,8 @@ import Layout from "@natverk/core/Layout.astro";
 import { valjTitel } from "@natverk/core/seo.js";
 import Stil from "../../../components/Stil.astro";
 import Siffror from "../../../components/Siffror.astro";
-import { SITE, UPPDATERAD, KALLA, VAGAR, KAT, tal, gmaps, opHref } from "../../../site.js";
+import { SITE, UPPDATERAD, KALLA, VAGAR, KAT, tal, gmaps, opHref, sumUttag, lista, laddtidMin, tidText } from "../../../site.js";
+import { VAGTEXT, resplan } from "../../../vagfakta.js";
 
 export const getStaticPaths = () => VAGAR.map((v) => ({ params: { vag: v.slug }, props: { v } }));
 const { v } = Astro.props;
@@ -18,6 +19,10 @@ const start = v.strack.split(" – ")[0];
 const perLan = KAT.lan.map((l) => ({ l, stopp: v.stopp.filter((s) => s.st.some((r) => r.e.lan === l.namn)) })).filter((x) => x.stopp.length);
 const ops = [...new Set(v.rader.map((r) => r.e.kedja).filter(Boolean))];
 const opsAntal = ops.map((o) => [o, v.stopp.filter((s) => s.st.some((r) => r.e.kedja === o)).length]).sort((a, b) => b[1] - a[1]);
+const intro = VAGTEXT[v.slug]?.(v) ?? [];
+const storsta = [...v.stopp].map((s) => ({ s, u: sumUttag(s.st.map((r) => r.e)), ops: [...new Set(s.st.map((r) => r.e.kedja).filter(Boolean))] })).sort((a, b) => b.u - a.u || (b.s.maxKw ?? 0) - (a.s.maxKw ?? 0)).slice(0, 8);
+const plan = resplan(v, 200);
+const opsI = (s) => [...new Set(s.st.map((r) => r.e.kedja).filter(Boolean))];
 const titel = valjTitel(`Laddstationer längs ${v.namn} – ${v.stopp.length} laddstopp med snabbladdare`, `Laddstationer ${v.namn} – ${v.stopp.length} laddstopp`);
 ---
 <Layout site={SITE} titel={titel}
@@ -26,7 +31,8 @@ const titel = valjTitel(`Laddstationer längs ${v.namn} – ${v.stopp.length} la
   cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
   <Stil />
   <h1>Laddstationer längs {v.namn}</h1>
-  <p class="svar"><strong>{v.stopp.length} laddstopp</strong> på {tal(v.langdKm)} km</p>
+  <p class="svar">{intro[0] ?? `${v.stopp.length} laddstopp på ${tal(v.langdKm)} km.`}</p>
+  {intro.slice(1).map((m) => <p>{m}</p>)}
   <Siffror rutor={[
     { etikett: "laddstopp", tal: tal(v.stopp.length), not: `${v.rader.length} stationer` },
     { etikett: "km i snitt mellan stoppen", tal: tal(v.snitt) },
@@ -48,6 +54,39 @@ const titel = valjTitel(`Laddstationer längs ${v.namn} – ${v.stopp.length} la
   <div class="tabell"><table class="ls-tabell">
     <thead><tr><th>Från</th><th>Till</th><th class="num">Km</th></tr></thead>
     <tbody>{glapp.map((s) => <tr><td>{ort(s)}</td><td>{ort(nasta(s))}</td><td class="num glapp">{tal(s.tillNasta)}</td></tr>)}</tbody>
+  </table></div>
+
+  {hpcGlapp.length > 0 && <>
+    <h2 id="glapp-150">Glapp mellan 150 kW+</h2>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th>Från</th><th>Till</th><th class="num">Km</th><th class="num">Snabbladdare emellan</th></tr></thead>
+      <tbody>{hpcGlapp.slice(0, 5).map((g) => <tr><td>{ort(g.fran)} <small>km {tal(g.fran.km)}</small></td><td>{ort(g.till)} <small>km {tal(g.till.km)}</small></td><td class={`num ${g.km > 60 ? "glapp" : ""}`}>{tal(g.km)}</td><td class="num">{v.stopp.filter((s) => s.km > g.fran.km && s.km < g.till.km).length}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {over60.length > 0 && <>
+    <h2 id="over-60">Sträckor över 60 km utan snabbladdare på {v.namn}</h2>
+    <ul>{over60.map((s) => <li>Km {tal(s.km)}–{tal(nasta(s).km)}: {ort(s)} – {ort(nasta(s))}, {tal(s.tillNasta)} km ({s.st[0].e.lan === nasta(s).st[0].e.lan ? s.st[0].e.lan : `${s.st[0].e.lan} och ${nasta(s).st[0].e.lan}`})</li>)}</ul>
+    <p><a href="/vagar/#afir">Vad AFIR kräver längs vägarna</a></p>
+  </>}
+
+  {plan.stopp.length > 0 && <>
+    <h2 id="resplan">Resplan: stopp var 200 km</h2>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th class="num">Km</th><th>Laddstopp</th><th>Operatörer</th><th class="num">Max kW</th><th class="num">Uttag</th><th class="num">Sedan förra</th></tr></thead>
+      <tbody>
+        <tr><td class="num">0</td><td>{start}</td><td colspan="4">Start med fullt batteri</td></tr>
+        {plan.stopp.map(({ s, sedan }) => <tr><td class="num">{tal(s.km)}</td><td><a href={s.st[0].e.href}>{ort(s)}</a>{s.st[0].e.kommun !== ort(s) ? `, ${s.st[0].e.kommun}` : ""}</td><td>{lista(opsI(s)) || "–"}</td><td class="num">{s.maxKw ?? "–"}</td><td class="num">{sumUttag(s.st.map((r) => r.e)) || "–"}</td><td class="num">{tal(sedan)} km</td></tr>)}
+        {plan.sista != null && <tr><td class="num">{tal(v.langdKm)}</td><td>{v.strack.split(" – ").at(-1)}</td><td colspan="3">Mål</td><td class="num">{tal(plan.sista)} km</td></tr>}
+      </tbody>
+    </table></div>
+    <p class="kalla"><a href="/om/#resplan">Så räknas resplanen</a></p>
+  </>}
+
+  <h2 id="storsta">Största laddstoppen längs {v.namn}</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th class="num">Km</th><th>Plats</th><th>Operatörer</th><th class="num">Uttag</th><th class="num">Max kW</th></tr></thead>
+    <tbody>{storsta.map(({ s, u, ops }) => <tr><td class="num">{tal(s.km)}</td><td>{ort(s)}{s.st[0].e.kommun !== ort(s) ? `, ${s.st[0].e.kommun}` : ""}</td><td>{ops.length ? lista(ops) : "–"}</td><td class="num">{u || "–"}</td><td class="num">{s.maxKw ?? "–"}</td></tr>)}</tbody>
   </table></div>
 
   <h2 id="stopp">Alla laddstopp i ordning</h2>

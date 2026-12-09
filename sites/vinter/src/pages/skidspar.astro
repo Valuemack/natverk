@@ -9,6 +9,8 @@ const rader = KOMMUNER.filter((k) => k.sparKm >= 1 || k.elljusKm >= 0.5).map((k)
   const sida = PLATSER.find((p) => p.s.kommun === k.namn && p.namn === k.namn) ?? PLATSER.find((p) => p.s.kommun === k.namn);
   return { k, n, sida };
 }).sort((a, b) => b.k.sparKm - a.k.sparKm);
+// Dagar per vinter med minst 10 cm vid närmaste station med lång serie (högst 30 km från centralorten).
+const d10 = (k) => { const n = k.centrum ? narmasteStationer(k.centrum, 1, (s) => s.stat?.dagar10 != null && s.stat.antalSasonger >= 10)[0] : null; return n && n.km <= 30 ? `${n.s.stat.dagar10} dagar` : null; };
 const totalt = KOMMUNER.reduce((t, k) => t + k.sparKm, 0), elljus = KOMMUNER.reduce((t, k) => t + k.elljusKm, 0);
 const langsta = KOMMUNER.flatMap((k) => k.spar.filter((s) => s.skidspar).map((s) => ({ ...s, kommun: k.namn, lan: k.lan }))).sort((a, b) => b.km - a.km).slice(0, 40);
 const belysta = KOMMUNER.flatMap((k) => k.spar.filter((s) => s.elljus).map((s) => ({ ...s, kommun: k.namn }))).sort((a, b) => b.km - a.km).slice(0, 30);
@@ -29,12 +31,12 @@ const perLan = LAN.map((l) => ({ l, spar: l.kommuner.reduce((t, k) => t + k.spar
 
   <h2>Kommuner med flest kilometer spår</h2>
   <div class="sd-tabell"><table>
-    <thead><tr><th>Kommun</th><th>Län</th><th class="n">Längdspår</th><th class="n">Elljus</th><th>Närmaste station</th><th class="n">Snödjup</th></tr></thead>
+    <thead><tr><th>Kommun</th><th>Län</th><th class="n">Längdspår</th><th class="n">Elljus</th><th>Närmaste station</th><th class="n">Snödjup</th><th class="n">Minst 10 cm, normalt</th></tr></thead>
     <tbody>{rader.map(({ k, n, sida }) => (
-      <tr><td>{sida ? <a href={`/${sida.slug}/#skidspar`}>{k.namn}</a> : <a href={`${lanHref(k.lan)}#${k.slug}`}>{k.namn}</a>}</td><td>{k.lan?.replace(/ län$/, "")}</td><td class="n">{km(k.sparKm)}</td><td class="n">{km(k.elljusKm)}</td><td>{n ? `${n.s.namn} (${Math.round(n.km)} km)` : "–"}</td><td class="n"><Djup v={n?.s.senaste.cm} /></td></tr>
+      <tr><td>{sida ? <a href={`/${sida.slug}/#skidspar`}>{k.namn}</a> : <a href={`${lanHref(k.lan)}#${k.slug}`}>{k.namn}</a>}</td><td>{k.lan?.replace(/ län$/, "")}</td><td class="n">{km(k.sparKm)}</td><td class="n">{km(k.elljusKm)}</td><td>{n ? `${n.s.namn} (${Math.round(n.km)} km)` : "–"}</td><td class="n"><Djup v={n?.s.senaste.cm} /></td><td class="n">{d10(k) ?? "–"}</td></tr>
     ))}</tbody>
   </table></div>
-  <p class="sd-kalla">Källa: spår {KALLA_OSM}{OSM_DATUM ? `, utdrag ${datumText(OSM_DATUM)}` : ""}; snödjup {KALLA_SMHI}.</p>
+  <p class="sd-kalla">Källa: spår {KALLA_OSM}{OSM_DATUM ? `, utdrag ${datumText(OSM_DATUM)}` : ""}; snödjup {KALLA_SMHI}. "Minst 10 cm, normalt" = morgnar per vinter (median) vid närmaste station med minst tio fullständiga vintrar inom 30 km.</p>
 
   <h2>Län för län</h2>
   <div class="sd-tabell"><table>

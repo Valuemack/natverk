@@ -6,14 +6,19 @@ import Narmaste from "../components/Narmaste.astro";
 import Nyckeltal from "../components/Nyckeltal.astro";
 import { websiteLd } from "@natverk/core/seo.js";
 import {
-  SITE, TOTALT, KOMMUNER, LAN, ORTER, UTAN, REGISTERDATUM, TACKNING_SVERIGE, MCF_KARTA,
-  tal, pct, datumText, kortDatum, provlarm, kommunHref, ortHref,
+  SITE, TOTALT, KOMMUNER, LAN, ORTER, UTAN, REGISTERDATUM, TACKNING_SVERIGE, MCF_KARTA, TATORTER, I_TATORT, SR15, SCB_TATORT,
+  tal, pct, kmText, datumText, kortDatum, provlarm, kommunHref, ortHref,
 } from "../site.js";
 
 const reg = datumText(REGISTERDATUM);
 const larm = provlarm()[0];
 const miljoner = (TOTALT.platser / 1e6).toLocaleString("sv-SE", { maximumFractionDigits: 1 });
 const storstader = ["Stockholm", "Göteborg", "Malmö", "Uppsala"].map((n) => KOMMUNER.find((k) => k.namn === n)).filter(Boolean);
+const tMed = TATORTER.filter((t) => t.antal > 0);
+const tUtan = TATORTER.filter((t) => !t.antal);
+const befUtan = tUtan.reduce((a, t) => a + t.bef, 0);
+const kmUtan = tUtan.map((t) => t.narmast?.km ?? 0).sort((a, b) => a - b);
+const medianKm = kmUtan[kmUtan.length >> 1];
 const org = { "@context": "https://schema.org", "@type": "Organization", name: SITE.organisation, url: SITE.url };
 ---
 <Sida titel="Närmaste skyddsrum – hitta skyddsrum nära dig med adress"
@@ -44,7 +49,11 @@ const org = { "@context": "https://schema.org", "@type": "Organization", name: S
 
   <h2>Skyddsrum i storstäderna</h2>
   <ul class="nr-kort">{storstader.map((k) => <li><a href={kommunHref(k)}><strong>Skyddsrum {k.namn}</strong><small>{tal(k.antal)} skyddsrum · {pct(k.tackning)} får plats</small></a></li>)}</ul>
-  <p>Mest sökta stadsdelar: {ORTER.filter((o) => ["Stockholm", "Göteborg", "Malmö"].includes(o.kommun.namn)).sort((a, b) => b.antal - a.antal).slice(0, 14).map((o, i) => <>{i > 0 && " · "}<a href={ortHref(o)}>{o.namn}</a></>)}</p>
+  <p>Stadsdelar med flest skyddsrum: {ORTER.filter((o) => ["Stockholm", "Göteborg", "Malmö"].includes(o.kommun.namn)).sort((a, b) => b.antal - a.antal).slice(0, 14).map((o, i) => <>{i > 0 && " · "}<a href={ortHref(o)}>{o.namn}</a></>)}</p>
+
+  <h2>Var ligger skyddsrummen?</h2>
+  <p>Nästan alla skyddsrum ligger i tätorter: {tal(I_TATORT)} av {tal(TOTALT.antal)} ({pct(I_TATORT / TOTALT.antal, 1)}) ligger innanför någon av SCB:s {tal(TATORTER.length)} tätortsgränser. Men bara {tal(tMed.length)} tätorter har minst ett skyddsrum. I de övriga {tal(tUtan.length)} bor {tal(befUtan)} personer, och från hälften av de tätorterna är det minst {kmText(medianKm)} fågelvägen till närmaste skyddsrum. Myndigheten för civilt försvar har pekat ut {tal(SR15.orter.length)} skyddsrumstätorter där befintliga skyddsrum ska underhållas och bara i undantagsfall får avvecklas (<a href="/skyddsrum-i-sverige/#tatorter">tätorterna och skyddsrummen</a>, <a href="/kommuner-utan-skyddsrum/">kommuner utan skyddsrum</a>).</p>
+  <p class="kalla">Källa: SCB, tätorter {SCB_TATORT.ar}; Myndigheten för civilt försvar, skyddsrumsregistret {reg} och SR 15, bilaga A; egen sammankoppling (<a href="/om/#tatorter">metod</a>).</p>
 
   <h2>Välj län och kommun</h2>
   {LAN.map((l) => (

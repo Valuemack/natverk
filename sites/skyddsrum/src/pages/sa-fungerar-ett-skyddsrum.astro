@@ -3,7 +3,8 @@
 // med siffror ur registret. Belagt i seo/fakta-kallor.md.
 import Sida from "../components/Sida.astro";
 import { artikelLd } from "@natverk/core/seo.js";
-import { SITE, UPPDATERAD, ALLA, TOTALT, REGISTERDATUM, REGEL_AR, SK16, UTAN, MCF_BRA_ATT_VETA, tal, pct, datumText } from "../site.js";
+import Storlek from "../components/Storlek.astro";
+import { SITE, UPPDATERAD, ALLA, TOTALT, REGISTERDATUM, REGEL_AR, SK16, UTAN, MCF_BRA_ATT_VETA, SR15, I_TATORT, tal, pct, datumText } from "../site.js";
 
 const SR15 = "https://www.mcf.se/contentassets/f368c02e73db47ed88e8abae3932eabf/skyddsrum-sr-15-2025_251215.pdf";
 const LAG = "https://data.riksdagen.se/dokument/sfs-2026-440.text";
@@ -11,6 +12,9 @@ const reg = datumText(REGISTERDATUM);
 const regler = Object.keys(REGEL_AR).map((r) => ({ r, ar: REGEL_AR[r], n: ALLA.filter((s) => s.regel === r).length }));
 const minP = Math.min(...ALLA.map((s) => s.platser)), maxP = Math.max(...ALLA.map((s) => s.platser));
 const fag = ALLA.filter((s) => s.luft === "FAG").length;
+const over120 = ALLA.filter((s) => s.platser > 120).length;
+const under30 = ALLA.filter((s) => s.platser < 30).length;
+const o120 = (r) => { const a = ALLA.filter((s) => s.regel === r); return a.filter((s) => s.platser > 120).length / a.length; };
 const titel = "Så fungerar ett skyddsrum – öppning, skydd och skylt";
 ---
 <Sida titel={titel}
@@ -38,8 +42,33 @@ const titel = "Så fungerar ett skyddsrum – öppning, skydd och skylt";
   <h2>Så känner du igen ett skyddsrum</h2>
   <p>Vid ingången sitter en skylt: en orange fyrkant med en blå triangel och texten SKYDDSRUM. Den blå triangeln på orange botten är den internationella symbolen för civilförsvar. På den här sajten hittar du skyddsrummen efter gatuadress, och i registret har varje skyddsrum också ett nummer (till exempel 100001-7) och en fastighetsbeteckning.</p>
 
-  <h2>Hur många får plats?</h2>
+  <h2 id="storlek">Hur många får plats?</h2>
   <p>I registret varierar storleken från {tal(minP)} till {tal(maxP)} platser. Hälften av Sveriges skyddsrum har {tal(TOTALT.median)} platser eller färre, och tillsammans rymmer de {tal(TOTALT.platser)} personer. <a href="/skyddsrum-i-sverige/">Fler siffror och de största skyddsrummen</a>.</p>
+  <p>För nya skyddsrum är storleken reglerad. Enligt SR 15 ska ett enskilt skyddsrum rymma minst 30 och högst 120 platser (avsnitt 5:21). Golvytan räknas fram ur antalet platser:</p>
+  <ul>
+    <li><strong>0,75 kvadratmeter per person</strong>, plus yta för utrustning: 8,5 m² för 30–60 platser, 13,5 m² för 61–90 platser och 15,5 m² för 91–120 platser.</li>
+    <li>Utrymmen som är smalare än 1,5 meter räknas inte som yta för skyddsplatser.</li>
+    <li>Rumshöjden ska vara minst 2,1 meter och högst 3,8 meter; av praktiska skäl bör den vara minst 2,4 meter (avsnitt 5:22).</li>
+    <li>Skyddsrummet och zonen fem meter runt det får tillsammans vara högst 440 kvadratmeter. Större skyddsrum kräver en särskild beräkning av hur mycket stommen tål.</li>
+  </ul>
+  <p>Ett skyddsrum med 120 platser får alltså ungefär 90 kvadratmeter för de skyddssökande. I registret har {tal(over120)} skyddsrum ({pct(over120 / TOTALT.antal)}) fler än 120 platser och {tal(under30)} färre än 30. Storleken skiljer sig mellan byggreglerna: av skyddsrummen som byggdes efter NSKR (1961–1974) har {pct(o120("NSKR"))} fler än 120 platser, mot {pct(o120("SR"))} av dem som byggts efter SR (1992–).</p>
+  <Storlek skyddsrum={ALLA} />
+  <p class="kalla">Källa: Myndigheten för civilt försvar, <a href={SR15.url} rel="noopener">Skyddsrum SR 15</a> (2025-12-15), avsnitt 5:21–5:23; antalen ur skyddsrumsregistret {reg}.</p>
+
+  <h2>Luft, temperatur, toaletter och vatten</h2>
+  <p>När skyddsrummet är fullt ska det fortfarande gå att andas och vistas där. SR 15 anger vad ett skyddsrum ska klara (avsnitt 2:35, 2:36 och 7:14):</p>
+  <ul>
+    <li><strong>Ventilation:</strong> luften ska kunna tillföras med el, men också manuellt eller med reservkraft om strömmen går. Den renas från damm, grövre partiklar och kemiska och biologiska stridsmedel.</li>
+    <li><strong>Luftsluss:</strong> en sluss som rymmer minst tre personer, där luften kan bytas ut minst 50 gånger per timme. Frånluften leds ut via toaletterna och slussen.</li>
+    <li><strong>Temperatur och syre:</strong> med 17 grader och 70 procents luftfuktighet ute ska det bli högst 29 grader inne. Syrehalten ska vara minst 17 procent och koldioxidhalten högst 2 procent. Ett tomt skyddsrum ska kunna hållas på minst 5 grader.</li>
+    <li><strong>Toaletter:</strong> ett utrymme för torrklosett per påbörjat 30-tal platser, minst två. Varje utrymme har tre toalettkärl på minst 30 liter med lock.</li>
+    <li><strong>Vatten:</strong> skyddsrummet har kärl för minst 10 liter vatten per plats, minst 300 liter totalt.</li>
+  </ul>
+  <p class="kalla">Källa: <a href={SR15.url} rel="noopener">Skyddsrum SR 15</a>, avsnitt 2:35, 2:36, 7:14 och 7:41.</p>
+
+  <h2 id="skyddsrumstatorter">Skyddsrumstätorter och skyddsrumsområden</h2>
+  <p>Skyddsrum ska enligt SR 15 finnas i så kallade skyddsrumstätorter. Myndigheten har fastställt 140 sådana orter (bilaga A). Utgångspunkten är var människor bedöms befinna sig vid ett väpnat angrepp och var de söker skydd, alltså i tät bebyggelse. Varje skyddsrumstätort har minst ett område med särskilt stor befolkningstäthet, skyddsrumsområde typ A, och resten av orten är typ B. Områden av typ A och B får bara finnas i orter med minst 5 000 invånare. Allt utanför skyddsrumstätorterna är skyddsrumsområde typ C (avsnitt 3:21).</p>
+  <p>Indelningen styr hur svårt det är att avveckla ett skyddsrum. Skyddsrum inom en skyddsrumstätort ska underhållas och avvecklas bara i undantagsfall. I områden av typ C kan avveckling i viss utsträckning godtas om det finns särskilda skäl, men huvudregeln är att beståndet ska bevaras (avsnitt 9:31a). Av registrets skyddsrum ligger {tal(I_TATORT)} ({pct(I_TATORT / TOTALT.antal, 1)}) innanför någon av SCB:s tätortsgränser och {pct(SR15.antal / TOTALT.antal)} i någon av de 140 skyddsrumstätorterna. <a href="/skyddsrum-i-sverige/#skyddsrumstatorter">Hela listan med de 140 orterna</a>.</p>
 
   <h2 id="byggregler">Byggreglerna – när skyddsrummen byggdes</h2>
   <p>För varje skyddsrum anger registret vilken teknisk regel det byggdes efter. Reglerna avlöste varandra, så regeln visar ungefär när skyddsrummet kom till. Inga nya skyddsrumsplatser har byggts sedan 2002.</p>

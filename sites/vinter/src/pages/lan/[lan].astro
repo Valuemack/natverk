@@ -6,7 +6,7 @@ import Karta from "../../komponenter/Karta.astro";
 import Djup from "../../komponenter/Djup.astro";
 import {
   LAN, AKTUELLA, MED_STAT, PLATSER, platsHref, narmasteStationer, normalNu, avvikelse, rang, median, datumText, datumKort,
-  sasongsdagText, cm, km, tal, st, halvText, HALV_NU, P0, P1, KALLA_SMHI, KALLA_OSM, OSM_DATUM, SKIDORTER,
+  sasongsdagText, sasongText, cm, km, tal, st, halvText, HALV_NU, P0, P1, KALLA_SMHI, KALLA_OSM, OSM_DATUM, SKIDORTER, MANADER,
 } from "../../site.js";
 import { lanLyft } from "../../lanlyft.js";
 
@@ -34,6 +34,31 @@ const sidor = PLATSER.filter((p) => p.lan === l.namn);
 const lat = l.stationer.map((s) => s.lat), lon = l.stationer.map((s) => s.lon);
 const utsnitt = [Math.min(...lon) - 0.5, Math.max(...lon) + 0.5, Math.min(...lat) - 0.25, Math.max(...lat) + 0.25];
 const lyft = lanLyft(l);
+// Vinter för vinter i länet: alla stationer med statistik som har just den vintern fullständigt mätt.
+const ARS = [...new Set(medStat.flatMap((s) => s.stat.sasonger.map((v) => v.s)))].sort((a, b) => b - a);
+const minN = medStat.length >= 3 ? 2 : 1;
+const lanVintrar0 = ARS.map((a) => {
+  const v = medStat.map((s) => ({ s, v: s.stat.sasonger.find((x) => x.s === a) })).filter((x) => x.v);
+  if (v.length < minN) return null;
+  const max = [...v].sort((x, y) => y.v.maxCm - x.v.maxCm)[0];
+  const jul = v.filter((x) => x.v.julCm != null);
+  const d10 = v.map((x) => x.v.d10).filter((x) => x != null);
+  return { a, n: v.length, snodagar: Math.round(median(v.map((x) => x.v.snodagar))), max, vita: jul.filter((x) => x.v.julCm >= 1).length, jul: jul.length, d10: d10.length === v.length ? Math.round(median(d10)) : null };
+}).filter(Boolean);
+// Bara vintrar där minst tre fjärdedelar av länets stationer är mätta, så att åren går att jämföra.
+const lanMaxN = Math.max(0, ...lanVintrar0.map((x) => x.n));
+const lanVintrar = lanVintrar0.filter((x) => x.n >= Math.max(minN, Math.ceil(0.75 * lanMaxN)));
+const harD10 = lanVintrar.some((x) => x.d10 != null);
+const snorikVinter = [...lanVintrar].sort((a, b) => b.snodagar - a.snodagar || b.max.v.maxCm - a.max.v.maxCm)[0];
+const snofattigVinter = [...lanVintrar].sort((a, b) => a.snodagar - b.snodagar || a.max.v.maxCm - b.max.v.maxCm)[0];
+const decennier = lanVintrar.length >= 20 ? [lanVintrar.slice(-10), lanVintrar.slice(0, 10)].map((d) => ({ fran: d.at(-1).a, till: d[0].a, dagar: Math.round(median(d.map((x) => x.snodagar))) })) : null;
+// Månad för månad (oktober–maj): median över länets stationer.
+const manadRader = [9, 10, 11, 0, 1, 2, 3, 4].map((m) => {
+  const v = medStat.filter((s) => s.stat.manad?.[m]).map((s) => ({ s, x: s.stat.manad[m] }));
+  if (!v.length) return null;
+  const sort = [...v].sort((a, b) => b.x.andelSno - a.x.andelSno || b.x.medianDjupCm - a.x.medianDjupCm);
+  return { m, n: v.length, andel: Math.round(median(v.map((y) => y.x.andelSno))), djup: Math.round(median(v.filter((y) => y.x.andelSno > 0).map((y) => y.x.medianDjupCm)) ?? 0), mest: sort[0], minst: sort.at(-1) };
+}).filter(Boolean).filter((r) => r.andel > 0 || r.mest.x.andelSno > 0);
 const titel = `Snödjup ${l.namn} idag – ${medSno.length} av ${aktuella.length} stationer har snö`;
 const beskrivning = `Snödjupet i ${l.namn} ${datumText(datum, true)}: snö vid ${medSno.length} av ${aktuella.length} SMHI-stationer${medSno[0] ? `, mest vid ${medSno[0].namn} (${cm(medSno[0].senaste.cm)})` : ""}. Normal snö, vit jul och skidspår per kommun.`.slice(0, 158);
 ---
@@ -64,9 +89,9 @@ const beskrivning = `Snödjupet i ${l.namn} ${datumText(datum, true)}: snö vid 
     <>
       <h2>Normal vinter i länet</h2>
       <div class="sd-tabell"><table>
-        <thead><tr><th>Station</th><th>Första snön</th><th>Sista snön</th><th class="n">Snödagar</th><th class="n">Normal toppnivå</th><th class="n">Rekord</th></tr></thead>
+        <thead><tr><th>Station</th><th>Första snön</th><th>Sista snön</th><th class="n">Snödagar</th><th class="n">Minst 10 cm</th><th class="n">Minst 25 cm</th><th class="n">Normal toppnivå</th><th class="n">Rekord</th></tr></thead>
         <tbody>{[...medStat].sort((a, b) => a.stat.forstaSnodag - b.stat.forstaSnodag).map((s) => { const h = platsHref(s); return (
-          <tr><td>{h ? <a href={h}>{s.namn}</a> : s.namn}</td><td>{sasongsdagText(s.stat.forstaSnodag)}</td><td>{sasongsdagText(s.stat.sistaSnodag)}</td><td class="n">{s.stat.snodagarPerSasong}</td><td class="n">{cm(s.stat.medianMaxCm)}</td><td class="n">{s.stat.rekord ? cm(s.stat.rekord.cm) : "–"}</td></tr>
+          <tr><td>{h ? <a href={h}>{s.namn}</a> : s.namn}</td><td>{sasongsdagText(s.stat.forstaSnodag)}</td><td>{sasongsdagText(s.stat.sistaSnodag)}</td><td class="n">{s.stat.snodagarPerSasong}</td><td class="n">{s.stat.dagar10 ?? "–"}</td><td class="n">{s.stat.dagar25 ?? "–"}</td><td class="n">{cm(s.stat.medianMaxCm)}</td><td class="n">{s.stat.rekord ? cm(s.stat.rekord.cm) : "–"}</td></tr>
         ); })}</tbody>
       </table></div>
       <ul class="sd-rutor">
@@ -74,7 +99,38 @@ const beskrivning = `Snödjupet i ${l.namn} ${datumText(datum, true)}: snö vid 
         <li><div class="sd-v">{tal(Math.round(m((s) => s.stat.snodagarPerSasong)))}</div><div>snödagar, länets median</div></li>
         <li><div class="sd-v">{Math.round(m((s) => s.stat.vitJul?.andel))} %</div><div>vit jul, länets median</div></li>
       </ul>
-      <p class="sd-kalla">Källa: {KALLA_SMHI}, medianer över vintrarna {P0}–{P1}, sorterat efter första snön</p>
+      <p class="sd-kalla">Källa: {KALLA_SMHI}, medianer över vintrarna {P0}–{P1}, sorterat efter första snön; "minst 10 cm" och "minst 25 cm" = antal morgnar per vinter med minst det djupet</p>
+    </>
+  )}
+
+  {manadRader.length > 0 && (
+    <>
+      <h2>Länet månad för månad</h2>
+      <div class="sd-tabell"><table>
+        <thead><tr><th>Månad</th><th class="n">Dagar med snö</th><th class="n">Djup när snö ligger</th><th>Snösäkrast</th><th>Minst snö</th></tr></thead>
+        <tbody>{manadRader.map((r) => (
+          <tr><td>{MANADER[r.m].replace(/^./, (c) => c.toUpperCase())}</td><td class="n">{r.andel} %</td><td class="n">{r.andel > 0 || r.djup > 0 ? cm(r.djup) : "–"}</td><td>{r.mest.s.namn} ({r.mest.x.andelSno} %)</td><td>{r.n > 1 ? `${r.minst.s.namn} (${r.minst.x.andelSno} %)` : "–"}</td></tr>
+        ))}</tbody>
+      </table></div>
+      <p class="sd-kalla">Källa: {KALLA_SMHI}; median över länets {medStat.length} stationer med statistik, vintrarna {P0}–{P1}; djupet är mediandjupet de dagar det låg snö.</p>
+    </>
+  )}
+
+  {lanVintrar.length >= 5 && (
+    <>
+      <h2 id="vintrar">Länet vinter för vinter</h2>
+      <ul class="sd-rutor">
+        <li><div class="sd-v">{sasongText(snorikVinter.a)}</div><div>flest snödagar ({snorikVinter.snodagar})</div></li>
+        <li><div class="sd-v">{sasongText(snofattigVinter.a)}</div><div>minst snödagar ({snofattigVinter.snodagar})</div></li>
+        {decennier && <li><div class="sd-v">{decennier[0].dagar} → {decennier[1].dagar}</div><div>snödagar {decennier[0].fran}–{decennier[0].till + 1} mot {decennier[1].fran}–{decennier[1].till + 1}</div></li>}
+      </ul>
+      <div class="sd-tabell"><table>
+        <thead><tr><th>Vinter</th><th class="n">Stationer</th><th class="n">Snödagar, median</th>{harD10 && <th class="n">Dagar med minst 10 cm</th>}<th>Mest snö</th><th class="n">Vit jul</th></tr></thead>
+        <tbody>{lanVintrar.map((x) => { const h = platsHref(x.max.s); return (
+          <tr><td>{sasongText(x.a)}</td><td class="n">{x.n}</td><td class="n">{x.snodagar}</td>{harD10 && <td class="n">{x.d10 ?? "–"}</td>}<td>{x.max.v.maxCm >= 1 ? <>{cm(x.max.v.maxCm)}, {h ? <a href={h}>{x.max.s.namn}</a> : x.max.s.namn} ({datumKort(x.max.v.maxDatum)})</> : "ingen snö"}</td><td class="n">{x.jul ? `${x.vita} av ${x.jul}` : "–"}</td></tr>
+        ); })}</tbody>
+      </table></div>
+      <p class="sd-kalla">Källa: {KALLA_SMHI}, kvalitetskontrollerat arkiv; bara stationer där vintern är fullständigt mätt och bara vintrar där minst tre fjärdedelar av länets stationer är det; vit jul = minst 1 cm kl 06 på julafton.</p>
     </>
   )}
 

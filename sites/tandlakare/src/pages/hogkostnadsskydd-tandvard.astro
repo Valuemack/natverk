@@ -6,6 +6,7 @@ import { SITE, CTA, UPPDATERAD } from "../site.js";
 import { kr, ref } from "../priser.js";
 import { STOD, hksErsattning } from "../stod.js";
 import { betala, summa } from "../rakna.js";
+import { regionPris, iReg } from "../regioner.js";
 
 const nivaer = [2000, 3000, 5000, 8000, 10000, 15000, 20000, 30000, 50000, 80000];
 const trappa = nivaer.map((b) => { const s = hksErsattning(b); return { b, staten: s, du: b - s, andel: Math.round((s / b) * 100) }; });
@@ -26,6 +27,8 @@ const exempel = [
   { namn: "Hel överkäksprotes", koder: ["828"], href: "/priser/tandprotes/" },
   { namn: "Implantatbro, hel överkäke", koder: ["861", "420", "420", "420", "420", "425"], href: "/priser/implantat/" },
 ].map((e) => ({ ...e, pris: summa(e.koder), du: betala({ koder: e.koder, alder: 40, ste: "ingen" }) }));
+// Rotfyllning + krona hos Folktandvården i varje region: hur stor del av egenkostnaden som ligger över referenspriset.
+const rk = regionPris(["503", "800"]);
 const titel = "Högkostnadsskydd tandvård 2026 – så mycket betalar du";
 ---
 <Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
@@ -58,6 +61,16 @@ const titel = "Högkostnadsskydd tandvård 2026 – så mycket betalar du";
   <h2 id="referenspris">Klinikens pris och referenspriset</h2>
   <p>Kliniken bestämmer själv sina priser. Högkostnadsskyddet räknas ändå bara på referenspriset, så när kliniken tar mer betalar du hela mellanskillnaden. Ett exempel: en tandkrona (800) har referenspriset {kr(k)}. Till referenspris och som periodens första behandling betalar du {kr(exKrona)}. Tar kliniken 20 procent mer, {kr(kPlus)}, betalar du {kr(exKronaPlus)} – alltså {kr(exKronaPlus - exKrona)} mer. Hela påslaget hamnar på dig, eftersom det ligger utanför referenspriset. Hade samma {kr(kPlus - k)} legat inom referenspriset hade högkostnadsskyddet betalat hälften.</p>
   <p>Tar kliniken mindre än referenspriset räknas i stället det lägre priset. Därför lönar det sig att jämföra priser framför allt för stora behandlingar, där varje krona över referenspriset betalas fullt ut. Mottagningarnas faktiska priser per kommun finns på <a href="/billigast-tandlakare/">vår kommunjämförelse</a>.</p>
+
+  {rk && <>
+    <h2 id="regioner">Rotfyllning och krona hos Folktandvården i varje region</h2>
+    <p>Skyddet räknar på referenspriserna, {kr(rk.refSumma)} för en rotfyllning med tre kanaler och en krona. {rk.overAntal === rk.antal ? "Alla regioners Folktandvård tar mer än så" : `${rk.overAntal} av ${rk.antal} regioner tar mer än så`}, från {kr(rk.min.pris)} {iReg(rk.min.region.kort)} till {kr(rk.max.pris)} {iReg(rk.max.region.kort)}. En 40-åring som gör båda under samma period betalar {kr(rk.min.du)} respektive {kr(rk.max.du)}; av det senare är {kr(rk.max.over)} beloppet över referenspriserna, som du betalar helt själv.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Region</th><th class="num">Folktand­vårdens pris</th><th class="num">Över referens­priset</th><th class="num">Staten betalar</th><th class="num">Du betalar, 40 år</th></tr></thead>
+      <tbody>{rk.rader.map((x) => <tr><td>{x.region.href ? <a href={x.region.href}>{x.region.kort}</a> : x.region.kort}</td><td class="num">{kr(x.pris)}</td><td class="num">{kr(x.over)}</td><td class="num">{kr(x.pris - x.du - 300)}</td><td class="num"><strong>{kr(x.du)}</strong></td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: Folktandvårdens gällande prislistor för allmäntandvård (åtgärd 503 och 800), länkade på <a href="/priser/rotfyllning/#regioner">rotfyllningssidan</a>; egen beräkning enligt Försäkringskassans regler 2026, periodens första behandling, efter 300 kr i allmänt tandvårdsbidrag.</p>
+  </>}
 
   <h2 id="period">Tolv månader – och varför tidpunkten spelar roll</h2>
   <p>Skyddet gäller en sammanhängande period på tolv månader. Det som räknas in är de åtgärder som slutförs under perioden. När perioden tar slut börjar nästa från noll, och de första {kr(STOD.karens)} betalar du då själv igen. Enligt Försäkringskassan kan du själv bestämma att en ny period ska börja innan den gamla har löpt ut – det kan löna sig om den gamla perioden snart tar slut och en stor behandling väntar. Ett startdatum som redan har passerat går inte att ändra i efterhand, så det behöver bestämmas innan behandlingen görs.</p>

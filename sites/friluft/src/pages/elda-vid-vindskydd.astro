@@ -1,7 +1,7 @@
 ---
 // Guide: elda vid vindskydd – eldstad, eldningsförbud och regler. Regler med källa (Naturvårdsverket, MCF).
 import Sida from "../components/Sida.astro";
-import { VS, GRILL, LAN, RIKET, statistik, iLan, lanRubrik, lanUrl, harLansida, tal, pct, KALLA_OSM, medEld, reservatAv, omradeSidaAv, syfteKort } from "../site.js";
+import { VS, STUGOR, vedINotering, vedMening, hrefFor, typNamn, versal, GRILL, LAN, RIKET, statistik, iLan, lanRubrik, lanUrl, harLansida, tal, pct, KALLA_OSM, medEld, reservatAv, omradeSidaAv, syfteKort } from "../site.js";
 const NV_ELD = "https://www.naturvardsverket.se/amnesomraden/allemansratten/sa-gor-vi-allemansratt/eldning";
 const NV_SKYDD = "https://www.naturvardsverket.se/amnesomraden/allemansratten/sa-gor-vi-allemansratt/skyddade-omraden";
 const NV_FAQ = "https://www.naturvardsverket.se/vagledning-och-stod/allemansratten/fragor-och-svar";
@@ -15,6 +15,12 @@ const lanRader = [...LAN].sort((a, b) => a.namn.localeCompare(b.namn, "sv")).map
   .sort((a, b) => b.s.eld / b.s.n - a.s.eld / a.s.n);
 const resEld = new Map(); for (const o of VS) if (o.reservat && medEld(o)) resEld.set(o.reservat, (resEld.get(o.reservat) ?? 0) + 1);
 const resRader = [...resEld].map(([id, n]) => ({ r: reservatAv(id), n })).filter((x) => x.r).sort((a, b) => b.n - a.n).slice(0, 25);
+// Ved: taggad i kartdatan, eller nämnd i en svensk notering ("ved finns", "gott om ved" – inte "ingen ved").
+const vedNot = vedINotering;
+const vedRader = [...VS, ...STUGOR].filter((o) => o.ved || vedNot(o)).map((o) => ({ o, kalla: o.ved ? "tagg" : "notering" }))
+  .sort((a, b) => a.o.lan.localeCompare(b.o.lan, "sv") || a.o.kommun.localeCompare(b.o.kommun, "sv") || a.o.namn.localeCompare(b.o.namn, "sv"));
+const vedLan = new Map(); for (const { o } of vedRader) vedLan.set(o.lan, (vedLan.get(o.lan) ?? 0) + 1);
+const vedTopp = [...vedLan].sort((a, b) => b[1] - a[1])[0];
 const resEldSum = [...resEld.values()].reduce((s, n) => s + n, 0);
 const titel = "Elda vid vindskydd – eldstad, eldningsförbud och regler";
 const besk = `${tal(RIKET.eld)} av Sveriges ${tal(VS.length)} vindskydd har eldstad eller grill intill. Så kollar du eldningsförbud och vad allemansrätten säger om eld och ved.`;
@@ -71,6 +77,14 @@ const besk = `${tal(RIKET.eld)} av Sveriges ${tal(VS.length)} vindskydd har elds
   </table></div>
   <p class="kalla">{KALLA_OSM} Eldplats = eldstad registrerad vid vindskyddet, eller en grillplats inom 60 meter.</p>
   <p>Vindskydd med eldstad finns samlade på sidan <a href="/vindskydd-med-eldstad/">vindskydd med eldstad</a>, län för län.</p>
+
+  <h2 id="ved">Vindskydd och stugor där ved nämns</h2>
+  <p>Ved är sällan kartlagd. Bara {tal(VS.filter((o) => o.ved).length)} vindskydd och {tal(STUGOR.filter((o) => o.ved).length)} stugor har ved angiven som egenskap i kartdatan. Vi har också läst kartläggarnas egna noteringar och tagit med de platser där noteringen nämner ved eller ett vedförråd, men inte de där den säger att ved saknas. Vad noteringen säger står i tabellen. Totalt blir det {tal(vedRader.length)} platser, flest i {vedTopp ? lanRubrik({ namn: vedTopp[0] }) : "–"} ({vedTopp?.[1] ?? 0}). Uppgiften kan vara gammal – ta med egen ved eller tändmaterial om du är beroende av elden, och använd bara ved som är avsedd för platsen.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Plats</th><th>Typ</th><th>Kommun</th><th>Eldstad</th><th>Uppgiften om ved</th></tr></thead>
+    <tbody>{vedRader.map(({ o, kalla }) => <tr><td>{hrefFor(o) ? <a href={hrefFor(o)}>{o.namn}</a> : o.namn}</td><td>{versal(typNamn(o))}</td><td>{o.kommun}</td><td>{o.eldstad ? "ja" : o.grillNara != null && o.grillNara <= 60 ? "grill intill" : "–"}</td><td>{kalla === "tagg" ? "Ved angiven i kartdatan" : <q>{vedMening(o)}</q>}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA_OSM} Noteringarna är skrivna av kartläggare och kan vara inaktuella.</p>
 
   <h2 id="kallor">Källor</h2>
   <ul class="kallista">

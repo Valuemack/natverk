@@ -109,7 +109,8 @@ for (const s of ST) {
       period: stat.period, antalSasonger: stat.antalSasonger, manad: stat.manad, snodagarPerSasong: stat.snodagarPerSasong,
       forstaSnodag: stat.forstaSnodag, sistaSnodag: stat.sistaSnodag, medianMaxCm: stat.medianMaxCm, vitJul: stat.vitJul,
       rekord: stat.rekord, sasonger: stat.sasonger, arkivFran: stat.arkivFran,
-      halvmanad: stat.halvmanad ?? null, toppArkiv: stat.toppArkiv ?? null, sasongerArkiv: stat.sasongerArkiv ?? null,
+      halvmanad: stat.halvmanad ?? null, dagar10: stat.dagar10 ?? null, dagar25: stat.dagar25 ?? null, dagar50: stat.dagar50 ?? null,
+      forsta10Dag: stat.forsta10Dag ?? null, vintrar10: stat.vintrar10 ?? null, toppArkiv: stat.toppArkiv ?? null, sasongerArkiv: stat.sasongerArkiv ?? null,
     } : null,
   });
 }

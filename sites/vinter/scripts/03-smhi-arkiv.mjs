@@ -47,7 +47,7 @@ export function statistik(serie) {
     if (s < FORSTA_SASONG || s > SISTA_SASONG) continue;
     const man = Number(iso.slice(5, 7)) - 1;
     let ss = sasonger.get(s);
-    if (!ss) sasonger.set(s, (ss = { dagar: 0, vinterdagar: 0, snodagar: 0, forsta: null, sista: null, forstaIso: null, sistaIso: null, max: 0, maxIso: null, jul: null, punkter: {}, mandagar: Array(12).fill(0), varden: [] }));
+    if (!ss) sasonger.set(s, (ss = { dagar: 0, vinterdagar: 0, snodagar: 0, forsta: null, sista: null, forstaIso: null, sistaIso: null, max: 0, maxIso: null, jul: null, punkter: {}, mandagar: Array(12).fill(0), varden: [], d10: 0, d25: 0, d50: 0, f10: null, f10Iso: null }));
     const hb = man * 2 + (Number(iso.slice(8, 10)) > 15 ? 1 : 0);
     ss.varden.push([man, hb, v]);
     ss.dagar++;
@@ -60,6 +60,10 @@ export function statistik(serie) {
       if (ss.sista == null || sd > ss.sista) { ss.sista = sd; ss.sistaIso = iso; }
     }
     if (v > ss.max) { ss.max = v; ss.maxIso = iso; }
+    // Dagar med minst 10, 25 och 50 cm, och första morgonen med minst 10 cm (för tabellerna om djup snö).
+    if (v >= 0.095) { ss.d10++; const sd = sasongsdag(iso); if (ss.f10 == null || sd < ss.f10) { ss.f10 = sd; ss.f10Iso = iso; } }
+    if (v >= 0.245) ss.d25++;
+    if (v >= 0.495) ss.d50++;
     if (iso.endsWith("-12-24")) ss.jul = v;
     // Snödjupet den 1:a och 15:e i varje vintermånad (oktober–maj), för tabellen vinter för vinter.
     if ((iso.endsWith("-01") || iso.endsWith("-15")) && (man >= 9 || man <= 4)) ss.punkter[iso.slice(5)] = Math.round(v * 100);
@@ -76,6 +80,7 @@ export function statistik(serie) {
   const medSno = goda.filter(([, s]) => s.forsta != null);
   const typiskDag = medSno.length >= Math.max(3, goda.length / 2);
   const julAr = goda.filter(([, s]) => s.jul != null);
+  const med10 = goda.filter(([, s]) => s.f10 != null);
   return {
     period: [FORSTA_SASONG, SISTA_SASONG + 1],
     antalSasonger: goda.length,
@@ -88,10 +93,16 @@ export function statistik(serie) {
     forstaSnodag: typiskDag ? median(goda.map(([, s]) => s.forsta).filter((x) => x != null)) : null,
     sistaSnodag: typiskDag ? median(goda.map(([, s]) => s.sista).filter((x) => x != null)) : null,
     medianMaxCm: goda.length ? Math.round(median(goda.map(([, s]) => s.max)) * 100) : null,
+    dagar10: goda.length ? Math.round(median(goda.map(([, s]) => s.d10))) : null,
+    dagar25: goda.length ? Math.round(median(goda.map(([, s]) => s.d25))) : null,
+    dagar50: goda.length ? Math.round(median(goda.map(([, s]) => s.d50))) : null,
+    // Typiskt datum för första morgonen med minst 10 cm: bara om minst hälften av vintrarna nådde 10 cm.
+    forsta10Dag: med10.length >= Math.max(3, goda.length / 2) ? median(med10.map(([, s]) => s.f10)) : null,
+    vintrar10: med10.length,
     vitJul: julAr.length >= 10 ? { andel: Math.round((julAr.filter(([, s]) => s.jul >= 0.01).length / julAr.length) * 100), ar: julAr.length,
       senaste: julAr.sort((a, b) => b[0] - a[0]).slice(0, 10).map(([s, x]) => [s, Math.round(x.jul * 100)]) } : null,
     rekord: rekord ? { cm: Math.round(rekord.m * 100), datum: rekord.datum } : null,
-    sasonger: goda.sort((a, b) => b[0] - a[0]).map(([s, x]) => ({ s, dagar: x.dagar, snodagar: x.snodagar, maxCm: Math.round(x.max * 100), maxDatum: x.maxIso, forsta: x.forstaIso, sista: x.sistaIso, julCm: x.jul == null ? null : Math.round(x.jul * 100), p: x.punkter })),
+    sasonger: goda.sort((a, b) => b[0] - a[0]).map(([s, x]) => ({ s, dagar: x.dagar, snodagar: x.snodagar, maxCm: Math.round(x.max * 100), maxDatum: x.maxIso, forsta: x.forstaIso, sista: x.sistaIso, julCm: x.jul == null ? null : Math.round(x.jul * 100), p: x.punkter, d10: x.d10, d25: x.d25, d50: x.d50, f10: x.f10Iso })),
     halvmanad: halv.map((h) => h.dagar >= 60 ? { andelSno: Math.round((h.sno / h.dagar) * 100), medianCm: Math.round(median(h.djup) * 100), p90Cm: Math.round([...h.djup].sort((a, b) => a - b)[Math.floor(h.djup.length * 0.9)] * 100), dagar: h.dagar } : null),
     toppArkiv: [...maxPerSasong.values()].sort((a, b) => b.m - a.m).slice(0, 5).map((x) => ({ cm: Math.round(x.m * 100), datum: x.datum })),
     sasongerArkiv: maxPerSasong.size,
@@ -101,7 +112,8 @@ export function statistik(serie) {
 let hamtade = 0, fel = 0;
 for (const s of stationer) {
   const fil = path.join(MAPP, `${s.id}.json`);
-  if (alderTimmar(fil) < maxAlderDygn * 24) continue;
+  // Sparad statistik från före 2026-12-09 saknar dagar10 m.fl. och räknas om en gång.
+  if (alderTimmar(fil) < maxAlderDygn * 24 && "dagar10" in (lasJson(fil) ?? {})) continue;
   try {
     const txt = await hamta(`https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/8/station/${s.id}/period/corrected-archive/data.csv`, { text: true });
     const serie = txt ? lasCsv(txt) : new Map();

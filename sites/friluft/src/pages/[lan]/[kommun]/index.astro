@@ -7,7 +7,7 @@ import Delar from "../../../components/Delar.astro";
 import { framhav } from "../../../text.js";
 import {
   KOMMUNSIDOR, LANSIDOR, iKommun, hem, kommunUrl, lanAv, lanRubrik, lanUrl, statistik, tal, mText, konturKommun, itemListLd, KALLA_OSM,
-  RESERVAT, iOmrade, omradeSidaAv, OMRADE_AVSNITT, syftesGrupper, ha, avstand, harKommunsida, KOMMUNER, VS, sokordFor,
+  RESERVAT, iOmrade, omradeSidaAv, OMRADE_AVSNITT, syftesGrupper, ha, avstand, harKommunsida, harLansida, KOMMUNER, VS, sokordFor,
 } from "../../../site.js";
 
 export function getStaticPaths() {
@@ -25,7 +25,9 @@ const iOmr = new Map();
 for (const o of alla) if (o.typ !== "grillplats" && hem(o) !== url && omradeSidaAv(o.reservat)) { const x = omradeSidaAv(o.reservat); if (!iOmr.has(x.href)) iOmr.set(x.href, { x, lista: [] }); iOmr.get(x.href).lista.push(o); }
 const reservat = RESERVAT.filter((r) => r.kommuner.includes(k.namn) && iOmrade(r).length > 0).sort((a, b) => iOmrade(b, "vindskydd").length - iOmrade(a, "vindskydd").length || iOmrade(b).length - iOmrade(a).length).slice(0, 30);
 const avsnitt = OMRADE_AVSNITT.filter((x) => x.r.kommuner.includes(k.namn));
-const grannar = KOMMUNSIDOR.filter((x) => x !== k && x.lat != null && k.lat != null).map((x) => ({ x, m: avstand(k, x) })).sort((a, b) => a.m - b.m).slice(0, 6);
+// Närmaste kommuner (mittpunkt till mittpunkt) som har vindskydd: egen sida, annars avsnittet på länssidan.
+const grannar = KOMMUNER.filter((x) => x !== k && x.lat != null && k.lat != null && VS.some((o) => o.kommun === x.namn)).map((x) => ({ x, m: avstand(k, x) })).sort((a, b) => a.m - b.m).slice(0, 8)
+  .map(({ x, m }) => ({ x, m, href: harKommunsida(x) ? kommunUrl(x) : harLansida(x.lan) ? `/${x.lanSlug}/#${x.slug}` : null })).filter((g) => g.href);
 const val = framhav(`kommun:${k.slug}`);
 const sok = sokordFor(k.namn);
 const titel = `Vindskydd i ${k.namn} – ${S.n} vindskydd på karta`;
@@ -36,6 +38,9 @@ const smulor = [{ namn: "Start", href: "/" }, { namn: lanRubrik(l), href: lanUrl
   <h1>Vindskydd i {k.namn}</h1>
   <Delar del="snabbfakta" lista={alla} />
   {val.length > 0 && <p class="ingress">{val.map((v) => v.text).join(" ")}</p>}
+
+  <h2 id="snabbval">Snabbval: vindskydd i {k.namn}</h2>
+  <Delar del="snabbval" lista={egnaVS} />
 
   <Karta linjer={konturKommun(k)} platser={[...egnaVS, ...egnaSt]} rubrik={`Karta över vindskydd i ${k.namn}`} />
 
@@ -60,7 +65,7 @@ const smulor = [{ namn: "Start", href: "/" }, { namn: lanRubrik(l), href: lanUrl
   </>}
 
   {reservat.length > 0 && <>
-    <h2 id="naturreservat">Naturreservat med vindskydd och grillplatser</h2>
+    <h2 id="naturreservat">Skyddade områden med vindskydd</h2>
     <Delar del="reservat" reservat={reservat} />
   </>}
 
@@ -69,7 +74,7 @@ const smulor = [{ namn: "Start", href: "/" }, { namn: lanRubrik(l), href: lanUrl
       <h3 id={r.slug}>{r.namn}</h3>
       <div class="faktaruta"><dl>
         <dt>Typ</dt><dd>{r.typ}</dd>
-        {r.areaHa != null && <><dt>Areal</dt><dd>{ha(r.areaHa)} hektar</dd></>}
+        {r.areaHa > 0 && <><dt>Areal</dt><dd>{ha(r.areaHa)} hektar</dd></>}
         {r.bildat && <><dt>Bildat</dt><dd>{r.bildat}</dd></>}
         {r.forvaltare && <><dt>Förvaltare</dt><dd>{r.forvaltare}</dd></>}
         <dt>Vindskydd</dt><dd>{iOmrade(r, "vindskydd").length}</dd>
@@ -88,8 +93,8 @@ const smulor = [{ namn: "Start", href: "/" }, { namn: lanRubrik(l), href: lanUrl
   <Delar del="leder" lista={alla} namn={`i ${k.namn}`} />
 
   {grannar.length > 0 && <>
-    <h2>Vindskydd i grannkommunerna</h2>
-    <ul class="rutnat">{grannar.map(({ x, m }) => <li><a href={kommunUrl(x)}>{x.namn}<small>{VS.filter((o) => o.kommun === x.namn).length} vindskydd · {mText(m)}</small></a></li>)}</ul>
+    <h2>Närmaste kommuner med vindskydd</h2>
+    <ul class="rutnat">{grannar.map(({ x, m, href }) => <li><a href={href}>{x.namn}<small>{VS.filter((o) => o.kommun === x.namn).length} vindskydd · {mText(m)}</small></a></li>)}</ul>
   </>}
   <nav class="lankrad" aria-label="Mer"><a href={lanUrl(l)}>Alla vindskydd i {lanRubrik(l)}</a> · <a href="/sova-i-vindskydd/">Sova i vindskydd</a> · <a href="/elda-vid-vindskydd/">Elda vid vindskydd</a></nav>
 </Sida>

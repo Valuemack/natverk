@@ -10,8 +10,10 @@ import Siffror from "../../components/Siffror.astro";
 import Jamforelse from "../../components/Jamforelse.astro";
 import Effekt from "../../components/Effekt.astro";
 import Operatorer from "../../components/Operatorer.astro";
+import KortOm from "../../components/KortOm.astro";
+import Tillgang from "../../components/Tillgang.astro";
 import { meningarFor } from "../../meningar.js";
-import { SITE, UPPDATERAD, KALLA, KAT, KOMMUNER_MED_SIDA, RIKET, VAGAR, ELBILAR, arHpc, orterI, sorteraStationer, lanFor, narmasteDc, sumUttag, tal } from "../../site.js";
+import { SITE, UPPDATERAD, KALLA, KAT, KOMMUNER_MED_SIDA, RIKET, VAGAR, ELBILAR, arHpc, orterI, sorteraStationer, lanFor, narmasteDc, sumUttag, tal, laddtidMin, tidText } from "../../site.js";
 
 export const getStaticPaths = () => KOMMUNER_MED_SIDA.map((k) => ({ params: { kommun: k.slug }, props: { k } }));
 const { k } = Astro.props;
@@ -23,7 +25,7 @@ const orter = orterI(k.enheter);
 const uttag = sumUttag(k.enheter);
 const meningar = meningarFor(k, "kommun");
 const grannar = grannkommuner(k, KAT.kommuner, 8);
-const narDc = dc.length < 2 ? narmasteDc(k, 4, (e) => e.kommun === k.namn) : [];
+const narDc = narmasteDc(k, dc.length < 2 ? 4 : 5, (e) => e.kommun === k.namn);
 const vagar = VAGAR.map((v) => ({ v, stopp: v.stopp.filter((s) => s.st.some((r) => r.e.kommun === k.namn)) })).filter((x) => x.stopp.length);
 const starkast = dc.find((e) => e.extra.maxKw);
 const titel = valjTitel(
@@ -41,6 +43,7 @@ const itemList = { "@context": "https://schema.org", "@type": "ItemList", name: 
   <Stil />
   <h1>Laddstationer i {k.namn}</h1>
   {meningar.length > 0 && <p class="svar">{meningar.slice(0, 2).join(" ")}</p>}
+  <KortOm x={k} slag="kommun" />
   {k.folk && n / k.folk * 1e4 < RIKET.n / RIKET.folk * 1e4 / 2 && <p class="ls-ruta">Räknat per invånare har {k.namn} färre än hälften så många registrerade laddstationer som riket i snitt. OpenStreetMap saknar ungefär två tredjedelar av landets publika laddstationer, så det verkliga antalet är med stor sannolikhet högre. Se <a href="/om/#tackning">täckning</a>.</p>}
   <Siffror rutor={[
     { etikett: "laddstationer", tal: tal(n), not: `${orter.length} ${orter.length === 1 ? "ort" : "orter och områden"}` },
@@ -53,16 +56,25 @@ const itemList = { "@context": "https://schema.org", "@type": "ItemList", name: 
   {dc.length > 0 && <>
     <h2 id="snabbladdare">Snabbladdare i {k.namn}</h2>
     <div class="tabell"><table class="ls-tabell">
-      <thead><tr><th>Snabbladdare</th><th>Ort</th><th class="num">kW</th><th class="num">Uttag</th></tr></thead>
-      <tbody>{dc.map((e) => <tr><td><a href={`#${e.ankare}`}>{e.namn}</a></td><td>{e.ort ?? k.namn}</td><td class="num">{e.extra.maxKw ?? "–"}</td><td class="num">{e.extra.uttag ?? "–"}</td></tr>)}</tbody>
+      <thead><tr><th>Snabbladdare</th><th>Ort</th><th class="num">kW</th><th class="num">Uttag</th><th class="num">10–80 %, 64 kWh</th></tr></thead>
+      <tbody>{dc.map((e) => <tr><td><a href={`#${e.ankare}`}>{e.namn}</a></td><td>{e.ort ?? k.namn}</td><td class="num">{e.extra.maxKw ?? "–"}</td><td class="num">{e.extra.uttag ?? "–"}</td><td class="num">{e.extra.maxKw ? `ca ${tidText(laddtidMin(64, e.extra.maxKw, 10, 80, 150))}` : "–"}</td></tr>)}</tbody>
     </table></div>
   </>}
+  {dc.some((e) => e.extra.maxKw) && <p class="kalla"><a href="/laddtid/#tabell">Så räknas laddtiden</a></p>}
   {narDc.length > 0 && <>
     <h2 id="narmaste-snabbladdare">Närmaste snabbladdare utanför {k.namn}</h2>
     <StationKort rader={narDc} visaKommun ankare={false} />
   </>}
 
   {meningar.length > 2 && <ul>{meningar.slice(2).map((m) => <li>{m}</li>)}</ul>}
+
+  {orter.length >= 3 && <>
+    <h2 id="orter">Orterna i {k.namn} jämförda</h2>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th>Ort</th><th class="num">Stationer</th><th class="num">Snabb</th><th class="num">Högsta kW</th><th class="num">Uttag</th><th class="num">Operatörer</th></tr></thead>
+      <tbody>{orter.map((o) => <tr><td><a href={`#ort-${o.slug}`}>{o.namn}</a></td><td class="num">{o.st.length}</td><td class="num">{o.st.filter((e) => e.extra.dc).length}</td><td class="num">{Math.max(0, ...o.st.map((e) => e.extra.maxKw ?? 0)) || "–"}</td><td class="num">{sumUttag(o.st) || "–"}</td><td class="num">{new Set(o.st.map((e) => e.kedja).filter(Boolean)).size}</td></tr>)}</tbody>
+    </table></div>
+  </>}
 
   <h2 id="per-ort">Alla laddstationer per ort</h2>
   {orter.length > 1 && <p class="lank-rad">{orter.map((o) => <a href={`#ort-${o.slug}`}>{o.namn} ({o.st.length})</a>)}</p>}
@@ -77,6 +89,10 @@ const itemList = { "@context": "https://schema.org", "@type": "ItemList", name: 
 
   <h2 id="operatorer">Operatörer i {k.namn}</h2>
   <Operatorer enheter={k.enheter} />
+
+  <h2 id="tillgang">Tillgång och betalning i {k.namn}</h2>
+  <Tillgang enheter={k.enheter} namn={k.namn} />
+  <p class="kalla"><a href="/om/#tillgang">Om uppgifterna</a></p>
 
   <h2 id="elbilar">Jämförelse med länet och riket</h2>
   <Jamforelse kolumner={[{ namn: k.namn, enheter: k.enheter, bilar: k.bilar, folk: k.folk }, ...(lan ? [{ namn: lan.kortForm ?? lan.namn, enheter: lan.enheter, bilar: lan.bilar, folk: lan.folk }] : []), { namn: "Sverige", enheter: KAT.enheter, bilar: RIKET.bilar, folk: RIKET.folk }]} />

@@ -5,7 +5,7 @@
 import {
   KOMMUNER, KOMMUNSIDOR, ORTER, LAN, ALLA, RIKET, TOTALT, TACKNING_SVERIGE, grannar,
   tal, pct, procent, lista, plats, iOrt, datumText, median,
-  iHela,
+  iHela, kmText,
 } from "../site.js";
 
 const ANTAL_SIDOR = KOMMUNSIDOR.length + ORTER.length + LAN.length + 12;
@@ -26,6 +26,8 @@ const storstRank = new Map(STORSTA.map((s, i) => [s.nr, i + 1]));
 const lanStorst = new Map(LAN.map((l) => [l.namn, [...l.skyddsrum].sort((a, b) => b.platser - a.platser)[0]]));
 const MED_SR = KOMMUNER.filter((k) => k.antal > 0).length;
 
+const over120 = (a) => andel(a, (s) => s.platser > 120);
+const RIKET_120 = over120(ALLA);
 const begrNot = (s) => (s.begransad ? `, som just nu har tillfällig begränsning${s.begrTom ? ` till ${datumText(s.begrTom)}` : ""}` : "");
 // ---------- Kommuner ----------
 function kommunKandidater(k) {
@@ -85,6 +87,16 @@ function kommunKandidater(k) {
   const lanMedian = median(l.skyddsrum.map((s) => s.platser));
   if (n >= 5 && k.median >= 1.5 * lanMedian && k.median < 2 * TOTALT.median) c.push({ typ: "median-lan", v: k.median / lanMedian, m: `Skyddsrummen är större än i resten av ${l.namn}: medianen är ${tal(k.median)} platser mot länets ${tal(lanMedian)}.` });
   if (k.orter.length === 1 && k.orter[0].namn !== "Övriga" && n >= 5) c.push({ typ: "en-ort", v: 1.3, m: `Alla ${tal(n)} skyddsrum ligger ${iOrt(k.orter[0].namn)}.` });
+  // SCB:s tätorter i kommunen (bara kommunens egna, inte en storstadstätort som sträcker sig in i kommunen).
+  const egnaT = k.tatorter.filter((t) => t.kommunkod === k.kommunkod);
+  const tomT = egnaT.filter((t) => !t.antal && t.narmast && t.bef >= 1000);
+  if (tomT.length) { const t = tomT[0]; c.push({ typ: "t-utan-storst", v: 1 + t.bef / 3000, m: `${t.namn}, med ${tal(t.bef)} invånare, har inget skyddsrum innanför tätortsgränsen; det närmaste ligger ${kmText(t.narmast.km)} från tätortens mitt, på ${plats(t.narmast.s)}${t.narmast.s.kommunkod !== k.kommunkod ? ` i ${t.narmast.s.kommun}` : ""}.` }); }
+  if (egnaT.length >= 4 && egnaT.every((t) => t.antal)) c.push({ typ: "t-alla", v: 1 + egnaT.length / 4, m: `Var och en av kommunens ${tal(egnaT.length)} tätorter har minst ett skyddsrum innanför tätortsgränsen.` });
+  const utanfor = n - k.iTatort;
+  if (n >= 10 && utanfor / n >= 0.1) c.push({ typ: "t-utanfor", v: (utanfor / n) * 10, m: `${tal(utanfor)} av skyddsrummen (${procent(utanfor / n)}) ligger utanför SCB:s tätortsgränser, vilket är ovanligt: i hela landet ligger nästan alla skyddsrum i en tätort.` });
+  const o120 = over120(sr);
+  if (n >= 8 && o120 >= RIKET_120 + 0.2) c.push({ typ: "over-120", v: (o120 - RIKET_120) * 8, m: `${procent(o120)} av skyddsrummen har fler än 120 platser, alltså fler än ett nytt skyddsrum får byggas för i dag (${procent(RIKET_120)} i landet).` });
+  if (n >= 8 && o120 <= RIKET_120 - 0.2) c.push({ typ: "under-120", v: (RIKET_120 - o120) * 8, m: `Bara ${procent(o120)} av skyddsrummen är större än 120 platser, mot ${procent(RIKET_120)} i hela landet.` });
   return c;
 }
 
@@ -104,6 +116,8 @@ function ortKandidater(o) {
   const fg = flestPaGata(sr, 3);
   if (fg) c.push({ typ: "o-gata", v: 1 + fg.n / 3, m: `Tätast med skyddsrum är det längs ${fg.gata} (${tal(fg.n)} stycken).` });
   const begr = sr.filter((s) => s.begransad);
+  const o120 = over120(sr), k120 = over120(k.skyddsrum);
+  if (o120 >= k120 + 0.15) c.push({ typ: "o-over-120", v: (o120 - k120) * 8, m: `${procent(o120)} av skyddsrummen här är större än 120 platser, fler än ${iHela(k.namn)} (${procent(k120)}).` });
   if (begr.length) c.push({ typ: "o-begr", v: 1 + begr.length, m: `${begr.length === 1 ? `Ett skyddsrum, ${plats(begr[0])},` : `${tal(begr.length)} skyddsrum`} har tillfällig begränsning i registret.` });
   return c;
 }
@@ -126,6 +140,9 @@ function lanKandidater(l) {
     : `De största skyddsrummen i länet har ${tal(s1.platser)} platser vardera, och ${tal(lika.length)} skyddsrum delar den platsen${lika.length > 4 ? ", bland dem" : ":"} ${lista(lika.slice(0, 4).map((s) => `${plats(s)} ${iOrt(s.kommun)}`))}.` });
   const sr_ = andel(l.skyddsrum, (s) => s.grupp === "sr");
   if (sr_ >= RIKET.sr + 0.08) c.push({ typ: "l-regel-ny", v: (sr_ - RIKET.sr) * 10, m: `Andelen skyddsrum byggda efter de senaste reglerna (SR) är ${procent(sr_)}, högre än rikets ${procent(RIKET.sr)}.` });
+  const tt = l.tatorter.filter((t) => t.bef >= 1000), tom = tt.filter((t) => !t.antal);
+  if (tt.length >= 5 && tom.length / tt.length >= 0.2) c.push({ typ: "l-tatort-utan", v: (tom.length / tt.length) * 6, m: `${tal(tom.length)} av länets ${tal(tt.length)} tätorter med minst 1 000 invånare saknar skyddsrum innanför tätortsgränsen; störst av dem är ${tom[0].namn} (${tal(tom[0].bef)} invånare).` });
+  if (tt.length >= 5 && tom.length === 0) c.push({ typ: "l-tatort-alla", v: 2 + tt.length / 10, m: `Alla ${tal(tt.length)} tätorter i länet med minst 1 000 invånare har skyddsrum innanför tätortsgränsen.` });
   if (l.tackning >= TACKNING_SVERIGE * 1.15) c.push({ typ: "l-over-riket", v: l.tackning / TACKNING_SVERIGE, m: `Med plats för ${pct(l.tackning)} av invånarna ligger länet klart över rikets ${pct(TACKNING_SVERIGE)}.` });
   return c;
 }

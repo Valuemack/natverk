@@ -5,10 +5,13 @@ import Layout from "@natverk/core/Layout.astro";
 import { artikelLd } from "@natverk/core/seo.js";
 import Prisskylt from "../../components/Prisskylt.astro";
 import Spridning from "../../components/Spridning.astro";
+import Regionpriser from "../../components/Regionpriser.astro";
+import { REGION } from "../../regiontext.js";
 import { SITE, CTA, UPPDATERAD, PUBLICERAD } from "../../site.js";
 import { ref, kr, procent, RIKS, KP_PERIOD, REF_NASTA, KALLA_REF, KALLA_KP } from "../../priser.js";
 import { X, betala, summa, kortNamn, steAvgift, ALDRAR } from "../../rakna.js";
-import { STOD, steKod } from "../../stod.js";
+import { STOD, steKod, beraknaKostnad } from "../../stod.js";
+import { regionPris } from "../../regioner.js";
 import { BEHANDLINGAR } from "../../behandlingar.js";
 
 export const getStaticPaths = () => BEHANDLINGAR.map((b) => ({ params: { slug: b.slug }, props: { b } }));
@@ -36,6 +39,15 @@ const kansla = [0.9, 1, 1.1, 1.2, 1.3].map((f) => {
 const steRad = steMojlig ? betala({ koder, alder: 70, ste: "alla" }) : null;
 const besk = `${b.h1} Referenspris ${kr(pris26)} 2026, ${kr(pris27)} från 2027. ✓ Vad du betalar efter högkostnadsskydd och bidrag ✓ Pris per kommun.`;
 const ovriga = BEHANDLINGAR.filter((x) => x !== b);
+const harRegion = REGION[b.slug] && regionPris(REGION[b.slug].huvud) != null;
+// Egenkostnad för varje åtgärd i tabellen: allmäntandvård 2026 och 2027 samt specialisttandvård 2026 (eget referenspris).
+const varianter = rader.map((r) => ({
+  r,
+  du26: r.allman ? betala({ koder: [r.nr], alder: 40, ste: "ingen" }) : null,
+  du27: r.nasta ? betala({ koder: [r.nr], alder: 40, ste: "ingen", ar: 2027 }) : null,
+  spec: r.specialist ? beraknaKostnad({ rader: [{ pris: r.specialist, ref: r.specialist, antal: 1, ste: false }], alder: 40, bidrag: 300 }).betala : null,
+  ste: steAvgift(r.nr),
+}));
 ---
 <Layout site={SITE} titel={b.titel} beskrivning={besk} cta={CTA} uppdaterad={UPPDATERAD}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Alla priser", href: "/priser/" }, { namn: b.kort, href: `/priser/${b.slug}/` }]}
@@ -58,6 +70,8 @@ const ovriga = BEHANDLINGAR.filter((x) => x !== b);
       <li><a href="#egenkostnad">Egenkostnad per ålder</a></li>
       <li><a href="#klinikpris">Om kliniken tar mer</a></li>
       {b.kommun && <li><a href="#kommuner">Pris per kommun</a></li>}
+      <li><a href="#varianter">Du betalar per åtgärd</a></li>
+      {REGION[b.slug] && <li><a href="#regioner">{harRegion ? "Folktandvården per region" : "Privata klinikers priser"}</a></li>}
       <li><a href="#fragor">Frågor</a></li>
     </ol>
   </nav>
@@ -72,6 +86,13 @@ const ovriga = BEHANDLINGAR.filter((x) => x !== b);
     ))}</tbody>
   </table></div>
   <p class="kalla">{KALLA_REF}</p><p class="kalla">Källa för 67+: HSLF-FS 2025:68 bilaga 1, <a href="/tandvard-67-ar/">så fungerar det</a> (<sup>1–5</sup> = tandposition 1–5).</p>
+
+  <h2 id="varianter">{b.kort}: vad du betalar, åtgärd för åtgärd</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Åtgärd</th><th class="num">Allmän­tandvård 2026</th><th class="num">Från {REF_NASTA}</th><th class="num">Hos specialist</th><th class="num">67+, särskild ersättning</th></tr></thead>
+    <tbody>{varianter.map((v) => <tr><td>{v.r.nr} {kortNamn(v.r.nr)}</td><td class="num">{kr(v.du26)}</td><td class="num">{v.r.utgar ? "utgår" : kr(v.du27)}</td><td class="num">{kr(v.spec)}</td><td class="num">{v.ste != null ? <>{kr(v.ste)}{steKod(v.r.nr) === "framtand" && <sup>1–5</sup>}</> : "ingår ej"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: egen beräkning ur TLV:s referenspriser (allmän- och specialisttandvård) och Försäkringskassans regler 2026, för den som fyller 24–65 år: åtgärden ensam som periodens första behandling, till referenspris, efter 300 kr i tandvårdsbidrag; 2027 räknat med samma regler och de nya referenspriserna; 67+ = 10 % av referenspriset, före tandvårdsbidraget.</p>
 
   {avsnitt.map((a) => (
     <section id={a.id}>
@@ -105,6 +126,8 @@ const ovriga = BEHANDLINGAR.filter((x) => x !== b);
       <p class="kalla">{KALLA_KP}</p>
     </section>
   )}
+
+  <Regionpriser b={b} />
 
   <section id="fragor">
     <h2>Frågor om priset</h2>

@@ -1,0 +1,24 @@
+---
+// Tillgång och betalning för ett område jämfört med riket, ur OpenStreetMaps taggar (opening_hours, access, fee,
+// parking:fee, payment:*, authentication:*). Bara rader där området har minst en station visas.
+// Taggarna är frivilliga i OpenStreetMap, så en station utan tagg betyder "okänt", inte "nej".
+import { ST, tal, procent } from "../site.js";
+const { enheter, namn } = Astro.props;
+const KORT = /^(cards|credit_cards|debit_cards|visa|visa_debit|mastercard|contactless|apple_pay|google_pay)$/;
+const RADER = [
+  ["Märkt öppen dygnet runt", (e) => e.extra.dygnetRunt],
+  ["Bara för kunder", (e) => e.extra.kund],
+  ["Märkt avgiftsfri", (e) => e.extra.avgift === false],
+  ["Märkt med avgift för laddningen", (e) => e.extra.avgift === true],
+  ["Parkeringsavgift tillkommer", (e) => e.extra.parkeringsavgift === true],
+  ["Betalkort eller kontaktlöst angivet", (e) => e.extra.betalning.some((b) => KORT.test(b))],
+  ["Start med app angivet", (e) => e.extra.betalning.includes("app") || e.extra.app.includes("app")],
+  ["Öppettider angivna", (e) => !!e.extra.opening_hours_osm && !e.extra.dygnetRunt],
+];
+const n = enheter.length;
+const rader = RADER.map(([t, f]) => ({ t, a: enheter.filter(f).length, r: ST.filter(f).length })).filter((x) => x.a > 0);
+---
+{rader.length > 0 && <div class="tabell"><table class="ls-tabell">
+  <thead><tr><th>Uppgift i OpenStreetMap</th><th class="num">{namn}</th><th class="num">Andel</th><th class="num">Hela Sverige</th></tr></thead>
+  <tbody>{rader.map((x) => <tr><td>{x.t}</td><td class="num">{tal(x.a)}</td><td class="num">{procent(x.a, n)} %</td><td class="num">{procent(x.r, ST.length)} %</td></tr>)}</tbody>
+</table></div>}

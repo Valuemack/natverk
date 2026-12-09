@@ -108,3 +108,13 @@ Källa: SCB tabell "Priser på el för hushåll … halvår" (EN0301), uttag via
 
 ### C5. Antal laddbara bilar
 - Redan känt (Trafikanalys 2025: 432 709 elbilar). Ingen ny research gjordes.
+
+---
+
+## D. Kompletteringar under granskningen 2026-12-09
+
+- **Eviny:** Snabbladdning 6,29 kr/kWh, normalladdning 4,59 kr/kWh, under "Våra laddningspriser" på startsidan. Moms, startavgift och minutavgift nämns inte. Aktuellt pris per station visas i appen Bilkraft; med en biltillverkares app eller bricka gäller tillverkarens priser. – https://eviny.se/ – 2026-12-09
+- **Virta:** virta.global och virta.global/sv anger inga svenska priser. – 2026-12-09
+- **Aimo Park / Aimo Charge:** aimopark.se anger inget laddpris. Aimo Charge-nyheten "Flexibla kWh-tariffer" (2026-09-17) visar exempelpriser 3,95/5,25/4,50 kr/kWh efter tid på dygnet och skriver att de är exempel och kan anpassas per anläggning. Inte en publik prislista. – https://www.aimocharge.se/om-aimocharge/nyheter/flexibla-kwh-tariffer/ – 2026-12-09
+- **Tesla** (tesla.com/sv_se/supercharger) och **ICA** (ica.se) svarade 403. Inte kringgått.
+- **Trafikanalys, Kvalitetsdeklaration Fordon i län och kommuner 2025** (publicerad 2026-02-12): variabeln Län/kommun "avser var ägaren är folkbokförd eller var företaget är registrerat". Leasingavtal på minst ett år registreras i vägtrafikregistret. – https://www.trafa.se/globalassets/statistik/vagtrafik/fordon/2026/kvalitetsdeklaration-fordon-i-lan-och-kommuner-2025.pdf – 2026-12-09

@@ -5,8 +5,10 @@ import Sida from "../../components/Sida.astro";
 import Narmaste from "../../components/Narmaste.astro";
 import Lista from "../../components/Lista.astro";
 import Nyckeltal from "../../components/Nyckeltal.astro";
+import Tatorter from "../../components/Tatorter.astro";
+import Storlek from "../../components/Storlek.astro";
 import { utmarkandeLan } from "../../lib/utmarkande.js";
-import { iOrt, LAN, ALLA, REGISTERDATUM, FOLKMANGD_AR, TACKNING_SVERIGE, REGEL_AR, tal, pct, datumText, kommunHref, ortHref, narmast, kmText, plats, regelText } from "../../site.js";
+import { SCB_TATORT, lista, SR15, SR15_KOMMUN, kommunMedKod, iOrt, LAN, ALLA, REGISTERDATUM, FOLKMANGD_AR, TACKNING_SVERIGE, REGEL_AR, tal, pct, datumText, kommunHref, ortHref, narmast, kmText, plats, regelText } from "../../site.js";
 
 export function getStaticPaths() {
   return LAN.map((l) => ({ params: { lan: l.slug }, props: { l } }));
@@ -22,6 +24,12 @@ const s1 = [...l.skyddsrum].sort((a, b) => b.platser - a.platser).slice(0, 10);
 const orter = l.kommuner.flatMap((k) => k.orter).filter((o) => o.namn !== "Övriga").sort((a, b) => b.antal - a.antal).slice(0, 15);
 const rk = (a, r) => a.filter((x) => x.regel === r).length / a.length;
 const regler = Object.keys(REGEL_AR).filter((r) => l.skyddsrum.some((x) => x.regel === r));
+// Tätorterna: de 15 största och alla med minst 1 000 invånare som saknar skyddsrum innanför tätortsgränsen.
+const storaT = l.tatorter.slice(0, 15);
+const tomT = l.tatorter.filter((t) => !t.antal && t.bef >= 1000 && !storaT.includes(t));
+const tatMed = l.tatorter.filter((t) => t.antal).length;
+const befUtan = l.tatorter.filter((t) => !t.antal).reduce((a, t) => a + t.bef, 0);
+const sr15 = SR15.orter.map((n) => ({ n, k: kommunMedKod(SR15_KOMMUN.get(n)) })).filter((x) => x.k?.lan === l.namn);
 const mitt = { lat: l.skyddsrum.reduce((a, s) => a + s.lat, 0) / l.antal, lon: l.skyddsrum.reduce((a, s) => a + s.lon, 0) / l.antal };
 ---
 <Sida titel={`Skyddsrum i ${l.namn} – ${tal(l.antal)} st i ${l.kommuner.length} kommuner`}
@@ -49,6 +57,29 @@ const mitt = { lat: l.skyddsrum.reduce((a, s) => a + s.lat, 0) / l.antal, lon: l
   </table></div>
   <p class="kalla">Källa: Myndigheten för civilt försvars skyddsrumsregister ({reg}) och SCB:s folkmängd {FOLKMANGD_AR}. Riket: {pct(TACKNING_SVERIGE)}.</p>
 
+  {l.tatorter.length > 0 && <>
+    <h2>Tätorterna i {l.namn}</h2>
+    <Nyckeltal tal={[
+      [tal(l.tatorter.length), `tätorter (SCB ${SCB_TATORT.ar})`],
+      [tal(tatMed), "har skyddsrum"],
+      [tal(l.tatorter.length - tatMed), "saknar skyddsrum"],
+      [tal(befUtan), "bor i tätorter utan"],
+    ]} />
+    <h3>De största tätorterna</h3>
+    <Tatorter tatorter={storaT} visaKommun kalla={tomT.length === 0} />
+    {tomT.length > 0 && <>
+      <h3>Tätorter utan skyddsrum</h3>
+      <p class="nr-liten">Med minst 1 000 invånare.</p>
+      <Tatorter tatorter={tomT} visaKommun />
+    </>}
+  </>}
+
+  {sr15.length > 0 && <>
+    <h2>Skyddsrumstätorter i {l.kortnamn}</h2>
+    <ul class="nr-kolumner">{sr15.map(({ n, k }) => <li><a href={kommunHref(k)}>{n}</a>{n !== k.namn && <span class="nr-liten"> ({k.namn})</span>}</li>)}</ul>
+    <p class="kalla">Källa: Myndigheten för civilt försvar, <a href={SR15.url} rel="noopener">Skyddsrum SR 15</a>, bilaga A (140 skyddsrumstätorter i landet). <a href="/sa-fungerar-ett-skyddsrum/#skyddsrumstatorter">Vad en skyddsrumstätort är</a>.</p>
+  </>}
+
   <h2>Största skyddsrummen i länet</h2>
   <Lista skyddsrum={s1} visaKommun />
 
@@ -64,6 +95,10 @@ const mitt = { lat: l.skyddsrum.reduce((a, s) => a + s.lat, 0) / l.antal, lon: l
     <tbody>{regler.map((r) => <tr><td>{regelText(r)}</td><td class="num">{tal(l.skyddsrum.filter((x) => x.regel === r).length)}</td><td class="num">{pct(rk(l.skyddsrum, r))}</td><td class="num">{pct(rk(ALLA, r))}</td></tr>)}</tbody>
   </table></div>
   <p class="kalla">Källa: teknisk regel ur MCF:s skyddsrumskarta {reg}; årtal ur handboken SK 16.</p>
+
+  <h2>Skyddsrummens storlek i {l.kortnamn}</h2>
+  <Storlek skyddsrum={l.skyddsrum} jamfor={[["Andel Sverige", ALLA]]} />
+  <p class="kalla">Källa: MCF:s skyddsrumsregister {reg}; nya skyddsrum får rymma 30–120 platser enligt SR 15 (<a href="/sa-fungerar-ett-skyddsrum/#storlek">om storlekarna</a>).</p>
 
   {sma.map((k) => (
     <section id={k.slug}>

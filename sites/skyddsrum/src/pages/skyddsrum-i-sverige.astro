@@ -4,10 +4,11 @@
 import Sida from "../components/Sida.astro";
 import Lista from "../components/Lista.astro";
 import Nyckeltal from "../components/Nyckeltal.astro";
+import Tatorter from "../components/Tatorter.astro";
 import { STORSTA } from "../lib/utmarkande.js";
 import {
   ALLA, TOTALT, LAN, KOMMUNER, UTAN, FOLK_SVERIGE, TACKNING_SVERIGE, REGISTERDATUM, FOLKMANGD_AR, REGEL_AR, SK16, MCF_BRA_ATT_VETA,
-  tal, pct, datumText, regelText, kommunHref,
+  tal, pct, datumText, regelText, kommunHref, lista, kommunMedKod, TATORTER, I_TATORT, SR15, SR15_KOMMUN, SCB_TATORT,
 } from "../site.js";
 
 const reg = datumText(REGISTERDATUM);
@@ -26,6 +27,15 @@ const begrKommun = Object.entries(begr.reduce((m, s) => { m[s.kommun] = (m[s.kom
 const fore1974 = ALLA.filter((s) => ["A6", "S3", "S7", "ASKR", "NSKR"].includes(s.regel));
 const tre = [...KOMMUNER].sort((a, b) => b.platser - a.platser).slice(0, 3);
 const andelTre = tre.reduce((a, k) => a + k.platser, 0) / TOTALT.platser;
+const over120 = ALLA.filter((s) => s.platser > 120);
+// Tätorterna (SCB) och skyddsrumstätorterna (SR 15, bilaga A).
+const tMed = TATORTER.filter((t) => t.antal), tUtan = TATORTER.filter((t) => !t.antal);
+const befT = TATORTER.reduce((a, t) => a + t.bef, 0), befUtan = tUtan.reduce((a, t) => a + t.bef, 0);
+const storstaUtan = [...tUtan].sort((a, b) => b.bef - a.bef).slice(0, 15);
+const t5000 = TATORTER.filter((t) => t.bef >= 5000), t5000utan = t5000.filter((t) => !t.antal);
+const sr15Lista = SR15.orter.map((n) => ({ n, k: kommunMedKod(SR15_KOMMUN.get(n)) }));
+const sr15Lan = [...new Set(sr15Lista.map((x) => x.k.lan))].length;
+const utanforSr15 = TOTALT.antal - SR15.antal;
 ---
 <Sida titel={`Hur många skyddsrum finns det i Sverige? ${tal(TOTALT.antal)} st (${REGISTERDATUM.slice(0, 4)})`}
   beskrivning={`Sverige har ${tal(TOTALT.antal)} skyddsrum med ${tal(TOTALT.platser)} platser enligt registret ${reg} – plats för ${pct(TACKNING_SVERIGE)} av befolkningen. Storlek, byggår och de största skyddsrummen.`}
@@ -43,6 +53,8 @@ const andelTre = tre.reduce((a, k) => a + k.platser, 0) / TOTALT.platser;
     <tbody>{klasser.map((k) => <tr><td>{k.namn}</td><td class="num">{tal(k.n)}</td><td class="num">{pct(k.n / TOTALT.antal)}</td><td class="num">{tal(k.p)}</td><td class="num">{pct(k.p / TOTALT.platser)}</td></tr>)}</tbody>
   </table></div>
 
+  <p>{pct(over120.length / TOTALT.antal)} av skyddsrummen ({tal(over120.length)} stycken) har fler än 120 platser. Det är mer än ett nytt skyddsrum får byggas för i dag: enligt Myndigheten för civilt försvars tekniska regler SR 15 (avsnitt 5:21) ska ett enskilt skyddsrum rymma minst 30 och högst 120 platser. De stora skyddsrummen är alltså byggda efter äldre regler. <a href="/sa-fungerar-ett-skyddsrum/#storlek">Mer om storlekskraven</a>.</p>
+
   <h2>När byggdes de?</h2>
   <p>Registret anger vilken teknisk regel varje skyddsrum byggdes efter, och reglerna avlöste varandra under olika år. Därför går det att se ungefär när beståndet kom till. {pct(fore1974.length / TOTALT.antal)} av skyddsrummen byggdes efter regler som gällde före 1974. Inga nya skyddsrumsplatser har byggts sedan 2002 (<a href={MCF_BRA_ATT_VETA} rel="noopener">MCF</a>).</p>
   <div class="tabell"><table>
@@ -54,6 +66,17 @@ const andelTre = tre.reduce((a, k) => a + k.platser, 0) / TOTALT.platser;
     </tbody>
   </table></div>
   <p class="kalla">Källa: teknisk regel ur MCF:s skyddsrumskarta {reg}; årtal ur MCF:s handbok <a href={SK16} rel="noopener">Skyddsrumskontroll SK 16</a>.</p>
+
+  <h2 id="tatorter">Skyddsrummen och tätorterna</h2>
+  <p>Nästan alla skyddsrum ligger i en tätort: {tal(I_TATORT)} av {tal(TOTALT.antal)} ({pct(I_TATORT / TOTALT.antal, 1)}) finns innanför någon av SCB:s tätortsgränser. Men långt ifrån alla tätorter har skyddsrum. Av Sveriges {tal(TATORTER.length)} tätorter har {tal(tMed.length)} minst ett skyddsrum, medan {tal(tUtan.length)} saknar skyddsrum innanför tätortsgränsen. I de tätorterna bor {tal(befUtan)} personer, {pct(befUtan / befT)} av alla som bor i tätort.</p>
+  <p>Även bland större orter finns luckor. Av de {tal(t5000.length)} tätorterna med minst 5 000 invånare saknar {tal(t5000utan.length)} skyddsrum innanför gränsen. Det gäller {lista(t5000utan.map((t) => `${t.namn} (${kommunMedKod(t.kommunkod)?.namn})`))}.</p>
+  <h3>Största tätorterna utan skyddsrum</h3>
+  <Tatorter tatorter={storstaUtan} visaKommun />
+
+  <h2 id="skyddsrumstatorter">De 140 skyddsrumstätorterna</h2>
+  <p>Myndigheten för civilt försvar har pekat ut 140 tätorter som skyddsrumstätorter (SR 15, bilaga A). Där ska skyddsrummen underhållas och bara i undantagsfall avvecklas. Orterna ligger i {tal(sr15Lan)} av {tal(LAN.length)} län. Räknat med SCB:s tätortsgränser {SCB_TATORT.ar} ligger {tal(SR15.antal)} skyddsrum, {pct(SR15.antal / TOTALT.antal)} av alla, i en skyddsrumstätort, och de har {pct(SR15.platser / TOTALT.platser)} av platserna. Övriga {tal(utanforSr15)} skyddsrum finns i andra orter, så kallade skyddsrumsområden av typ C. Där kan ett skyddsrum i viss utsträckning få avvecklas om det finns särskilda skäl, men huvudregeln är att även de ska bevaras (SR 15, avsnitt 9:31a). Siffrorna bygger på SCB:s tätortsgränser, inte på myndighetens egna gränser för skyddsrumstätorterna, och är därför en uppskattning.</p>
+  <ul class="nr-kolumner">{sr15Lista.map(({ n, k }) => <li><a href={kommunHref(k)}>{n}</a>{n !== k.namn && <span class="nr-liten"> ({k.namn})</span>}</li>)}</ul>
+  <p class="kalla">Källa: Myndigheten för civilt försvar, <a href={SR15.url} rel="noopener">Skyddsrum SR 15</a> (2025-12-15), avsnitt 3:21 och bilaga A; SCB, tätorter {SCB_TATORT.ar}; skyddsrumsregistret {reg}.</p>
 
   <h2>Luftrening</h2>
   <p>Ett skyddsrum har ventilation med filter. Enligt handboken SK 16 är så kallade FAG-filter (förfilter, aerosolfilter och gasfilter i en enhet) den enda godkända typen för vanliga skyddsrum; äldre gas- och dimfilter godtas inte längre, och även sandfilter ska bytas enligt handboken.</p>

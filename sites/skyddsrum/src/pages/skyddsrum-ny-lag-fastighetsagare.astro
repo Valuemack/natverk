@@ -3,13 +3,16 @@
 // begränsning och avveckling. Belagt i seo/fakta-kallor.md (SFS 2026:440, 2026:443, SR 15, länsstyrelserna).
 import Sida from "../components/Sida.astro";
 import { artikelLd } from "@natverk/core/seo.js";
-import { SITE, UPPDATERAD, TOTALT, REGISTERDATUM, tal, pct, datumText } from "../site.js";
+import { SITE, UPPDATERAD, TOTALT, REGISTERDATUM, LAN, lista, tal, pct, datumText } from "../site.js";
 
 const LAG = "https://data.riksdagen.se/dokument/sfs-2026-440.text";
 const FORORDNING = "https://data.riksdagen.se/dokument/sfs-2026-443.text";
 const SR15 = "https://www.mcf.se/contentassets/f368c02e73db47ed88e8abae3932eabf/skyddsrum-sr-15-2025_251215.pdf";
 const LST = "https://www.lansstyrelsen.se/stockholm/om-oss/om-lansstyrelsen-stockholm/nyheter/nyheter---stockholm/2026-06-01-lansstyrelserna-tar-over-skyddsrumskontroller.html";
 const reg = datumText(REGISTERDATUM);
+// Skyddsrum per län som länsstyrelsen kontrollerar från 2027 (specialskyddsrummen stannar hos MCF).
+const perLan = [...LAN].map((l) => { const v = l.skyddsrum.filter((s) => !s.special); return { l, n: v.length, p: v.reduce((a, s) => a + s.platser, 0), b: v.filter((s) => s.begransad).length }; }).sort((a, b) => b.n - a.n);
+const special = TOTALT.antal - perLan.reduce((a, x) => a + x.n, 0);
 const titel = "Skyddsrum ny lag 2026 – vad gäller för fastighetsägare och BRF?";
 ---
 <Sida titel={titel}
@@ -40,12 +43,30 @@ const titel = "Skyddsrum ny lag 2026 – vad gäller för fastighetsägare och B
   <h2>Skyddsrumskontrollen</h2>
   <p>Vid en kontroll förutsätts ägaren eller ett ombud vara på plats. Myndigheten kan sedan förelägga ägaren att åtgärda brister (lagen 7 kap. 2 §). Hur ofta ett enskilt skyddsrum kontrolleras anger varken lagen eller SR 15 i den form vi har läst dem. Från 1 januari 2027 är det länsstyrelsen i det län där fastigheten ligger som gör kontrollerna.</p>
 
+  <h2>Så många skyddsrum ska varje länsstyrelse kontrollera</h2>
+  <p>Från 1 januari 2027 ansvarar länsstyrelserna för skyddsrumskontrollen, utom för specialskyddsrummen som Myndigheten för civilt försvar behåller. Räknat ur registret får länsstyrelserna tillsammans ansvar för {tal(TOTALT.antal - special)} skyddsrum, och {tal(special)} specialskyddsrum stannar hos myndigheten. Fördelningen är mycket ojämn: {lista(perLan.slice(0, 3).map((x) => x.l.namn))} har tillsammans {pct(perLan.slice(0, 3).reduce((a, x) => a + x.n, 0) / (TOTALT.antal - special))} av skyddsrummen.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Skyddsrum</th><th class="num">Platser</th><th class="num">Tillfälligt begränsade</th></tr></thead>
+    <tbody>{perLan.map((x) => <tr><td><a href={`/lan/${x.l.slug}/`}>{x.l.namn}</a></td><td class="num">{tal(x.n)}</td><td class="num">{tal(x.p)}</td><td class="num">{tal(x.b)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Myndigheten för civilt försvar, skyddsrumsregistret {reg} (utan specialskyddsrum); förordning 2026:443, ändrad genom SFS 2026:2135.</p>
+
   <h2>Vem betalar?</h2>
   <p>Den som är skyldig att underhålla ett skyddsrum har rätt till ersättning av staten för skäliga kostnader (lagen 6 kap. 2 §). Ersättning lämnas inte när ägaren har eftersatt underhållet, gjort otillåtna ingrepp eller på annat sätt varit försumlig. Enligt SR 15 (avsnitt 4:24) ersätter staten fel som funnits sedan byggtiden. När myndigheten i ett enskilt fall beslutar att ett nytt skyddsrum ska byggas ersätter staten skäliga merkostnader (lagen 6 kap. 1 §). Ett sådant beslut gäller i tre år (3 kap. 1 §).</p>
   <p class="kalla">Källa: Myndigheten för civilt försvar, <a href={SR15} rel="noopener">Skyddsrum SR 15</a> (2025-12-15), avsnitt 2:36, 4:24 och 9:11; <a href={LAG} rel="noopener">lag 2026:440</a>.</p>
 
   <h2>Begränsning och avveckling</h2>
   <p>Ett skyddsrums funktion får begränsas om det finns särskilda skäl (5 kap. 3 §). Hittills har ansökan gjorts på Myndigheten för civilt försvars blankett för avveckling eller tillfällig begränsning. I registret har {tal(TOTALT.begransade)} skyddsrum ({pct(TOTALT.begransade / TOTALT.antal, 1)}) statusen tillfällig begränsning ({reg}). <a href="/skyddsrum-i-sverige/">Fler siffror om skyddsrummen</a>.</p>
+
+  <h2>Kan skyddsrummet avvecklas?</h2>
+  <p>Myndigheten för civilt försvars regler SR 15 utgår från att befintliga skyddsrum ska bevaras så långt som möjligt. En ansökan om avveckling ska behandlas som ett undantag och kräver särskilda skäl, som bland annat bedöms utifrån var skyddsrummet ligger (avsnitt 9:31a):</p>
+  <ul>
+    <li><strong>Militärstrategiskt viktiga områden:</strong> stor försiktighet vid avveckling.</li>
+    <li><strong>Skyddsrumstätorter (140 orter):</strong> skyddsrummen ska underhållas och avvecklas bara i undantagsfall. <a href="/skyddsrum-i-sverige/#skyddsrumstatorter">Se om din ort är en av dem</a>.</li>
+    <li><strong>Övriga orter (område typ C):</strong> avveckling kan i viss utsträckning godtas om det finns särskilda skäl, men även här är huvudregeln att skyddsrummen ska bevaras.</li>
+  </ul>
+  <p>Beviljas en avveckling ska ägaren ta bort all skyddsrumsutrustning och ändra utrymmet så att det inte av misstag kan uppfattas som ett skyddsrum, och skyddsrumsskyltarna ska tas bort. Beslutet gäller först när en skyddsrumssakkunnig som ägaren anlitar har gjort en avvecklingsbesiktning (avsnitt 9:32).</p>
+  <p class="kalla">Källa: Myndigheten för civilt försvar, <a href={SR15} rel="noopener">Skyddsrum SR 15</a> (2025-12-15), avsnitt 3:21, 9:31a och 9:32.</p>
 
   <h2>Finns det ett skyddsrum i vår fastighet?</h2>
   <p>Sök på din adress eller fastighetsbeteckning i <a href="/kommuner/">din kommun</a> här, eller använd <a href="/#narmaste">närmaste skyddsrum</a> på plats. Varje skyddsrum i registret har ett skyddsrumsnummer, antal platser och vilken teknisk regel det byggdes efter – uppgifter som är bra att ha när länsstyrelsen hör av sig. Vad reglerna betyder står i <a href="/sa-fungerar-ett-skyddsrum/#byggregler">så fungerar ett skyddsrum</a>.</p>
