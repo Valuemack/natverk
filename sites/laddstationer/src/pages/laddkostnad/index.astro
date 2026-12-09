@@ -1,0 +1,105 @@
+---
+// Guide: vad det kostar att ladda elbilen. Operatörernas egna listpriser (lästa PRIS_LAST), SCB:s elpris för hushåll,
+// AFIR:s regler om betalning och prisvisning samt stationerna som är märkta avgiftsfria i OpenStreetMap.
+import Layout from "@natverk/core/Layout.astro";
+import Annons from "@natverk/core/Annons.astro";
+import Raknare from "../../components/Raknare.astro";
+import Stil from "../../components/Stil.astro";
+import StationKort from "../../components/StationKort.astro";
+import { SITE, UPPDATERAD, KALLA, ST, KAT, tal, opHref, sorteraStationer } from "../../site.js";
+import { OPFAKTA, ALLEGO_PRIS, PRIS_LAST } from "../../operatorfakta.js";
+
+const FORBR = 1.8; // kWh per mil, antagande för en mellanstor elbil (står utskrivet på sidan)
+const FYLL = 0.7 * 64; // 10–80 % av 64 kWh
+const SCB = [
+  { namn: "2 500–4 999 kWh per år", ore: 330.38 },
+  { namn: "5 000–14 999 kWh per år", ore: 263.47 },
+  { namn: "15 000 kWh per år eller mer", ore: 234.26 },
+];
+const hem = SCB[1].ore / 100;
+const kr = (v, d = 0) => `${tal(v, d)} kr`;
+// Operatörer med en läst prislista, i den ordning de har flest stationer.
+const medPris = [...Object.entries(OPFAKTA).filter(([, f]) => f.pris.rader.length).map(([namn, f]) => ({ namn, ...f.pris })),
+  { namn: "Allego", ...ALLEGO_PRIS, not: "Allegos prissida visar priser för flera länder i samma tabell; kontrollera det svenska priset i appen." }];
+const exempel = [
+  ["Hemma, SCB:s snittpris vid 5 000–14 999 kWh per år", hem],
+  ["Ionity Power (136 kr/mån)", 3.47],
+  ["Recharge med Move (79 kr/mån)", 4.49],
+  ["OKQ8 snabbladdare 150–200 kW", 5.69],
+  ["Ionity Direct utan app", 6.09],
+  ["Recharge snabb utan abonnemang", 6.49],
+  ["Circle K egna laddare 300–400 kW", 6.69],
+];
+const gratis = sorteraStationer(ST.filter((e) => e.extra.avgift === false));
+const gratisLan = KAT.lan.map((l) => [l, gratis.filter((e) => l.enheter.includes(e))]).filter(([, g]) => g.length).sort((a, b) => b[1].length - a[1].length);
+const park = ST.filter((e) => e.extra.parkeringsavgift).length;
+const kort = ST.filter((e) => (e.extra.betalning ?? []).some((b) => /card|contactless/.test(b))).length;
+---
+<Layout site={SITE} titel="Vad kostar det att ladda elbil? Priser per operatör och hemma"
+  beskrivning={`Pris per kWh hos Ionity, E.ON, Recharge, OKQ8, Circle K, Mer och Allego, lästa ${PRIS_LAST}, jämfört med SCB:s elpris för hushåll på ${tal(hem, 2)} kr/kWh. Räknare för kostnad per laddning och per mil.`}
+  smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Laddkostnad", href: "/laddkostnad/" }]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste snabbladdare", geo: "/narmaste.json" } }}>
+  <Stil />
+  <h1>Vad kostar det att ladda elbilen?</h1>
+  <p class="svar">Hemma kostade el i snitt <strong>{tal(hem, 2)} kr/kWh</strong> för hushåll som använder 5 000–14 999 kWh per år första halvåret 2026, allt inräknat enligt SCB. På snabbladdare utan abonnemang ligger de listpriser vi har läst hos sex operatörer mellan <strong>5,44 och 6,69 kr/kWh</strong>. Att ladda 10–80 % av ett 64 kWh-batteri kostar då cirka {kr(FYLL * hem)} hemma och {kr(FYLL * 5.44)}–{kr(FYLL * 6.69)} på en snabbladdare.</p>
+
+  <Raknare id="kostnad" rubrik="Räkna din laddkostnad" kw={11} pris={tal(hem, 2).replace(",", ".")} />
+
+  <h2 id="exempel">Vad en laddning och en mil kostar</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Var och hur du laddar</th><th class="num">kr/kWh</th><th class="num">10–80 % av 64 kWh</th><th class="num">Per mil</th><th class="num">100 mil</th></tr></thead>
+    <tbody>{exempel.map(([namn, p]) => <tr><td>{namn}</td><td class="num">{tal(p, 2)}</td><td class="num">{kr(FYLL * p)}</td><td class="num">{kr(FORBR * p, 2)}</td><td class="num">{kr(FORBR * p * 100)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: egen beräkning med {tal(FORBR, 1)} kWh per mil, utan laddförluster och utan månadsavgifter. Priserna kommer från operatörernas prissidor och SCB, se nedan. Hemma tillkommer laddförluster på några procent.</p>
+
+  <h2 id="hemma">Ladda hemma: SCB:s elpris för hushåll</h2>
+  <p>SCB räknar ut ett snittpris på el för hushåll varje halvår. Totalpriset omfattar elhandel, elnät, energiskatt och moms. Första halvåret 2026 var det:</p>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Hushållets förbrukning</th><th class="num">öre/kWh</th><th class="num">Per mil</th></tr></thead>
+    <tbody>{SCB.map((s) => <tr><td>{s.namn}</td><td class="num">{tal(s.ore, 2)}</td><td class="num">{kr(FORBR * s.ore / 100, 2)}</td></tr>)}</tbody>
+  </table></div>
+  <p>I gruppen 5 000–14 999 kWh per år bestod priset av 97,76 öre elhandel, 77,01 öre elnät, 36,00 öre energiskatt och 52,69 öre moms. Andra halvåret 2025 var totalpriset i samma grupp 239,84 öre. Energiskatten sänktes från 43,9 till 36,0 öre/kWh den 1 januari 2026, och i bland annat Norrbotten, Västerbotten och Jämtland är den 9,6 öre lägre för hushåll.</p>
+  <p class="kalla">Källa: <a href="https://www.statistikdatabasen.scb.se/pxweb/sv/ssd/START__EN__EN0301__EN0301A/SSDHalvarElHus/" rel="nofollow noopener">SCB, priser på el för hushåll per halvår (EN0301)</a> och <a href="https://www.skatteverket.se/foretag/skatterochavdrag/punktskatter/energiskatter/skattpael" rel="nofollow noopener">Skatteverket, skatt på el</a>, lästa {PRIS_LAST}.</p>
+
+  <h2 id="operatorer">Priser hos laddoperatörerna</h2>
+  <p>Priserna nedan står på operatörernas egna prissidor och gäller kr/kWh inklusive moms. De ändras ofta, så kontrollera alltid i appen eller på laddaren innan du startar.</p>
+  {medPris.map((o) => (
+    <section class="ls-avsnitt" id={`pris-${o.namn.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}>
+      <h3>{opHref(o.namn) ? <a href={opHref(o.namn)}>{o.namn}</a> : o.namn}</h3>
+      <div class="tabell"><table class="ls-tabell">
+        <tbody>{o.rader.map(([t, p]) => <tr><td>{t}</td><td class="num">{p}{/\d$/.test(p) ? " kr/kWh" : ""}</td></tr>)}</tbody>
+      </table></div>
+      {o.not && <p>{o.not}</p>}
+      <p class="kalla">Källa: <a href={o.url} rel="nofollow noopener">{o.namn}s prissida</a>, läst {PRIS_LAST}.</p>
+    </section>
+  ))}
+  <p>Vattenfall InCharge och Tesla redovisar inget pris per kWh som vi har kunnat läsa; där visas priset i appen. Vattenfall skriver att det egna priset beror på effekt och tid på dygnet.</p>
+
+  <Annons plats="kostnad-1" />
+
+  <h2 id="regler">Regler för betalning och prisvisning</h2>
+  <p>EU-förordningen om infrastruktur för alternativa drivmedel, AFIR, gäller i Sverige sedan den 13 april 2024. Den styr hur publika laddare ska ta betalt:</p>
+  <ul>
+    <li>Alla publika laddpunkter ska gå att använda utan avtal eller medlemskap (engångsladdning).</li>
+    <li>Laddpunkter som byggts sedan den 13 april 2024 ska ta emot betalkort via kortläsare eller kontaktlös läsare. Under 50 kW räcker en lösning via internet, till exempel en QR-kod.</li>
+    <li>Från den 1 januari 2027 ska alla publika laddpunkter på 50 kW eller mer längs det transeuropeiska vägnätet och på trygga och säkra parkeringsområden ta emot betalkort, även de som byggdes före 2024. Kravet gäller inte gratis laddning.</li>
+    <li>Vid laddpunkter på 50 kW eller mer som byggts sedan den 13 april 2024 ska priset för engångsladdning anges per kWh. En minutavgift får läggas till för att ingen ska blockera platsen, och priset ska synas innan laddningen startar.</li>
+  </ul>
+  <p>I OpenStreetMap är betalsätt angivet för få stationer: {tal(kort)} av {tal(ST.length)} har kortbetalning eller kontaktlös betalning registrerad. Vid {tal(park)} stationer står det att parkeringen kostar, och då betalar du för den utöver elen.</p>
+  <p class="kalla">Källa: <a href="https://eur-lex.europa.eu/legal-content/SV/TXT/?uri=CELEX:32023R1804" rel="nofollow noopener">Förordning (EU) 2023/1804 (AFIR)</a>, artikel 5.1 och 5.4. {KALLA}</p>
+
+  <h2 id="gratis">Laddstationer märkta som avgiftsfria</h2>
+  <p>{tal(gratis.length)} av laddstationerna i OpenStreetMap är märkta som avgiftsfria, varav {gratis.filter((e) => e.extra.dc).length} snabbladdare. Ofta är det laddning för kunder vid butiker, hotell och besöksmål. Märkningen kan vara gammal, så kontrollera villkoren på plats.</p>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Län</th><th class="num">Avgiftsfria</th></tr></thead>
+    <tbody>{gratisLan.map(([l, g]) => <tr><td><a href={`/lan/${l.slug}/`}>{l.namn}</a></td><td class="num">{g.length}</td></tr>)}</tbody>
+  </table></div>
+  {gratisLan.map(([l, g]) => (
+    <section class="ls-avsnitt">
+      <h3>{l.namn}</h3>
+      <StationKort rader={g.map((e) => ({ e }))} visaKommun ankare={false} />
+    </section>
+  ))}
+  <p class="kalla">{KALLA}</p>
+  <p>Hur lång tid laddningen tar står i <a href="/laddtid/">guiden om laddtid</a>, och var snabbladdarna finns på sidan om <a href="/snabbladdare/">snabbladdare</a>.</p>
+</Layout>

@@ -1,0 +1,81 @@
+---
+// Särskild tandvårdsersättning för den som fyller 67 eller mer (från 1 januari 2026).
+// Källor: Försäkringskassan, regeringen, TLV:s föreskrift HSLF-FS 2025:68 (bilaga 1) och HSLF-FS 2026:22.
+import Layout from "@natverk/core/Layout.astro";
+import Prisskylt from "../components/Prisskylt.astro";
+import { SITE, CTA, UPPDATERAD } from "../site.js";
+import { kr, ref, REF_NASTA } from "../priser.js";
+import { STOD, steKod } from "../stod.js";
+import { betala, kortNamn } from "../rakna.js";
+
+// Vanliga behandlingar: vad en 67-åring betalar med särskild ersättning jämfört med en 66-åring (bara högkostnadsskydd).
+const lista = [
+  ["101", "/priser/undersokning/"], ["207", "/priser/tandstensborttagning/"], ["341", "/priser/tandstensborttagning/"], ["705", "/priser/fyllning/"],
+  ["706", "/priser/fyllning/"], ["503", "/priser/rotfyllning/"], ["521", "/priser/akut-tandvard/"], ["401", "/priser/visdomstand/"],
+  ["404", "/priser/visdomstand/"], ["800", "/priser/krona/"], ["601", "/priser/bettskena/"], ["828", "/priser/tandprotes/"],
+  ["824", "/priser/tandprotes/"], ["850", "/priser/implantat/"],
+].map(([nr, href]) => {
+  const r = ref(nr), k = steKod(nr);
+  return { nr, href, r, k, ste: k === "nej" ? null : Math.round(r.allman * 0.1), ste27: k === "nej" ? null : Math.round(r.nasta * 0.1), hks: betala({ koder: [nr], alder: 66, bidrag: 0, ste: "ingen" }) };
+});
+const paket = [
+  { namn: "Rotfyllning och krona på tand 1–5", koder: ["503", "800"] },
+  { namn: "Två fyllningar och tandlossningsbehandling", koder: ["705", "706", "341"] },
+  { namn: "Hel protes i båda käkarna", koder: ["828", "827"] },
+  { namn: "Implantat med krona, tand 1–5", koder: ["420", "421", "858", "850"] },
+].map((p) => ({ ...p, pris: p.koder.reduce((s, nr) => s + ref(nr).allman, 0), med: betala({ koder: p.koder, alder: 70, ste: "alla", bidrag: 0 }), utan: betala({ koder: p.koder, alder: 66, ste: "ingen", bidrag: 0 }) }));
+const titel = "Tandvård 67 år och äldre 2026 – du betalar 10 procent";
+---
+<Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
+  beskrivning="Från 1 januari 2026 betalar du som fyller 67 eller mer 10 % av referenspriset för lagningar, rotbehandling, tandlossning, proteser och kronor på främre tänderna. ✓ Priser ✓ Exempel."
+  smulor={[{ namn: "Start", href: "/" }, { namn: "67 år och äldre", href: "/tandvard-67-ar/" }]}>
+  <h1>Tandvård för dig som är 67 år eller äldre</h1>
+  <p class="svar">Sedan <strong>1 januari 2026</strong> finns en särskild tandvårdsersättning för den som fyller 67 år eller mer under året. För de behandlingar som ingår betalar du <strong>10 procent av referenspriset</strong>, och kliniken får inte ta mer än referenspriset. Undersökningar och förebyggande vård ingår inte – där gäller det vanliga högkostnadsskyddet och 600 kronor i allmänt tandvårdsbidrag.</p>
+  <Prisskylt poster={[
+    { etikett: "Du betalar", varde: "10 %", not: "av referenspriset", framhav: true },
+    { etikett: "Fyllning, 2 ytor", varde: kr(ref("705").allman * 0.1), not: `referenspris ${kr(ref("705").allman)}` },
+    { etikett: "Rotfyllning, 3 kanaler", varde: kr(ref("503").allman * 0.1), not: `referenspris ${kr(ref("503").allman)}` },
+    { etikett: "Hel protes", varde: kr(ref("828").allman * 0.1), not: `referenspris ${kr(ref("828").allman)}` },
+  ]} />
+  <p class="kalla">Källa: Försäkringskassan, "Ett bättre skydd mot höga tandvårdskostnader"; regeringen, pressmeddelande december 2025; referenspriser 2026 från TLV.</p>
+
+  <h2 id="vad-ingar">Vilka behandlingar ingår?</h2>
+  <p>Försäkringskassan beskriver det som behandling vid sjukdom, smärta och tandlossning, lagning av hål samt kronor, broar och implantat på de tio främre tänderna i över- och underkäken. I TLV:s föreskrift är det tandens tillstånd som avgör, inte själva åtgärden: undersökningar och förebyggande åtgärder ger bara den vanliga ersättningen, medan behandling av sjukdom, rotbehandling, tanduttagning, fyllningar och avtagbara proteser kan ge den särskilda ersättningen.</p>
+  <p>För tandstödda kronor och broar, och för implantat med krona, gäller den särskilda ersättningen bara inom tandposition 1–5. Det är framtänderna, hörntänderna och de små kindtänderna – fem tänder på varje sida i varje käke, alltså tio per käke. Kronor och implantat på de stora kindtänderna längre bak ersätts genom det vanliga högkostnadsskyddet. Konstruktioner för en hel käke på implantat kan ge särskild ersättning oavsett tandposition.</p>
+  <p>Om en behandling uppfyller villkoren bedömer tandläkaren. Fråga gärna innan behandlingen vilka delar som räknas in i den särskilda ersättningen.</p>
+
+  <h2 id="priser">Vad du betalar för vanliga behandlingar</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Behandling</th><th class="num">Referens­pris</th><th class="num">67+ betalar</th><th class="num">67+ från 2027</th><th class="num">Utan särskild ersättning*</th></tr></thead>
+    <tbody>{lista.map((x) => (
+      <tr><td><a href={x.href}>{kortNamn(x.nr)}</a> ({x.nr})</td><td class="num">{kr(x.r.allman)}</td>
+        <td class="num">{x.ste != null ? <>{kr(x.ste)}{x.k === "framtand" && <sup>1–5</sup>}</> : "ingår ej"}</td>
+        <td class="num">{x.ste27 != null ? kr(x.ste27) : "–"}</td><td class="num">{kr(x.hks)}</td></tr>
+    ))}</tbody>
+  </table></div>
+  <p class="kalla">Källa: referenspriser TLV (2026 och från {REF_NASTA}). 67+ = 10 % av referenspriset; <sup>1–5</sup> = bara tandposition 1–5. *Utan särskild ersättning = högkostnadsskyddet om det är periodens första behandling, utan tandvårdsbidrag – det som en 66-åring betalar.</p>
+
+  <h2 id="exempel">Exempel: hela behandlingar</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Behandling</th><th class="num">Referens­pris</th><th class="num">Fyller 67+</th><th class="num">Fyller 66</th></tr></thead>
+    <tbody>{paket.map((p) => <tr><td>{p.namn}</td><td class="num">{kr(p.pris)}</td><td class="num">{kr(p.med)}</td><td class="num">{kr(p.utan)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: egen beräkning enligt Försäkringskassans regler 2026, periodens första behandling, utan tandvårdsbidrag. Fyller 66 = bara högkostnadsskyddet.</p>
+  <p>Skillnaden är störst för stora behandlingar. För en helprotes i båda käkarna betalar den som fyller 67 omkring en tiondel av referenspriset, medan en 66-åring i samma situation betalar flera gånger mer trots högkostnadsskyddet. För undersökningar är det däremot ingen skillnad: där betalar båda klinikens pris minus bidraget.</p>
+
+  <h2 id="tak">Kliniken får inte ta mer än referenspriset</h2>
+  <p>I det vanliga tandvårdsstödet får kliniken sätta vilket pris den vill, och det som ligger över referenspriset betalar patienten. Inom den särskilda tandvårdsersättningen är referenspriset i stället ett tak för de åtgärder som ingår. Tar kliniken lägre pris betalar du 10 procent av det lägre priset. För dig som fyller 67 eller mer spelar det därför mindre roll vilken klinik du väljer när det gäller själva behandlingen – men undersökningar och förebyggande vård kan fortfarande kosta olika mycket.</p>
+
+  <h2 id="vem">Vem räknas som 67?</h2>
+  <p>Det är åldern du fyller under det år behandlingen slutförs som avgör. Fyller du 67 i december 2026 gäller den särskilda ersättningen för behandlingar som slutförs under hela 2026. Det allmänna tandvårdsbidraget är 600 kronor per år från det år du fyller 67. Under 2026 får även den som fyller 66 år 600 kronor, men den särskilda tandvårdsersättningen gäller inte för 66-åringar.</p>
+
+  <h2 id="2027">Från 15 januari 2027</h2>
+  <p>TLV:s nya referenspriser gäller från {REF_NASTA}, och tioprocentsavgiften räknas då på de nya priserna. En fyllning med två ytor kostar då {kr(ref("705").nasta * 0.1)} för den som fyller 67 eller mer, en rotfyllning med tre kanaler {kr(ref("503").nasta * 0.1)} och en hel protes {kr(ref("828").nasta * 0.1)}. TLV:s nya föreskrift (HSLF-FS 2026:22) behåller grundreglerna för vilka tillstånd som ger särskild ersättning, med vissa ändringar i detaljerna.</p>
+
+  <h2 id="mer">Läs mer</h2>
+  <ul>
+    <li><a href="/hogkostnadsskydd-tandvard/">Högkostnadsskyddet</a> – gäller för det som inte ingår i den särskilda ersättningen.</li>
+    <li><a href="/tandvardsbidrag/">Tandvårdsbidrag</a> – 600 kronor per år från 67.</li>
+    <li><a href="/#kalkylator">Kalkylatorn</a> – fyll i födelseår och behandling.</li>
+  </ul>
+</Layout>

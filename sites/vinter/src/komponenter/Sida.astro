@@ -1,0 +1,83 @@
+---
+// snödjupet.se: sidans ram. Natthimmel med mätsticka, meny, innehåll, sidfot och fast "Snö nära mig"-knapp.
+import "../stil/sno.css";
+import { SAJTNAMN, absolut } from "../konfig.js";
+import { UPPDATERAD, datumText } from "../site.js";
+
+const { titel, beskrivning, jsonld = [], smulor = [], noindex = false } = Astro.props;
+const sokvag = Astro.url.pathname;
+const canonical = absolut(sokvag);
+const meny = [
+  { namn: "Snödjup idag", href: "/" },
+  { namn: "Mätstationer", href: "/matstationer/" },
+  { namn: "Vit jul", href: "/vit-jul/" },
+  { namn: "Första snön", href: "/forsta-snon/" },
+  { namn: "Rekord", href: "/snodjupsrekord/" },
+  { namn: "Skidorter", href: "/skidorter/" },
+  { namn: "Skidspår", href: "/skidspar/" },
+];
+const brod = smulor.length ? {
+  "@context": "https://schema.org", "@type": "BreadcrumbList",
+  itemListElement: [{ namn: "Snödjup idag", href: "/" }, ...smulor].map((s, i) => ({ "@type": "ListItem", position: i + 1, name: s.namn, item: absolut(s.href ?? sokvag) })),
+} : null;
+const allaLd = [...jsonld, ...(brod ? [brod] : [])];
+const pastart = sokvag === "/";
+---
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{titel}</title>
+  <meta name="description" content={beskrivning} />
+  <link rel="canonical" href={canonical} />
+  {noindex && <meta name="robots" content="noindex" />}
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#0f2740" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="sv_SE" />
+  <meta property="og:site_name" content={SAJTNAMN} />
+  <meta property="og:title" content={titel} />
+  <meta property="og:description" content={beskrivning} />
+  <meta property="og:url" content={canonical} />
+  {allaLd.map((j) => <script type="application/ld+json" set:html={JSON.stringify(j)} />)}
+</head>
+<body class="sd">
+  <a class="sd-skip" href="#innehall">Till innehållet</a>
+  <header class="sd-huvud">
+    <div class="sd-huvud-rad">
+      <a class="sd-marke" href="/" aria-label={`${SAJTNAMN} – startsidan`}>
+        <svg viewBox="0 0 30 46" aria-hidden="true"><rect x="7" y="1" width="16" height="44" rx="2" fill="#fff" /><rect x="7" y="27" width="16" height="18" rx="2" fill="#9fd6f3" />
+          <g stroke="#0f2740" stroke-width="1.4"><path d="M7 7h6M7 13h9M7 19h6M7 25h9M7 31h6M7 37h9" /></g></svg>
+        <span><strong>snödjupet.se</strong><small>Mätt kl 06 varje morgon · hela Sverige</small></span>
+      </a>
+      <nav aria-label="Huvudmeny">
+        <ul class="sd-meny">{meny.map((m) => <li><a href={m.href} aria-current={sokvag === m.href ? "page" : undefined}>{m.namn}</a></li>)}</ul>
+      </nav>
+    </div>
+  </header>
+  <div class="sd-yta">
+    {smulor.length > 0 && (
+      <p class="sd-smulor"><a href="/">Snödjup idag</a>{smulor.map((s) => <> › {s.href && s.href !== sokvag ? <a href={s.href}>{s.namn}</a> : s.namn}</>)}</p>
+    )}
+    <main id="innehall">
+      <slot />
+    </main>
+  </div>
+  <footer class="sd-fot">
+    <div class="sd-fot-rad">
+      <strong>snödjupet.se</strong>
+      <span>Oberoende tjänst. Inte knuten till SMHI, någon kommun eller någon skidanläggning.</span>
+      <span>Senaste mätdag i datan: {datumText(UPPDATERAD)}</span>
+      <ul>
+        <li><a href="/om/">Om sajten, källor och metod</a></li>
+        <li><a href="/om/#licenser">Licenser</a></li>
+        <li><a href="/integritet/">Integritet</a></li>
+      </ul>
+    </div>
+  </footer>
+  {pastart
+    ? <button type="button" class="sd-knapp sd-fast" id="sticky-cta" data-nara>❄ Snö nära mig</button>
+    : <a class="sd-knapp sd-fast" id="sticky-cta" href="/#nara">❄ Snö nära mig</a>}
+</body>
+</html>

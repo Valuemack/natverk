@@ -1,0 +1,45 @@
+---
+// Om-sidan: den enda sidan med text om källor, metod och licenser.
+import Sida from "../komponenter/Sida.astro";
+import { AGARE, KONTAKT_EPOST, KONTAKT_HREF, SAJTNAMN } from "../konfig.js";
+import { META, STATIONER, AKTUELLA, MED_STAT, PLATSER, UTAN_STATION, KOMMUNER, SKIDORTER, AUTOCOMPLETE_DATUM, datumText, tal, P0, P1 } from "../site.js";
+const orter = PLATSER.reduce((t, p) => t + p.orter.length, 0);
+---
+<Sida titel="Om snödjupet.se – källor, metod och licenser"
+  beskrivning="Var snödjupet.se hämtar snödjupet, hur normalt snödjup, vit jul och första snön räknas fram, vilka orter som får en egen sida och vilka licenser som gäller."
+  smulor={[{ namn: "Om sajten", href: "/om/" }]}>
+  <h1>Om snödjupet.se</h1>
+  <p class="sd-ingress">{SAJTNAMN} visar hur mycket snö som ligger på marken i Sverige i dag, mätt vid SMHI:s stationer, och sätter varje mätning i relation till hur det brukar vara. Sajten är oberoende. Den drivs inte av SMHI, av någon kommun eller av någon skidanläggning, och ingen av dem har granskat innehållet.{AGARE && ` Sajten drivs av ${AGARE}.`}</p>
+
+  <h2 id="matning">Så mäts snödjupet</h2>
+  <p>Snödjupet mäts en gång per dygn, klockan 06 svensk normaltid, på en öppen och plan plats vid varje station. En del stationer har en automatisk givare som mäter avståndet ned till snöytan, andra läses av för hand med en mätsticka av en observatör. Värdet är snödjupet på just den platsen. I skogen, i en driva, på ett fjäll eller i ett preparerat skidspår kan det vara helt annorlunda. Därför visar vi alltid stationens namn, höjd över havet och avståndet till orten.</p>
+  <p>Stationer som har rapporterat de senaste tre dygnen räknas som aktuella. Just nu är det {tal(AKTUELLA.length)} av {tal(STATIONER.length)} aktiva stationer i SMHI:s förteckning. Senaste mätdag i datan är {datumText(META.smhiSenaste)}. De senaste månadernas värden är okontrollerade realtidsdata; SMHI kvalitetsgranskar dem senare och kan rätta enstaka värden.</p>
+
+  <h2 id="metod">Så räknar vi</h2>
+  <ul>
+    <li><strong>Normalt snödjup och snöstatistik</strong> räknas ur SMHI:s kvalitetskontrollerade arkiv för vintrarna {P0}/{String(P0 + 1).slice(2)}–{P1 - 1}/{String(P1).slice(2)}. En vinter räknas från 1 augusti till 31 juli. En vinter tas med om minst 170 av de 212 dagarna oktober–april är mätta och minst 20 dagar i var och en av december, januari, februari och mars, så att en vinter med glapp mitt i inte räknas som snöfri. Sommardagar krävs inte, eftersom många fjäll- och manuella stationer inte mäter på sommaren. Normalvärden, snödagar och datum för första och sista snön räknas bara på de vintrarna, och ett normalt datum för första snön visas bara där minst hälften av vintrarna haft snö. Statistik visas för stationer med minst fem sådana vintrar, i dag {tal(MED_STAT.length)} stationer.</li>
+    <li><strong>Snö</strong> betyder minst 1 centimeter på morgonens mätning.</li>
+    <li><strong>Normalt nu</strong> är mediandjupet, räknat över alla dagar i samma halvmånad (1–15 eller 16–slutet av månaden) under trettioårsperioden. "Vart tionde år över" är den nivå som bara överskreds en dag av tio.</li>
+    <li><strong>Första och sista snön</strong> är den första respektive sista morgonen under vintern med minst 1 cm snö. Det normala datumet är medianen över vintrarna, så hälften av vintrarna fick snön tidigare och hälften senare.</li>
+    <li><strong>Vit jul</strong> betyder minst 1 cm snö vid mätningen på julaftons morgon. Andelen visas för stationer med minst tio mätta jular.</li>
+    <li><strong>Rekord</strong> är det största värdet i stationens hela kontrollerade arkiv, som för vissa stationer börjar på 1900-talets början och för andra för bara några år sedan.</li>
+    <li><strong>Placeringar</strong> ("plats 4 av 361") jämför med alla aktuella stationer, eller med alla stationer som har statistik.</li>
+  </ul>
+
+  <h2 id="orter">Vilka orter som får en egen sida</h2>
+  <p>En ort får en egen sida bara när två villkor är uppfyllda. Det första är att folk faktiskt söker på snödjupet just där: vi har gått igenom Googles sökförslag för "snödjup" följt av ortnamn ({datumText(AUTOCOMPLETE_DATUM)}) och tar bara med svenska orter som finns bland förslagen. Det andra är att det finns en SMHI-station med aktuell mätning och lång mätserie högst 20 kilometer från orten. Om flera sökta orter har samma närmaste station, till exempel en by och en skidanläggning bredvid varandra, samlas de på en och samma sida eftersom mätningen är densamma.</p>
+  <p>I dag har {tal(PLATSER.length)} sidor täckning för {tal(orter)} sökta orter. {tal(UTAN_STATION.length)} sökta orter saknar station inom 20 kilometer; de finns i stället med i länens kommuntabeller med närmaste station och avstånd. Alla stationer finns på sidan med <a href="/matstationer/">alla mätstationer</a> och på länssidorna.</p>
+
+  <h2 id="spar">Skidspår, liftar och skidanläggningar</h2>
+  <p>Spår, liftar och anläggningar kommer från OpenStreetMap{META.osmDatum ? ` (utdrag ${datumText(META.osmDatum)})` : ""}. Längdspår är vägar märkta som längdskidspår (piste:type=nordic), elljusspår är belysta längdspår och spår som heter elljusspår, och skidanläggningar är områden för vintersport med namn och minst en lift. Varje spår räknas till den kommun där det ligger. Vi har {tal(SKIDORTER.length)} anläggningar med lift och spår i {tal(KOMMUNER.filter((k) => k.sparKm >= 1).length)} kommuner. OpenStreetMap fylls i av frivilliga, så spår kan saknas. Om ett spår är preparerat i dag får du veta hos kommunen, skidklubben eller anläggningen.</p>
+
+  <h2 id="licenser">Källor och licenser</h2>
+  <ul>
+    <li><strong>SMHI, öppna meteorologiska observationer</strong> (parameter 8, snödjup, momentanvärde kl 06): <a href="https://opendata.smhi.se/metobs" rel="nofollow">opendata.smhi.se</a>. Licens <a href="https://creativecommons.org/licenses/by/4.0/deed.sv" rel="nofollow">CC BY 4.0</a>. Vi har bearbetat datan; våra sammanställningar får spridas under samma licens med hänvisning till SMHI och {SAJTNAMN}.</li>
+    <li><strong>OpenStreetMap</strong>: spår, liftar, skidanläggningar, kommun- och länsgränser och orter. © OpenStreetMap-bidragsgivare, <a href="https://www.openstreetmap.org/copyright" rel="nofollow">Open Database License (ODbL)</a>.</li>
+  </ul>
+  <p>Vi visar inga väderprognoser. Hur mycket snö som kommer de närmaste dagarna hittar du hos SMHI och andra vädertjänster.</p>
+
+  <h2 id="kontakt">Kontakt och rättelser</h2>
+  <p>Ser du ett värde som verkar fel? Jämför först med stationens värde hos SMHI, eftersom realtidsdatan ibland rättas i efterhand.{KONTAKT_EPOST && <> Hör sedan av dig till <a href={KONTAKT_HREF}>{KONTAKT_EPOST}</a> så rättar vi det.</>}</p>
+</Sida>

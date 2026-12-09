@@ -1,0 +1,83 @@
+---
+// Länssida: alla kommuner i länet med TLV:s lägsta/median/högsta pris för fyra behandlingar, och vad man betalar.
+// Varje kommun är ett avsnitt med ankare (#kommun) – kommunerna har för lite egen data för egna sidor.
+import Layout from "@natverk/core/Layout.astro";
+import Prisskylt from "../../components/Prisskylt.astro";
+import { SITE, CTA, UPPDATERAD } from "../../site.js";
+import { LAN, KOMMUNATGARDER, RIKS, kommunPris, kr, slug, ref, KP_PERIOD, KALLA_KP } from "../../priser.js";
+import { betala } from "../../rakna.js";
+import { steKod } from "../../stod.js";
+import { LANFAKTA } from "../../lanfakta.js";
+
+export const getStaticPaths = () => LAN.filter((l) => l.href).map((l) => ({ params: { lan: l.slug }, props: { l } }));
+const { l } = Astro.props;
+const kps = l.kommuner.map((k) => kommunPris(k.namn));
+const medIndex = kps.filter((k) => k.index != null).sort((a, b) => a.index - b.index);
+const ovriga = kps.filter((k) => k.index == null);
+const lagst = (nr) => kps.filter((k) => k.atgarder[nr]?.median).sort((a, b) => a.atgarder[nr].median - b.atgarder[nr].median);
+const fakta = LANFAKTA.get(l.kort) ?? [];
+const kort = l.kort;
+// Rotfyllning + krona till kommunens medianpris: vad en 40-åring betalar (periodens första behandling).
+const paket = kps.filter((k) => k.atgarder["503"]?.median && k.atgarder["800"]?.median).map((k) => {
+  const pris = { "503": k.atgarder["503"].median, "800": k.atgarder["800"].median };
+  return { k, summa: pris["503"] + pris["800"], egen: betala({ koder: ["503", "800"], alder: 40, pris, ste: "ingen" }) };
+}).sort((a, b) => a.egen - b.egen);
+const r = (nr) => ref(nr).allman;
+// Egenkostnad till kommunens medianpris som periodens första behandling (67+: särskild ersättning där den kan gälla).
+const egen = (nr, pris, alder) => betala({ koder: [nr], alder, pris: { [nr]: pris }, ste: alder >= 67 ? "alla" : "ingen", ...(alder >= 67 ? { bidrag: 0 } : {}) });
+const titel = [`Tandläkare priser i ${kort} – ${l.kommuner.length} kommuner jämförda`, `Tandläkarpriser i ${l.namn}`].find((t) => t.length <= 60);
+const u = lagst("101"), kr800 = lagst("800");
+const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100); return d === 0 ? "±0 %" : `${d > 0 ? "+" : "−"}${Math.abs(d)} %`; };
+---
+<Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
+  beskrivning={`Vad kostar tandläkaren i ${l.namn}? Lägsta, median- och högsta pris i alla ${l.kommuner.length} kommuner för undersökning, fyllning, rotfyllning och krona. ✓ Billigast i länet ✓ Vad du betalar.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Billigast per kommun", href: "/billigast-tandlakare/" }, { namn: l.namn, href: l.href }]}>
+  <h1>Tandläkarpriser i {l.namn}</h1>
+  <Prisskylt poster={[
+    { etikett: "Undersökning, länsmedian", varde: kr(l.median["101"]), not: `riket ${kr(RIKS["101"])}` },
+    { etikett: "Krona, länsmedian", varde: kr(l.median["800"]), not: `riket ${kr(RIKS["800"])}` },
+    u.length && { etikett: `Billigast undersökning`, varde: kr(u[0].atgarder["101"].median), not: u[0].namn, framhav: true },
+    kr800.length && { etikett: `Billigast krona`, varde: kr(kr800[0].atgarder["800"].median), not: kr800[0].namn },
+  ].filter(Boolean)} />
+  <p class="kalla">{KALLA_KP}</p>
+  {fakta.length > 0 && <div class="svar">{fakta.map((f) => <p>{f.text}</p>)}</div>}
+
+  <h2 id="oversikt">Alla kommuner i {l.namn}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Under­sökning</th><th class="num">Fyllning</th><th class="num">Rot­fyllning</th><th class="num">Krona</th><th class="num">Index</th></tr></thead>
+    <tbody>{[...medIndex, ...ovriga].map((k) => (
+      <tr><td><a href={`#${slug(k.namn)}`}>{k.namn}</a></td>
+        {KOMMUNATGARDER.map(({ nr }) => <td class="num">{kr(k.atgarder[nr]?.median)}</td>)}
+        <td class="num">{k.index != null ? String(k.index).replace(".", ",") : "–"}</td></tr>
+    ))}</tbody>
+  </table></div>
+  <p class="kalla">Källa: TLV, medianpriser {KP_PERIOD}, sorterat efter vårt <a href="/billigast-tandlakare/#metod">prisindex</a> (100 = landets mittkommun).</p>
+
+  <h2 id="paket">Rotfyllning plus krona</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Median­pris 503 + 800</th><th class="num">Du betalar, 24–65 år</th></tr></thead>
+    <tbody>{paket.map((p) => <tr><td><a href={`#${slug(p.k.namn)}`}>{p.k.namn}</a></td><td class="num">{kr(p.summa)}</td><td class="num">{kr(p.egen)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: egen beräkning med kommunens medianpriser ({KP_PERIOD}) och Försäkringskassans regler 2026, se <a href="/hogkostnadsskydd-tandvard/">högkostnadsskyddet</a>.</p>
+
+  <h2 id="kommuner">Kommun för kommun</h2>
+  {kps.map((k) => (
+    <section id={slug(k.namn)} class="kommun">
+      <h3>Tandläkarpriser i {k.namn}</h3>
+      <div class="tabell"><table>
+        <thead><tr><th>Behandling</th><th class="num">Lägst</th><th class="num">Median</th><th class="num">Högst</th><th class="num">Mot riket</th><th class="num">Plats</th><th class="num">Du betalar*</th><th class="num">67+*</th></tr></thead>
+        <tbody>{k.rad.map((x) => (
+          <tr><td><a href={x.guide}>{x.kort}</a></td><td class="num">{kr(x.lagst)}</td><td class="num">{kr(x.median)}</td><td class="num">{kr(x.hogst)}</td><td class="num">{vs(x.median, x.nr)}</td><td class="num">{x.plats}/{x.antal}</td><td class="num">{kr(egen(x.nr, x.median, 40))}</td><td class="num">{kr(egen(x.nr, x.median, 70))}{steKod(x.nr) === "framtand" && <sup>1–5</sup>}</td></tr>
+        ))}</tbody>
+      </table></div>
+    </section>
+  ))}
+  <p class="kalla">Källa: TLV/Tandpriskollen, mottagningarnas medianpriser {KP_PERIOD} (plats 1 = billigast i landet).</p>
+  <p class="kalla">Källa*: egen beräkning till medianpris, periodens första behandling, fyller 40 år (efter 300 kr i allmänt tandvårdsbidrag) respektive 70 år (före tandvårdsbidraget, som för den åldern är 600 kr) (<sup>1–5</sup> = tandposition 1–5).</p>
+
+  <h2>Andra län</h2>
+  <nav class="lank-rad" aria-label="Fler sidor">{LAN.filter((x) => x.href && x !== l).map((x) => <a href={x.href}>{x.kort}</a>)}</nav>
+</Layout>
+<style>
+  .kommun h3 { margin-top: 1.4rem; }
+</style>

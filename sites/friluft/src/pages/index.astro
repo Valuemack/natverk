@@ -1,0 +1,115 @@
+---
+// Startsida: kartverktyget "Vindskydd nära dig" med filter, sedan län, leder och områden.
+import Sida from "../components/Sida.astro";
+import { websiteLd } from "@natverk/core/seo.js";
+import {
+  SITE, VS, STUGOR, GRILL, LAN, LANSIDOR, KOMMUNER, LEDER, OMRADEN, RIKET, statistik, iLan, iKommun, iOmrade, lanRubrik, lanUrl, harLansida,
+  tal, pct, mText, kmTal, karta, konturSverige, KALLA_OSM, KALLA_NVR, KOMMUNSIDOR, kommunUrl,
+} from "../site.js";
+const k = karta(konturSverige(), [], { bredd: 420, hojd: 900, marg: 8 });
+const lanRader = [...LAN].sort((a, b) => a.namn.localeCompare(b.namn, "sv")).map((l) => ({ l, s: statistik(iLan(l)) }));
+const kommunVal = KOMMUNER.filter((x) => x.lat != null && iKommun(x).some((o) => o.typ !== "grillplats")).sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
+const toppKommuner = [...KOMMUNSIDOR].map((x) => ({ x, n: iKommun(x, "vindskydd").length })).sort((a, b) => b.n - a.n).slice(0, 12);
+const titel = `Vindskydd nära dig – karta över ${tal(VS.length)} vindskydd i Sverige`;
+const besk = `Hitta närmaste vindskydd på karta: ${tal(VS.length)} vindskydd i hela Sverige. Filtrera på eldstad, sjö, parkering och hållplats och få vägbeskrivning direkt.`;
+---
+<Sida titel={titel} beskrivning={besk} jsonld={[websiteLd(SITE)]} bred>
+  <h1>Vindskydd nära dig</h1>
+  <p class="ingress">Kartan visar <strong>{tal(VS.length)} vindskydd</strong> och {tal(STUGOR.length)} raststugor och kåtor i hela Sverige. {tal(RIKET.eld)} av vindskydden har eldstad eller grillplats intill och {tal(RIKET.vatten)} ligger vid en sjö, ett vattendrag eller havet. Välj din position eller en kommun så visas de närmaste med vägbeskrivning.</p>
+
+  <section class="verktyg" id="karta" aria-labelledby="verktyg-rubrik">
+    <h2 id="verktyg-rubrik">Hitta närmaste vindskydd</h2>
+    <div class="rad">
+      <button type="button" class="knapp" id="vs-pos">Använd min position</button>
+      <label>eller välj kommun <select id="vs-kommun"><option value="">– välj –</option>{kommunVal.map((x) => <option value={`${x.lat},${x.lon}`}>{x.namn}</option>)}</select></label>
+    </div>
+    <div class="rad" role="group" aria-label="Filter">
+      <label><input type="checkbox" data-f="e" /> Eldstad</label>
+      <label><input type="checkbox" data-f="vh" /> Vid sjö eller hav</label>
+      <label><input type="checkbox" data-f="p" /> Parkering inom 500 m</label>
+      <label><input type="checkbox" data-f="k" /> Hållplats inom 1 km</label>
+      <label><input type="checkbox" id="vs-stugor" /> Visa även stugor och kåtor</label>
+    </div>
+    <p class="status" id="vs-status" aria-live="polite">Positionen används bara i din webbläsare.</p>
+    <div class="verktyg-yta">
+      <svg id="vs-karta" viewBox={`0 0 ${k.W} ${k.H}`} role="img" aria-label="Sverigekarta med alla vindskydd" data-proj={JSON.stringify(k.proj)} style="background:#dfe9ec;border-radius:10px;width:100%;height:auto">
+        <path d={k.vag} fill="none" stroke="#8b957b" stroke-width="1" />
+        <g id="vs-pkt"></g><g id="vs-val"></g>
+      </svg>
+      <ol class="traffar" id="vs-lista"><li>Välj position eller kommun för att se de närmaste vindskydden.</li></ol>
+    </div>
+    <noscript><p>Kartverktyget kräver JavaScript. Välj län i listan nedan i stället.</p></noscript>
+  </section>
+
+  <h2 id="lan">Vindskydd per län</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="tal">Vindskydd</th><th class="tal">Med eld</th><th class="tal">Vid vatten</th><th class="tal">Stugor/kåtor</th><th class="tal">Grillplatser</th></tr></thead>
+    <tbody>{lanRader.map(({ l, s }) => <tr><td>{harLansida(l) ? <a href={lanUrl(l)}>{lanRubrik(l)}</a> : lanRubrik(l)}</td><td class="tal">{tal(s.n)}</td><td class="tal">{tal(s.eld)}</td><td class="tal">{tal(s.vatten)}</td><td class="tal">{tal(s.stugor)}</td><td class="tal">{tal(s.grill)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA_OSM}</p>
+
+  <h2>Kommuner med flest vindskydd</h2>
+  <ul class="rutnat">{toppKommuner.map(({ x, n }) => <li><a href={kommunUrl(x)}>{x.namn}<small>{n} vindskydd</small></a></li>)}</ul>
+
+  <h2 id="leder">Leder med vindskydd</h2>
+  <ul class="rutnat">{LEDER.map((f) => <li><a href={f.href}>{f.namn}<small>{f.vs.length} vindskydd · {kmTal(f.km)} km i kartdatan</small></a></li>)}</ul>
+
+  <h2 id="omraden">{OMRADEN.length === 1 ? "Skyddat område med egen sida" : "Naturreservat och nationalparker med många vindskydd"}</h2>
+  <ul class="rutnat">{OMRADEN.map((x) => <li><a href={x.href}>{x.r.namn}<small>{iOmrade(x.r, "vindskydd").length} vindskydd · {x.r.typ}</small></a></li>)}</ul>
+  <p class="kalla">{KALLA_NVR}</p>
+
+  <h2>Hitta rätt sorts vindskydd</h2>
+  <ul class="rutnat">
+    <li><a href="/vindskydd-med-eldstad/">Vindskydd med eldstad<small>{tal(RIKET.eld)} med eld intill</small></a></li>
+    <li><a href="/vindskydd-vid-sjo/">Vindskydd vid sjö och hav<small>{tal(RIKET.vatten)} vid vatten</small></a></li>
+    <li><a href="/sova-i-vindskydd/">Sova i vindskydd<small>allemansrätten och tips</small></a></li>
+    <li><a href="/elda-vid-vindskydd/">Elda vid vindskydd<small>eldningsförbud och regler</small></a></li>
+  </ul>
+
+  <h2>Vad räknas som vindskydd här?</h2>
+  <p>Ett vindskydd är en enkel byggnad med tak och tre väggar, öppen åt ena hållet – ofta mot en eldstad. Hit räknar vi allt som är kartlagt som vindskydd eller väderskydd i OpenStreetMap och som inte är privat. Raststugor, grillkåtor och obemannade stugor har väggar runt om och visas separat. Platserna läggs in av frivilliga kartläggare, så det kan finnas vindskydd som saknas och enstaka som har rivits. Hur vi räknar står på <a href="/om/">sidan om vindskydden.se</a>.</p>
+
+  <script is:inline>
+  (() => {
+    const svg = document.getElementById("vs-karta"); if (!svg) return;
+    const P = JSON.parse(svg.dataset.proj);
+    const xy = (la, lo) => [(lo - P.b) * P.k * P.s + P.marg, (P.c - la) * P.s + P.marg];
+    const NS = "http://www.w3.org/2000/svg";
+    const pkt = document.getElementById("vs-pkt"), valG = document.getElementById("vs-val"), lista = document.getElementById("vs-lista"), status = document.getElementById("vs-status");
+    let data = [], jag = null;
+    const km = (a, b) => { const r = Math.PI / 180, x = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+    const filter = () => {
+      const f = [...document.querySelectorAll("[data-f]:checked")].map((c) => c.dataset.f);
+      const stugor = document.getElementById("vs-stugor").checked;
+      return data.filter((p) => (stugor || !p[4].includes("s")) && f.every((x) => [...x].some((t) => p[4].includes(t))));
+    };
+    const rita = () => {
+      const urval = filter();
+      pkt.replaceChildren(...urval.map((p) => { const c = document.createElementNS(NS, "circle"); const [x, y] = xy(p[0], p[1]); c.setAttribute("cx", x.toFixed(1)); c.setAttribute("cy", y.toFixed(1)); c.setAttribute("r", "1.6"); c.setAttribute("fill", p[4].includes("e") ? "#9a6512" : "#2f4a2c"); return c; }));
+      if (!jag) return;
+      const narmast = urval.map((p) => ({ p, d: km(jag, [p[0], p[1]]) })).sort((a, b) => a.d - b.d).slice(0, 10);
+      valG.replaceChildren();
+      const [jx, jy] = xy(jag[0], jag[1]); const m = document.createElementNS(NS, "circle"); m.setAttribute("cx", jx); m.setAttribute("cy", jy); m.setAttribute("r", "6"); m.setAttribute("fill", "none"); m.setAttribute("stroke", "#c0392b"); m.setAttribute("stroke-width", "2.5"); valG.append(m);
+      lista.replaceChildren(...narmast.map(({ p, d }) => {
+        const [x, y] = xy(p[0], p[1]); const c = document.createElementNS(NS, "circle"); c.setAttribute("cx", x); c.setAttribute("cy", y); c.setAttribute("r", "3.5"); c.setAttribute("fill", "#e0a43b"); c.setAttribute("stroke", "#1f321d"); valG.append(c);
+        const li = document.createElement("li");
+        const egen = [p[4].includes("e") && "eld", p[4].includes("v") && "sjö", p[4].includes("h") && "hav", p[4].includes("p") && "parkering nära", p[4].includes("k") && "hållplats nära", p[4].includes("s") && "stuga/kåta"].filter(Boolean).join(" · ");
+        const namn = document.createElement(p[3] ? "a" : "span"); if (p[3]) namn.href = p[3]; namn.textContent = p[2];
+        const b = document.createElement("strong"); b.append(namn);
+        const info = document.createElement("div"); info.textContent = `${d < 1 ? Math.round(d * 1000) + " m" : d.toFixed(d < 10 ? 1 : 0).replace(".", ",") + " km"} fågelväg · ${p[5]}${egen ? " · " + egen : ""}`;
+        const v = document.createElement("a"); v.classList.add("knapp"); v.href = `https://www.google.com/maps/dir/?api=1&destination=${p[0]},${p[1]}`; v.rel = "nofollow noopener"; v.target = "_blank"; v.textContent = "Vägbeskrivning i Google Maps";
+        li.append(b, info, v); return li;
+      }));
+      status.textContent = narmast.length ? `${urval.length.toLocaleString("sv-SE")} platser matchar filtret. Här är de tio närmaste.` : "Inga platser matchar filtret.";
+    };
+    fetch("/data/vindskydd.json").then((r) => r.json()).then((j) => { data = j.platser; rita(); }).catch(() => { status.textContent = "Kunde inte läsa in kartan."; });
+    document.querySelectorAll("[data-f], #vs-stugor").forEach((c) => c.addEventListener("change", rita));
+    document.getElementById("vs-kommun").addEventListener("change", (e) => { if (!e.target.value) return; jag = e.target.value.split(",").map(Number); rita(); });
+    document.getElementById("vs-pos").addEventListener("click", () => {
+      if (!("geolocation" in navigator)) { status.textContent = "Din webbläsare kan inte dela position – välj kommun i stället."; return; }
+      status.textContent = "Hämtar position …";
+      navigator.geolocation.getCurrentPosition((p) => { jag = [p.coords.latitude, p.coords.longitude]; rita(); }, () => { status.textContent = "Positionen nekades – välj kommun i stället."; }, { timeout: 10000, maximumAge: 300000 });
+    });
+  })();
+  </script>
+</Sida>

@@ -1,0 +1,128 @@
+---
+// Kalkylator: patientens kostnad efter tandvårdsbidrag, högkostnadsskydd och (67+) särskild tandvårdsersättning.
+// Räknar med samma funktioner (src/stod.js) på servern (förvalt exempel) och i webbläsaren.
+import { ref, kr, REF_AR } from "../priser.js";
+import { beraknaKostnad, atbBelopp, steKod } from "../stod.js";
+
+const KODER = [
+  ["101", "Basundersökning, tandläkare"], ["111", "Basundersökning, tandhygienist"], ["103", "Akut undersökning, tandläkare"],
+  ["124", "Panoramaröntgen"], ["207", "Tandstensborttagning"], ["208", "Tandstensborttagning, omfattande"],
+  ["341", "Tandlossningsbehandling, omfattande"], ["301", "Smärtbehandling, mindre"], ["121", "Röntgen, en bild"],
+  ["704", "Fyllning, 1 yta kindtand"], ["705", "Fyllning, 2 ytor kindtand"], ["706", "Fyllning, 3+ ytor kindtand"], ["701", "Fyllning, 1 yta framtand"],
+  ["521", "Akut trepanation (vid tandvärk)"], ["501", "Rotfyllning, 1 kanal"], ["503", "Rotfyllning, 3 kanaler"],
+  ["401", "Tanduttagning"], ["404", "Kirurgisk tanduttagning (t.ex. visdomstand)"], ["601", "Bettskena, överkäke"],
+  ["800", "Tandkrona"], ["801", "Ytterligare krona, samma käke"], ["804", "Brolänk (hängande led)"], ["420", "Implantat"], ["421", "Implantatoperation"], ["858", "Distans till implantat"], ["850", "Implantatkrona"], ["828", "Hel protes, överkäke"], ["905", "Tandreglering, två käkar, högst 1 år"],
+];
+const rader = KODER.map(([nr, namn]) => { const r = ref(nr); return { nr, namn, r26: r.allman, r27: r.nasta, ste: steKod(nr) }; });
+const data = JSON.stringify(rader);
+const fodd = REF_AR - 45;
+const start = beraknaKostnad({ rader: [{ pris: rader[0].r26, ref: rader[0].r26, antal: 1 }], alder: 45, bidrag: atbBelopp(45) });
+---
+<section class="kalk" id="kalkylator" aria-labelledby="kalk-rubrik">
+  <h2 id="kalk-rubrik">Räkna ut vad du betalar hos tandläkaren</h2>
+  <p>Välj behandlingar och antal. Fyll i klinikens pris om du har fått en prisuppgift – annars räknar vi med TLV:s referenspris.</p>
+  <form id="kalk-form" data-rader={data} onsubmit="return false">
+    <div class="berakning">
+      <label>Födelseår <input type="number" id="k-fodd" inputmode="numeric" min="1900" max={REF_AR + 1} value={fodd} /></label>
+      <label>Behandlingsår <select id="k-ar"><option value="2026">2026</option><option value="2027">2027 (nya referenspriser)</option></select></label>
+      <label>Redan inräknat i högkostnadsskyddet <input type="number" id="k-redan" inputmode="numeric" min="0" step="100" value="0" /></label>
+      <label>Allmänt tandvårdsbidrag <select id="k-atb"><option value="1">Inte använt i år</option><option value="2">Årets + sparat från förra året</option><option value="0">Redan använt</option></select></label>
+      <label class="k-rad"><span><input type="checkbox" id="k-stb" /> Jag har särskilt tandvårdsbidrag (1 000 kr per halvår)</span></label>
+    </div>
+    <div class="tabell"><table class="k-tabell">
+      <thead><tr><th>Behandling</th><th class="num">Antal</th><th class="num">Klinikens<br />pris</th><th class="num">Referenspris</th></tr></thead>
+      <tbody>{rader.map((r, i) => (
+        <tr data-nr={r.nr}>
+          <td><label for={`k-n-${r.nr}`}>{r.namn}</label>{r.ste === "framtand" && <label class="k-fram" hidden><input type="checkbox" class="k-framtand" /> tandposition 1–5</label>}</td>
+          <td class="num"><input class="k-antal" id={`k-n-${r.nr}`} type="number" inputmode="numeric" min="0" max="32" value={i === 0 ? 1 : 0} /></td>
+          <td class="num"><input class="k-pris" type="number" inputmode="numeric" min="0" step="10" placeholder={String(r.r26)} aria-label={`Klinikens pris för ${r.namn}`} /></td>
+          <td class="num k-ref">{kr(r.r26)}</td>
+        </tr>
+      ))}</tbody>
+    </table></div>
+    <output id="k-ut" for="k-form" aria-live="polite">
+      <dl class="k-resultat">
+        <dt>Pris för behandlingen</dt><dd>{kr(start.pris)}</dd>
+        <dt>Allmänt tandvårdsbidrag</dt><dd>−{kr(start.bidrag)}</dd>
+        <dt>Högkostnadsskydd</dt><dd>−{kr(start.hks)}</dd>
+        <dt class="k-summa">Du betalar</dt><dd class="k-summa">{kr(start.betala)}</dd>
+      </dl>
+    </output>
+    <p class="kalla" id="k-not">Exemplet: en basundersökning till referenspris för någon som fyller 45 år {REF_AR}. Beräkningen är en uppskattning enligt Försäkringskassans regler – den slutliga ersättningen räknar kliniken ut, och tandläkaren avgör vilka åtgärder som behövs och om de ingår i den särskilda tandvårdsersättningen.</p>
+  </form>
+</section>
+
+<style>
+  .kalk { margin: 1.2rem 0 1.6rem; }
+  .k-tabell input { width: 6.5rem; font: inherit; padding: .3rem .4rem; border: 1px solid #c9c6bf; border-radius: 6px; text-align: right; }
+  .k-tabell .k-antal { width: 4rem; }
+  .k-fram { display: block; font-size: .85rem; color: var(--dampad); }
+  .k-fram[hidden] { display: none; }
+  .k-rad { align-self: end; }
+  .k-resultat { display: grid; grid-template-columns: 1fr max-content; gap: .3rem 1rem; background: var(--yta); border: 2px solid var(--farg); border-radius: 8px; padding: .9rem 1.1rem; margin: .8rem 0 .4rem; font-variant-numeric: tabular-nums; }
+  .k-resultat dd { margin: 0; text-align: right; }
+  .k-resultat .k-summa { font-weight: 700; font-size: 1.25rem; color: var(--farg); border-top: 1px solid var(--linje); padding-top: .4rem; }
+  /* Mobil: referenspriset syns redan som platshållare i priskolumnen. */
+  @media (max-width: 600px) {
+    .k-tabell th:nth-child(4), .k-tabell td:nth-child(4) { display: none; }
+    .k-tabell input { width: 4.6rem; }
+    .k-tabell td:first-child { font-size: .85rem; }
+    .k-tabell .k-antal { width: 3.2rem; }
+    .k-tabell td, .k-tabell th { padding-left: .3rem; padding-right: .3rem; }
+  }
+  @media (prefers-color-scheme: dark) { .k-tabell input { background: #1d1c21; color: inherit; border-color: #3a3940; } }
+</style>
+
+<script>
+  import { beraknaKostnad, atbBelopp, STOD } from "../stod.js";
+  const form = document.getElementById("kalk-form");
+  if (form) {
+    const rader = JSON.parse(form.dataset.rader);
+    const $ = (id) => document.getElementById(id);
+    const kr = (n) => `${Math.round(n).toLocaleString("sv-SE")} kr`;
+    const rad = (dt, dd, kl = "") => `<dt class="${kl}">${dt}</dt><dd class="${kl}">${dd}</dd>`;
+    const rakna = () => {
+      const ar = Number($("k-ar").value);
+      const alder = ar - Number($("k-fodd").value || 0);
+      const valda = [];
+      for (const tr of form.querySelectorAll("tbody tr")) {
+        const r = rader.find((x) => x.nr === tr.dataset.nr);
+        const refPris = ar === 2027 ? r.r27 ?? r.r26 : r.r26;
+        tr.querySelector(".k-ref").textContent = kr(refPris);
+        const pr = tr.querySelector(".k-pris"); pr.placeholder = String(refPris);
+        const fram = tr.querySelector(".k-fram"); if (fram) fram.hidden = alder < STOD.steFran;
+        const antal = Number(tr.querySelector(".k-antal").value || 0);
+        if (antal <= 0) continue;
+        const ste = alder >= STOD.steFran && (r.ste === "ja" || (r.ste === "framtand" && tr.querySelector(".k-framtand")?.checked));
+        valda.push({ pris: Number(pr.value) > 0 ? Number(pr.value) : refPris, ref: refPris, antal, ste, namn: r.namn });
+      }
+      const atb = atbBelopp(alder, ar) * Number($("k-atb").value);
+      const bidrag = atb + ($("k-stb").checked && alder >= 20 ? STOD.stbBelopp : 0);
+      const res = beraknaKostnad({ rader: valda, alder, redan: Number($("k-redan").value || 0), bidrag });
+      let html = "";
+      if (!valda.length) html = rad("Välj minst en behandling", "");
+      else if (res.avgiftsfri) html = rad("Pris för behandlingen", kr(res.pris)) + rad("Du betalar", "0 kr", "k-summa");
+      else {
+        html = rad("Pris för behandlingen", kr(res.pris));
+        if (res.prisFore > res.pris) html += rad("Sänkt till referenspris (särskild tandvårdsersättning)", `−${kr(res.prisFore - res.pris)}`);
+        if (res.bidrag) html += rad("Tandvårdsbidrag", `−${kr(res.bidrag)}`);
+        html += rad("Högkostnadsskydd", `−${kr(res.hks)}`);
+        if (res.ste) html += rad("Särskild tandvårdsersättning (67+)", `−${kr(res.ste)}`);
+        html += rad("Du betalar", kr(res.betala), "k-summa");
+      }
+      $("k-ut").innerHTML = `<dl class="k-resultat">${html}</dl>`;
+      const not = [];
+      if (alder <= STOD.avgiftsfriTill) not.push(`Tandvården är avgiftsfri till och med det år du fyller ${STOD.avgiftsfriTill}.`);
+      if (res.ovanRef > 0) not.push(`${kr(res.ovanRef)} av priset ligger över referenspriset och räknas inte in i högkostnadsskyddet.`);
+      if (alder >= STOD.steFran) not.push("Från det år du fyller 67 betalar du 10 % av referenspriset för behandling vid sjukdom, smärta och tandlossning, lagningar och proteser samt kronor, broar och implantat på tandposition 1–5 (framtänder, hörntänder och små kindtänder). Kryssa i ”tandposition 1–5” där det gäller.");
+      if (alder === 66 && ar === 2027) not.push("För 66-åringar 2027 har vi räknat med 300 kr i tandvårdsbidrag – kontrollera beloppet hos Försäkringskassan.");
+      not.push("Uppskattning enligt Försäkringskassans regler. Kliniken räknar ut den slutliga ersättningen, och tandläkaren avgör vilka åtgärder som behövs.");
+      $("k-not").textContent = not.join(" ");
+    };
+    form.addEventListener("input", rakna);
+    form.addEventListener("change", rakna);
+    const nu = new Date();
+    if (nu.getFullYear() >= 2027 && !(nu.getFullYear() === 2027 && nu.getMonth() === 0 && nu.getDate() < 15)) $("k-ar").value = "2027";
+    rakna();
+  }
+</script>

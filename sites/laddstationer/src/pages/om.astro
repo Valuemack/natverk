@@ -1,0 +1,83 @@
+---
+// Om-sidan: den enda sidan med text om källor, metod och täckning. Övriga sidor länkar hit i stället för att upprepa den.
+import Layout from "@natverk/core/Layout.astro";
+import Stil from "../components/Stil.astro";
+import { SITE, UPPDATERAD, DATA_DATUM, ELBILAR, ST, DC, HPC, KAT, KOMMUN_MIN, KOMMUNER_MED_SIDA, OPERATORER, OP_MED_SIDA, VAGAR, PLATSER, tal, procent } from "../site.js";
+import { PRIS_LAST } from "../operatorfakta.js";
+import META from "../../data/meta.json";
+const s = META.statistik ?? {};
+const medKw = ST.filter((e) => e.extra.maxKw).length;
+const medKontakt = ST.filter((e) => Object.keys(e.extra.kontakter).length).length;
+const medOp = ST.filter((e) => e.kedja).length;
+const medUttag = ST.filter((e) => e.extra.uttag).length;
+const EM = 10695;
+const MS = { stationer: 9749, punkter: 68666 };
+const lanSidor = KAT.lan.length;
+const kommunerPaLan = KAT.kommuner.length - KOMMUNER_MED_SIDA.length;
+---
+<Layout site={SITE} titel="Om laddstationerna.se – källor, metod och täckning"
+  beskrivning={`Så sammanställer ${SITE.visningsnamn} ${tal(ST.length)} laddstationer ur OpenStreetMap, elbilar från Trafikanalys och priser från operatörerna – och vad som saknas.`}
+  smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Om", href: "/om/" }]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
+  <Stil />
+  <h1>Om laddstationerna.se</h1>
+  <p class="svar">{SITE.visningsnamn} är en oberoende guide till publika laddstationer för elbil i Sverige. Sajten visar var laddarna finns, hur snabbt de laddar, vilka kontakter de har och vem som driver dem, per kommun, län, operatör och längs E4, E6, E18 och E20. Vi är inte knutna till någon laddoperatör, biltillverkare, kommun eller myndighet och får inte betalt för att visa någon.</p>
+
+  <h2 id="kallor">Källor</h2>
+  <dl class="ls-fakta">
+    <dt>Laddstationer</dt>
+    <dd><a href="https://www.openstreetmap.org/copyright" rel="nofollow noopener">OpenStreetMap</a>, © OpenStreetMap-bidragsgivare, licens Open Database License (ODbL). Uttaget gjordes {DATA_DATUM} ur Geofabriks Sverige-extrakt.</dd>
+    <dt>Elbilar i trafik</dt>
+    <dd><a href={ELBILAR.url ?? "https://www.trafa.se/vagtrafik/fordon/"} rel="nofollow noopener">{ELBILAR.kalla ?? "Trafikanalys"}</a>. Personbilar i trafik vid utgången av {ELBILAR.ar}, per ägarens hemkommun, samt nyregistreringar under året. Jämförelsen bakåt görs mot statistiken för {ELBILAR.forraAr}.</dd>
+    <dt>Folkmängd</dt>
+    <dd>SCB, folkmängd per kommun.</dd>
+    <dt>Antal publika laddstationer i hela landet</dt>
+    <dd><a href="https://www.energimyndigheten.se/klimat/transporter/laddinfrastruktur/" rel="nofollow noopener">Energimyndigheten</a>, statistik för november 2026, och Mobility Sweden, pressmeddelande 2026-07-01.</dd>
+    <dt>Priser</dt>
+    <dd>Operatörernas egna prissidor, lästa {PRIS_LAST}. Varje pris har en länk till sidan det kommer från.</dd>
+    <dt>Elpris hemma</dt>
+    <dd>SCB, priser på el för hushåll per halvår, och Skatteverket för energiskatten.</dd>
+    <dt>Regler</dt>
+    <dd>EU-förordning 2023/1804 (AFIR) och Elsäkerhetsverket.</dd>
+  </dl>
+
+  <h2 id="tackning">Hur mycket täcker kartan?</h2>
+  <p>OpenStreetMap är en öppen karta som byggs av frivilliga, och alla laddstationer finns inte med. Energimyndigheten räknade {tal(EM)} publika laddstationer i november 2026 och Mobility Sweden {tal(MS.stationer)} stationer med {tal(MS.punkter)} laddpunkter i slutet av juni 2026. Här visas {tal(ST.length)} stationer, ungefär {procent(ST.length, EM)} % av Energimyndighetens antal. Ingen av de två källorna redovisar siffror per kommun, så vi kan inte säga exakt var luckorna finns.</p>
+  <p>Därför skriver vi ”registrerade laddstationer” i stället för ”alla laddstationer”. Den fullständiga svenska databasen Nobil, som Energimyndigheten förvaltar, är öppen under licensen CC BY 4.0 men kräver en personlig API-nyckel, och den används inte här ännu.</p>
+
+  <h2 id="metod">Metod</h2>
+  <h3>Urval av laddstationer</h3>
+  <p>Vi använder alla objekt i OpenStreetMap som är märkta som laddstation (amenity=charging_station). Av {tal(s.totalt ?? 0)} sådana objekt togs {tal(s.privata ?? 0)} bort för att de är privata, {tal(s.ejBil ?? 0)} för att de bara är för cyklar, mopeder, motorcyklar eller lastbilar och {tal(s.utanforSverige ?? 0)} för att de ligger utanför Sverige. {tal(s.dubbletter ?? 0)} var dubbletter: samma operatör och samma typ av laddare inom 40 meter, ofta samma station inlagd både som punkt och som yta, eller samma Tesla Supercharger inlagd två gånger inom 300 meter. Kvar blev {tal(ST.length)} stationer.</p>
+  <h3>Vad som räknas som snabbladdare</h3>
+  <p>En station räknas som snabbladdare när den har en kontakt för likström (CCS, CHAdeMO eller Teslas egen) eller en angiven effekt på minst 40 kW. Det ger {tal(DC.length)} snabbladdare, och {tal(HPC.length)} av dem har en registrerad effekt på 150 kW eller mer. Effekten är den högsta som är angiven för stationen; den delas ofta mellan flera bilar.</p>
+  <h3>Antal uttag</h3>
+  <p>Antalet uttag är summan av de kontakter som är angivna per typ. OpenStreetMaps tagg för kapacitet anger på många platser antalet parkeringsplatser, upp till flera hundra, och används därför inte. Av stationerna har {tal(medUttag)} ett angivet antal kontakter.</p>
+  <h3>Hur fullständiga uppgifterna är</h3>
+  <p>Av {tal(ST.length)} stationer har {tal(medKw)} ({procent(medKw, ST.length)} %) angiven effekt, {tal(medKontakt)} angivna kontakter och {tal(medOp)} ({procent(medOp, ST.length)} %) angiven operatör. Där uppgiften saknas står det ”ej angiven” i stället för en gissning. Operatörsnamn som stavats på olika sätt, till exempel med och utan genitiv-s eller förkortat, har slagits ihop. Där en privatperson står som operatör visas inget operatörsnamn.</p>
+  <h3>Kommuner och län</h3>
+  <p>Varje station placeras i kommun och län efter sina koordinater och de administrativa gränserna i OpenStreetMap. Kommuner med minst {KOMMUN_MIN} registrerade stationer har en egen sida ({KOMMUNER_MED_SIDA.length} st). De övriga {kommunerPaLan} kommunerna har ett eget avsnitt med alla sina stationer på länets sida, och där står även länets kommuner som saknar registrerad laddstation. Alla {lanSidor} län har en egen sida.</p>
+  <h3>Operatörer</h3>
+  <p>Operatören är den som står som operatör eller nätverk i OpenStreetMap. {OPERATORER.length} operatörer förekommer; {OP_MED_SIDA.length} av dem har en egen sida, nämligen de som har minst 30 registrerade stationer och som folk söker efter.</p>
+  <h3>Laddplatser</h3>
+  <p>När flera snabbladdare ligger inom 250 meter från varandra, till exempel på samma rastplats, räknas de som en laddplats. Så blir det {tal(PLATSER.length)} platser med snabbladdning, och de rangordnas efter antal uttag.</p>
+  <h3>Längs E-vägarna</h3>
+  <p>För {VAGAR.map((v) => v.namn).join(", ")} räknas avståndet längs vägen i OpenStreetMaps vägnät. En snabbladdare hör till vägen när den ligger inom 2 km från den, och snabbladdare inom 3 km från varandra räknas som ett laddstopp. Avstånden är ungefärliga, särskilt där två vägar delar sträckning.</p>
+  <h3>Elbilar per laddstation</h3>
+  <p>Trafikanalys räknar bilar i ägarens hemkommun. Leasade bilar och företagsbilar kan därför räknas i den kommun där bolaget som äger dem har sitt säte, vilket ger missvisande höga tal i några få kommuner. Vi lyfter inte fram jämförelser där den effekten styr resultatet.</p>
+  <h3>Laddtid och kostnad</h3>
+  <p>Laddtiderna är en egen beräkning: växelström med högst 11 kW och 90 % av effekten, snabbladdning med i snitt 70 % av laddarens effekt upp till 80 % och betydligt lägre därefter. Kostnaden per mil räknas med 1,8 kWh per mil. Det är antaganden för en mellanstor elbil, inte mätningar.</p>
+
+  <h2 id="inte">Det vi inte visar</h2>
+  <ul>
+    <li>Om en laddare är ledig eller trasig just nu. Det visar operatörens app.</li>
+    <li>Pris per station. Vi visar operatörernas listpriser, men priset vid en enskild laddare kan avvika.</li>
+    <li>Laddare för hemmet, bostadsrättsföreningar eller tunga fordon.</li>
+    <li>Laddstationer som saknas i OpenStreetMap.</li>
+  </ul>
+
+  <h2 id="fel">Hittat ett fel?</h2>
+  <p>Uppgifterna om stationerna kommer från OpenStreetMap, och där kan vem som helst rätta dem. Sök upp stationen på <a href="https://www.openstreetmap.org/" rel="nofollow noopener">openstreetmap.org</a>, logga in och ändra uppgiften eller lämna en anteckning på kartan. Rättelsen syns här när datan uppdateras nästa gång. Kontrollera alltid pris och status i operatörens app innan du åker.</p>
+
+  <h2 id="kontakt">Kontakt</h2>
+  <p>Frågor om sajten, eller fel som beror på oss och inte på OpenStreetMap, skickas till <a href="mailto:info@laddstationerna.se">{SITE.kontakt}</a>.</p>
+</Layout>

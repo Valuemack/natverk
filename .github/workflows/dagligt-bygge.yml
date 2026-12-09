@@ -73,6 +73,14 @@ jobs:
           - { sajt: namnsdag, projekt: namnsdag }
           # brevladorna.se: brevlådor och postombud (datan är incheckad, sites/brevladorna/src/content/brevsidor/data).
           - { sajt: brevladorna, projekt: brevladorna }
+          # Fem nya sajter 2026-12-09. utanData = datan är incheckad och hämtas inte om i nattbygget
+          # (laddstationer och friluft läser OSM-PBF-filen som bara finns lokalt; tandlakare och skyddsrum uppdateras för hand).
+          # snödjupet.se hämtar SMHI:s mätning i nattbygget utan OSM-steget och byggs dessutom kl 07.30 i snodjupet.yml.
+          - { sajt: vinter, projekt: vinter, dataSkript: "data:ci" }
+          - { sajt: laddstationer, projekt: laddstationer, utanData: true }
+          - { sajt: tandlakare, projekt: tandlakare, utanData: true }
+          - { sajt: friluft, projekt: friluft, utanData: true }
+          - { sajt: skyddsrum, projekt: skyddsrum, utanData: true }
     steps:
       - uses: actions/checkout@v4
 
@@ -106,11 +114,11 @@ jobs:
         run: npm test
 
       - name: Hämta färsk data
-        if: ${{ !matrix.nedlagd }}
+        if: ${{ !matrix.nedlagd && !matrix.utanData }}
         # Misslyckas en källa, eller tar hämtningen för lång tid, byggs sajten ändå från förra datan (incheckad i repot).
         continue-on-error: true
         timeout-minutes: 100
-        run: npm run data --if-present -w sites/${{ matrix.sajt }}
+        run: npm run ${{ matrix.dataSkript || 'data' }} --if-present -w sites/${{ matrix.sajt }}
 
       - name: Bygg
         if: ${{ !matrix.nedlagd }}

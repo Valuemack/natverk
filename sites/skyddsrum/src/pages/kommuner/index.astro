@@ -1,0 +1,54 @@
+---
+// Alla 290 kommuner: antal skyddsrum, platser och platser per invånare (sorterbar tabell).
+import Sida from "../../components/Sida.astro";
+import { KOMMUNER, LAN, UTAN, TOTALT, FOLK_SVERIGE, TACKNING_SVERIGE, REGISTERDATUM, FOLKMANGD_AR, tal, pct, datumText, kommunHref, lista } from "../../site.js";
+
+const reg = datumText(REGISTERDATUM);
+const rader = [...KOMMUNER].sort((a, b) => b.tackning - a.tackning);
+const stora = KOMMUNER.filter((k) => k.folkmangd >= 50000);
+const hog = [...stora].sort((a, b) => b.tackning - a.tackning).slice(0, 5);
+const lag = [...stora].sort((a, b) => a.tackning - b.tackning).slice(0, 5);
+const over = KOMMUNER.filter((k) => k.tackning >= 1);
+const under25 = KOMMUNER.filter((k) => k.antal > 0 && k.tackning < 0.25);
+---
+<Sida titel="Antal skyddsrum per kommun – platser per invånare i alla 290"
+  beskrivning={`Hur många skyddsrum finns i din kommun? Antal skyddsrum, platser och andel invånare som får plats i alla 290 kommuner. Rikssnitt ${pct(TACKNING_SVERIGE)}.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Kommuner", href: "/kommuner/" }]}>
+  <h1>Skyddsrum per kommun</h1>
+  <p class="svar"><strong>Sveriges {tal(TOTALT.antal)} skyddsrum har plats för {pct(TACKNING_SVERIGE)} av befolkningen, men skillnaden mellan kommunerna är stor.</strong> I {over.length} kommuner finns fler platser än invånare, medan {under25.length} kommuner med skyddsrum har plats för färre än var fjärde invånare och {UTAN.length} saknar skyddsrum helt.</p>
+
+  <h2>Bland kommuner med minst 50 000 invånare</h2>
+  <p>Högst andel: {lista(hog.map((k) => `${k.namn} (${pct(k.tackning)})`))}. Lägst andel: {lista(lag.map((k) => `${k.namn} (${pct(k.tackning)})`))}.</p>
+  <p>Skyddsrumsbeståndet byggdes i huvudsak mellan 1945 och 2002, och främst i orter som staten pekat ut som skyddsrumsorter (Myndigheten för civilt försvars handbok SK 16). Sedan 2002 har inga nya skyddsrumsplatser byggts. Varje invånare som tillkommit efter det sänker alltså andelen som får plats, medan antalet platser står still.</p>
+
+  <h2>Alla kommuner</h2>
+  <p>Tryck på en kolumnrubrik för att sortera.</p>
+  <div class="tabell"><table id="kommuntabell">
+    <thead><tr><th data-sort="text">Kommun</th><th data-sort="text">Län</th><th class="num" data-sort="num">Skyddsrum</th><th class="num" data-sort="num">Platser</th><th class="num" data-sort="num">Invånare</th><th class="num" data-sort="num">Får plats</th></tr></thead>
+    <tbody>{rader.map((k) => (
+      <tr><td><a href={kommunHref(k)}>{k.namn}</a></td><td>{k.lan.replace(/s? län$/, "")}</td><td class="num" data-v={k.antal}>{tal(k.antal)}</td><td class="num" data-v={k.platser}>{tal(k.platser)}</td><td class="num" data-v={k.folkmangd}>{tal(k.folkmangd)}</td><td class="num" data-v={k.tackning.toFixed(4)}>{pct(k.tackning)}</td></tr>
+    ))}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Myndigheten för civilt försvar, skyddsrumsregistret {reg}; SCB folkmängd 31 december {FOLKMANGD_AR} ({tal(FOLK_SVERIGE)} invånare). "Får plats" = platser delat med folkmängd.</p>
+
+  <h2>Per län</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Skyddsrum</th><th class="num">Platser</th><th class="num">Får plats</th></tr></thead>
+    <tbody>{[...LAN].sort((a, b) => b.tackning - a.tackning).map((l) => <tr><td><a href={`/lan/${l.slug}/`}>{l.namn}</a></td><td class="num">{tal(l.antal)}</td><td class="num">{tal(l.platser)}</td><td class="num">{pct(l.tackning)}</td></tr>)}</tbody>
+  </table></div>
+  <p><a href="/kommuner-utan-skyddsrum/">De {UTAN.length} kommunerna utan skyddsrum</a> · <a href="/skyddsrum-i-sverige/">Skyddsrum i Sverige i siffror</a></p>
+
+  <script is:inline slot="skript">
+    (() => {
+      const t = document.getElementById("kommuntabell"); if (!t) return;
+      t.querySelectorAll("th[data-sort]").forEach((th, i) => {
+        th.style.cursor = "pointer"; let upp = false;
+        th.addEventListener("click", () => {
+          const b = t.tBodies[0], r = [...b.rows], num = th.dataset.sort === "num"; upp = !upp;
+          r.sort((x, y) => { const a = x.cells[i], c = y.cells[i]; const d = num ? (+a.dataset.v) - (+c.dataset.v) : a.textContent.localeCompare(c.textContent, "sv"); return upp ? d : -d; });
+          r.forEach((x) => b.appendChild(x));
+        });
+      });
+    })();
+  </script>
+</Sida>

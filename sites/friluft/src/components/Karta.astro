@@ -1,0 +1,21 @@
+---
+// Statisk SVG-karta: gräns (län/kommun) + numrerade platser som länkar till sina kort.
+// Ingen kartbild från tredje part – bara gränsen och punkterna, så sidan laddar snabbt.
+import { karta, medEld, hrefFor } from "../site.js";
+const { linjer = [], platser = [], rubrik, numrera = true, bredd = 640, hojd = 520 } = Astro.props;
+const k = karta(linjer, platser, { bredd, hojd });
+const r = platser.length > 120 ? 3 : platser.length > 40 ? 4.5 : 7;
+---
+{k && (
+  <figure class="karta">
+    <svg viewBox={`0 0 ${k.W} ${k.H}`} role="img" aria-label={rubrik}>
+      <path class="grans" d={k.vag} fill-rule="evenodd" />
+      {platser.map((o, i) => { const [x, y] = k.xy(o.lat, o.lon); const h = hrefFor(o); return (
+        <a href={h ?? undefined}><title>{o.namn}</title>
+          <circle class={`pkt${medEld(o) ? " eld" : ""}`} cx={x} cy={y} r={r} />
+          {numrera && r >= 7 && <text x={x} y={y + 3} text-anchor="middle">{i + 1}</text>}
+        </a>); })}
+    </svg>
+    <figcaption><span class="teckenforklaring"><span><i></i>vindskydd</span><span><i class="eld"></i>med eld</span></span><br /><small>© OpenStreetMap-bidragsgivare</small></figcaption>
+  </figure>
+)}

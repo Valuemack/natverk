@@ -1,0 +1,61 @@
+---
+// Om sajten: vem, källor, licenser och metod – på EN sida (ingen metodtext upprepas på andra sidor).
+import Sida from "../components/Sida.astro";
+import {
+  SITE, TOTALT, KOMMUNER, KOMMUNSIDOR, ORTER, MIN_KOMMUN, MIN_ORT, REGISTERDATUM, HAMTAD, FOLKMANGD_AR, MCF_KARTA, KRISINFO, SK16,
+  tal, pct, datumText,
+} from "../site.js";
+const dataset = {
+  "@context": "https://schema.org", "@type": "Dataset",
+  name: "Skyddsrum i Sverige per kommun och stadsdel",
+  description: `${tal(TOTALT.antal)} skyddsrum ur Myndigheten för civilt försvars register, kopplade till kommun och stadsdel, med platser per invånare.`,
+  url: `${SITE.url}/om/`, inLanguage: "sv", dateModified: REGISTERDATUM,
+  creator: { "@type": "Organization", name: SITE.organisation, url: SITE.url },
+  isBasedOn: [MCF_KARTA, "https://www.scb.se/", "https://www.openstreetmap.org/copyright"],
+};
+const adressAndel = TOTALT.medAdress / TOTALT.antal;
+---
+<Sida titel="Om närmasteskyddsrum.se – källor, licens och metod"
+  beskrivning={`Så tar närmasteskyddsrum.se fram skyddsrummen: ${tal(TOTALT.antal)} skyddsrum ur Myndigheten för civilt försvars öppna register, uppdaterat ${datumText(REGISTERDATUM)}.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Om", href: "/om/" }]} jsonld={[dataset]}>
+  <h1>Om närmasteskyddsrum.se</h1>
+  <p class="svar">närmasteskyddsrum.se gör det öppna registret över Sveriges skyddsrum lätt att använda på mobilen: närmaste skyddsrum från där du står, med gatuadress och vägbeskrivning, och alla skyddsrum kommun för kommun. Sajten är <strong>oberoende</strong> och inte en myndighet, kommun eller region.</p>
+
+  <h2>Vem driver sajten?</h2>
+  <p>närmasteskyddsrum.se är en privat och oberoende tjänst i ett litet nätverk av nyttosajter som bygger på öppna data. Sajten använder inte Myndigheten för civilt försvars logotyp, färger eller civilförsvarets symbol som egen identitet, Råd om vad du ska göra vid kris återger vi från myndigheterna med länk; där vi lägger till egna praktiska tips, som i packlistans tipskolumn, står det tydligt.</p>
+
+  <h2 id="kallor">Källor</h2>
+  <ul>
+    <li><strong>Skyddsrumsregistret</strong> – Myndigheten för civilt försvar (MCF, tidigare MSB). Hämtas från myndighetens öppna INSPIRE-nedladdningstjänst: skyddsrumsnummer, fastighetsbeteckning, antal platser, status och läge. Senaste version: {datumText(REGISTERDATUM)} (hämtad {datumText(HAMTAD)}).</li>
+    <li><strong>Skyddsrumskartan</strong> – samma register i MCF:s öppna kartdatatjänst bakom <a href={MCF_KARTA} rel="noopener">mcf.se/skyddsrumskarta</a>, som också har gatuadress, teknisk regel, luftrenare och datum för tillfälliga begränsningar. Kopplas på skyddsrumsnummer. Gatuadress finns för {pct(adressAndel, 1)} av skyddsrummen; saknas den visar vi fastighetsbeteckningen.</li>
+    <li><strong>Folkmängd</strong> – SCB, folkmängd per kommun 31 december {FOLKMANGD_AR} (CC0).</li>
+    <li><strong>Kommungränser och stadsdelar</strong> – © OpenStreetMap-bidragsgivare, <a href="https://www.openstreetmap.org/copyright" rel="nofollow">ODbL 1.0</a>.</li>
+    <li><strong>Byggreglernas årtal</strong> – MCF:s handbok <a href={SK16} rel="noopener">Skyddsrumskontroll SK 16</a>. Lagar och regler i guiderna: riksdagen.se (SFS 2026:440 och 2026:443), MCF:s skyddsrumsregler SR 15, länsstyrelserna och krisinformation.se.</li>
+  </ul>
+
+  <h2 id="licens">Licens</h2>
+  <p>Myndigheten för civilt försvars metadata för skyddsrumsdatat i Geodataportalen anger att det inte finns några begränsningar för allmänhetens tillgång och att inga villkor gäller för användningen. Datat är märkt som öppna data och värdefull datamängd. Vi anger ändå alltid källa och datum.</p>
+
+  <h2 id="metod">Metod</h2>
+  <ul>
+    <li><strong>Kommun:</strong> varje skyddsrum kopplas till kommun med kommungränsen i OpenStreetMap.</li>
+    <li><strong>Stadsdel eller ort:</strong> närmaste ort eller stadsdel i OpenStreetMap inom 12 km. Ortsnamnet är vår koppling, inte registrets, och gränsen mellan två stadsdelar kan därför hamna fel för enstaka skyddsrum.</li>
+    <li><strong>Egna sidor:</strong> en kommun får en egen sida när den har minst {MIN_KOMMUN} skyddsrum och söks i Google (i dag {tal(KOMMUNSIDOR.length)} av {KOMMUNER.length}); övriga kommuner finns som avsnitt på länssidan. En stadsdel får en egen sida när den söks och har minst {MIN_ORT} skyddsrum ({tal(ORTER.length)} stadsdelar).</li>
+    <li><strong>Platser per invånare:</strong> skyddsrumsplatserna i kommunen delat med folkmängden. Måttet säger hur stor del av de folkbokförda som teoretiskt får plats, inte var människor befinner sig när ett larm går.</li>
+    <li><strong>Byggregel:</strong> registrets tekniska regel, med de år regeln gällde enligt SK 16.</li>
+    <li><strong>Specialskyddsrum:</strong> {tal(KOMMUNER.reduce((a, k) => a + k.skyddsrum.filter((s) => s.special).length, 0))} av skyddsrummen är specialskyddsrum i registret. De är märkta i tabellerna; registret anger inte vem de är avsedda för.</li>
+    <li><strong>Avstånd:</strong> fågelvägen. Vägbeskrivningen öppnas i Google Maps med skyddsrummets koordinater.</li>
+    <li><strong>Utmärkande meningar:</strong> på kommun-, stadsdels- och länssidor skriver vi bara meningar om det som sticker ut jämfört med länet eller riket, räknat ur samma data.</li>
+    <li><strong>Uppdatering:</strong> registret uppdateras dagligen hos MCF. Vi hämtar det och bygger om sajten automatiskt; datumet för registret står på varje sida.</li>
+  </ul>
+
+  <h2>Det vi inte vet</h2>
+  <ul>
+    <li>Om ett skyddsrum är iordningställt, öppet eller tillgängligt. Det avgörs av fastighetsägaren och myndigheterna vid höjd beredskap.</li>
+    <li>Varför ett skyddsrum har tillfällig begränsning – registret anger bara status och datum.</li>
+    <li>Vid kris: följ <a href={KRISINFO} rel="noopener">krisinformation.se</a>, Sveriges Radio P4 och din kommun. Vid fara för liv: ring 112.</li>
+  </ul>
+
+  <h2 id="kontakt">Kontakt och rättelser</h2>
+  <p>Fel i själva registret – till exempel ett skyddsrum som inte finns kvar – rättas hos Myndigheten för civilt försvar och, från 2027, länsstyrelsen. Har vi kopplat ett skyddsrum till fel stadsdel eller kommun vill vi gärna veta det: skriv till <a href={SITE.kontaktHref}>{SITE.kontakt}</a>.</p>
+</Sida>

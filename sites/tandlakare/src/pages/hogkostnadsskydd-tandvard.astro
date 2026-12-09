@@ -1,0 +1,75 @@
+---
+// Högkostnadsskyddet för tandvård 2026: trappan, räknetabeller och exempel. Regler: Försäkringskassan.
+import Layout from "@natverk/core/Layout.astro";
+import Prisskylt from "../components/Prisskylt.astro";
+import { SITE, CTA, UPPDATERAD } from "../site.js";
+import { kr, ref } from "../priser.js";
+import { STOD, hksErsattning } from "../stod.js";
+import { betala, summa } from "../rakna.js";
+
+const nivaer = [2000, 3000, 5000, 8000, 10000, 15000, 20000, 30000, 50000, 80000];
+const trappa = nivaer.map((b) => { const s = hksErsattning(b); return { b, staten: s, du: b - s, andel: Math.round((s / b) * 100) }; });
+// Klinikens pris över referenspriset: krona till referenspris jämfört med 20 % över.
+const k = ref("800").allman, kPlus = Math.round(k * 1.2 / 5) * 5;
+const exKrona = betala({ koder: ["800"], alder: 40, bidrag: 0 }), exKronaPlus = betala({ koder: ["800"], alder: 40, bidrag: 0, pris: { "800": kPlus } });
+// Samma behandlingar i en eller två perioder.
+const imp = ["420", "421", "858", "850"], impPris = summa(imp);
+const enPeriod = betala({ koder: imp, alder: 40, bidrag: 0 });
+const tvaPerioder = betala({ koder: ["420", "421"], alder: 40, bidrag: 0 }) + betala({ koder: ["858", "850"], alder: 40, bidrag: 0 });
+const exempel = [
+  { namn: "Undersökning och röntgen", koder: ["101", "127"], href: "/priser/undersokning/" },
+  { namn: "Undersökning och två fyllningar", koder: ["101", "705", "704"], href: "/priser/fyllning/" },
+  { namn: "Rotfyllning och krona", koder: ["503", "802", "800"], href: "/priser/rotfyllning/" },
+  { namn: "Bettskena och undersökning", koder: ["101", "601"], href: "/priser/bettskena/" },
+  { namn: "Bro med tre led", koder: ["800", "801", "804"], href: "/priser/bro/" },
+  { namn: "Implantat med krona", koder: imp, href: "/priser/implantat/" },
+  { namn: "Hel överkäksprotes", koder: ["828"], href: "/priser/tandprotes/" },
+  { namn: "Implantatbro, hel överkäke", koder: ["861", "420", "420", "420", "420", "425"], href: "/priser/implantat/" },
+].map((e) => ({ ...e, pris: summa(e.koder), du: betala({ koder: e.koder, alder: 40, ste: "ingen" }) }));
+const titel = "Högkostnadsskydd tandvård 2026 – så mycket betalar du";
+---
+<Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
+  beskrivning="Högkostnadsskyddet för tandvård 2026: allt upp till 3 000 kr betalar du själv, sedan hälften och över 15 000 kr bara 15 %. ✓ Räknetabell ✓ Exempel ✓ Fällor att undvika."
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Högkostnadsskydd", href: "/hogkostnadsskydd-tandvard/" }]}>
+  <h1>Högkostnadsskyddet för tandvård 2026</h1>
+  <p class="svar">Under en tolvmånadersperiod betalar du <strong>allt upp till {kr(STOD.karens)}</strong> själv. Mellan {kr(STOD.karens)} och {kr(STOD.tak)} betalar staten <strong>50 procent</strong>, och för den del som överstiger {kr(STOD.tak)} betalar staten <strong>85 procent</strong>. Skyddet räknas på TLV:s referenspris – eller på klinikens pris om det är lägre – och det allmänna tandvårdsbidraget dras av först.</p>
+  <Prisskylt poster={[
+    { etikett: "Du betalar själv", varde: `0–${kr(STOD.karens)}`, not: "100 %" },
+    { etikett: `${kr(STOD.karens)}–${kr(STOD.tak)}`, varde: "50 %", not: "staten betalar hälften" },
+    { etikett: `Över ${kr(STOD.tak)}`, varde: "15 %", not: "staten betalar 85 %", framhav: true },
+  ]} />
+  <p class="kalla">Källa: Försäkringskassan, tandvårdsstöd (sidan uppdaterad 1 december 2026).</p>
+
+  <h2 id="trappa">Vad du betalar vid olika belopp</h2>
+  <p>Tabellen visar hur mycket du betalar själv när hela beloppet ligger inom referenspriserna och ingen tandvård redan har räknats in under perioden. Andelen staten betalar stiger ju dyrare behandlingen blir – vid 80 000 kronor betalar du ungefär en fjärdedel.</p>
+  <div class="tabell"><table>
+    <thead><tr><th class="num">Pris (referenspris)</th><th class="num">Staten betalar</th><th class="num">Du betalar</th><th class="num">Statens andel</th></tr></thead>
+    <tbody>{trappa.map((t) => <tr><td class="num">{kr(t.b)}</td><td class="num">{kr(t.staten)}</td><td class="num">{kr(t.du)}</td><td class="num">{t.andel} %</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: egen beräkning enligt Försäkringskassans regler 2026, utan tandvårdsbidrag.</p>
+
+  <h2 id="exempel">Exempel med vanliga behandlingar</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Behandling</th><th>Åtgärder</th><th class="num">Referenspris</th><th class="num">Du betalar</th></tr></thead>
+    <tbody>{exempel.map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.koder.join(" + ")}</td><td class="num">{kr(e.pris)}</td><td class="num">{kr(e.du)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: egen beräkning – referenspriser 2026 (TLV), periodens första behandling, någon som fyller 24–65 år och har 300 kr i allmänt tandvårdsbidrag kvar.</p>
+
+  <h2 id="referenspris">Klinikens pris och referenspriset</h2>
+  <p>Kliniken bestämmer själv sina priser. Högkostnadsskyddet räknas ändå bara på referenspriset, så när kliniken tar mer betalar du hela mellanskillnaden. Ett exempel: en tandkrona (800) har referenspriset {kr(k)}. Till referenspris och som periodens första behandling betalar du {kr(exKrona)}. Tar kliniken 20 procent mer, {kr(kPlus)}, betalar du {kr(exKronaPlus)} – alltså {kr(exKronaPlus - exKrona)} mer. Hela påslaget hamnar på dig, eftersom det ligger utanför referenspriset. Hade samma {kr(kPlus - k)} legat inom referenspriset hade högkostnadsskyddet betalat hälften.</p>
+  <p>Tar kliniken mindre än referenspriset räknas i stället det lägre priset. Därför lönar det sig att jämföra priser framför allt för stora behandlingar, där varje krona över referenspriset betalas fullt ut. Mottagningarnas faktiska priser per kommun finns på <a href="/billigast-tandlakare/">vår kommunjämförelse</a>.</p>
+
+  <h2 id="period">Tolv månader – och varför tidpunkten spelar roll</h2>
+  <p>Skyddet gäller en sammanhängande period på tolv månader. Det som räknas in är de åtgärder som slutförs under perioden. När perioden tar slut börjar nästa från noll, och de första {kr(STOD.karens)} betalar du då själv igen. Enligt Försäkringskassan kan du själv bestämma att en ny period ska börja innan den gamla har löpt ut – det kan löna sig om den gamla perioden snart tar slut och en stor behandling väntar. Ett startdatum som redan har passerat går inte att ändra i efterhand, så det behöver bestämmas innan behandlingen görs.</p>
+  <p>Det märks när en stor behandling delas upp. Ett implantat med operation, distans och krona har referenspriset {kr(impPris)}. Hamnar allt i samma period betalar du {kr(enPeriod)} (utan tandvårdsbidrag). Slutförs operationen i en period och kronan i nästa betalar du {kr(tvaPerioder)} – {kr(tvaPerioder - enPeriod)} mer för samma behandling. Fråga kliniken hur behandlingen planeras.</p>
+
+  <h2 id="bidrag">Bidraget dras av först</h2>
+  <p>Det allmänna tandvårdsbidraget – 300 kronor om du fyller 24–65 år och 600 kronor om du fyller 20–23 eller 67 år eller mer (och för 66-åringar under 2026) – dras av från priset innan högkostnadsskyddet beräknas. Bidraget räknas alltså inte in i de {kr(STOD.karens)} du betalar själv. Mer om bidragen finns på sidan om <a href="/tandvardsbidrag/">tandvårdsbidrag</a>.</p>
+
+  <h2 id="vem">Vem omfattas?</h2>
+  <p>Högkostnadsskyddet gäller vuxna från och med det år de fyller 20 och gäller hos både privata tandläkare och Folktandvården, så länge vårdgivaren är ansluten till det statliga tandvårdsstödet. Till och med det år du fyller 19 är tandvården avgiftsfri genom regionen. Från det år du fyller 67 finns dessutom en särskild tandvårdsersättning där du bara betalar 10 procent av referenspriset för vissa behandlingar – se <a href="/tandvard-67-ar/">tandvård för 67 år och äldre</a>.</p>
+  <p>Allt ingår inte. Behandlingar som görs bara av estetiska skäl, till exempel tandblekning, ersätts inte. När du väljer en dyrare behandling än den staten ersätter blir det en utbytesåtgärd, och ersättningen räknas då på den billigare behandlingen.</p>
+
+  <h2 id="se">Var ser jag hur mycket som räknats in?</h2>
+  <p>Försäkringskassan för bok över din ersättningsperiod och ditt tandvårdsbidrag. Kliniken kan se hur mycket som redan räknats in när du kommer dit, och Försäkringskassans kundcenter kan svara på frågor om din period och ditt bidrag. Har du redan betalat för tandvård under perioden kan du fylla i beloppet i <a href="/#kalkylator">vår kalkylator</a> för att se vad nästa behandling kostar.</p>
+</Layout>

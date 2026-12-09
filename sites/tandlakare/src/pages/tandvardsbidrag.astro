@@ -1,0 +1,65 @@
+---
+// Allmänt och särskilt tandvårdsbidrag 2026. Regler: Försäkringskassan; 66-åringarna 2026: Försäkringskassan och regeringen.
+import Layout from "@natverk/core/Layout.astro";
+import Prisskylt from "../components/Prisskylt.astro";
+import { SITE, CTA, UPPDATERAD } from "../site.js";
+import { kr, ref } from "../priser.js";
+import { STOD, atbBelopp } from "../stod.js";
+import { betala } from "../rakna.js";
+
+const grupper = [
+  { namn: "Fyller 19 år eller yngre", alder: 19, not: "Avgiftsfri tandvård i regionen" },
+  { namn: "Fyller 20–23 år", alder: 22 },
+  { namn: "Fyller 24–65 år", alder: 40 },
+  { namn: "Fyller 66 år under 2026", alder: 66, not: "Tillfällig regel 2026" },
+  { namn: "Fyller 67 år eller mer", alder: 70 },
+];
+const u = ref("101").allman, h = ref("111").allman;
+// Undersökning vartannat år: ett eller två bidrag.
+const ettBidrag = betala({ koder: ["101"], alder: 40, bidrag: 300 }), tvaBidrag = betala({ koder: ["101"], alder: 40, bidrag: 600 });
+// Bidraget före högkostnadsskyddet: krona med och utan bidrag.
+const kMed = betala({ koder: ["800"], alder: 40, bidrag: 300 }), kUtan = betala({ koder: ["800"], alder: 40, bidrag: 0 });
+const titel = "Tandvårdsbidrag 2026 – belopp, spara och särskilt bidrag";
+---
+<Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
+  beskrivning="Allmänt tandvårdsbidrag 2026: 300 eller 600 kr per år beroende på ålder, går att spara ett år. Särskilt tandvårdsbidrag: 1 000 kr per halvår. ✓ Tabell per ålder ✓ Räkneexempel."
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Tandvårdsbidrag", href: "/tandvardsbidrag/" }]}>
+  <h1>Tandvårdsbidrag 2026</h1>
+  <p class="svar">Det <strong>allmänna tandvårdsbidraget</strong> är <strong>600 kr</strong> om du fyller 20–23 år eller 67 år och äldre, och <strong>300 kr</strong> om du fyller 24–65 år. Under 2026 får även den som fyller 66 år 600 kr. Bidraget kan sparas ett år. Den som har vissa sjukdomar eller funktionsnedsättningar kan dessutom få <strong>särskilt tandvårdsbidrag</strong> på {kr(STOD.stbBelopp)} per halvår.</p>
+  <Prisskylt poster={[
+    { etikett: "20–23 år", varde: kr(600) },
+    { etikett: "24–65 år", varde: kr(300) },
+    { etikett: "66 år (2026)", varde: kr(600) },
+    { etikett: "67 år och äldre", varde: kr(600), framhav: true },
+  ]} />
+  <p class="kalla">Källa: Försäkringskassan, tandvårdsstöd (uppdaterad 1 december 2026); regeringen, frågor och svar om ett förstärkt högkostnadsskydd för tandvård.</p>
+
+  <h2 id="allmant">Allmänt tandvårdsbidrag per ålder</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Ålder under året</th><th class="num">Bidrag per år</th><th class="num">Med sparat bidrag</th><th>Anmärkning</th></tr></thead>
+    <tbody>{grupper.map((g) => <tr><td>{g.namn}</td><td class="num">{g.alder <= STOD.avgiftsfriTill ? "–" : kr(atbBelopp(g.alder))}</td><td class="num">{g.alder <= STOD.avgiftsfriTill ? "–" : kr(2 * atbBelopp(g.alder))}</td><td>{g.not ?? ""}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Försäkringskassan. Åldern räknas som den ålder du fyller under kalenderåret. Med sparat bidrag = årets bidrag plus förra årets, om du inte använde det (beloppet förra året kan ha varit ett annat). Nytt bidrag läggs till den 1 juli.</p>
+
+  <h2 id="anvanda">Så använder du bidraget</h2>
+  <p>Du behöver inte ansöka. Ett nytt bidrag läggs till den 1 juli varje år, och kliniken drar av det direkt från priset när du betalar, om du inte redan har använt det. Det gäller hos alla vårdgivare som är anslutna till det statliga tandvårdsstödet, både privata och Folktandvården. Bidraget kan användas till undersökningar, förebyggande vård och behandling.</p>
+  <p>Beloppet dras av innan högkostnadsskyddet beräknas. För en tandkrona (800) till referenspris, som periodens första behandling, betalar en 40-åring {kr(kMed)} med bidraget och {kr(kUtan)} utan – skillnaden blir {kr(kUtan - kMed)} och inte hela bidraget, eftersom bidraget minskar det belopp som högkostnadsskyddet räknar på.</p>
+
+  <h2 id="spara">Spara bidraget till nästa år</h2>
+  <p>Ett bidrag som inte används kan sparas ett år. Då kan du använda två bidrag vid samma besök året efter. Längre än så går det inte att spara: ett sparat bidrag som inte heller används året därpå försvinner.</p>
+  <p>Det passar den som går på undersökning vartannat år. En basundersökning hos tandläkare har referenspriset {kr(u)} under 2026; med ett bidrag på 300 kr betalar en 40-åring {kr(ettBidrag)}, med två bidrag {kr(tvaBidrag)}. Hos tandhygienist, där referenspriset är {kr(h)}, blir det {kr(h - 600)} med två bidrag.</p>
+
+  <h2 id="sarskilt">Särskilt tandvårdsbidrag (STB)</h2>
+  <p>Det särskilda tandvårdsbidraget är {kr(STOD.stbBelopp)} per halvår och betalas ut från det år du fyller 20. Det är till för personer med vissa sjukdomar eller funktionsnedsättningar som ökar risken för problem i munnen, och kan användas till undersökning och förebyggande vård, men enligt TLV:s föreskrift också till behandling av tandlossning (340–343) och till vissa sjukdomsbehandlande åtgärder (311–314). Bidraget kommer den 1 januari och den 1 juli och kan inte sparas från ett halvår till nästa.</p>
+  <p>Det är tandläkaren eller tandhygienisten som tar ställning till om du har rätt till bidraget utifrån de villkor som Socialstyrelsen och Försäkringskassan har satt upp. Fråga på din klinik om du tror att det gäller dig. Exakt vilka diagnoser som omfattas framgår av Försäkringskassans och Socialstyrelsens regler.</p>
+
+  <h2 id="saldo">Hur mycket bidrag har jag kvar?</h2>
+  <p>Försäkringskassan håller reda på ditt bidrag och din ersättningsperiod, och kliniken ser vad som finns kvar när du kommer dit. Du kan också se det själv hos Försäkringskassan. Om du vet att bidraget redan är använt kan du välja det i <a href="/#kalkylator">kalkylatorn</a> så räknar den utan bidrag.</p>
+
+  <h2 id="mer">Mer om tandvårdsstödet</h2>
+  <ul>
+    <li><a href="/hogkostnadsskydd-tandvard/">Högkostnadsskyddet</a>: 50 procent över {kr(STOD.karens)} och 85 procent över {kr(STOD.tak)}.</li>
+    <li><a href="/tandvard-67-ar/">Tandvård från 67 år</a>: 10 procent av referenspriset för många behandlingar.</li>
+    <li><a href="/priser/">Alla referenspriser</a> för 2026 och 2027.</li>
+  </ul>
+</Layout>

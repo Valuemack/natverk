@@ -1,0 +1,31 @@
+---
+// Alla laddoperatörer: antal stationer, snabbladdare och spridning, med pris där operatören publicerar ett.
+import Layout from "@natverk/core/Layout.astro";
+import Stil from "../../components/Stil.astro";
+import Siffror from "../../components/Siffror.astro";
+import Operatorer from "../../components/Operatorer.astro";
+import { OPFAKTA } from "../../operatorfakta.js";
+import { SITE, UPPDATERAD, KALLA, ST, OPERATORER, OP_MED_SIDA, tal, procent } from "../../site.js";
+const medOp = ST.filter((e) => e.kedja).length;
+const topp5 = OPERATORER.slice(0, 5).reduce((s, o) => s + o.antal, 0);
+const snabbast = [...OPERATORER].filter((o) => o.antal >= 20).sort((a, b) => b.hpc.length / b.antal - a.hpc.length / a.antal).slice(0, 5);
+---
+<Layout site={SITE} titel={`Laddoperatörer i Sverige – ${OPERATORER.length} operatörer jämförda`}
+  beskrivning={`Jämför laddoperatörerna i Sverige: Mer, Vattenfall InCharge, E.ON Drive, Recharge, Tesla, Ionity, OKQ8, Circle K och ${OPERATORER.length - 8} till. Antal stationer, snabbladdare och pris.`}
+  smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Operatörer", href: "/operatorer/" }]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
+  <Stil />
+  <h1>Laddoperatörer i Sverige</h1>
+  <p class="svar">{tal(medOp)} av de {tal(ST.length)} laddstationerna på kartan har en angiven operatör, och de fördelar sig på {OPERATORER.length} operatörer. De fem största, {OPERATORER.slice(0, 5).map((o) => o.namn).join(", ")}, har tillsammans {procent(topp5, medOp)} % av stationerna.</p>
+  <Siffror rutor={[
+    { etikett: "operatörer", tal: tal(OPERATORER.length) },
+    { etikett: `stationer hos ${OPERATORER[0].namn}`, tal: tal(OPERATORER[0].antal) },
+    { etikett: "utan angiven operatör", tal: tal(ST.length - medOp) },
+  ]} />
+  <h2 id="storsta">De största operatörerna</h2>
+  <div class="ls-kort">{OP_MED_SIDA.map((o) => <a href={o.href}><div><strong>{o.namn}</strong></div><div><small>{o.antal} stationer · {o.dc.length} snabbladdare{OPFAKTA[o.namn]?.pris?.rader.length ? " · pris" : ""}</small></div></a>)}</div>
+  <p>Operatörer som nästan bara har snabbladdare med 150 kW eller mer är {snabbast.map((o) => `${o.namn} (${procent(o.hpc.length, o.antal)} %)`).join(", ")}. Hos de stora nätverken för normalladdning, som Mer och ICA, är de flesta stationerna Typ 2-laddare på 11–22 kW.</p>
+  <h2 id="alla">Alla operatörer</h2>
+  <Operatorer enheter={ST} max={80} />
+  <p class="kalla">{KALLA}</p>
+</Layout>

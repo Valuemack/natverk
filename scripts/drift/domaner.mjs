@@ -13,6 +13,9 @@ export const HUVUD = [
   ["dagensgodanyheter.se", "dagensgodanyheter"], ["namnsdagaridag.se", "namnsdag"],
   // brevladorna.se (2026-11-28): brevlådor och postombud i hela landet. Köpt hos one.com, namnservrar byts där (inte via Loopia).
   ["brevladorna.se", "brevladorna"],
+  // Fem nya sajter 2026-12-09 (köpta hos one.com, namnservrar redan på Cloudflare). Byggda enligt publiceringsspärren.
+  ["snödjupet.se", "vinter"], ["laddstationerna.se", "laddstationer"], ["tandläkarpriser.se", "tandlakare"],
+  ["vindskydden.se", "friluft"], ["närmasteskyddsrum.se", "skyddsrum"],
 ].map(([namn, projekt]) => ({ namn, ascii: domainToASCII(namn), projekt }));
 
 // DNS-uppslag via Cloudflares offentliga DNS-over-HTTPS (inga nycklar).

@@ -1,0 +1,242 @@
+// närmasteskyddsrum.se: konfiguration och all data som sidorna bygger på.
+// Källor: Myndigheten för civilt försvar (MCF) – skyddsrumsregistret (INSPIRE-nedladdningstjänsten) och
+// skyddsrumskartans öppna datatjänst (gatuadress, tätort, teknisk regel, luftrenare), SCB:s folkmängd per kommun
+// och OpenStreetMap för kommungräns och stadsdel. Alla siffror på sajten räknas här, en gång, så att de är lika överallt.
+import { readFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { idagStockholm, iso, franIso, MANADER, VECKODAGAR } from "@natverk/core/datum.js";
+import { slug, lanKortnamn, avstandKm, kmText } from "@natverk/core/katalog.js";
+import { helgdagarAr } from "../../rodadagar/src/lib/helgdagar.js";
+
+export { slug, kmText };
+export const IDAG = idagStockholm();
+export const UPPDATERAD = iso(IDAG);
+
+const las = (f) => JSON.parse(readFileSync(resolve(process.cwd(), f), "utf8"));
+const RAW = las("data/skyddsrum.json");
+const KRAW = las("data/kommuner.json");
+// Kommuner och stadsdelar där Google autocomplete visar sökningen "skyddsrum <namn>" (seo/sokord.md).
+const ORTTYP = existsSync(resolve(process.cwd(), "data/orttyp.json")) ? las("data/orttyp.json") : {};
+const EFTER = existsSync(resolve(process.cwd(), "seo/efterfragan.json")) ? las("seo/efterfragan.json") : { kommuner: [], orter: [] };
+
+export const REGISTERDATUM = RAW.registerdatum;
+export const HAMTAD = RAW.hamtad;
+export const FOLKMANGD_AR = KRAW.folkmangdAr;
+export const MCF_KARTA = "https://www.mcf.se/sv/verktyg--tjanster/skyddsrumskarta/";
+export const MCF_BRA_ATT_VETA = "https://www.mcf.se/sv/rad-till-privatpersoner/skyddsrum-utrymning-och-varningssystem/bra-att-veta-om-skyddsrum/";
+export const KRISINFO = "https://www.krisinformation.se";
+
+export const SITE = {
+  tema: "skydd",
+  tagline: "Skyddsrum nära dig – med adress och vägbeskrivning",
+  tjanstText: "Oberoende tjänst – bygger på Myndigheten för civilt försvars öppna skyddsrumsregister",
+  kallor: ["Myndigheten för civilt försvar (MCF): skyddsrumsregistret", "SCB: folkmängd per kommun", "© OpenStreetMap-bidragsgivare (ODbL): kommungränser och stadsdelar"],
+  namn: "Närmaste skyddsrum",
+  visningsnamn: "närmasteskyddsrum.se",
+  url: "https://xn--nrmasteskyddsrum-vnb.se",
+  beskrivning: "Hitta närmaste skyddsrum med adress, antal platser och vägbeskrivning. Alla skyddsrum i Sveriges kommuner ur Myndigheten för civilt försvars öppna register.",
+  organisation: "närmasteskyddsrum.se",
+  kontakt: "info@närmasteskyddsrum.se",
+  kontaktHref: "mailto:info@xn--nrmasteskyddsrum-vnb.se",
+  farg: "#23272e",
+  meny: [
+    { namn: "Närmaste skyddsrum", href: "/#narmaste" },
+    { namn: "Kommuner", href: "/kommuner/" },
+    { namn: "Hesa Fredrik", href: "/hesa-fredrik/" },
+    { namn: "Packlista", href: "/vad-ska-man-ha-med-sig-till-skyddsrum/" },
+    { namn: "Så fungerar det", href: "/sa-fungerar-ett-skyddsrum/" },
+  ],
+  sidfot: [
+    { namn: "Om närmasteskyddsrum.se, källor och metod", href: "/om/" },
+    { namn: "Skyddsrum i Sverige i siffror", href: "/skyddsrum-i-sverige/" },
+    { namn: "Integritet", href: "/integritet/" },
+  ],
+  sidfotText: "Oberoende tjänst, inte en myndighet. Vi visar var skyddsrummen finns enligt registret – inte om de är iordningställda eller öppna. Officiell information vid kris: krisinformation.se, Sveriges Radio P4 och din kommun. Vid fara för liv: ring 112.",
+  natverk: [],
+};
+
+// ---------- Tal och text ----------
+export const tal = (n) => Math.round(n).toLocaleString("sv-SE");
+export const dec = (x, d = 1) => x.toLocaleString("sv-SE", { minimumFractionDigits: d, maximumFractionDigits: d });
+// Avrundning får aldrig visa 0 % för något som finns eller 100 % för något som inte är allt.
+export const pct = (x, d = 0) => {
+  const f = (v) => v.toLocaleString("sv-SE", { minimumFractionDigits: d, maximumFractionDigits: d });
+  const steg = 10 ** -d, v = x * 100;
+  if (v > 0 && v < steg / 2) return `<${f(steg)} %`;
+  if (v < 100 && v >= 100 - steg / 2) return `>${f(100 - steg)} %`;
+  return `${f(v)} %`;
+};
+export const procent = (x) => `${Math.round(x * 100)} procent`;
+export const st = (n, sing, plur) => `${tal(n)} ${n === 1 ? sing : plur}`;
+export const lista = (a) => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} och ${a.at(-1)}`);
+export const datumText = (s) => { const d = franIso(s); return `${d.getUTCDate()} ${MANADER[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
+export const kortDatum = (d) => `${VECKODAGAR[d.getUTCDay()]} ${d.getUTCDate()} ${MANADER[d.getUTCMonth()]}`;
+export const stor = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const PA = /^(Södermalm|Östermalm|Kungsholmen|Norrmalm|Lidingö|Värmdö|Gotland|Öland|Tjörn|Orust|Hisingen|Möllevången|Väster|Öster)$/;
+/** "i Malmö" / "på Södermalm". */
+export const iOrt = (namn) => `${PA.test(namn) ? "på" : "i"} ${namn}`;
+export const iHela = (namn) => `${PA.test(namn) ? "på" : "i"} hela ${namn}`;
+export const vagLank = (s) => `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`;
+/** Gatuadress om registret har en, annars fastighetsbeteckningen. */
+export const plats = (s) => s.adress ?? s.fastighet ?? `skyddsrum nr ${s.nr}`;
+export const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+
+// ---------- Tekniska regler (byggnormer) i registret ----------
+// Äldst först, med de år reglerna gällde enligt MCF:s handbok Skyddsrumskontroll SK 16 (seo/fakta-kallor.md).
+export const SK16 = "https://www.mcf.se/siteassets/dokument/amnesomraden/krisberedskap-och-civilt-forsvar/befolkningsskydd/skyddsrum/handbocker/skyddsrumskontroll-sk-16_160201.pdf";
+export const REGEL_AR = { A6: "1938–1940", S3: "1940–1945", S7: "1945–1950", ASKR: "1950–1961", NSKR: "1961–1974", TB74: "1974–1978", TB78: "1978–1992", SR: "1992–" };
+export const REGLER = ["A6", "S3", "S7", "ASKR", "NSKR", "TB74", "TB78", "TB78 i bef byggnad", "SR", "SR ombyggnad"];
+export const regelOrdning = (r) => { const i = REGLER.indexOf(r); return i < 0 ? 99 : i; };
+const OMBYGGD = { "TB78 i bef byggnad": "Ombyggnad i befintlig byggnad (TB78)", "SR ombyggnad": "Ombyggnad i befintlig byggnad (SR)" };
+export const regelText = (r) => (!r ? "Uppgift saknas" : REGEL_AR[r] ? `${r} (${REGEL_AR[r]})` : OMBYGGD[r] ?? r);
+const regelGrupp = (r) => (!r ? null : /^(S3|S7|A6)$/.test(r) ? "aldst" : /^(ASKR|NSKR)$/.test(r) ? "mellan" : /^TB/.test(r) ? "tb" : /^SR/.test(r) ? "sr" : null);
+
+// ---------- Skyddsrum ----------
+export const ALLA = RAW.skyddsrum.map((s) => ({ ...s, kommunSlug: slug(s.kommun), grupp: regelGrupp(s.regel) }));
+const summa = (a) => a.reduce((x, s) => x + s.platser, 0);
+const andel = (a, f) => (a.length ? a.filter(f).length / a.length : 0);
+export const TOTALT = {
+  antal: ALLA.length, platser: summa(ALLA), begransade: ALLA.filter((s) => s.begransad).length,
+  median: median(ALLA.map((s) => s.platser)), medAdress: ALLA.filter((s) => s.adress).length,
+};
+export const FOLK_SVERIGE = KRAW.kommuner.reduce((a, k) => a + (k.folkmangd ?? 0), 0);
+export const TACKNING_SVERIGE = TOTALT.platser / FOLK_SVERIGE;
+export const RIKET = {
+  begr: TOTALT.begransade / TOTALT.antal,
+  sr: andel(ALLA, (s) => s.grupp === "sr"), aldst: andel(ALLA, (s) => s.grupp === "aldst"),
+  sand: andel(ALLA, (s) => s.luft === "Sandfilter"), stora: andel(ALLA, (s) => s.platser >= 500),
+  sma: andel(ALLA, (s) => s.platser < 60),
+};
+
+// ---------- Kommuner ----------
+const perKommun = new Map();
+for (const s of ALLA) (perKommun.get(s.kommunkod) ?? perKommun.set(s.kommunkod, []).get(s.kommunkod)).push(s);
+const sokta = new Set(EFTER.kommuner);
+/** Kommuner med minst så här många skyddsrum (och sökefterfrågan) får egen sida; övriga blir avsnitt på länssidan. */
+export const MIN_KOMMUN = 5;
+
+export const KOMMUNER = KRAW.kommuner.map((k) => {
+  const sr = (perKommun.get(k.kommunkod) ?? []).sort((a, b) => b.platser - a.platser || a.nr.localeCompare(b.nr));
+  const tackning = k.folkmangd ? k.platser / k.folkmangd : 0;
+  const lat = sr.length ? sr.reduce((a, s) => a + s.lat, 0) / sr.length : k.mitt?.lat ?? null;
+  const lon = sr.length ? sr.reduce((a, s) => a + s.lon, 0) / sr.length : k.mitt?.lon ?? null;
+  // Habo och Håbo blir båda "habo": då får båda länet i adressen.
+  const s = KRAW.kommuner.filter((x) => slug(x.namn) === slug(k.namn)).length > 1 ? `${slug(k.namn)}-${slug(lanKortnamn(k.lan))}` : slug(k.namn);
+  return {
+    ...k, slug: s, skyddsrum: sr, tackning, lat, lon,
+    median: median(sr.map((x) => x.platser)),
+    egenSida: sr.length >= MIN_KOMMUN && (sokta.size === 0 || sokta.has(k.namn.toLowerCase())),
+  };
+}).sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
+
+[...KOMMUNER].sort((a, b) => b.tackning - a.tackning).forEach((k, i) => { k.rank = i + 1; });
+export const kommunMedKod = (kod) => KOMMUNER.find((k) => k.kommunkod === kod);
+
+// ---------- Län ----------
+export const LAN = [...new Set(KOMMUNER.map((k) => k.lan))].filter(Boolean).sort((a, b) => a.localeCompare(b, "sv")).map((namn) => {
+  const kommuner = KOMMUNER.filter((k) => k.lan === namn);
+  const sr = kommuner.flatMap((k) => k.skyddsrum);
+  const platser = summa(sr), folk = kommuner.reduce((a, k) => a + (k.folkmangd ?? 0), 0);
+  return { namn, kortnamn: lanKortnamn(namn), slug: slug(lanKortnamn(namn)), kommuner, skyddsrum: sr, antal: sr.length, platser, folk, tackning: folk ? platser / folk : 0 };
+});
+[...LAN].sort((a, b) => b.tackning - a.tackning).forEach((l, i) => { l.rank = i + 1; });
+for (const k of KOMMUNER) {
+  k.lanObj = LAN.find((l) => l.namn === k.lan);
+  const iLan = [...k.lanObj.kommuner].sort((a, b) => b.tackning - a.tackning);
+  k.lanRank = iLan.indexOf(k) + 1;
+  k.lanAntal = iLan.length;
+}
+/** Sökväg till kommunens innehåll: egen sida, annars avsnittet på länssidan eller sidan för kommuner utan skyddsrum. */
+export const kommunHref = (k) => (k.egenSida ? `/${k.slug}/` : k.antal === 0 ? `/kommuner-utan-skyddsrum/#${k.slug}` : `/lan/${k.lanObj.slug}/#${k.slug}`);
+
+// ---------- Stadsdelar och orter (OSM-koppling, inom kommunen) ----------
+const sokOrt = new Set(EFTER.orter);
+export const MIN_ORT = 40;
+for (const k of KOMMUNER) {
+  const m = new Map();
+  for (const s of k.skyddsrum) {
+    const n = s.ort ?? "Övriga";
+    (m.get(n) ?? m.set(n, { namn: n, slug: slug(n), skyddsrum: [] }).get(n)).skyddsrum.push(s);
+  }
+  k.orter = [...m.values()].map((o) => ({ ...o, antal: o.skyddsrum.length, platser: summa(o.skyddsrum), kommun: k }))
+    .sort((a, b) => b.antal - a.antal || a.namn.localeCompare(b.namn, "sv"));
+  // Egen sida bara med sökefterfrågan, tillräckligt med egen data och när orten inte är (nästan) hela kommunen.
+  for (const o of k.orter) {
+    o.egenSida = k.egenSida && o.namn !== "Övriga" && o.namn !== k.namn && o.antal >= MIN_ORT && o.antal < 0.8 * k.antal
+      && sokOrt.has(o.namn.toLowerCase()) && !["kommuner", "lan", "om"].includes(o.slug);
+    o.lat = o.skyddsrum.reduce((a, s) => a + s.lat, 0) / o.antal;
+    o.lon = o.skyddsrum.reduce((a, s) => a + s.lon, 0) / o.antal;
+    o.median = median(o.skyddsrum.map((s) => s.platser));
+  }
+}
+// Sökningen "skyddsrum norrmalm" gäller en plats, inte alla med samma namn: bara den ort med flest skyddsrum
+// får sidan, och namn som också är ett kommunnamn (Sjöbo, Bräcke) räknas som kommunsökningar.
+{
+  const kommunNamn = new Set(KOMMUNER.map((k) => k.namn.toLowerCase()));
+  const basta = new Map();
+  for (const o of KOMMUNER.flatMap((k) => k.orter)) {
+    const n = o.namn.toLowerCase();
+    if (!basta.has(n) || basta.get(n).antal < o.antal) basta.set(n, o);
+  }
+  for (const o of KOMMUNER.flatMap((k) => k.orter)) {
+    if (!o.egenSida) continue;
+    const n = o.namn.toLowerCase();
+    // Finns namnet (med minst 10 skyddsrum) i flera kommuner: den kommun som autocomplete nämner.
+    // Nämner förslagen ingen kommun gäller sökningen troligen den folkrikaste kommunen med namnet.
+    const med = KOMMUNER.filter((k) => k.orter.some((x) => x.namn.toLowerCase() === n && x.antal >= 10)).sort((x, y) => y.folkmangd - x.folkmangd);
+    const forslag = (EFTER.forslag?.[n] ?? []).map((f) => f.toLowerCase());
+    const namnad = med.find((k) => forslag.some((f) => f.includes(k.namn.toLowerCase())));
+    const ratt = med.length > 1 ? (namnad ?? med[0]) === o.kommun : basta.get(n) === o;
+    if (kommunNamn.has(n) || !ratt) o.egenSida = false;
+  }
+}
+// Varje skyddsrum kopplas till närmaste ortnamnspunkt, så en stor ort delas på angränsande delområden.
+// Grannområden (tyngdpunkt inom 2 km, samma kommun) visas på sidan; är de tillsammans större än
+// en stad (OSM place=city/town) själv beskriver namnet bara stadskärnan (t.ex. Visby) och får ingen egen sida.
+for (const k of KOMMUNER) for (const o of k.orter) {
+  o.nara = k.orter.filter((x) => x !== o && x.namn !== "Övriga" && x.namn !== k.namn && avstandKm(o, x) <= 2)
+    .sort((a, b) => b.antal - a.antal);
+  const stad = (ORTTYP[o.namn] ?? []).some((t) => t === "city" || t === "town");
+  if (o.egenSida && stad && o.nara.reduce((a, x) => a + x.antal, 0) > o.antal) o.egenSida = false;
+}
+export const ORTER = KOMMUNER.flatMap((k) => k.orter.filter((o) => o.egenSida));
+export const ortHref = (o) => (o.egenSida ? `/${o.kommun.slug}/${o.slug}/` : o.kommun.egenSida ? `/${o.kommun.slug}/#${o.slug}` : kommunHref(o.kommun));
+export const KOMMUNSIDOR = KOMMUNER.filter((k) => k.egenSida);
+export const UTAN = KOMMUNER.filter((k) => k.antal === 0);
+
+/** Närmaste skyddsrum från en punkt. */
+export function narmast(punkt, n = 5, filter = () => true) {
+  return ALLA.filter(filter).map((s) => ({ s, km: avstandKm(punkt, s) })).sort((a, b) => a.km - b.km).slice(0, n);
+}
+/** Grannkommuner efter avstånd mellan skyddsrummens medelpunkter. */
+export function grannar(k, n = 6) {
+  if (k.lat == null) return [];
+  return KOMMUNER.filter((x) => x !== k && x.lat != null && x.antal > 0)
+    .map((x) => ({ k: x, km: avstandKm(k, x) })).sort((a, b) => a.km - b.km).slice(0, n);
+}
+
+// ---------- Hesa Fredrik: provlarm 15.00 första helgfria måndagen i mars, juni, september och december ----------
+export function provlarm(fran = IDAG, antal = 4) {
+  const ut = [];
+  for (let y = fran.getUTCFullYear(); ut.length < antal; y++) {
+    const helg = new Set(helgdagarAr(y).filter((h) => h.typ === "rod").map((h) => iso(h.datum)));
+    for (const m of [3, 6, 9, 12]) {
+      let d = new Date(Date.UTC(y, m - 1, 1));
+      while (d.getUTCDay() !== 1 || helg.has(iso(d))) d = new Date(d.getTime() + 86400000);
+      if (iso(d) >= iso(fran) && ut.length < antal) ut.push(d);
+    }
+  }
+  return ut;
+}
+
+// ---------- Rutor för verktyget "Närmaste skyddsrum" (0,5 × 0,5 grader) ----------
+export const RUTA = 0.5;
+export const rutaAv = (lat, lon) => `${Math.floor(lat / RUTA)}_${Math.floor(lon / RUTA)}`;
+export function rutor() {
+  const m = new Map();
+  for (const s of ALLA) {
+    const r = rutaAv(s.lat, s.lon);
+    (m.get(r) ?? m.set(r, []).get(r)).push([s.lat, s.lon, s.platser, s.begransad ? 1 : 0, plats(s), s.tatort ?? s.ort ?? "", s.kommun, kommunHref(KOMMUNER.find((k) => k.kommunkod === s.kommunkod))]);
+  }
+  return m;
+}

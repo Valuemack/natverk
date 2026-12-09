@@ -1,0 +1,40 @@
+---
+// Ett vindskydd (eller en raststuga/kåta) som kort med ankare. Varje plats har exakt ett kort på sajten.
+// Uppgifterna står som korta fakta (inga mallmeningar) och knappen leder till vägbeskrivning i Google Maps.
+import { typNamn, versal, mText, medEld, vattenOrd, ledNamn, reservatAv, omradeSidaAv, ledFamiljAv, ankare, vagLank, osmLank, narmasteVs, hrefFor } from "../site.js";
+const { o, nr } = Astro.props;
+const res = o.reservat ? reservatAv(o.reservat) : null;
+const resSida = res ? omradeSidaAv(res.id) : null;
+const leder = [...new Map(o.leder.map((l) => [ledNamn(l), l])).entries()];
+const eld = o.eldstad ? "Eldstad vid skyddet" : o.grillNara != null ? `Grillplats ${mText(o.grillNara)} bort` : null;
+const park = o.parkering ? `${mText(o.parkering.m)}${o.parkering.namn ? `, ${o.parkering.namn}` : ""}${o.parkering.avgift === true ? " (avgift)" : o.parkering.avgift === false ? " (gratis)" : ""}` : null;
+const hall = o.hallplats ? `${mText(o.hallplats.m)}${o.hallplats.namn ? `, ${o.hallplats.namn}` : ""} (${o.hallplats.slag})` : null;
+const vatten = o.vatten ? `${versal(vattenOrd(o.vatten))} ${o.vatten.namn}, ${mText(o.vatten.m)}` : o.hav != null ? `Havet, ${mText(o.hav)}` : null;
+const granne = narmasteVs(o);
+const etiketter = [
+  medEld(o) && ["eld", "Eld"], (o.vatten || o.hav != null) && ["vatten", o.hav != null && !o.vatten ? "Vid havet" : "Vid sjö/vatten"],
+  o.ved && ["", "Ved"], o.toalett && ["", "Toalett"], o.bord && ["", "Bord"], o.rullstol && ["", "Rullstol"], o.leder.length && ["", "Vid led"],
+].filter(Boolean);
+---
+<article class="plats" id={ankare(o)}>
+  {nr && <span class="plats-nr" aria-hidden="true">{nr}</span>}
+  <h3>{o.namn}</h3>
+  <p class="plats-typ"><span>{versal(typNamn(o))}</span>{o.ort && <><br /><span>{o.ort.m < 1500 ? "I" : `${mText(o.ort.m)} från`} {o.ort.namn}</span></>}</p>
+  {etiketter.length > 0 && <ul class="etiketter">{etiketter.map(([k, t]) => <li class={k || undefined}>{t}</li>)}</ul>}
+  <dl>
+    {vatten && <><dt>Vatten</dt><dd>{vatten}</dd></>}
+    {eld && <><dt>Eld</dt><dd>{eld}</dd></>}
+    {o.sovplatser && <><dt>Sovplatser</dt><dd>{o.sovplatser}</dd></>}
+    {leder.length > 0 && <><dt>Led</dt><dd>{leder.map(([n, l], i) => <>{i > 0 && ", "}{ledFamiljAv(l.id) ? <a href={ledFamiljAv(l.id).href}>{n}</a> : n}</>)}</dd></>}
+    {res && <><dt>{res.typ === "nationalpark" ? "Nationalpark" : res.typ === "kulturreservat" ? "Kulturreservat" : "Naturreservat"}</dt><dd>{resSida ? <a href={resSida.href}>{res.namn}</a> : res.namn}</dd></>}
+    {park && <><dt>Parkering</dt><dd>{park}</dd></>}
+    {hall && <><dt>Hållplats</dt><dd>{hall}</dd></>}
+    {granne && <><dt>Närmaste vindskydd</dt><dd>{mText(granne.m)} bort<br />{hrefFor(granne.o) ? <a href={hrefFor(granne.o)}>{granne.o.namn}</a> : granne.o.namn}</dd></>}
+    {o.operator && <><dt>Förvaltare</dt><dd>{o.operator}</dd></>}
+    <dt>Position</dt><dd>{o.lat.toFixed(5)}, {o.lon.toFixed(5)}</dd>
+  </dl>
+  <div class="knappar">
+    <a class="knapp" href={vagLank(o)} rel="nofollow noopener" target="_blank">Vägbeskrivning i Google Maps</a>
+    <a class="knapp sekundar" href={osmLank(o)} rel="nofollow noopener" target="_blank">Karta</a>
+  </div>
+</article>

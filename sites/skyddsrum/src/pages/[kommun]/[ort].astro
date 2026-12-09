@@ -1,0 +1,79 @@
+---
+// Skyddsrum i en stadsdel/ort med egen sida (sökefterfrågan i autocomplete och minst MIN_ORT skyddsrum).
+// Alla skyddsrum med adress och vägbeskrivning, gator med flest skyddsrum, byggregler jämfört med kommunen.
+import Sida from "../../components/Sida.astro";
+import Narmaste from "../../components/Narmaste.astro";
+import Lista from "../../components/Lista.astro";
+import Nyckeltal from "../../components/Nyckeltal.astro";
+import { utmarkandeOrt, gata } from "../../lib/utmarkande.js";
+import { ORTER, REGISTERDATUM, tal, pct, datumText, iOrt, stor, plats, ortHref, regelText, regelOrdning, REGEL_AR } from "../../site.js";
+
+export function getStaticPaths() {
+  return ORTER.map((o) => ({ params: { kommun: o.kommun.slug, ort: o.slug }, props: { o } }));
+}
+const { o } = Astro.props;
+const k = o.kommun, l = k.lanObj;
+const reg = datumText(REGISTERDATUM);
+const io = iOrt(o.namn);
+const sr = [...o.skyddsrum].sort((a, b) => b.platser - a.platser || a.nr.localeCompare(b.nr));
+const s1 = sr[0];
+const meningar = utmarkandeOrt(o);
+const syskon = k.orter.filter((x) => x !== o && x.namn !== "Övriga").slice(0, 12);
+// Gator med flest skyddsrum.
+const gator = [...sr.reduce((m, s) => { const g = gata(s.adress); if (g) { const x = m.get(g) ?? { n: 0, p: 0 }; x.n++; x.p += s.platser; m.set(g, x); } return m; }, new Map())]
+  .sort((a, b) => b[1].n - a[1].n || b[1].p - a[1].p).slice(0, 12);
+const regler = Object.entries(sr.reduce((m, s) => { const r = s.regel ?? "–"; m[r] = (m[r] ?? 0) + 1; return m; }, {}))
+  .sort((a, b) => regelOrdning(a[0]) - regelOrdning(b[0]));
+const kRegel = (r) => k.skyddsrum.filter((s) => (s.regel ?? "–") === r).length / k.antal;
+const efter = [...sr].sort((a, b) => (a.adress ?? a.fastighet ?? "").localeCompare(b.adress ?? b.fastighet ?? "", "sv", { numeric: true }));
+const titel = [`Skyddsrum ${io}, ${k.namn} – ${tal(o.antal)} st med adress`, `Skyddsrum ${io} – ${tal(o.antal)} st med adress`, `Skyddsrum ${io}`].find((t) => t.length <= 60);
+---
+<Sida titel={titel}
+  beskrivning={`${tal(o.antal)} skyddsrum ${io} (${k.namn}) med adress, platser och vägbeskrivning. Största: ${plats(s1)}, ${tal(s1.platser)} platser. Registret ${reg}.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: l.namn, href: `/lan/${l.slug}/` }, { namn: k.namn, href: `/${k.slug}/` }, { namn: o.namn, href: ortHref(o) }]}
+  cta={{ huvud: { text: "Närmaste skyddsrum", href: "#narmaste" } }}>
+  <h1>Skyddsrum {io}</h1>
+  <div class="svar">
+    <p><strong>{stor(io)}: {tal(o.antal)} skyddsrum med {tal(o.platser)} platser.</strong></p>
+    {meningar.length > 0 && <p>{meningar[0]}</p>}
+    <p class="nr-liten">Indelning: närmaste ortnamn i OpenStreetMap.</p>
+    {o.nara.length > 0 && <p class="nr-liten">Grannområden: {o.nara.slice(0, 6).map((x, i) => <>{i ? " · " : ""}<a href={ortHref(x)}>{x.namn}</a> {tal(x.antal)}</>)}</p>}
+  </div>
+  <Nyckeltal tal={[
+    [tal(o.antal), "skyddsrum"],
+    [tal(o.platser), "platser"],
+    [tal(o.median), "platser i medianskyddsrummet"],
+    [pct(o.platser / k.platser), `av platserna ${iOrt(k.namn)}`],
+  ]} />
+
+  <Narmaste rubrik={`Närmaste skyddsrum ${io}`} start={{ namn: o.namn, lat: +o.lat.toFixed(5), lon: +o.lon.toFixed(5) }} />
+
+  <h2>Största skyddsrummen {io}</h2>
+  <Lista skyddsrum={sr.slice(0, 10)} />
+
+  {meningar.length > 1 && <ul>{meningar.slice(1).map((m) => <li>{m}</li>)}</ul>}
+
+  {gator.length >= 3 && <>
+    <h2>Gator med flest skyddsrum</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Gata</th><th class="num">Skyddsrum</th><th class="num">Platser</th></tr></thead>
+      <tbody>{gator.map(([g, x]) => <tr><td>{g}</td><td class="num">{tal(x.n)}</td><td class="num">{tal(x.p)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  <h2>Byggregler {io}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Regel (gällde)</th><th class="num">Här</th><th class="num">Andel här</th><th class="num">Andel {iOrt(k.namn)}</th></tr></thead>
+    <tbody>{regler.map(([r, n]) => <tr><td>{r === "–" ? "Uppgift saknas" : regelText(r)}</td><td class="num">{tal(n)}</td><td class="num">{pct(n / o.antal)}</td><td class="num">{pct(kRegel(r))}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2>Alla skyddsrum efter adress</h2>
+  <Lista skyddsrum={efter} />
+  <p class="kalla">Källa: Myndigheten för civilt försvar, skyddsrumsregistret och skyddsrumskartan {reg}; årtal ur handboken SK 16; stadsdel enligt OpenStreetMap.</p>
+
+  {syskon.length > 0 && <>
+    <h2>Fler stadsdelar {iOrt(k.namn)}</h2>
+    <ul class="nr-kolumner">{syskon.map((x) => <li><a href={ortHref(x)}>{x.namn}</a> ({tal(x.antal)})</li>)}</ul>
+  </>}
+  <p><a href={`/${k.slug}/`}>Alla {tal(k.antal)} skyddsrum {iOrt(k.namn)}</a></p>
+</Sida>

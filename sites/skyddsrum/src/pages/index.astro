@@ -1,0 +1,69 @@
+---
+// Startsidan är verktyget: närmaste skyddsrum från din position, med adress och vägbeskrivning.
+// Under verktyget: hur man använder svaret, kommunerna per län och de mest sökta stadsdelarna.
+import Sida from "../components/Sida.astro";
+import Narmaste from "../components/Narmaste.astro";
+import Nyckeltal from "../components/Nyckeltal.astro";
+import { websiteLd } from "@natverk/core/seo.js";
+import {
+  SITE, TOTALT, KOMMUNER, LAN, ORTER, UTAN, REGISTERDATUM, TACKNING_SVERIGE, MCF_KARTA,
+  tal, pct, datumText, kortDatum, provlarm, kommunHref, ortHref,
+} from "../site.js";
+
+const reg = datumText(REGISTERDATUM);
+const larm = provlarm()[0];
+const miljoner = (TOTALT.platser / 1e6).toLocaleString("sv-SE", { maximumFractionDigits: 1 });
+const storstader = ["Stockholm", "Göteborg", "Malmö", "Uppsala"].map((n) => KOMMUNER.find((k) => k.namn === n)).filter(Boolean);
+const org = { "@context": "https://schema.org", "@type": "Organization", name: SITE.organisation, url: SITE.url };
+---
+<Sida titel="Närmaste skyddsrum – hitta skyddsrum nära dig med adress"
+  beskrivning={`Hitta närmaste skyddsrum från din position: adress, antal platser och vägbeskrivning i Google Maps. Alla ${tal(TOTALT.antal)} skyddsrum i Sverige, registret ${reg}.`}
+  jsonld={[websiteLd(SITE), org]} cta={{ huvud: { text: "Närmaste skyddsrum", href: "#narmaste" } }}>
+  <h1>Närmaste skyddsrum</h1>
+  <p class="svar">Tryck på <strong>Använd min position</strong> så ser du de tio skyddsrum som ligger närmast dig, med gatuadress, antal platser och en knapp för vägbeskrivning i Google Maps. Alla <strong>{tal(TOTALT.antal)} skyddsrum</strong> i Myndigheten för civilt försvars register ({reg}) finns med.</p>
+
+  <Narmaste rubrik="Hitta närmaste skyddsrum">
+    <p>Din position används bara i din egen webbläsare och skickas inte till oss. Avståndet räknas fågelvägen.</p>
+  </Narmaste>
+
+  <Nyckeltal tal={[
+    [tal(TOTALT.antal), "skyddsrum i registret"],
+    [`${miljoner} milj.`, "platser"],
+    [pct(TACKNING_SVERIGE), "av befolkningen får plats"],
+    [tal(UTAN.length), "kommuner utan skyddsrum"],
+  ]} />
+
+  <h2>Så använder du svaret</h2>
+  <ul>
+    <li><strong>Ingen har ett eget skyddsrum.</strong> Vid flyglarm går du till det skyddsrum som ligger närmast där du är just då – hemma, på jobbet eller i skolan. Kolla gärna alla tre i förväg.</li>
+    <li><strong>Skyddsrummen står inte öppna i fredstid.</strong> Många används som förråd eller garage. Fastighetsägaren ska kunna ställa i ordning skyddsrummet inom två dygn när det behövs.</li>
+    <li><strong>Leta efter skylten.</strong> Vid ingången sitter en orange fyrkant med en blå triangel och texten SKYDDSRUM.</li>
+    <li><strong>Når du inget skyddsrum?</strong> Sök skydd i en källare, en tunnel eller en tunnelbanestation, och lyssna på Sveriges Radio P4.</li>
+  </ul>
+  <p class="kalla">Källa: Myndigheten för civilt försvar, <a href={MCF_KARTA} rel="noopener">skyddsrumskartan</a> och sidan Bra att veta om skyddsrum; skyddsrumsreglerna SR 15.</p>
+
+  <h2>Skyddsrum i storstäderna</h2>
+  <ul class="nr-kort">{storstader.map((k) => <li><a href={kommunHref(k)}><strong>Skyddsrum {k.namn}</strong><small>{tal(k.antal)} skyddsrum · {pct(k.tackning)} får plats</small></a></li>)}</ul>
+  <p>Mest sökta stadsdelar: {ORTER.filter((o) => ["Stockholm", "Göteborg", "Malmö"].includes(o.kommun.namn)).sort((a, b) => b.antal - a.antal).slice(0, 14).map((o, i) => <>{i > 0 && " · "}<a href={ortHref(o)}>{o.namn}</a></>)}</p>
+
+  <h2>Välj län och kommun</h2>
+  {LAN.map((l) => (
+    <details>
+      <summary><strong>{l.namn}</strong> – {tal(l.antal)} skyddsrum, {pct(l.tackning)} får plats</summary>
+      <ul class="nr-kolumner">{l.kommuner.map((k) => <li><a href={kommunHref(k)}>{k.namn}</a> ({tal(k.antal)})</li>)}</ul>
+      <p><a href={`/lan/${l.slug}/`}>Skyddsrum i {l.namn}</a></p>
+    </details>
+  ))}
+  <p><a href="/kommuner/">Jämför antal skyddsrum per kommun</a> · <a href="/kommuner-utan-skyddsrum/">Kommuner utan skyddsrum</a></p>
+
+  <h2>Hesa Fredrik – nästa provlarm</h2>
+  <p>Utomhuslarmet testas klockan 15.00 första helgfria måndagen i mars, juni, september och december. Nästa gång: <strong>{kortDatum(larm)} {larm.getUTCFullYear()}</strong>. <a href="/hesa-fredrik/">Signalerna och vad du gör</a>.</p>
+
+  <h2>Guider</h2>
+  <ul>
+    <li><a href="/vad-ska-man-ha-med-sig-till-skyddsrum/">Vad ska man ha med sig till skyddsrummet?</a></li>
+    <li><a href="/sa-fungerar-ett-skyddsrum/">Så fungerar ett skyddsrum</a> – öppning, skydd, byggregler</li>
+    <li><a href="/skyddsrum-ny-lag-fastighetsagare/">Ny lag om skyddsrum 2026</a> – för fastighetsägare och bostadsrättsföreningar</li>
+    <li><a href="/skyddsrum-i-sverige/">Skyddsrum i Sverige i siffror</a> – antal, storlek och de största skyddsrummen</li>
+  </ul>
+</Sida>

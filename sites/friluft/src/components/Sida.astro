@@ -1,0 +1,73 @@
+---
+// Egen layout för vindskydden.se: eget sidhuvud, egen sidfot och egen stil (vindskydden.css).
+// <head> följer nätverkets SEO-regler (canonical, en description, JSON-LD, brödsmulor).
+import "../vindskydden.css";
+import StickyCta from "@natverk/core/StickyCta.astro";
+import { abs, breadcrumbLd, kortaBesk } from "@natverk/core/seo.js";
+import { SITE, CTA, UPPDATERAD } from "../site.js";
+
+const { titel: titelRa, beskrivning: beskrivningRa, smulor = [], jsonld = [], noindex = false, cta = CTA, bred = false } = Astro.props;
+const canonical = abs(SITE, Astro.url.pathname);
+const beskrivning = kortaBesk(beskrivningRa);
+const titel = String(titelRa ?? "").replace(/­/g, "");
+const allaLd = [...(smulor.length > 1 ? [breadcrumbLd(SITE, smulor)] : []), ...jsonld];
+const har = (href) => (Astro.url.pathname === href ? "page" : undefined);
+const ar = new Date().getFullYear();
+---
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{titel}</title>
+    <meta name="description" content={beskrivning} />
+    <link rel="canonical" href={canonical} />
+    {noindex && <meta name="robots" content="noindex, follow" />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={SITE.namn} />
+    <meta property="og:locale" content="sv_SE" />
+    <meta property="og:title" content={titel} />
+    <meta property="og:description" content={beskrivning} />
+    <meta property="og:url" content={canonical} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content={SITE.farg} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    {allaLd.map((ld) => <script type="application/ld+json" set:html={JSON.stringify(ld)} />)}
+  </head>
+  <body class={cta?.huvud ? "har-cta" : undefined}>
+    <a class="hoppa" href="#innehall">Till innehållet</a>
+    <header class="vs-topp">
+      <div class="vs-ram vs-topp-inre">
+        <a class="vs-logga" href="/" aria-label="vindskydden.se – startsidan">
+          <svg viewBox="0 0 40 32" width="40" height="32" aria-hidden="true"><path d="M3 29 17 5l2 0 18 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/><path d="M18 5v24M8 29h26" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M26.5 28.5c-2.2 0-3.6-1.5-3.6-3.3 0-2.4 2.4-3.4 2.9-6 1.8 1.3 4.2 3.6 4.2 6 0 1.8-1.4 3.3-3.5 3.3z" fill="#e0a43b"/></svg>
+          <span><strong>vindskydden</strong><small>.se</small></span>
+        </a>
+        <nav class="vs-meny" aria-label="Huvudmeny">
+          {SITE.meny.map((m) => <a href={m.href} aria-current={har(m.href)}>{m.namn}</a>)}
+        </nav>
+      </div>
+    </header>
+    <main id="innehall" class={`vs-ram${bred ? " vs-bred" : ""}`}>
+      {smulor.length > 1 && (
+        <nav class="vs-smulor" aria-label="Brödsmulor"><ol>
+          {smulor.map((s, i) => <li>{i < smulor.length - 1 ? <a href={s.href}>{s.namn}</a> : <span aria-current="page">{s.namn}</span>}</li>)}
+        </ol></nav>
+      )}
+      <slot />
+    </main>
+    <footer class="vs-fot">
+      <div class="vs-ram vs-fot-inre">
+        <div>
+          <strong>vindskydden.se</strong>
+          <p>Oberoende tjänst. Vindskydd, raststugor och grillplatser kommer från OpenStreetMap ({"© OpenStreetMap-bidragsgivare, ODbL"}). Naturreservat och nationalparker kommer från Naturvårdsverkets naturvårdsregister (CC0).</p>
+          <p>Kontrollera alltid eldningsförbud hos kommunen eller länsstyrelsen innan du gör upp eld.</p>
+        </div>
+        <nav aria-label="Sidfot">{SITE.sidfot.map((m) => <a href={m.href}>{m.namn}</a>)}</nav>
+        <p class="vs-uppdaterad">Uppdaterad <time datetime={UPPDATERAD}>{UPPDATERAD}</time></p>
+        <p class="vs-fot-ansvar">© {ar} {SITE.organisation}. {SITE.ansvar}</p>
+      </div>
+    </footer>
+    <StickyCta cta={cta} />
+    <slot name="skript" />
+  </body>
+</html>

@@ -1,0 +1,116 @@
+---
+// Prissida per behandling: prisskylt → referenspriser → egen text → egenkostnad per ålder → kommunspridning → frågor.
+// Mallen skriver ingen egen löptext (bara rubriker, tabeller och källrader); all prosa kommer från behandlingar.js.
+import Layout from "@natverk/core/Layout.astro";
+import { artikelLd } from "@natverk/core/seo.js";
+import Prisskylt from "../../components/Prisskylt.astro";
+import Spridning from "../../components/Spridning.astro";
+import { SITE, CTA, UPPDATERAD, PUBLICERAD } from "../../site.js";
+import { ref, kr, procent, RIKS, KP_PERIOD, REF_NASTA, KALLA_REF, KALLA_KP } from "../../priser.js";
+import { X, betala, summa, kortNamn, steAvgift, ALDRAR } from "../../rakna.js";
+import { STOD, steKod } from "../../stod.js";
+import { BEHANDLINGAR } from "../../behandlingar.js";
+
+export const getStaticPaths = () => BEHANDLINGAR.map((b) => ({ params: { slug: b.slug }, props: { b } }));
+const { b } = Astro.props;
+const koder = b.paket ?? [b.huvud];
+const pris26 = summa(koder), pris27 = summa(koder, "nasta");
+const rader = b.koder.map(ref).filter(Boolean);
+const avsnitt = b.avsnitt(X);
+const fragor = b.fragor(X);
+const ste = koder.map(steKod);
+const steMojlig = ste.some((k) => k !== "nej");
+// Egenkostnad: periodens första behandling / redan 3 000 kr / redan 15 000 kr inräknat. Bidraget används bara i första kolumnen.
+const scen = ALDRAR.map((a) => ({
+  ...a,
+  forst: betala({ koder, alder: a.alder, ste: "ingen" }),
+  k3: betala({ koder, alder: a.alder, redan: 3000, bidrag: 0, ste: "ingen" }),
+  k15: betala({ koder, alder: a.alder, redan: 15000, bidrag: 0, ste: "ingen" }),
+}));
+// Klinikens pris i förhållande till referenspriset: vad 24–65-åringen betalar (periodens första, 300 kr bidrag).
+const kansla = [0.9, 1, 1.1, 1.2, 1.3].map((f) => {
+  const pris = Object.fromEntries(koder.map((nr) => [nr, Math.round((ref(nr).allman * f) / 5) * 5]));
+  const tot = koder.reduce((s, nr) => s + pris[nr], 0);
+  return { f, tot, du: betala({ koder, alder: 40, pris, ste: "ingen" }), over: Math.max(0, tot - pris26) };
+});
+const steRad = steMojlig ? betala({ koder, alder: 70, ste: "alla" }) : null;
+const besk = `${b.h1} Referenspris ${kr(pris26)} 2026, ${kr(pris27)} från 2027. ✓ Vad du betalar efter högkostnadsskydd och bidrag ✓ Pris per kommun.`;
+const ovriga = BEHANDLINGAR.filter((x) => x !== b);
+---
+<Layout site={SITE} titel={b.titel} beskrivning={besk} cta={CTA} uppdaterad={UPPDATERAD}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Alla priser", href: "/priser/" }, { namn: b.kort, href: `/priser/${b.slug}/` }]}
+  jsonld={[artikelLd(SITE, { titel: b.titel, beskrivning: besk, sokvag: `/priser/${b.slug}/`, publicerad: PUBLICERAD, uppdaterad: UPPDATERAD, avsnitt: avsnitt.map((a) => ({ id: a.id, rubrik: a.rubrik })) })]}>
+  <h1>{b.h1}</h1>
+  <p class="svar" set:html={b.svar(X)} />
+
+  <Prisskylt poster={[
+    { etikett: "Referenspris 2026", varde: kr(pris26) },
+    { etikett: `Från ${REF_NASTA}`, varde: kr(pris27), not: pris26 ? procent(Math.round(((pris27 - pris26) / pris26) * 1000) / 10) : null },
+    b.kommun ? { etikett: `Mittkommunen, ${KP_PERIOD}`, varde: kr(RIKS[b.kommun]) } : null,
+    { etikett: "Du betalar, 24–65 år*", varde: kr(scen[1].forst), framhav: true },
+  ].filter(Boolean)} />
+  <p class="kalla">Källa*: egen beräkning med Försäkringskassans regler 2026{b.paket && <> för åtgärderna {b.paket.join(" + ")}</>}, se <a href="#egenkostnad">egenkostnad per ålder</a>.</p>
+
+  <nav class="toc" aria-label="Innehåll">
+    <ol>
+      <li><a href="#priser">Referenspriser</a></li>
+      {avsnitt.map((a) => <li><a href={`#${a.id}`}>{a.rubrik}</a></li>)}
+      <li><a href="#egenkostnad">Egenkostnad per ålder</a></li>
+      <li><a href="#klinikpris">Om kliniken tar mer</a></li>
+      {b.kommun && <li><a href="#kommuner">Pris per kommun</a></li>}
+      <li><a href="#fragor">Frågor</a></li>
+    </ol>
+  </nav>
+
+  <h2 id="priser">Referenspriser för {b.kort.toLowerCase()}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Nr</th><th>Åtgärd</th><th class="num">2026</th><th class="num">2027</th><th class="num">Ändring</th><th class="num">Specialist</th><th class="num">67+ (10 %)</th></tr></thead>
+    <tbody>{rader.map((r) => (
+      <tr><td>{r.nr}</td><td>{kortNamn(r.nr)}</td><td class="num">{kr(r.allman)}</td><td class="num">{r.utgar ? "utgår" : kr(r.nasta)}</td>
+        <td class="num">{r.andring != null ? procent(r.andring) : "–"}</td><td class="num">{kr(r.specialist)}</td>
+        <td class="num">{steAvgift(r.nr) != null ? <>{kr(steAvgift(r.nr))}{steKod(r.nr) === "framtand" && <sup>1–5</sup>}</> : "–"}</td></tr>
+    ))}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA_REF}</p><p class="kalla">Källa för 67+: HSLF-FS 2025:68 bilaga 1, <a href="/tandvard-67-ar/">så fungerar det</a> (<sup>1–5</sup> = tandposition 1–5).</p>
+
+  {avsnitt.map((a) => (
+    <section id={a.id}>
+      <h2>{a.rubrik}</h2>
+      {a.stycken.map((s) => <p set:html={s} />)}
+    </section>
+  ))}
+
+  <h2 id="egenkostnad">Egenkostnad per ålder och period</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Ålder 2026</th><th class="num">Periodens första</th><th class="num">Redan 3 000 kr</th><th class="num">Redan 15 000 kr</th></tr></thead>
+    <tbody>
+      <tr><td>Fyller 19 eller yngre</td><td class="num">0 kr</td><td class="num">0 kr</td><td class="num">0 kr</td></tr>
+      {scen.map((s) => <tr><td>{s.namn}</td><td class="num">{kr(s.forst)}</td><td class="num">{kr(s.k3)}</td><td class="num">{kr(s.k15)}</td></tr>)}
+      {steRad != null && <tr class="ste"><td>67+ med särskild ersättning</td><td class="num">{kr(steRad)}</td><td class="num">{kr(betala({ koder, alder: 70, ste: "alla", bidrag: 0 }))}</td><td class="num">{kr(betala({ koder, alder: 70, ste: "alla", bidrag: 0 }))}</td></tr>}
+    </tbody>
+  </table></div>
+  <p class="kalla">Källa: egen beräkning till referenspris {kr(pris26)} med <a href="/hogkostnadsskydd-tandvard/">högkostnadsskyddet</a> och, i första kolumnen, årets <a href="/tandvardsbidrag/">tandvårdsbidrag</a>.</p>
+
+  <h2 id="klinikpris">Klinikens pris spelar roll</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Klinikens pris</th><th class="num">Belopp</th><th class="num">Du betalar</th><th class="num">Utanför skyddet</th></tr></thead>
+    <tbody>{kansla.map((k) => <tr class:list={{ ref: k.f === 1 }}><td>{k.f === 1 ? "Referenspris" : `${k.f < 1 ? "−" : "+"}${Math.round(Math.abs(k.f - 1) * 100)} %`}</td><td class="num">{kr(k.tot)}</td><td class="num">{kr(k.du)}</td><td class="num">{kr(k.over)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: egen beräkning, fyller 24–65 år, periodens första behandling; beloppet över referenspriset betalas fullt ut.</p>
+
+  {b.kommun && (
+    <section id="kommuner">
+      <h2>{b.kort}: pris per kommun</h2>
+      <Spridning nr={b.kommun} namn={b.kort.toLowerCase()} />
+      <p class="kalla">{KALLA_KP}</p>
+    </section>
+  )}
+
+  <section id="fragor">
+    <h2>Frågor om priset</h2>
+    {fragor.map((f) => <><h3>{f.fraga}</h3><p set:html={f.svar} /></>)}
+  </section>
+
+  <h2>Fler behandlingar</h2>
+  <nav class="lank-rad" aria-label="Fler sidor">{ovriga.map((x) => <a href={`/priser/${x.slug}/`}>{x.kort}</a>)}</nav>
+</Layout>

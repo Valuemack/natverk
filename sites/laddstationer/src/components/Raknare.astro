@@ -1,0 +1,41 @@
+---
+// Laddkostnad och laddtid i ett: batteri, från/till %, laddarens effekt, bilens maxeffekt och pris per kWh.
+// Samma modell som laddtidMin() i site.js. Startvärden kan skickas in (t.ex. stationens effekt).
+const { kw = 150, pris = 4.5, id = "raknare", rubrik = "Räkna laddtid och laddkostnad" } = Astro.props;
+---
+<section class="raknare" aria-labelledby={`${id}-rubrik`}>
+  <h2 id={`${id}-rubrik`}>{rubrik}</h2>
+  <form class="berakning" id={id} onsubmit="return false">
+    <label>Batteri (kWh)<input name="bat" type="number" inputmode="decimal" min="10" max="200" step="1" value="64" /></label>
+    <label>Från (%)<input name="fran" type="number" inputmode="numeric" min="0" max="99" step="5" value="10" /></label>
+    <label>Till (%)<input name="till" type="number" inputmode="numeric" min="1" max="100" step="5" value="80" /></label>
+    <label>Laddare
+      <select name="kw">
+        {[[2.3, "Vanligt uttag 2,3 kW"], [3.7, "Laddbox 3,7 kW (1-fas)"], [11, "Laddbox/Typ 2 11 kW"], [22, "Typ 2 22 kW"], [50, "Snabbladdare 50 kW"], [150, "Snabbladdare 150 kW"], [300, "Supersnabb 300 kW+"]].map(([v, t]) => <option value={v} selected={v === kw}>{t}</option>)}
+      </select>
+    </label>
+    <label>Bilens max-effekt DC (kW)<input name="bil" type="number" inputmode="numeric" min="20" max="350" step="5" value="150" /></label>
+    <label>Elpris (kr/kWh)<input name="pris" type="number" inputmode="decimal" min="0" step="0.1" value={pris} /></label>
+    <output name="ut" aria-live="polite"></output>
+  </form>
+  <p class="kalla">Grov uppskattning. Snabbladdning ger i snitt cirka 70 % av toppeffekten mellan 10 och 80 % och går betydligt långsammare över 80 %. Kyla, batteriets temperatur och bilens laddkurva påverkar. Laddförluster (5–10 %) ingår inte.</p>
+</section>
+<script is:inline define:vars={{ id }}>
+(() => {
+  const f = document.getElementById(id);
+  const tal = (n) => parseFloat(String(f[n].value).replace(",", ".")) || 0;
+  const tid = (m) => (m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")} min`);
+  const kr = (v) => v.toLocaleString("sv-SE", { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + " kr";
+  const rakna = () => {
+    const bat = tal("bat"), fran = Math.min(tal("fran"), 99), till = Math.max(Math.min(tal("till"), 100), fran), kw = tal("kw"), bil = tal("bil") || 150, pris = tal("pris");
+    const ac = kw <= 22, effekt = ac ? Math.min(kw, 11) : Math.min(kw, bil); // de flesta bilar tar max 11 kW AC
+    const snitt = ac ? effekt * 0.9 : effekt * 0.7;
+    const u80 = Math.max(0, Math.min(till, 80) - fran) / 100 * bat, o80 = Math.max(0, till - Math.max(fran, 80)) / 100 * bat;
+    const min = (u80 / snitt + o80 / (ac ? snitt : Math.max(snitt * 0.35, 7))) * 60;
+    const kwh = (till - fran) / 100 * bat;
+    const mil = kwh / 1.8;
+    f.ut.value = `${kwh.toLocaleString("sv-SE", { maximumFractionDigits: 1 })} kWh på ${tid(min)} · kostar ${kr(kwh * pris)} · räcker cirka ${Math.round(mil)} mil (1,8 kWh/mil) · ${kr(pris * 1.8)} per mil`;
+  };
+  f.addEventListener("input", rakna); rakna();
+})();
+</script>

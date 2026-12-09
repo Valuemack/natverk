@@ -1,0 +1,105 @@
+---
+// Startsidan: verktyget först, sedan läget i hela landet i morse, kartan, topplistan och länen.
+import Sida from "../komponenter/Sida.astro";
+import Verktyg from "../komponenter/Verktyg.astro";
+import Karta from "../komponenter/Karta.astro";
+import Djup from "../komponenter/Djup.astro";
+import { SAJTNAMN, absolut } from "../konfig.js";
+import {
+  UPPDATERAD, AKTUELLA, MED_SNO, LAN, PLATSER, MED_STAT, platsHref, normalNu, avvikelse, median, datumText, datumKort, cm, tal, st, lista,
+  halvText, HALV_NU, JULTID, JULAR, P0, P1, KALLA_SMHI, sasongsdagText,
+} from "../site.js";
+
+const datum = datumText(UPPDATERAD);
+const topp = MED_SNO[0];
+const andel = Math.round((MED_SNO.length / AKTUELLA.length) * 100);
+const sydligast = [...MED_SNO].sort((a, b) => a.lat - b.lat)[0];
+const nordligastBar = AKTUELLA.filter((s) => s.senaste.cm < 1).sort((a, b) => b.lat - a.lat)[0];
+const medAvv = AKTUELLA.filter((s) => avvikelse(s) != null);
+const over = medAvv.filter((s) => avvikelse(s) >= 1).length, under = medAvv.filter((s) => avvikelse(s) <= -1).length;
+const normaltMedSno = AKTUELLA.filter((s) => (normalNu(s)?.andelSno ?? 0) >= 50).length;
+const vecka = AKTUELLA.map((s) => { const f = s.serie.find(([d]) => d === new Date(Date.parse(s.senaste.datum) - 7 * 864e5).toISOString().slice(0, 10)); return f ? { s, d: s.senaste.cm - f[1] } : null; }).filter(Boolean);
+const okat = [...vecka].sort((a, b) => b.d - a.d)[0], minskat = [...vecka].sort((a, b) => a.d - b.d)[0];
+const perLan = LAN.map((l) => {
+  const a = l.stationer.filter((s) => s.aktuell);
+  const m = a.filter((s) => s.senaste.cm >= 1).sort((x, y) => y.senaste.cm - x.senaste.cm);
+  const av = a.map(avvikelse).filter((x) => x != null);
+  return { l, antal: a.length, sno: m.length, max: m[0] ?? null, avv: av.length ? Math.round(median(av)) : null };
+}).filter((x) => x.antal);
+// Samma urval som sidan Vit jul: stationer med minst femton julaftnar i serien.
+const forraJul = MED_STAT.filter((s) => s.stat.vitJul?.ar >= 15).map((s) => s.stat.sasonger?.find((v) => v.s === JULAR - 1)).filter((v) => v?.julCm != null);
+const platserLan = LAN.map((l) => ({ l, p: PLATSER.filter((p) => p.lan === l.namn) })).filter((x) => x.p.length);
+const websiteLd = { "@context": "https://schema.org", "@type": "WebSite", name: SAJTNAMN, url: absolut("/"), inLanguage: "sv-SE" };
+const datasetLd = {
+  "@context": "https://schema.org", "@type": "Dataset", name: `Snödjup i Sverige ${UPPDATERAD}`,
+  description: `Snödjup kl 06 vid ${AKTUELLA.length} av SMHI:s mätstationer, med normalt snödjup för årstiden (${P0}–${P1}).`,
+  url: absolut("/"), license: "https://creativecommons.org/licenses/by/4.0/", isAccessibleForFree: true, isBasedOn: "https://opendata.smhi.se/metobs",
+  temporalCoverage: UPPDATERAD, spatialCoverage: "Sverige",
+};
+---
+<Sida titel={`Snödjup idag ${datumKort(UPPDATERAD)} – snö vid ${MED_SNO.length} av ${AKTUELLA.length} stationer`}
+  beskrivning={`Snödjupet i Sverige ${datumText(UPPDATERAD, true)}: snö vid ${MED_SNO.length} av ${AKTUELLA.length} SMHI-stationer, mest vid ${topp.namn} (${cm(topp.senaste.cm)}). Se snön nära dig, normalt läge och vit jul.`.slice(0, 158)}
+  jsonld={[websiteLd, datasetLd]}>
+  <h1>Snödjup idag</h1>
+  <p class="sd-ingress">Mätningen klockan 06 den <strong>{datum}</strong> visade snö vid <strong>{tal(MED_SNO.length)}</strong> av de <strong>{tal(AKTUELLA.length)}</strong> SMHI-stationer som rapporterade ({andel} procent). Mest snö hade <strong>{topp.namn}</strong> i {topp.kommun} med <strong>{cm(topp.senaste.cm)}</strong>, och längst söderut låg snön vid {sydligast.namn} i {sydligast.lan} ({cm(sydligast.senaste.cm)}).</p>
+
+  <Verktyg />
+
+  <ul class="sd-rutor">
+    <li><div class="sd-v">{andel} %</div><div>av stationerna har snö</div></li>
+    <li><div class="sd-v">{cm(topp.senaste.cm)}</div><div>mest: {topp.namn}</div></li>
+    <li><div class="sd-v">{tal(over)}</div><div>över normalt för årstiden</div></li>
+    <li><div class="sd-v">{tal(under)}</div><div>under normalt för årstiden</div></li>
+    <li><div class="sd-v">{tal(normaltMedSno)}</div><div>brukar ha snö nu</div></li>
+  </ul>
+
+  <h2>Läget i morse</h2>
+  <ul class="sd-lyft">
+    <li>Under perioden {halvText(HALV_NU)} brukar {tal(normaltMedSno)} av stationerna ha snö mer än varannan dag. I morse hade {tal(MED_SNO.length)} snö, och {tal(over)} låg över sitt normala snödjup för årstiden medan {tal(under)} låg under.</li>
+    {nordligastBar && <li>Nordligast med barmark var {nordligastBar.namn} i {nordligastBar.kommun} ({nordligastBar.lan}).</li>}
+    {okat && okat.d > 0 && <li>Störst ökning den senaste veckan: {okat.s.namn}, plus {cm(okat.d)} till {cm(okat.s.senaste.cm)}.</li>}
+    {minskat && minskat.d < 0 && <li>Störst minskning den senaste veckan: {minskat.s.namn}, minus {cm(-minskat.d)} till {cm(minskat.s.senaste.cm)}.</li>}
+    {JULTID && forraJul.length > 20 && <li>På julafton {JULAR - 1} låg det snö vid {tal(forraJul.filter((v) => v.julCm >= 1).length)} av {tal(forraJul.length)} stationer med minst femton mätta julaftnar. <a href="/vit-jul/">Chansen för vit jul {JULAR}</a>.</li>}
+  </ul>
+
+  <h2>Snökarta</h2>
+  <Karta />
+  <p class="sd-kalla">Källa: {KALLA_SMHI}, senaste mätning per station (senast {datum}).</p>
+
+  <h2>Mest snö just nu</h2>
+  <div class="sd-tabell"><table>
+    <thead><tr><th class="n">#</th><th>Station</th><th>Kommun</th><th class="n">Höjd</th><th class="n">Snödjup</th><th class="n">Normalt nu</th></tr></thead>
+    <tbody>{MED_SNO.slice(0, 20).map((s, i) => { const h = platsHref(s); const n = normalNu(s); return (
+      <tr><td class="n">{i + 1}</td><td>{h ? <a href={h}>{s.namn}</a> : s.namn}</td><td>{s.kommun}</td><td class="n">{s.hojd} m</td><td class="n"><Djup v={s.senaste.cm} /></td><td class="n">{n ? cm(n.medianCm) : "–"}</td></tr>
+    ); })}</tbody>
+  </table></div>
+  <p><a href="/matstationer/">Alla {tal(AKTUELLA.length)} mätstationer</a></p>
+
+  <h2 id="lan">Snödjup per län</h2>
+  <div class="sd-tabell"><table>
+    <thead><tr><th>Län</th><th class="n">Med snö</th><th>Mest snö</th><th class="n">Mot normalt</th></tr></thead>
+    <tbody>{perLan.map(({ l, antal, sno, max, avv }) => (
+      <tr><td><a href={`/lan/${l.slug}/`}>{l.namn}</a></td><td class="n">{sno} av {antal}</td><td>{max ? <>{max.namn} <Djup v={max.senaste.cm} /></> : "ingen snö"}</td><td class="n">{avv == null ? "–" : `${avv > 0 ? "+" : avv < 0 ? "−" : "±"}${Math.abs(avv)} cm`}</td></tr>
+    ))}</tbody>
+  </table></div>
+  <p class="sd-kalla">Källa: {KALLA_SMHI}; mot normalt = median över länets stationer av skillnaden mot mediandjupet {halvText(HALV_NU)} {P0}–{P1}.</p>
+
+  <h2>Orter med egen sida</h2>
+  <p>Varje ort har en egen mätstation inom 20 km och en sida med dagens snö, vintern hittills, alla fullständigt mätta vintrar sedan {P0}, vit jul och rekord.</p>
+  {platserLan.map(({ l, p }) => (
+    <>
+      <h3><a href={`/lan/${l.slug}/`}>{l.namn}</a></h3>
+      <ul class="sd-kolumner">{p.map((x) => <li><a href={`/${x.slug}/`}>{x.namn}</a> <Djup v={x.s.senaste?.cm} /></li>)}</ul>
+    </>
+  ))}
+
+  <h2>Mer om snön</h2>
+  <ul class="sd-kolumner">
+    <li><a href="/vit-jul/">Blir det vit jul {JULAR}?</a></li>
+    <li><a href="/forsta-snon/">När kommer första snön?</a></li>
+    <li><a href="/snodjupsrekord/">Snödjupsrekord</a></li>
+    <li><a href="/skidorter/">Snödjup vid skidorterna</a></li>
+    <li><a href="/skidspar/">Skidspår i Sverige</a></li>
+    <li><a href="/om/">Så mäts snödjupet</a></li>
+  </ul>
+</Sida>

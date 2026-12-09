@@ -1,0 +1,25 @@
+---
+// Jämförelse kommun – län – riket: laddstationer (OSM), folkmängd (SCB) och elbilar (Trafikanalys).
+// kolumner = [{ namn, enheter, bilar, folk, egen? }]
+import { ELBILAR, KALLA, KALLA_BILAR, FOLKMANGD_AR, arHpc, tal, pct1 } from "../site.js";
+const { kolumner, rubrik = "Jämförelse" } = Astro.props;
+const ar = ELBILAR.ar ?? "";
+const rader = [
+  ["Laddstationer", (c) => tal(c.enheter.length)],
+  ["varav snabbladdare", (c) => tal(c.enheter.filter((e) => e.extra.dc).length)],
+  ["Andel snabbladdare", (c) => `${pct1(c.enheter.filter((e) => e.extra.dc).length, c.enheter.length)} %`],
+  ["150 kW eller mer", (c) => tal(c.enheter.filter(arHpc).length)],
+  [`Laddstationer per 10 000 invånare (${FOLKMANGD_AR})`, (c) => (c.folk ? tal((c.enheter.length * 1e4) / c.folk, 1) : "–")],
+  [`Elbilar i trafik ${ar}`, (c) => (c.bilar?.el != null ? tal(c.bilar.el) : "–")],
+  [`Förändring under ${ar}`, (c) => (c.bilar?.elForra ? `+${pct1(c.bilar.el - c.bilar.elForra, c.bilar.elForra)} %` : "–")],
+  ["Andel elbilar av personbilarna", (c) => (c.bilar?.alla ? `${pct1(c.bilar.el, c.bilar.alla)} %` : "–")],
+  [`Laddhybrider i trafik ${ar}`, (c) => (c.bilar?.laddhybrid != null ? tal(c.bilar.laddhybrid) : "–")],
+  [`Elbil av nya bilar ${ar}`, (c) => (c.bilar?.allaNyreg ? `${pct1(c.bilar.elNyreg, c.bilar.allaNyreg)} %` : "–")],
+  ["Elbilar per laddstation", (c) => (c.bilar?.el && c.enheter.length ? tal(c.bilar.el / c.enheter.length) : "–")],
+];
+---
+<div class="tabell"><table class="ls-tabell">
+  <thead><tr><th></th>{kolumner.map((c) => <th class="num">{c.namn}</th>)}</tr></thead>
+  <tbody>{rader.map(([namn, f]) => <tr><td>{namn}</td>{kolumner.map((c) => <td class="num">{f(c)}</td>)}</tr>)}</tbody>
+</table></div>
+<p class="kalla">{KALLA} {KALLA_BILAR} Källa: SCB, folkmängd {FOLKMANGD_AR}.</p>

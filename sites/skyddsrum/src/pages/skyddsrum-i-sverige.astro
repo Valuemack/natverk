@@ -1,0 +1,80 @@
+---
+// Hur många skyddsrum finns det i Sverige? Hela registret i siffror: storlek, byggregler, luftrening,
+// tillfälliga begränsningar och de 25 största skyddsrummen.
+import Sida from "../components/Sida.astro";
+import Lista from "../components/Lista.astro";
+import Nyckeltal from "../components/Nyckeltal.astro";
+import { STORSTA } from "../lib/utmarkande.js";
+import {
+  ALLA, TOTALT, LAN, KOMMUNER, UTAN, FOLK_SVERIGE, TACKNING_SVERIGE, REGISTERDATUM, FOLKMANGD_AR, REGEL_AR, SK16, MCF_BRA_ATT_VETA,
+  tal, pct, datumText, regelText, kommunHref,
+} from "../site.js";
+
+const reg = datumText(REGISTERDATUM);
+const klasser = [[1, 49], [50, 99], [100, 199], [200, 499], [500, 999], [1000, 1e9]].map(([a, b]) => {
+  const x = ALLA.filter((s) => s.platser >= a && s.platser <= b);
+  return { namn: b > 1e8 ? `${tal(a)} eller fler` : `${tal(a)}–${tal(b)}`, n: x.length, p: x.reduce((s, y) => s + y.platser, 0) };
+});
+const regler = Object.keys(REGEL_AR).map((r) => {
+  const x = ALLA.filter((s) => s.regel === r);
+  return { r, n: x.length, p: x.reduce((s, y) => s + y.platser, 0) };
+}).filter((x) => x.n);
+const ovrigaRegler = ALLA.filter((s) => s.regel && !REGEL_AR[s.regel]);
+const luft = Object.entries(ALLA.reduce((m, s) => { const k = s.luft ?? "Uppgift saknas"; m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
+const begr = ALLA.filter((s) => s.begransad);
+const begrKommun = Object.entries(begr.reduce((m, s) => { m[s.kommun] = (m[s.kommun] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]).slice(0, 5);
+const fore1974 = ALLA.filter((s) => ["A6", "S3", "S7", "ASKR", "NSKR"].includes(s.regel));
+const tre = [...KOMMUNER].sort((a, b) => b.platser - a.platser).slice(0, 3);
+const andelTre = tre.reduce((a, k) => a + k.platser, 0) / TOTALT.platser;
+---
+<Sida titel={`Hur många skyddsrum finns det i Sverige? ${tal(TOTALT.antal)} st (${REGISTERDATUM.slice(0, 4)})`}
+  beskrivning={`Sverige har ${tal(TOTALT.antal)} skyddsrum med ${tal(TOTALT.platser)} platser enligt registret ${reg} – plats för ${pct(TACKNING_SVERIGE)} av befolkningen. Storlek, byggår och de största skyddsrummen.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Skyddsrum i Sverige", href: "/skyddsrum-i-sverige/" }]}>
+  <h1>Hur många skyddsrum finns det i Sverige?</h1>
+  <p class="svar"><strong>Det öppna skyddsrumsregistret innehåller {tal(TOTALT.antal)} skyddsrum med plats för {tal(TOTALT.platser)} personer ({reg}).</strong> Det räcker till {pct(TACKNING_SVERIGE)} av Sveriges {tal(FOLK_SVERIGE)} invånare. Myndigheten för civilt försvar avrundar själv till drygt 64 000 skyddsrum och ungefär sju miljoner platser.</p>
+  <Nyckeltal tal={[
+    [tal(TOTALT.antal), "skyddsrum"], [tal(TOTALT.platser), "platser"], [tal(TOTALT.median), "platser i medianskyddsrummet"], [tal(begr.length), "med tillfällig begränsning"],
+  ]} />
+
+  <h2>Hur stora är skyddsrummen?</h2>
+  <p>Hälften av skyddsrummen har {tal(TOTALT.median)} platser eller färre. Antalet domineras av små och mellanstora skyddsrum, och det är också där de flesta platserna finns. De {tal(klasser.at(-1).n)} skyddsrummen med minst 1 000 platser rymmer tillsammans {tal(klasser.at(-1).p)} platser, {pct(klasser.at(-1).p / TOTALT.platser, 1)} av alla.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Platser per skyddsrum</th><th class="num">Skyddsrum</th><th class="num">Andel</th><th class="num">Platser totalt</th><th class="num">Andel av platserna</th></tr></thead>
+    <tbody>{klasser.map((k) => <tr><td>{k.namn}</td><td class="num">{tal(k.n)}</td><td class="num">{pct(k.n / TOTALT.antal)}</td><td class="num">{tal(k.p)}</td><td class="num">{pct(k.p / TOTALT.platser)}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2>När byggdes de?</h2>
+  <p>Registret anger vilken teknisk regel varje skyddsrum byggdes efter, och reglerna avlöste varandra under olika år. Därför går det att se ungefär när beståndet kom till. {pct(fore1974.length / TOTALT.antal)} av skyddsrummen byggdes efter regler som gällde före 1974. Inga nya skyddsrumsplatser har byggts sedan 2002 (<a href={MCF_BRA_ATT_VETA} rel="noopener">MCF</a>).</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Regel (gällde)</th><th class="num">Skyddsrum</th><th class="num">Andel</th><th class="num">Platser</th></tr></thead>
+    <tbody>
+      {regler.map((x) => <tr><td>{regelText(x.r)}</td><td class="num">{tal(x.n)}</td><td class="num">{pct(x.n / TOTALT.antal, 1)}</td><td class="num">{tal(x.p)}</td></tr>)}
+      <tr><td>Ombyggnad i befintlig byggnad (TB78/SR)</td><td class="num">{tal(ovrigaRegler.length)}</td><td class="num">{pct(ovrigaRegler.length / TOTALT.antal, 1)}</td><td class="num">{tal(ovrigaRegler.reduce((a, s) => a + s.platser, 0))}</td></tr>
+      {ALLA.some((s) => !s.regel) && <tr><td>Uppgift saknas</td><td class="num">{tal(ALLA.filter((s) => !s.regel).length)}</td><td class="num">{pct(ALLA.filter((s) => !s.regel).length / TOTALT.antal, 1)}</td><td class="num">{tal(ALLA.filter((s) => !s.regel).reduce((a, s) => a + s.platser, 0))}</td></tr>}
+    </tbody>
+  </table></div>
+  <p class="kalla">Källa: teknisk regel ur MCF:s skyddsrumskarta {reg}; årtal ur MCF:s handbok <a href={SK16} rel="noopener">Skyddsrumskontroll SK 16</a>.</p>
+
+  <h2>Luftrening</h2>
+  <p>Ett skyddsrum har ventilation med filter. Enligt handboken SK 16 är så kallade FAG-filter (förfilter, aerosolfilter och gasfilter i en enhet) den enda godkända typen för vanliga skyddsrum; äldre gas- och dimfilter godtas inte längre, och även sandfilter ska bytas enligt handboken.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Luftrenare</th><th class="num">Skyddsrum</th><th class="num">Andel</th></tr></thead>
+    <tbody>{luft.map(([n, c]) => <tr><td>{n}</td><td class="num">{tal(c)}</td><td class="num">{pct(c / TOTALT.antal, 1)}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2>Tillfällig begränsning</h2>
+  <p>{tal(begr.length)} skyddsrum ({pct(begr.length / TOTALT.antal, 1)}) har statusen tillfällig begränsning i registret. Enligt lagen om skyddsrum får ett skyddsrums funktion begränsas om det finns särskilda skäl; registret anger inte skälet. Flest finns i {begrKommun.map(([k, n], i) => `${i ? ", " : ""}${k} (${tal(n)})`).join("")}.</p>
+
+  <h2>De största skyddsrummen i Sverige</h2>
+  <p>Alla skyddsrum med minst {tal(STORSTA[24].platser)} platser, {tal(STORSTA.filter((s) => s.platser >= STORSTA[24].platser).length)} stycken.</p>
+  <Lista skyddsrum={STORSTA.filter((s) => s.platser >= STORSTA[24].platser)} visaKommun />
+  <p class="kalla">Källa: Myndigheten för civilt försvar, skyddsrumsregistret {reg}.</p>
+
+  <h2>Per län</h2>
+  <p>De tre kommunerna med flest platser – {tre.map((k) => k.namn).join(", ").replace(/, ([^,]*)$/, " och $1")} – har tillsammans {pct(andelTre)} av alla skyddsrumsplatser i landet. {tal(UTAN.length)} kommuner har <a href="/kommuner-utan-skyddsrum/">inga skyddsrum alls</a>.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Skyddsrum</th><th class="num">Platser</th><th class="num">Invånare</th><th class="num">Får plats</th></tr></thead>
+    <tbody>{[...LAN].sort((a, b) => b.tackning - a.tackning).map((l) => <tr><td><a href={`/lan/${l.slug}/`}>{l.namn}</a></td><td class="num">{tal(l.antal)}</td><td class="num">{tal(l.platser)}</td><td class="num">{tal(l.folk)}</td><td class="num">{pct(l.tackning)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Myndigheten för civilt försvar, skyddsrumsregistret {reg}; SCB folkmängd {FOLKMANGD_AR}. <a href="/kommuner/">Alla kommuner</a> · Största kommunen: <a href={kommunHref(tre[0])}>{tre[0].namn}</a>.</p>
+</Sida>

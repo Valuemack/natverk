@@ -1,0 +1,65 @@
+---
+// Operatörssida: egen inledning och priser från operatörens prissida, effekt, spridning per län och alla stationer per län.
+import Layout from "@natverk/core/Layout.astro";
+import { valjTitel } from "@natverk/core/seo.js";
+import Stil from "../../../components/Stil.astro";
+import StationKort from "../../../components/StationKort.astro";
+import Siffror from "../../../components/Siffror.astro";
+import Effekt from "../../../components/Effekt.astro";
+import { OPFAKTA, PRIS_LAST } from "../../../operatorfakta.js";
+import { SITE, UPPDATERAD, KALLA, KAT, OP_MED_SIDA, sorteraStationer, tal } from "../../../site.js";
+
+export const getStaticPaths = () => OP_MED_SIDA.map((o) => ({ params: { op: o.slug }, props: { o } }));
+const { o } = Astro.props;
+const f = OPFAKTA[o.namn] ?? { intro: () => [], pris: null };
+const intro = f.intro(o);
+const perLan = KAT.lan.map((l) => ({ l, st: sorteraStationer(o.stationer.filter((e) => e.lan === l.namn)) })).filter((x) => x.st.length).sort((a, b) => b.st.length - a.st.length);
+const visa = o.namn === "Tesla" ? "Tesla Supercharger" : o.namn;
+const titel = valjTitel(
+  `${visa} laddstationer – ${o.antal} st i Sverige${f.pris?.rader.length ? ", pris per kWh" : ""}`,
+  `${visa} – ${o.antal} laddstationer i Sverige`,
+);
+const beskrivning = `${o.antal} laddstationer från ${o.namn} i ${perLan.length} län, varav ${o.dc.length} snabbladdare${o.maxKw ? ` upp till ${o.maxKw} kW` : ""}.${f.pris?.rader.length ? " Priser per kWh enligt operatören." : ""} Alla platser med vägbeskrivning.`;
+---
+<Layout site={SITE} titel={titel} beskrivning={beskrivning} smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Operatörer", href: "/operatorer/" }, { namn: o.namn, href: o.href }]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
+  <Stil />
+  <h1>{visa}: laddstationer i Sverige</h1>
+  {intro[0] && <p class="svar">{intro[0]}</p>}
+  <Siffror rutor={[
+    { etikett: "laddstationer", tal: tal(o.antal), not: `${o.kommuner} kommuner` },
+    { etikett: "snabbladdare", tal: tal(o.dc.length), fyll: o.dc.length / o.antal },
+    { etikett: "150 kW eller mer", tal: tal(o.hpc.length), fyll: o.hpc.length / o.antal },
+    o.uttag > 0 && { etikett: "angivna uttag", tal: tal(o.uttag) },
+  ]} />
+  {intro.slice(1).map((m) => <p>{m}</p>)}
+
+  {f.pris && <>
+    <h2 id="pris">Pris hos {o.namn}</h2>
+    {f.pris.rader.length > 0 && <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th>Laddning</th><th class="num">kr/kWh</th></tr></thead>
+      <tbody>{f.pris.rader.map(([a, b]) => <tr><td>{a}</td><td class="num">{b}</td></tr>)}</tbody>
+    </table></div>}
+    <p>{f.pris.not}</p>
+    {f.pris.url && <p class="kalla">Källa: <a href={f.pris.url} rel="nofollow noopener">{o.namn}s prissida</a>, läst {PRIS_LAST}, priser inklusive moms.</p>}
+    <p class="ls-ruta"><a href="/laddkostnad/">Jämför priserna mellan operatörerna</a></p>
+  </>}
+
+  <h2 id="lan">{o.namn} per län</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Län</th><th class="num">Stationer</th><th class="num">Snabb</th><th class="num">150 kW+</th><th class="num">Andel av länets</th></tr></thead>
+    <tbody>{perLan.map(({ l, st }) => <tr><td><a href={`#${l.slug}`}>{l.namn}</a></td><td class="num">{st.length}</td><td class="num">{st.filter((e) => e.extra.dc).length}</td><td class="num">{st.filter((e) => e.extra.maxKw >= 150).length}</td><td class="num">{Math.round((100 * st.length) / l.enheter.length)} %</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="effekt">Effekt och kontakter</h2>
+  <Effekt enheter={o.stationer} namn={o.namn} />
+
+  <h2 id="stationer">Alla {o.namn}s laddstationer</h2>
+  {perLan.map(({ l, st }) => <section class="ls-avsnitt" id={l.slug}>
+    <h3>{l.namn} <small>{st.length} st</small></h3>
+    <StationKort rader={st.map((e) => ({ e }))} ankare={false} />
+  </section>)}
+  <p class="kalla">{KALLA}</p>
+  <h2 id="andra">Andra operatörer</h2>
+  <p class="lank-rad">{OP_MED_SIDA.filter((x) => x !== o).map((x) => <a href={x.href}>{x.namn}</a>)}</p>
+</Layout>

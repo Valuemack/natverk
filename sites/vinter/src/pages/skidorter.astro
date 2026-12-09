@@ -1,0 +1,46 @@
+---
+// Snödjup vid skidorterna: varje skidanläggning med lift i OpenStreetMap och snödjupet vid närmaste SMHI-station.
+import Sida from "../komponenter/Sida.astro";
+import Djup from "../komponenter/Djup.astro";
+import { UPPDATERAD, SKIDORTER, LAN, platsHref, normalNu, lanHref, datumText, datumKort, cm, tal, KALLA_SMHI, KALLA_OSM, OSM_DATUM } from "../site.js";
+
+const med = SKIDORTER.filter((a) => a.s);
+const storst = med.slice(0, 12);
+const mestSno = [...med].filter((a) => a.kmStation <= 25).sort((a, b) => b.s.senaste.cm - a.s.senaste.cm)[0];
+const grupper = LAN.map((l) => ({ l, a: med.filter((a) => a.lan === l.namn) })).filter((g) => g.a.length);
+const liftar = SKIDORTER.reduce((t, a) => t + a.liftar, 0);
+---
+<Sida titel={`Snödjup vid skidorterna idag – ${SKIDORTER.length} svenska skidanläggningar`}
+  beskrivning={`Snödjupet ${datumText(UPPDATERAD, true)} vid närmaste SMHI-station för ${SKIDORTER.length} skidanläggningar med lift: Sälen, Åre, Vemdalen, Idre och fler, med avstånd och höjd.`}
+  smulor={[{ namn: "Skidorter", href: "/skidorter/" }]}>
+  <h1>Snödjup vid skidorterna</h1>
+  <p class="sd-ingress">Skidanläggningarna mäter själva snön i backarna och publicerar den i sina egna snörapporter. Här ser du i stället den oberoende mätningen från närmaste SMHI-station, med avstånd och höjd så att du kan bedöma hur väl den speglar backen. En station i dalen visar ofta mindre snö än toppen av en nedfart.</p>
+  <ul class="sd-rutor">
+    <li><div class="sd-v">{tal(SKIDORTER.length)}</div><div>anläggningar med lift</div></li>
+    <li><div class="sd-v">{tal(liftar)}</div><div>liftar i OpenStreetMap</div></li>
+    {mestSno && <li><div class="sd-v">{cm(mestSno.s.senaste.cm)}</div><div>mest nära: {mestSno.namn}</div></li>}
+    <li><div class="sd-v">{datumKort(UPPDATERAD)}</div><div>senaste mätdag</div></li>
+  </ul>
+
+  <h2>De största anläggningarna</h2>
+  <div class="sd-tabell"><table>
+    <thead><tr><th>Anläggning</th><th class="n">Liftar</th><th>Närmaste station</th><th class="n">Avstånd</th><th class="n">Stationshöjd</th><th class="n">Snödjup</th><th class="n">Normalt nu</th></tr></thead>
+    <tbody>{storst.map((a) => { const h = platsHref(a.s); const n = normalNu(a.s); return (
+      <tr><td>{a.namn}</td><td class="n">{a.liftar}</td><td>{h ? <a href={h}>{a.s.namn}</a> : a.s.namn}</td><td class="n">{a.kmStation} km</td><td class="n">{a.s.hojd} m</td><td class="n"><Djup v={a.s.senaste.cm} /></td><td class="n">{n ? cm(n.medianCm) : "–"}</td></tr>
+    ); })}</tbody>
+  </table></div>
+
+  {grupper.map(({ l, a }) => (
+    <>
+      <h2 id={l.slug}>{l.namn}</h2>
+      <div class="sd-tabell"><table>
+        <thead><tr><th>Anläggning</th><th>Kommun</th><th class="n">Liftar</th><th>Närmaste station</th><th class="n">Avstånd</th><th class="n">Snödjup</th></tr></thead>
+        <tbody>{a.map((x) => { const h = platsHref(x.s); return (
+          <tr><td>{x.webb ? <a href={x.webb} rel="nofollow noopener">{x.namn}</a> : x.namn}</td><td>{x.kommun}</td><td class="n">{x.liftar}</td><td>{h ? <a href={h}>{x.s.namn}</a> : x.s.namn}</td><td class="n">{x.kmStation} km</td><td class="n"><Djup v={x.s.senaste.cm} /></td></tr>
+        ); })}</tbody>
+      </table></div>
+      <p><a href={`${lanHref(l.namn)}#skidspar`}>Skidspår i {l.namn}</a></p>
+    </>
+  ))}
+  <p class="sd-kalla">Källa: anläggningar och liftar {KALLA_OSM}{OSM_DATUM ? `, utdrag ${datumText(OSM_DATUM)}` : ""}; snödjup {KALLA_SMHI}.</p>
+</Sida>

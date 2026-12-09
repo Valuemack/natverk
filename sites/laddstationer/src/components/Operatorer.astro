@@ -1,0 +1,16 @@
+---
+// Operatörer i ett område: antal stationer, snabbladdare och högsta effekt.
+import { rakna, opHref, tal } from "../site.js";
+const { enheter, max = 25 } = Astro.props;
+const ops = rakna(enheter.filter((e) => e.kedja), (e) => e.kedja);
+const utan = enheter.filter((e) => !e.kedja).length;
+const rad = (namn) => { const st = enheter.filter((e) => e.kedja === namn); return { dc: st.filter((e) => e.extra.dc).length, kw: Math.max(0, ...st.map((e) => e.extra.maxKw ?? 0)) }; };
+---
+<div class="tabell"><table class="ls-tabell">
+  <thead><tr><th>Operatör</th><th class="num">Stationer</th><th class="num">Snabbladdare</th><th class="num">Högsta kW</th></tr></thead>
+  <tbody>
+    {ops.slice(0, max).map(([namn, n]) => { const r = rad(namn); return <tr><td>{opHref(namn) ? <a href={opHref(namn)}>{namn}</a> : namn}</td><td class="num">{tal(n)}</td><td class="num">{r.dc}</td><td class="num">{r.kw || "–"}</td></tr>; })}
+    {ops.length > max && <tr><td>Övriga {ops.length - max} operatörer</td><td class="num">{tal(ops.slice(max).reduce((s, [, n]) => s + n, 0))}</td><td class="num"></td><td class="num"></td></tr>}
+    {utan > 0 && <tr><td>Operatör ej angiven</td><td class="num">{tal(utan)}</td><td class="num">{enheter.filter((e) => !e.kedja && e.extra.dc).length}</td><td class="num"></td></tr>}
+  </tbody>
+</table></div>

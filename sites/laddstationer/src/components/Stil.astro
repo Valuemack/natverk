@@ -1,0 +1,83 @@
+---
+// laddstationerna.se: egen formgivning ovanpå core-temat "ladd". Effektskala i tre färger (normal, snabb, 150 kW+),
+// stationskort med effektstapel, siffermätare och jämförelsetabeller. Allt ligger i klasser med prefixet ls-.
+---
+<style is:global>
+  :root { --ls-ac: #5b7b8f; --ls-dc: #0d8a6a; --ls-hpc: #6fbf1f; --ls-mork: #0b4f3c; --ls-ljus: #eaf6ef; }
+  @media (prefers-color-scheme: dark) { :root { --ls-ljus: #17302a; } }
+  .tema-ladd h2 { display: flex; align-items: center; gap: .45rem; }
+  .tema-ladd h2::before { content: ""; flex: 0 0 .55rem; height: 1.1rem; background: linear-gradient(var(--ls-hpc), var(--ls-dc)); border-radius: 2px; }
+
+  /* Siffermätare överst */
+  .ls-siffror { list-style: none; padding: 0; margin: 1rem 0 1.3rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .5rem; }
+  .ls-siffror li { background: var(--ls-mork); color: #fff; border-radius: 10px; padding: .7rem .8rem .6rem; position: relative; overflow: hidden; }
+  .ls-siffror li::after { content: ""; position: absolute; left: 0; bottom: 0; height: 4px; width: var(--fyll, 100%); background: var(--ls-hpc); }
+  .ls-siffror .ls-tal { display: block; font-size: 1.75rem; font-weight: 750; font-variant-numeric: tabular-nums; color: #b9f07a; line-height: 1.1; }
+  .ls-siffror .ls-etikett { display: block; font-size: .82rem; opacity: .9; }
+  .ls-siffror .ls-not { display: block; font-size: .75rem; opacity: .7; }
+
+  /* Stationskort */
+  .ls-lista { list-style: none; padding: 0; margin: .6rem 0 1.2rem; display: grid; gap: .45rem; }
+  .ls-st { display: grid; grid-template-columns: 4.6rem 1fr auto; gap: .2rem .8rem; align-items: center; background: var(--yta); border: 1px solid var(--linje); border-left: 6px solid var(--ls-ac); border-radius: 8px; padding: .55rem .8rem; scroll-margin-top: 1rem; }
+  .ls-st.dc { border-left-color: var(--ls-dc); }
+  .ls-st.hpc { border-left-color: var(--ls-hpc); }
+  .ls-st:target { outline: 3px solid var(--ls-hpc); }
+  .ls-kw { grid-row: span 3; text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; font-size: 1.05rem; line-height: 1.1; }
+  .ls-kw small { display: block; font-weight: 500; font-size: .7rem; color: var(--dampad); text-transform: uppercase; letter-spacing: .04em; }
+  .ls-namn { font-weight: 650; }
+  .ls-info, .ls-flaggor { font-size: .88rem; color: var(--dampad); }
+  .ls-flaggor span { display: inline-block; margin-right: .3rem; padding: 0 .4rem; border-radius: 99px; background: var(--ls-ljus); color: var(--text); font-size: .78rem; }
+  .ls-vag { grid-column: 3; grid-row: 1 / span 3; }
+  .ls-vag a { display: inline-block; white-space: nowrap; padding: .4rem .65rem; border-radius: 6px; background: var(--ls-mork); color: #fff; font-size: .85rem; font-weight: 600; text-decoration: none; }
+  .ls-vag a:hover { background: var(--ls-dc); }
+  .ls-avst { font-variant-numeric: tabular-nums; color: var(--dampad); font-size: .85rem; }
+  @media (max-width: 560px) {
+    .ls-st { grid-template-columns: 3.8rem 1fr; }
+    .ls-vag { grid-column: 2; grid-row: auto; margin-top: .3rem; }
+  }
+
+  /* Ortsrubriker och kommunavsnitt */
+  .ls-ort { scroll-margin-top: 1rem; margin-top: 1.4rem; }
+  .ls-ort small, .ls-avsnitt small { font-weight: 500; color: var(--dampad); }
+  .ls-avsnitt { scroll-margin-top: 1rem; border-top: 2px solid var(--linje); padding-top: .4rem; }
+  .ls-fakta { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin: .3rem 0 .4rem; padding: 0; font-size: .92rem; }
+  .ls-fakta div { display: flex; gap: .35rem; }
+  .ls-fakta dt { color: var(--dampad); }
+  .ls-fakta dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+  /* Tabeller */
+  .ls-tabell td.num, .ls-tabell th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ls-tabell tr.ls-egen td { background: var(--ls-ljus); font-weight: 650; }
+  .ls-stapel { display: inline-block; height: .6rem; border-radius: 2px; background: var(--ls-dc); vertical-align: middle; margin-right: .4rem; min-width: 2px; }
+  .ls-stapel.hpc { background: var(--ls-hpc); }
+  .ls-stapel.ac { background: var(--ls-ac); }
+  .glapp { color: #b3261e; font-weight: 650; }
+
+  /* Hitta närmaste */
+  .ls-hitta { background: linear-gradient(135deg, var(--ls-mork), #11694f); color: #fff; border-radius: 12px; padding: 1.1rem 1.2rem 1.2rem; margin: 1rem 0 1.4rem; }
+  .ls-hitta h2 { margin-top: 0; color: #fff; }
+  .ls-hitta h2::before { background: #b9f07a; }
+  .ls-filter { display: flex; flex-wrap: wrap; gap: .35rem; margin: .3rem 0 .8rem; border: 0; padding: 0; }
+  .ls-filter legend { font-size: .85rem; opacity: .85; margin-bottom: .3rem; }
+  .ls-filter label { display: inline-flex; align-items: center; gap: .3rem; padding: .3rem .7rem; border-radius: 99px; background: rgba(255, 255, 255, .12); font-size: .9rem; cursor: pointer; }
+  .ls-filter label:has(input:checked) { background: #b9f07a; color: #0b2e23; font-weight: 650; }
+  .ls-filter input { accent-color: #6fbf1f; }
+  .ls-hitta .ls-knapp { font: inherit; font-weight: 700; border: 0; border-radius: 8px; padding: .65rem 1.1rem; background: #b9f07a; color: #0b2e23; cursor: pointer; }
+  .ls-hitta .ls-status { font-size: .9rem; opacity: .9; min-height: 1.2em; }
+  .ls-hitta .ls-lista { color: var(--text); }
+  .ls-valj { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .9rem; font-size: .92rem; }
+  .ls-valj input { font: inherit; padding: .45rem .6rem; border-radius: 6px; border: 0; min-width: 12rem; }
+  .ls-valj button { font: inherit; padding: .45rem .8rem; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .5); background: transparent; color: #fff; cursor: pointer; }
+
+  /* Kort och länkrader */
+  .ls-kort { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: .5rem; margin: .6rem 0 1.2rem; }
+  .ls-kort a { display: block; background: var(--yta); border: 1px solid var(--linje); border-radius: 8px; padding: .7rem .9rem; text-decoration: none; color: var(--text); }
+  .ls-kort a:hover { border-color: var(--ls-dc); }
+  .ls-kort strong { display: block; }
+  .ls-kort small { color: var(--dampad); }
+  .ls-kolumner { columns: 14rem; column-gap: 1.5rem; padding-left: 1.1rem; }
+  .ls-kolumner li { break-inside: avoid; margin: .15rem 0; }
+  ul.lank-rad { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+  ul.lank-rad li a { display: inline-block; }
+  .ls-ruta { background: var(--ls-ljus); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
+</style>

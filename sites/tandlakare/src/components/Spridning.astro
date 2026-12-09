@@ -1,0 +1,58 @@
+---
+// Kommunspridning för en åtgärd som TLV redovisar per kommun: fördelning, billigast/dyrast och län.
+import { RANG, RIKS, LAN, kr, kommunHref } from "../priser.js";
+const { nr } = Astro.props;
+const lista = RANG[nr];
+const v = lista.map((k) => k.atgarder[nr].median);
+const min = v[0], max = v.at(-1);
+const steg = [100, 250, 500, 1000].find((s) => (max - min) / s <= 10) ?? 1000;
+const fran = Math.floor(min / steg) * steg;
+const fack = [];
+for (let a = fran; a <= max; a += steg) fack.push({ a, b: a + steg - 1, n: v.filter((x) => x >= a && x < a + steg).length });
+const topp = Math.max(...fack.map((f) => f.n));
+const lan = LAN.map((l) => {
+  const ks = l.kommuner.filter((k) => k.atgarder[nr]?.median).sort((a, b) => a.atgarder[nr].median - b.atgarder[nr].median);
+  return { l, ks, med: l.median[nr] };
+}).filter((x) => x.ks.length).sort((a, b) => a.med - b.med);
+---
+<div class="spridning">
+  <h3>Så fördelar sig {lista.length} kommuner</h3>
+  <div class="staplar" role="img" aria-label={`Antal kommuner per prisintervall, från ${kr(min)} till ${kr(max)}`}>
+    {fack.map((f) => (
+      <div class="stapel">
+        <span class="n">{f.n}</span>
+        <span class="bar" style={`height:${Math.max(2, Math.round((f.n / topp) * 100))}%`} class:list={{ mitt: RIKS[nr] >= f.a && RIKS[nr] <= f.b }}></span>
+        <span class="fran">{(f.a / 1000).toLocaleString("sv-SE")}</span>
+      </div>
+    ))}
+  </div>
+  <p class="kalla">Källa: TLV:s kommunvisa medianpriser. Staplarna visar antal kommuner per intervall om {kr(steg)} (tusental kronor under stapeln); markerad stapel innehåller mittkommunen, {kr(RIKS[nr])}.</p>
+
+  <div class="tva">
+    <div class="tabell"><table><caption>Lägst medianpris</caption>
+      <tbody>{lista.slice(0, 10).map((k, i) => <tr><td>{i + 1}. <a href={kommunHref(k)}>{k.namn}</a></td><td class="num">{kr(k.atgarder[nr].median)}</td></tr>)}</tbody>
+    </table></div>
+    <div class="tabell"><table><caption>Högst medianpris</caption>
+      <tbody>{lista.slice(-10).reverse().map((k, i) => <tr><td>{lista.length - i}. <a href={kommunHref(k)}>{k.namn}</a></td><td class="num">{kr(k.atgarder[nr].median)}</td></tr>)}</tbody>
+    </table></div>
+  </div>
+
+  <h3>Län för län</h3>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Median</th><th>Lägst</th><th>Högst</th></tr></thead>
+    <tbody>{lan.map(({ l, ks, med }) => (
+      <tr><td>{l.href ? <a href={l.href}>{l.namn}</a> : l.namn}</td><td class="num">{kr(med)}</td>
+        <td><a href={kommunHref(ks[0])}>{ks[0].namn}</a> {kr(ks[0].atgarder[nr].median)}</td><td>{ks.length > 1 ? <><a href={kommunHref(ks.at(-1))}>{ks.at(-1).namn}</a> {kr(ks.at(-1).atgarder[nr].median)}</> : "–"}</td></tr>
+    ))}</tbody>
+  </table></div>
+</div>
+<style>
+  .staplar { display: flex; align-items: flex-end; gap: 3px; height: 9rem; margin: .6rem 0 .2rem; padding-top: 1.2rem; }
+  .stapel { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 0; }
+  .bar { width: 100%; background: color-mix(in srgb, var(--farg) 45%, transparent); border-radius: 3px 3px 0 0; }
+  .bar.mitt { background: var(--farg); }
+  .n { font-size: .75rem; color: var(--dampad); }
+  .fran { font-size: .7rem; color: var(--dampad); white-space: nowrap; }
+  .tva { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; margin-top: .8rem; }
+  .tva caption { text-align: left; font-weight: 700; padding: .3rem 0; }
+</style>

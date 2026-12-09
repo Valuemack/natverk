@@ -1,0 +1,79 @@
+---
+// Sida för ett skyddat område (naturreservat/nationalpark) med efterfrågan och minst 5 vindskydd inne i området.
+// Fakta om området: Naturvårdsverket, Naturvårdsregistret (CC0). Platserna: OpenStreetMap.
+import Sida from "./Sida.astro";
+import Kort from "./Kort.astro";
+import Karta from "./Karta.astro";
+import Delar from "./Delar.astro";
+import { framhav } from "../text.js";
+import { iOmrade, statistik, tal, ha, versal, syftesGrupper, kommunAv, kommunUrl, harKommunsida, lanAv, lanUrl, lanRubrik, harLansida, KALLA_NVR, KALLA_OSM, itemListLd, konturKommun, RESERVAT, omradeSidaAv, avstand, mText } from "../site.js";
+const { x } = Astro.props;
+const r = x.r;
+const alla = iOmrade(r);
+const S = statistik(alla);
+const sortera = (a, b) => b.lat - a.lat;
+const vs = iOmrade(r, "vindskydd").sort(sortera), st = iOmrade(r, "stuga").sort(sortera);
+const syften = syftesGrupper(r);
+const typOrd = r.typ === "nationalpark" ? "nationalparken" : "naturreservatet";
+const val = framhav(`omr:${r.slug}`);
+const linjer = r.kommuner.flatMap((n) => (kommunAv(n) ? konturKommun(kommunAv(n)) : []));
+const grannar = RESERVAT.filter((y) => y.id !== r.id && y.lat != null && r.lat != null && iOmrade(y, "vindskydd").length > 0).map((y) => ({ y, m: avstand(r, y) })).filter((z) => z.m < 40000).sort((a, b) => a.m - b.m).slice(0, 8);
+const andelLand = r.landHa && r.areaHa ? Math.round((r.landHa / r.areaHa) * 100) : null;
+const titel = `Vindskydd i ${r.namn} – ${S.n} vindskydd i ${typOrd}`;
+const besk = `${S.n} vindskydd och ${S.stugor} stugor/kåtor i ${r.namn}${r.areaHa ? ` (${ha(r.areaHa)} ha)` : ""}. Karta, eldplatser, parkering, reservatets syfte och vägbeskrivning.`;
+const enKommun = r.kommuner.length === 1 && kommunAv(r.kommuner[0]) && harKommunsida(kommunAv(r.kommuner[0])) ? kommunAv(r.kommuner[0]) : null;
+const lanObj = !enKommun && r.lan?.length === 1 ? lanAv(r.lan[0]) : null;
+const smulor = [{ namn: "Start", href: "/" }, ...(enKommun ? [{ namn: enKommun.namn, href: kommunUrl(enKommun) }] : lanObj && harLansida(lanObj) ? [{ namn: lanRubrik(lanObj), href: lanUrl(lanObj) }] : []), { namn: r.namn, href: x.href }];
+---
+<Sida titel={titel} beskrivning={besk} smulor={smulor} jsonld={[itemListLd(`Vindskydd i ${r.namn}`, vs), { "@context": "https://schema.org", "@type": "Park", name: r.namn, ...(r.lat != null ? { geo: { "@type": "GeoCoordinates", latitude: r.lat, longitude: r.lon } } : {}), ...(r.webb ? { sameAs: [r.webb] } : {}) }]}>
+  <h1>Vindskydd i {r.namn}</h1>
+  <Delar del="snabbfakta" lista={alla} />
+  {val.length > 0 && <p class="ingress">{val.map((v) => v.text).join(" ")}</p>}
+
+  <h2 id="fakta">Fakta om {typOrd}</h2>
+  <div class="faktaruta"><dl>
+    <dt>Skyddsform</dt><dd>{versal(r.typ)}</dd>
+    <dt>Kommun</dt><dd>{r.kommuner.map((n, i) => <>{i > 0 && ", "}{kommunAv(n) && harKommunsida(kommunAv(n)) ? <a href={kommunUrl(kommunAv(n))}>{n}</a> : n}</>)}</dd>
+    <dt>Län</dt><dd>{r.lan.map((n, i) => <>{i > 0 && ", "}{lanAv(n) && harLansida(n) ? <a href={lanUrl(lanAv(n))}>{lanRubrik(lanAv(n))}</a> : n}</>)}</dd>
+    {r.areaHa > 0 && <><dt>Total areal</dt><dd>{ha(r.areaHa)} hektar</dd></>}
+    {r.landHa != null && <><dt>Land</dt><dd>{ha(r.landHa)} hektar{andelLand != null && ` (${andelLand} %)`}</dd></>}
+    {r.vattenHa != null && r.vattenHa > 0 && <><dt>Vatten</dt><dd>{ha(r.vattenHa)} hektar</dd></>}
+    {r.skogHa != null && r.skogHa > 0 && <><dt>Skog</dt><dd>{ha(r.skogHa)} hektar</dd></>}
+    {r.bildat && <><dt>Bildat</dt><dd>{r.bildat}</dd></>}
+    {r.iucnText && <><dt>IUCN-kategori</dt><dd>{r.iucnText}</dd></>}
+    {r.forvaltare && <><dt>Förvaltare</dt><dd>{r.forvaltare}</dd></>}
+    <dt>Föreskrifter och karta</dt><dd>{r.webb ? <a href={r.webb} rel="nofollow noopener" target="_blank">{r.webb.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</a> : <><a href="https://skyddadnatur.naturvardsverket.se/" rel="nofollow noopener" target="_blank">Skyddad natur</a> (Naturvårdsverket), sök på {r.namn}</>}</dd>
+  </dl></div>
+  <p class="kalla">{KALLA_NVR}</p>
+
+  {syften.length > 0 && <>
+    <h2 id="syfte">Varför området är skyddat</h2>
+    <ul>{syften.map((g) => <li><strong>{g.huvud}</strong>{g.detaljer.length > 0 && <>: {g.detaljer.join(", ").toLowerCase()}</>}</li>)}</ul>
+    <p class="kalla">Syftena enligt beslutet, ur Naturvårdsregistret.</p>
+  </>}
+
+  <Karta linjer={linjer} platser={[...vs, ...st]} rubrik={`Karta över vindskydd i ${r.namn}`} />
+
+  <h2 id="vindskydd">Vindskydden i {r.namn}</h2>
+  <div class="kortlista">{vs.map((o, i) => <Kort o={o} nr={i + 1} />)}</div>
+  <p class="kalla">{KALLA_OSM}</p>
+
+  {st.length > 0 && <>
+    <h2 id="stugor">Raststugor och kåtor i {typOrd}</h2>
+    <div class="kortlista">{st.map((o, i) => <Kort o={o} nr={vs.length + i + 1} />)}</div>
+  </>}
+
+  {S.grill > 0 && <>
+    <h2 id="grillplatser">Grillplatser i {r.namn}</h2>
+    <Delar del="grill" lista={alla} />
+  </>}
+
+  <h2 id="leder">Leder genom {typOrd}</h2>
+  <Delar del="leder" lista={alla} namn="i området" />
+
+  {grannar.length > 0 && <>
+    <h2>Fler skyddade områden med vindskydd i närheten</h2>
+    <ul class="rutnat">{grannar.map(({ y, m }) => { const s = omradeSidaAv(y.id); return <li>{s ? <a href={s.href}>{y.namn}<small>{iOmrade(y, "vindskydd").length} vindskydd · {mText(m)}</small></a> : <span class="ruta">{y.namn} <small>{iOmrade(y, "vindskydd").length} vindskydd · {mText(m)}</small></span>}</li>; })}</ul>
+  </>}
+  <p><a href="/elda-vid-vindskydd/">Eldning i naturreservat</a> · <a href="/sova-i-vindskydd/">Sova i vindskydd</a></p>
+</Sida>

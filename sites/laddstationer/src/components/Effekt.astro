@@ -1,0 +1,20 @@
+---
+// Effekt och kontakter för ett område jämfört med riket. enheter = områdets stationer.
+import { EFFEKTKLASSER, KONTAKT, ST, kontaktAntal, tal, procent } from "../site.js";
+const { enheter, namn } = Astro.props;
+const n = enheter.length;
+const klasser = EFFEKTKLASSER.map((k) => ({ ...k, a: enheter.filter(k.test).length, r: ST.filter(k.test).length })).filter((k) => k.a || k.r);
+const kont = Object.entries(KONTAKT).map(([typ, x]) => ({ typ, x, a: kontaktAntal(enheter, typ), r: kontaktAntal(ST, typ) })).filter((k) => k.a);
+const farg = (id) => (id === "300" || id === "150" ? "hpc" : id === "50" || id === "dc" ? "" : "ac");
+---
+<div class="tabell"><table class="ls-tabell">
+  <thead><tr><th>Högsta effekt</th><th class="num">{namn}</th><th class="num">Andel</th><th class="num">Hela Sverige</th></tr></thead>
+  <tbody>{klasser.map((k) => <tr>
+    <td><span class={`ls-stapel ${farg(k.id)}`} style={`width:${Math.max(2, procent(k.a, n))}px`}></span>{k.namn}</td>
+    <td class="num">{tal(k.a)}</td><td class="num">{procent(k.a, n)} %</td><td class="num">{procent(k.r, ST.length)} %</td>
+  </tr>)}</tbody>
+</table></div>
+{kont.length > 0 && <div class="tabell"><table class="ls-tabell">
+  <thead><tr><th>Kontakt</th><th class="num">Stationer</th><th class="num">Andel</th><th class="num">Hela Sverige</th></tr></thead>
+  <tbody>{kont.map((k) => <tr><td><a href="/kontakter/">{k.x.lang}</a></td><td class="num">{tal(k.a)}</td><td class="num">{procent(k.a, n)} %</td><td class="num">{procent(k.r, ST.length)} %</td></tr>)}</tbody>
+</table></div>}

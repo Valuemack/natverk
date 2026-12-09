@@ -96,7 +96,7 @@ const AI_BOTTAR = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "ClaudeBot", "Clau
 export function robotsTxt(site) {
   const rader = ["# Bottar utan nytta för svenska sajter"];
   for (const b of BLOCKERADE) rader.push(`User-agent: ${b}`, "Disallow: /", "");
-  rader.push("# AI-sökmotorer och assistenter är välkomna");
+  rader.push("# Sökmotorer och assistenter är välkomna");
   for (const b of AI_BOTTAR) rader.push(`User-agent: ${b}`, "Allow: /", "");
   rader.push("# SEO-verktyg: tillåtna men långsamt", "User-agent: AhrefsBot", "Crawl-delay: 10", "",
     "User-agent: SemrushBot", "Crawl-delay: 10", "", "User-agent: *", "Allow: /", "",

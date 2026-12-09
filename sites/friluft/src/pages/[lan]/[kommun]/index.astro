@@ -1,0 +1,95 @@
+---
+// Kommunsida: bara kommuner med efterfrågan och minst 15 vindskydd (seo/sokord.md). Varje vindskydd har sitt kort här.
+import Sida from "../../../components/Sida.astro";
+import Kort from "../../../components/Kort.astro";
+import Karta from "../../../components/Karta.astro";
+import Delar from "../../../components/Delar.astro";
+import { framhav } from "../../../text.js";
+import {
+  KOMMUNSIDOR, LANSIDOR, iKommun, hem, kommunUrl, lanAv, lanRubrik, lanUrl, statistik, tal, mText, konturKommun, itemListLd, KALLA_OSM,
+  RESERVAT, iOmrade, omradeSidaAv, OMRADE_AVSNITT, syftesGrupper, ha, avstand, harKommunsida, KOMMUNER, VS, sokordFor,
+} from "../../../site.js";
+
+export function getStaticPaths() {
+  return KOMMUNSIDOR.map((k) => ({ params: { lan: k.lanSlug, kommun: k.slug }, props: { k } }));
+}
+const { k } = Astro.props;
+const url = kommunUrl(k);
+const l = lanAv(k.lan);
+const alla = iKommun(k);
+const S = statistik(alla);
+const sortera = (a, b) => (a.ort?.namn ?? "").localeCompare(b.ort?.namn ?? "", "sv") || a.namn.localeCompare(b.namn, "sv");
+const egnaVS = iKommun(k, "vindskydd").filter((o) => hem(o) === url).sort(sortera);
+const egnaSt = iKommun(k, "stuga").filter((o) => hem(o) === url).sort(sortera);
+const iOmr = new Map();
+for (const o of alla) if (o.typ !== "grillplats" && hem(o) !== url && omradeSidaAv(o.reservat)) { const x = omradeSidaAv(o.reservat); if (!iOmr.has(x.href)) iOmr.set(x.href, { x, lista: [] }); iOmr.get(x.href).lista.push(o); }
+const reservat = RESERVAT.filter((r) => r.kommuner.includes(k.namn) && iOmrade(r).length > 0).sort((a, b) => iOmrade(b, "vindskydd").length - iOmrade(a, "vindskydd").length || iOmrade(b).length - iOmrade(a).length).slice(0, 30);
+const avsnitt = OMRADE_AVSNITT.filter((x) => x.r.kommuner.includes(k.namn));
+const grannar = KOMMUNSIDOR.filter((x) => x !== k && x.lat != null && k.lat != null).map((x) => ({ x, m: avstand(k, x) })).sort((a, b) => a.m - b.m).slice(0, 6);
+const val = framhav(`kommun:${k.slug}`);
+const sok = sokordFor(k.namn);
+const titel = `Vindskydd i ${k.namn} – ${S.n} vindskydd på karta`;
+const besk = `${S.n} vindskydd i ${k.namn}: ${S.eld} med eldplats, ${S.vatten} vid vatten. Karta, parkering, hållplats och vägbeskrivning till varje vindskydd.`;
+const smulor = [{ namn: "Start", href: "/" }, { namn: lanRubrik(l), href: lanUrl(l) }, { namn: k.namn, href: url }];
+---
+<Sida titel={titel} beskrivning={besk} smulor={smulor} jsonld={[itemListLd(`Vindskydd i ${k.namn}`, egnaVS)]}>
+  <h1>Vindskydd i {k.namn}</h1>
+  <Delar del="snabbfakta" lista={alla} />
+  {val.length > 0 && <p class="ingress">{val.map((v) => v.text).join(" ")}</p>}
+
+  <Karta linjer={konturKommun(k)} platser={[...egnaVS, ...egnaSt]} rubrik={`Karta över vindskydd i ${k.namn}`} />
+
+  <h2 id="vindskydd">Alla vindskydd i {k.namn}</h2>
+  <div class="kortlista">{egnaVS.map((o, i) => <Kort o={o} nr={i + 1} />)}</div>
+  <p class="kalla">{KALLA_OSM}</p>
+
+  {[...iOmr.values()].map(({ x, lista }) => (
+    <>
+      <h2>I {x.r.namn}</h2>
+      <p class="notis">Se <a href={x.href}>{x.r.namn}</a>.</p>
+      <div class="tabell"><table>
+        <thead><tr><th>Plats</th><th>Typ</th><th>Vatten</th></tr></thead>
+        <tbody>{lista.map((o) => <tr><td><a href={`${x.href}#${o.kommunSlug}-${o.slug}${o.typ === "stuga" ? "-stuga" : ""}`}>{o.namn}</a></td><td>{o.typ === "stuga" ? "stuga/kåta" : "vindskydd"}</td><td>{o.vatten?.namn ?? (o.hav != null ? "havet" : "–")}</td></tr>)}</tbody>
+      </table></div>
+    </>
+  ))}
+
+  {egnaSt.length > 0 && <>
+    <h2 id="stugor">Raststugor och kåtor i {k.namn}</h2>
+    <div class="kortlista">{egnaSt.map((o, i) => <Kort o={o} nr={egnaVS.length + i + 1} />)}</div>
+  </>}
+
+  {reservat.length > 0 && <>
+    <h2 id="naturreservat">Naturreservat med vindskydd och grillplatser</h2>
+    <Delar del="reservat" reservat={reservat} />
+  </>}
+
+  {avsnitt.map(({ r }) => (
+    <>
+      <h3 id={r.slug}>{r.namn}</h3>
+      <div class="faktaruta"><dl>
+        <dt>Typ</dt><dd>{r.typ}</dd>
+        {r.areaHa != null && <><dt>Areal</dt><dd>{ha(r.areaHa)} hektar</dd></>}
+        {r.bildat && <><dt>Bildat</dt><dd>{r.bildat}</dd></>}
+        {r.forvaltare && <><dt>Förvaltare</dt><dd>{r.forvaltare}</dd></>}
+        <dt>Vindskydd</dt><dd>{iOmrade(r, "vindskydd").length}</dd>
+        <dt>Stugor och kåtor</dt><dd>{iOmrade(r, "stuga").length}</dd>
+        <dt>Grillplatser</dt><dd>{iOmrade(r, "grillplats").length}</dd>
+        {syftesGrupper(r).slice(0, 3).map((g) => <><dt>Syfte</dt><dd>{g.huvud}{g.detaljer.length > 0 && `: ${g.detaljer.slice(0, 3).join(", ").toLowerCase()}`}</dd></>)}
+        {r.webb && <><dt>Föreskrifter</dt><dd><a href={r.webb} rel="nofollow noopener" target="_blank">Länsstyrelsens sida</a></dd></>}
+      </dl></div>
+    </>
+  ))}
+
+  <h2 id="grillplatser">Grillplatser i {k.namn}</h2>
+  <Delar del="grill" lista={alla} />
+
+  <h2 id="leder">Vandringsleder med vindskydd</h2>
+  <Delar del="leder" lista={alla} namn={`i ${k.namn}`} />
+
+  {grannar.length > 0 && <>
+    <h2>Vindskydd i grannkommunerna</h2>
+    <ul class="rutnat">{grannar.map(({ x, m }) => <li><a href={kommunUrl(x)}>{x.namn}<small>{VS.filter((o) => o.kommun === x.namn).length} vindskydd · {mText(m)}</small></a></li>)}</ul>
+  </>}
+  <nav class="lankrad" aria-label="Mer"><a href={lanUrl(l)}>Alla vindskydd i {lanRubrik(l)}</a> · <a href="/sova-i-vindskydd/">Sova i vindskydd</a> · <a href="/elda-vid-vindskydd/">Elda vid vindskydd</a></nav>
+</Sida>

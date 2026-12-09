@@ -1,0 +1,24 @@
+---
+// Stapeldiagram (SVG) över snödjupet dag för dag, med det normala snödjupet för halvmånaden som streckad ram.
+import { datumText } from "../site.js";
+const { serie = [], halvmanad = null, etikett = "Snödjup dag för dag" } = Astro.props;
+const W = 680, H = 190, PAD = 30;
+const normal = (d) => { if (!halvmanad) return null; const h = (+d.slice(5, 7) - 1) * 2 + (+d.slice(8, 10) > 15 ? 1 : 0); return halvmanad[h]?.medianCm ?? null; };
+const max = Math.max(10, ...serie.map(([d, v]) => Math.max(v, normal(d) ?? 0)));
+const steg = Math.ceil(max / 4 / 5) * 5 || 5;
+const tak = steg * 4;
+const bw = serie.length ? (W - PAD - 4) / serie.length : 0;
+const yv = (v) => H - 20 - (v / tak) * (H - 34);
+---
+{serie.length > 1 && (
+  <figure class="sd-graf">
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${etikett} från ${datumText(serie[0][0])} till ${datumText(serie.at(-1)[0])}`}>
+      {[0, 1, 2, 3, 4].map((i) => <g><line x1={PAD} x2={W} y1={yv(i * steg)} y2={yv(i * steg)} /><text x={PAD - 4} y={yv(i * steg) + 4} text-anchor="end">{i * steg}</text></g>)}
+      {serie.map(([d, v], i) => <rect class="s" x={(PAD + i * bw + 0.5).toFixed(1)} y={yv(v).toFixed(1)} width={Math.max(0.8, bw - 1).toFixed(1)} height={(H - 20 - yv(v)).toFixed(1)}><title>{datumText(d, true)}: {v} cm</title></rect>)}
+      {halvmanad && serie.map(([d], i) => { const n = normal(d); return n ? <rect class="n" x={(PAD + i * bw).toFixed(1)} y={yv(n).toFixed(1)} width={bw.toFixed(1)} height={(H - 20 - yv(n)).toFixed(1)} /> : null; })}
+      <text x={PAD} y={H - 4}>{datumText(serie[0][0], true)}</text>
+      <text x={W} y={H - 4} text-anchor="end">{datumText(serie.at(-1)[0], true)}</text>
+    </svg>
+    <figcaption>Cm kl 06{halvmanad && " · streckat = normalt"}</figcaption>
+  </figure>
+)}

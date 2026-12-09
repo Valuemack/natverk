@@ -1,0 +1,77 @@
+---
+// Återkommande avsnitt på län-, kommun-, led- och områdessidor. Allt är tabeller med sidans egen data.
+//   del="snabbfakta" lista
+//   del="grill"      lista, namn            – grillplatser (högst 40 rader, de mest beskrivna först)
+//   del="reservat"   reservat (lista), plats – skyddade områden med vindskydd/grill/stugor
+//   del="leder"      lista, namn            – leder som passerar platserna
+import { reservatAv, statistik, tal, pct, mText, versal, vattenOrd, medEld, avstand, ledNamn, ledFamiljAv, omradeSidaAv, iOmrade, SKYDD, hrefFor, KALLA_NVR, KALLA_OSM, ha, kmTal, syfteKort } from "../site.js";
+const { del, lista = [], namn = "", reservat = [], visaKalla = true } = Astro.props;
+const S = statistik(lista);
+
+// grillplatser: namngivna, vid vatten eller i reservat först
+const grill = del === "grill" ? lista.filter((o) => o.typ === "grillplats").map((g) => {
+  let nv = null, nm = Infinity; for (const o of SKYDD) { if (Math.abs(o.lat - g.lat) > 0.05 || Math.abs(o.lon - g.lon) > 0.1) continue; const m = avstand(g, o); if (m < nm) { nm = m; nv = o; } }
+  return { g, nv: nm <= 3000 ? { o: nv, m: nm } : null, poang: (g.namngiven ? 3 : 0) + (g.vatten || g.hav != null ? 2 : 0) + (g.reservat ? 1 : 0) + (g.leder.length ? 1 : 0) };
+}).sort((a, b) => b.poang - a.poang || a.g.namn.localeCompare(b.g.namn, "sv")) : [];
+const grillVisas = grill.slice(0, 40);
+
+// leder
+const ledMap = new Map();
+if (del === "leder") for (const o of lista) for (const l of o.leder) { const n = ledNamn(l); if (!ledMap.has(n)) ledMap.set(n, { namn: n, fam: ledFamiljAv(l.id), vs: new Set(), alla: new Set() }); const x = ledMap.get(n); x.alla.add(o.id); if (o.typ === "vindskydd") x.vs.add(o.id); }
+const leder = [...ledMap.values()].filter((x) => x.vs.size > 0).sort((a, b) => b.vs.size - a.vs.size || a.namn.localeCompare(b.namn, "sv")).slice(0, 25);
+---
+{del === "snabbfakta" && (
+  <dl class="snabbfakta">
+    <div><dt>Vindskydd</dt><dd>{tal(S.n)}<small>{S.namngivna} med eget namn</small></dd></div>
+    <div><dt>Med eldplats</dt><dd>{tal(S.eld)}<small>{pct(S.eld, S.n)} % av vindskydden</small></dd></div>
+    <div><dt>Vid vatten</dt><dd>{tal(S.vatten)}<small>högst 150 m till strand</small></dd></div>
+    <div><dt>Parkering ≤ 500 m</dt><dd>{tal(S.park500)}<small>{S.parkMedian != null ? `median ${mText(S.parkMedian)}` : "–"}</small></dd></div>
+    <div><dt>Hållplats ≤ 1 km</dt><dd>{tal(S.hall1000)}<small>buss eller tåg</small></dd></div>
+    <div><dt>Stugor och kåtor</dt><dd>{tal(S.stugor)}<small>{tal(S.grill)} grillplatser</small></dd></div>
+  </dl>
+)}
+
+{del === "grill" && grill.length > 0 && (
+  <>
+    {grill.length > grillVisas.length && <p class="notis">Visar {tal(grillVisas.length)} av {tal(grill.length)}.</p>}
+    <div class="tabell"><table>
+      <thead><tr><th>Grillplats</th><th>Vatten</th><th>Område</th><th>Närmaste vindskydd</th><th>Väg</th></tr></thead>
+      <tbody>{grillVisas.map(({ g, nv }) => (
+        <tr>
+          <td>{g.namn}{g.ort && <><br /><small>{g.ort.m < 1500 ? "i" : "nära"} {g.ort.namn}</small></>}</td>
+          <td>{g.vatten ? `${g.vatten.namn}, ${mText(g.vatten.m)}` : g.hav != null ? `havet, ${mText(g.hav)}` : "–"}</td>
+          <td>{g.reservat ? (omradeSidaAv(g.reservat) ? <a href={omradeSidaAv(g.reservat).href}>{omradeSidaAv(g.reservat).r.namn}</a> : reservatAv(g.reservat)?.namn ?? "–") : "–"}</td>
+          <td>{nv ? <>{hrefFor(nv.o) ? <a href={hrefFor(nv.o)}>{nv.o.namn}</a> : nv.o.namn}, {mText(nv.m)}</> : "–"}</td>
+          <td><a href={`https://www.google.com/maps/dir/?api=1&destination=${g.lat},${g.lon}`} rel="nofollow noopener" target="_blank">Google Maps</a></td>
+        </tr>))}</tbody>
+    </table></div>
+    {visaKalla && <p class="kalla">{KALLA_OSM}</p>}
+  </>
+)}
+
+{del === "reservat" && reservat.length > 0 && (
+  <>
+    <div class="tabell"><table>
+      <thead><tr><th>Område</th><th class="tal">Areal</th><th class="tal">Bildat</th><th class="tal">Vindskydd</th><th class="tal">Stugor</th><th class="tal">Grill</th><th>Första syfte</th></tr></thead>
+      <tbody>{reservat.map((r) => (
+        <tr>
+          <td>{omradeSidaAv(r.id) ? <a href={omradeSidaAv(r.id).href}>{r.namn}</a> : r.webb ? <a href={r.webb} rel="nofollow noopener" target="_blank">{r.namn}</a> : r.namn}<br /><small>{versal(r.typ)}</small></td>
+          <td class="tal">{r.areaHa != null ? `${ha(r.areaHa)} ha` : "–"}</td>
+          <td class="tal">{r.bildat ?? "–"}</td>
+          <td class="tal">{iOmrade(r, "vindskydd").length}</td>
+          <td class="tal">{iOmrade(r, "stuga").length}</td>
+          <td class="tal">{iOmrade(r, "grillplats").length}</td>
+          <td>{syfteKort(r.syften[0])}</td>
+        </tr>))}</tbody>
+    </table></div>
+    {visaKalla && <p class="kalla">{KALLA_NVR} Platserna i områdena: OpenStreetMap.</p>}
+  </>
+)}
+
+{del === "leder" && leder.length > 0 && (
+  <div class="tabell"><table>
+    <thead><tr><th>Led</th><th class="tal">Vindskydd {namn}</th><th class="tal">Alla skydd och grillar</th></tr></thead>
+    <tbody>{leder.map((x) => (
+      <tr><td>{x.fam ? <a href={x.fam.href}>{x.namn}</a> : x.namn}{x.fam && <><br /><small>{kmTal(x.fam.km)} km i kartdatan</small></>}</td><td class="tal">{x.vs.size}</td><td class="tal">{x.alla.size}</td></tr>))}</tbody>
+  </table></div>
+)}

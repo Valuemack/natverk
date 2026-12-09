@@ -1,0 +1,65 @@
+---
+// Startsida: verktyget (närmaste laddstation med filter, eller välj kommun), läget i Sverige, län och kommuner,
+// vägar, operatörer och guider.
+import Layout from "@natverk/core/Layout.astro";
+import { websiteLd } from "@natverk/core/seo.js";
+import Hitta from "../components/Hitta.astro";
+import Stil from "../components/Stil.astro";
+import Siffror from "../components/Siffror.astro";
+import { SITE, UPPDATERAD, KALLA, KALLA_BILAR, KAT, ST, DC, HPC, VAGAR, OP_MED_SIDA, KOMMUNER_MED_SIDA, RIKET, ELBILAR, kontaktAntal, tal, procent, pct1 } from "../site.js";
+
+const n = ST.length;
+const lanTabell = [...KAT.lan].sort((a, b) => b.enheter.length - a.enheter.length);
+const kommuner = [...KOMMUNER_MED_SIDA].sort((a, b) => b.enheter.length - a.enheter.length);
+const ccs = kontaktAntal(ST, "ccs"), typ2 = kontaktAntal(ST, "typ2");
+const b = RIKET.bilar;
+const EM_STATIONER = 10695; // Energimyndigheten, publika laddstationer november 2026 (sidan uppdaterad 2026-12-07)
+---
+<Layout site={SITE} titel={`Laddstationer för elbil – hitta närmaste, ${tal(DC.length)} snabbladdare`}
+  beskrivning={`Hitta närmaste laddstation för elbil: ${tal(n)} laddstationer i ${KAT.kommuner.length} kommuner, ${tal(DC.length)} snabbladdare och ${HPC.length} med 150 kW+. Filtrera på CCS, Typ 2 och effekt.`}
+  jsonld={[websiteLd(SITE)]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
+  <Stil />
+  <h1>Laddstationer för elbil i Sverige</h1>
+  <p class="svar">Här finns <strong>{tal(n)} laddstationer</strong> i {KAT.kommuner.length} kommuner, med effekt, kontakter och operatör. <strong>{tal(DC.length)}</strong> är snabbladdare och {HPC.length} klarar 150 kW eller mer. Tryck på knappen för att se de närmaste från där du står, eller välj kommun.</p>
+
+  <Hitta />
+
+  <Siffror rutor={[
+    { etikett: "laddstationer på kartan", tal: tal(n) },
+    { etikett: "snabbladdare", tal: tal(DC.length), fyll: DC.length / n },
+    { etikett: "150 kW eller mer", tal: tal(HPC.length), fyll: HPC.length / n },
+    { etikett: `elbilar i trafik ${ELBILAR.ar}`, tal: tal(b.el), not: "Trafikanalys" },
+  ]} />
+
+  <h2 id="laget">Läget i Sverige</h2>
+  <p>Vid slutet av {ELBILAR.ar} fanns {tal(b.el)} elbilar i trafik i Sverige, {pct1(b.el - b.elForra, b.elForra)} % fler än ett år tidigare, och {tal(b.laddhybrid)} laddhybrider. Elbilarna var {pct1(b.el, b.alla)} % av alla personbilar, men {pct1(b.elNyreg, b.allaNyreg)} % av de nya bilarna som registrerades under året.</p>
+  <p>Energimyndigheten räknade {tal(EM_STATIONER)} publika laddstationer i november 2026. Här visas {tal(n)} stationer ur OpenStreetMap, vilket motsvarar ungefär {procent(n, EM_STATIONER)} % av Energimyndighetens antal. Operatörernas egna appar kan visa laddare som saknas här. Läs mer under <a href="/om/#tackning">källor och täckning</a>.</p>
+  <p>Typ 2 finns på {tal(typ2)} stationer och är standard för normalladdning. CCS, som nästan alla nya elbilar snabbladdar med, finns på {tal(ccs)}.</p>
+  <p class="kalla">{KALLA} {KALLA_BILAR} Källa: Energimyndigheten, statistik november 2026.</p>
+
+  <h2 id="lan">Laddstationer per län</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Län</th><th class="num">Stationer</th><th class="num">Snabb</th><th class="num">150 kW+</th><th class="num">Elbilar {ELBILAR.ar}</th></tr></thead>
+    <tbody>{lanTabell.map((l) => <tr><td><a href={l.href}>{l.namn}</a></td><td class="num">{l.enheter.length}</td><td class="num">{l.dc.length}</td><td class="num">{l.hpc.length}</td><td class="num">{tal(l.bilar?.el)}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="kommuner">Kommuner med flest laddstationer</h2>
+  <div class="ls-kort">{kommuner.map((k) => <a href={k.href}><div><strong>{k.namn}</strong></div><div><small>{k.enheter.length} stationer · {k.dc.length} snabb</small></div></a>)}</div>
+  <p>Övriga {KAT.kommuner.length - kommuner.length} kommuner med laddstationer finns på respektive länssida, med alla stationer listade.</p>
+
+  <h2 id="vagar">Ladda längs vägen</h2>
+  <div class="ls-kort">{VAGAR.map((v) => <a href={v.href}><div><strong>Laddstationer längs {v.namn}</strong></div><div><small>{v.stopp.length} laddstopp · längsta glapp {tal(v.storstaGlapp.tillNasta)} km</small></div></a>)}</div>
+
+  <h2 id="operatorer">Laddoperatörer</h2>
+  <div class="ls-kort">{OP_MED_SIDA.map((o) => <a href={o.href}><div><strong>{o.namn}</strong></div><div><small>{o.antal} stationer · {o.dc.length} snabb</small></div></a>)}</div>
+  <p><a href="/operatorer/">Alla operatörer</a></p>
+
+  <h2 id="guider">Guider</h2>
+  <div class="ls-kort">
+    <a href="/laddkostnad/"><div><strong>Vad kostar det att ladda elbil?</strong></div><div><small>Hemma och på publika laddare, pris per kWh</small></div></a>
+    <a href="/laddtid/"><div><strong>Hur lång tid tar det att ladda?</strong></div><div><small>Räknare och tabell per effekt</small></div></a>
+    <a href="/kontakter/"><div><strong>CCS, Typ 2 och CHAdeMO</strong></div><div><small>Vilken kontakt har din bil?</small></div></a>
+    <a href="/snabbladdare/"><div><strong>Snabbladdare</strong></div><div><small>Största platserna och alla med 300 kW+</small></div></a>
+  </div>
+</Layout>

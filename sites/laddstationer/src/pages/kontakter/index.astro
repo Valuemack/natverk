@@ -1,0 +1,49 @@
+---
+// Guide: laddkontakterna CCS, Typ 2, CHAdeMO, Teslas egen och Schuko – vad de används till och hur vanliga de är per län.
+import Layout from "@natverk/core/Layout.astro";
+import Stil from "../../components/Stil.astro";
+import Siffror from "../../components/Siffror.astro";
+import { SITE, UPPDATERAD, KALLA, KAT, ST, DC, kontaktAntal, tal, procent } from "../../site.js";
+const k = (typ) => kontaktAntal(ST, typ);
+const kDc = (typ) => kontaktAntal(DC, typ);
+const lan = [...KAT.lan].sort((a, b) => b.enheter.length - a.enheter.length);
+const chaLan = [...KAT.lan].map((l) => ({ l, n: kontaktAntal(l.dc, "chademo") })).sort((a, b) => b.n - a.n);
+const chaKommuner = KAT.kommuner.filter((x) => kontaktAntal(x.dc, "chademo") > 0).length;
+const utanKontakt = ST.filter((e) => Object.keys(e.extra.kontakter).length === 0).length;
+---
+<Layout site={SITE} titel="CCS, Typ 2 eller CHAdeMO? Laddkontakter för elbil förklarade"
+  beskrivning={`Vilken kontakt har din elbil? CCS finns på ${tal(k("ccs"))} laddstationer, Typ 2 på ${tal(k("typ2"))} och CHAdeMO på ${tal(k("chademo"))}. Så skiljer de sig, och var de finns per län.`}
+  smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Kontakter", href: "/kontakter/" }]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
+  <Stil />
+  <h1>Laddkontakter: CCS, Typ 2 och CHAdeMO</h1>
+  <p class="svar">Nästan alla elbilar som säljs i Sverige har <strong>Typ 2</strong> för normalladdning med växelström och <strong>CCS</strong> för snabbladdning med likström. CCS-kontakten är en Typ 2 med två extra stift under, så bilen har ett enda uttag för båda. <strong>CHAdeMO</strong> finns kvar på en del snabbladdare för äldre bilar, främst Nissan Leaf.</p>
+  <Siffror rutor={[
+    { etikett: "stationer med CCS", tal: tal(k("ccs")), fyll: k("ccs") / ST.length },
+    { etikett: "stationer med Typ 2", tal: tal(k("typ2")), fyll: k("typ2") / ST.length },
+    { etikett: "stationer med CHAdeMO", tal: tal(k("chademo")), fyll: k("chademo") / ST.length },
+  ]} />
+
+  <h2 id="typ2">Typ 2: normalladdning med växelström</h2>
+  <p>Typ 2 är EU:s standardkontakt för växelström och sitter på laddboxar hemma och på de flesta publika laddstolpar. Bilen omvandlar själv växelströmmen till likström, så det är bilens inbyggda laddare som sätter taket för hur snabbt det går, oavsett om stolpen klarar 22 kW. På publika stolpar behöver du oftast ha med en egen Typ 2-kabel, medan snabbladdare alltid har fast kabel.</p>
+  <p>{tal(k("typ2"))} av de {tal(ST.length)} registrerade laddstationerna har Typ 2 ({procent(k("typ2"), ST.length)} %). {tal(kDc("typ2"))} av dem är snabbladdare som också har ett Typ 2-uttag för växelström vid sidan av.</p>
+
+  <h2 id="ccs">CCS: snabbladdning med likström</h2>
+  <p>CCS (Combined Charging System, i Europa Combo 2) är standarden för snabbladdning med likström. Enligt EU:s förordning AFIR ska alla publika likströmsladdare ha fast kabel sedan april 2025 (artikel 5.10), så du behöver aldrig egen kabel för att snabbladda. Bland snabbladdarna med CCS i datan är den högsta registrerade effekten {Math.max(...DC.filter((e) => e.extra.kontakter.ccs).map((e) => e.extra.maxKw ?? 0))} kW.</p>
+  <p>CCS finns på {tal(k("ccs"))} stationer, vilket är {procent(kDc("ccs"), DC.length)} % av snabbladdarna.</p>
+
+  <h2 id="chademo">CHAdeMO: för äldre japanska elbilar</h2>
+  <p>CHAdeMO är en japansk standard för snabbladdning som främst används av Nissan Leaf och några äldre modeller från Mitsubishi och andra japanska märken. Bland snabbladdarna här är CHAdeMO betydligt ovanligare än CCS. Har du en bil med CHAdeMO är det därför värt att planera var du laddar.</p>
+  <p>{tal(kDc("chademo"))} snabbladdare i {chaKommuner} kommuner har CHAdeMO registrerat. Flest finns i {chaLan.slice(0, 3).map((x) => `${x.l.namn} (${x.n})`).join(", ")}.</p>
+
+  <h2 id="tesla">Teslas kontakt och Schuko</h2>
+  <p>På {tal(k("tesla"))} laddplatser finns Teslas äldre kontakt registrerad, varav {tal(ST.filter((e) => e.kedja === "Tesla" && e.extra.kontakter.tesla).length)} drivs av Tesla. Schuko är det vanliga vägguttaget; {tal(k("schuko"))} laddplatser har ett sådant. Elsäkerhetsverket avråder från att ladda elbilen regelbundet i ett vanligt vägguttag och rekommenderar en installerad laddbox.</p>
+  <p class="kalla">Källor: Europaparlamentets och rådets förordning (EU) 2023/1804 (AFIR), artikel 5.10; <a href="https://elsakerhetsverket.se/privatpersoner/din-elanlaggning/bygga-och-renovera/installation-av-elbilsladdare" rel="nofollow noopener">Elsäkerhetsverket</a>, läst 2026-12-09.</p>
+
+  <h2 id="lan">Kontakter per län</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Län</th><th class="num">CCS</th><th class="num">Typ 2</th><th class="num">CHAdeMO</th><th class="num">Tesla</th><th class="num">Schuko</th></tr></thead>
+    <tbody>{lan.map((l) => <tr><td><a href={l.href}>{l.namn}</a></td>{["ccs", "typ2", "chademo", "tesla", "schuko"].map((t) => <td class="num">{kontaktAntal(l.enheter, t)}</td>)}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA} {tal(utanKontakt)} stationer saknar uppgift om kontakter och ingår inte i tabellen.</p>
+</Layout>

@@ -1,0 +1,78 @@
+---
+// Hela referensprislistan: alla åtgärder 2026 och från 15 januari 2027, grupperade som i TLV:s föreskrift.
+import Layout from "@natverk/core/Layout.astro";
+import { SITE, CTA, UPPDATERAD } from "../../site.js";
+import { allaRef, GRUPPER, kr, procent, REF_NASTA, KALLA_REF } from "../../priser.js";
+import { steKod } from "../../stod.js";
+import { BEHANDLINGAR } from "../../behandlingar.js";
+
+const alla = allaRef();
+const grupper = GRUPPER.map((g) => ({ ...g, id: `g${g.fran}`, rader: alla.filter((r) => +r.nr >= g.fran && +r.nr <= g.till) })).filter((g) => g.rader.length);
+const jfr = alla.filter((r) => r.allman && r.nasta);
+const upp = [...jfr].sort((a, b) => b.andring - a.andring).slice(0, 12);
+const ned = jfr.filter((r) => r.andring < 0).sort((a, b) => a.andring - b.andring);
+const oforandrade = jfr.filter((r) => r.andring === 0).length;
+const nya = alla.filter((r) => r.ny), utgar = alla.filter((r) => r.utgar);
+const medAndring = (() => { const s = jfr.map((r) => r.andring).sort((a, b) => a - b); return s[s.length >> 1]; })();
+const guideFor = (nr) => BEHANDLINGAR.find((b) => b.koder.includes(nr));
+const ste = (nr) => ({ ja: "ja", framtand: "1–5", nej: "–" })[steKod(nr)];
+const titel = "Referenspriser tandvård 2026 och 2027 – hela listan";
+---
+<Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
+  beskrivning={`TLV:s alla ${alla.length} referenspriser för tandvård: pris 2026, nytt pris från ${REF_NASTA} och ändringen i procent. ✓ Specialistpriser ✓ Vad som ingår för 67+.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Alla priser", href: "/priser/" }]}>
+  <h1>Referenspriser för tandvård 2026 och 2027</h1>
+  <p class="svar">Här är alla <strong>{alla.length} åtgärder</strong> i TLV:s referensprislista: priset som gäller under 2026 och det nya priset från <strong>{REF_NASTA}</strong>. Medianändringen är <strong>{procent(medAndring)}</strong>; {oforandrade} åtgärder behåller samma pris och {ned.length} sänks.</p>
+
+  <h2>Vad referenspriset är – och inte är</h2>
+  <p>Referenspriset är TLV:s bedömning av vad en åtgärd normalt kostar att utföra. Det är inget pristak: tandvården har fri prissättning, och varje klinik bestämmer sina egna priser. Referenspriset styr i stället hur mycket staten ersätter. Högkostnadsskyddet räknas på referenspriset, eller på klinikens pris om det är lägre. Den del av en räkning som ligger över referenspriset betalar du alltid själv.</p>
+  <p>Två undantag gör referenspriset till ett verkligt tak. Inom den särskilda tandvårdsersättningen för den som fyller 67 eller mer får kliniken inte ta mer än referenspriset för de åtgärder som ingår, och patienten betalar 10 procent. Och i specialisttandvården finns egna, högre referenspriser – de står i kolumnen Specialist nedan.</p>
+  <p>Kliniken ska ha en prislista där både de egna priserna och referenspriserna framgår, och kvittot ska visa båda för varje åtgärd. Det gör det möjligt att jämföra din räkning med tabellen här.</p>
+
+  <nav class="toc" aria-label="Grupper">
+    <ol>{grupper.map((g) => <li><a href={`#${g.id}`}>{g.namn}</a> ({g.rader.length})</li>)}<li><a href="#andringar">Största ändringarna 2027</a></li></ol>
+  </nav>
+
+  {grupper.map((g) => (
+    <section id={g.id}>
+      <h2>{g.namn}</h2>
+      <div class="tabell"><table class="prislista">
+        <thead><tr><th>Nr</th><th>Åtgärd</th><th class="num">2026</th><th class="num">2027</th><th class="num">±</th><th class="num">Spec. 2026</th><th class="num">67+</th></tr></thead>
+        <tbody>{g.rader.map((r) => {
+          const gd = guideFor(r.nr);
+          return (
+            <tr id={`a${r.nr}`}><td>{r.nr}</td><td>{gd ? <a href={`/priser/${gd.slug}/`}>{r.namn}</a> : r.namn}</td>
+              <td class="num">{r.ny ? "ny" : kr(r.allman)}</td><td class="num">{r.utgar ? "utgår" : kr(r.nasta)}</td>
+              <td class="num">{r.andring != null ? procent(r.andring) : "–"}</td><td class="num">{r.specialist ? kr(r.specialist) : "–"}</td><td class="num">{ste(r.nr)}</td></tr>
+          );
+        })}</tbody>
+      </table></div>
+    </section>
+  ))}
+  <p class="kalla">{KALLA_REF} Kolumnen 67+: ja = kan ingå i särskild tandvårdsersättning beroende på tillstånd, 1–5 = bara på tandposition 1–5 (HSLF-FS 2025:68, bilaga 1). Tandläkaren bedömer om villkoren är uppfyllda.</p>
+
+  <section id="andringar">
+    <h2>Största ändringarna från {REF_NASTA}</h2>
+    <div class="tabell"><table>
+      <caption>Högst höjning</caption>
+      <thead><tr><th>Nr</th><th>Åtgärd</th><th class="num">2026</th><th class="num">2027</th><th class="num">±</th></tr></thead>
+      <tbody>{upp.map((r) => <tr><td><a href={`#a${r.nr}`}>{r.nr}</a></td><td>{r.namn}</td><td class="num">{kr(r.allman)}</td><td class="num">{kr(r.nasta)}</td><td class="num">{procent(r.andring)}</td></tr>)}</tbody>
+    </table></div>
+    {ned.length > 0 && <div class="tabell"><table>
+      <caption>Sänkta referenspriser</caption>
+      <thead><tr><th>Nr</th><th>Åtgärd</th><th class="num">2026</th><th class="num">2027</th><th class="num">±</th></tr></thead>
+      <tbody>{ned.map((r) => <tr><td><a href={`#a${r.nr}`}>{r.nr}</a></td><td>{r.namn}</td><td class="num">{kr(r.allman)}</td><td class="num">{kr(r.nasta)}</td><td class="num">{procent(r.andring)}</td></tr>)}</tbody>
+    </table></div>}
+    {(nya.length > 0 || utgar.length > 0) && <>
+      <h3>Nya och borttagna åtgärder</h3>
+      <ul>
+        {nya.map((r) => <li>Ny från {REF_NASTA}: {r.nr} {r.namn}, {kr(r.nasta)}.</li>)}
+        {utgar.map((r) => <li>Utgår {REF_NASTA}: {r.nr} {r.namn} (2026: {kr(r.allman)}).</li>)}
+      </ul>
+    </>}
+    <p class="kalla">{KALLA_REF} Det är datumet då en åtgärd slutförs som avgör vilket referenspris som gäller.</p>
+  </section>
+
+  <h2>Priser för vanliga behandlingar</h2>
+  <nav class="lank-rad" aria-label="Fler sidor">{BEHANDLINGAR.map((x) => <a href={`/priser/${x.slug}/`}>{x.kort}</a>)}</nav>
+</Layout>

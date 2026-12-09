@@ -1,0 +1,88 @@
+---
+// Ledsida: kända leder med efterfrågan och minst 10 vindskydd inom 150 m (etapperna i kartdatan slås ihop).
+import Sida from "../../components/Sida.astro";
+import Karta from "../../components/Karta.astro";
+import Delar from "../../components/Delar.astro";
+import { framhav } from "../../text.js";
+import { LEDER, statistik, tal, mText, kmTal, hrefFor, vagLank, medEld, kommunAv, kommunUrl, harKommunsida, reservatAv, omradeSidaAv, KALLA_OSM, itemListLd, konturSverige, lanAv, lanUrl, lanRubrik, harLansida } from "../../site.js";
+
+export function getStaticPaths() {
+  return LEDER.map((f) => ({ params: { led: f.slug }, props: { f } }));
+}
+const { f } = Astro.props;
+const S = statistik(f.platser);
+const engelsk = (l) => /^High Coast Trail/i.test(l.namn);
+const etapp = (o) => o.leder.filter((l) => f.ids.has(l.id)).sort((a, b) => engelsk(a) - engelsk(b) || a.m - b.m)[0];
+const rader = f.platser.filter((o) => o.typ !== "grillplats").map((o) => ({ o, e: etapp(o) }))
+  .sort((a, b) => a.e.namn.localeCompare(b.e.namn, "sv", { numeric: true }) || b.o.lat - a.o.lat);
+const kommuner = [...new Set(f.platser.map((o) => o.kommun))].sort((a, b) => a.localeCompare(b, "sv"));
+const lan = [...new Set(f.platser.map((o) => o.lan))].sort((a, b) => a.localeCompare(b, "sv"));
+const etapper = f.rel.filter((r) => (r.km ?? 0) > 0).sort((a, b) => a.namn.localeCompare(b.namn, "sv", { numeric: true }));
+const per = new Map(); for (const { o, e } of rader) { if (!per.has(e.id)) per.set(e.id, 0); if (o.typ === "vindskydd") per.set(e.id, per.get(e.id) + 1); }
+const start = rader.filter(({ o }) => o.typ === "vindskydd" && ((o.parkering && o.parkering.m <= 500) || (o.hallplats && o.hallplats.m <= 1000)));
+const operatorer = [...new Set(f.rel.map((r) => r.operator).filter(Boolean))];
+const webb = [...new Set(f.rel.map((r) => r.webb).filter(Boolean).map((w) => { try { return "https://" + new URL(w).hostname.replace(/^www./, "") + "/"; } catch { return null; } }).filter(Boolean))].slice(0, 3);
+const res = new Map(); for (const o of f.platser) if (o.reservat) res.set(o.reservat, (res.get(o.reservat) ?? 0) + 1);
+const val = framhav(`led:${f.slug}`);
+const titel = `Vindskydd längs ${f.namn} – ${S.n} vindskydd på karta`;
+const besk = `${S.n} vindskydd och ${S.stugor} stugor/kåtor längs ${f.namn}, etapp för etapp. Eldplats, vatten, parkering och hållplats vid varje vindskydd.`;
+---
+<Sida titel={titel} beskrivning={besk} smulor={[{ namn: "Start", href: "/" }, { namn: "Leder", href: "/#leder" }, { namn: f.namn, href: f.href }]} jsonld={[itemListLd(`Vindskydd längs ${f.namn}`, f.vs)]}>
+  <h1>Vindskydd längs {f.namn}</h1>
+  <Delar del="snabbfakta" lista={f.platser} />
+  {val.length > 0 && <p class="ingress">{val.map((v) => v.text).join(" ")}</p>}
+
+  <div class="faktaruta"><dl>
+    <dt>Etapper och delsträckor i kartdatan</dt><dd>{etapper.length}</dd>
+    <dt>Sammanlagd längd i kartdatan</dt><dd>{kmTal(f.km)} km</dd>
+    <dt>Kommuner med vindskydd vid leden</dt><dd>{kommuner.map((k, i) => <>{i > 0 && ", "}{harKommunsida(kommunAv(k) ?? {}) ? <a href={kommunUrl(kommunAv(k))}>{k}</a> : k}</>)}</dd>
+    <dt>Län</dt><dd>{lan.map((n, i) => <>{i > 0 && ", "}{harLansida(n) ? <a href={lanUrl(lanAv(n))}>{lanRubrik(lanAv(n))}</a> : n}</>)}</dd>
+    {operatorer.length > 0 && <><dt>Huvudman enligt kartdatan</dt><dd>{operatorer.slice(0, 4).join(", ")}</dd></>}
+    {webb.length > 0 && <><dt>Ledens webbplats</dt><dd>{webb.map((w, i) => <>{i > 0 && ", "}<a href={w} rel="nofollow noopener" target="_blank">{w.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a></>)}</dd></>}
+  </dl></div>
+
+  <Karta linjer={konturSverige().filter((g) => g.some(([la, lo]) => f.platser.some((o) => Math.abs(o.lat - la) < 1.5 && Math.abs(o.lon - lo) < 2.5)))} platser={f.vs} numrera={false} rubrik={`Vindskydd längs ${f.namn}`} />
+
+  <h2 id="vindskydd">Vindskydd längs {f.namn}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Etapp</th><th>Plats</th><th>Kommun</th><th>Närmaste ort</th><th class="tal">Från leden</th><th>Eld</th><th>Vatten</th><th class="tal">Parkering</th><th class="tal">Hållplats</th><th>Väg</th></tr></thead>
+    <tbody>{rader.map(({ o, e }) => (
+      <tr>
+        <td>{e.namn}</td>
+        <td>{hrefFor(o) ? <a href={hrefFor(o)}>{o.namn}</a> : o.namn}{o.typ === "stuga" && <><br /><small>stuga/kåta</small></>}</td>
+        <td>{o.kommun}</td>
+        <td>{o.ort ? `${o.ort.namn}${o.ort.m >= 1500 ? `, ${mText(o.ort.m)}` : ""}` : "–"}</td>
+        <td class="tal">{mText(e.m)}</td>
+        <td>{medEld(o) ? "ja" : "–"}</td>
+        <td>{o.vatten?.namn ?? (o.hav != null ? "havet" : "–")}</td>
+        <td class="tal">{o.parkering ? mText(o.parkering.m) : "–"}</td>
+        <td class="tal">{o.hallplats ? mText(o.hallplats.m) : "–"}</td>
+        <td><a href={vagLank(o)} rel="nofollow noopener" target="_blank">Google Maps</a></td>
+      </tr>))}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA_OSM} Avstånd fågelvägen.</p>
+
+  {start.length > 0 && <>
+    <h2 id="startpunkter">Startpunkter med parkering eller buss</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Vindskydd</th><th>Etapp</th><th>Parkering (högst 500 m)</th><th>Hållplats (högst 1 km)</th></tr></thead>
+      <tbody>{start.map(({ o, e }) => <tr><td>{hrefFor(o) ? <a href={hrefFor(o)}>{o.namn}</a> : o.namn}</td><td>{e.namn}</td><td>{o.parkering && o.parkering.m <= 500 ? `${mText(o.parkering.m)}${o.parkering.namn ? `, ${o.parkering.namn}` : ""}` : "–"}</td><td>{o.hallplats && o.hallplats.m <= 1000 ? `${mText(o.hallplats.m)}, ${o.hallplats.namn ?? o.hallplats.slag} (${o.hallplats.slag})` : "–"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  <h2 id="etapper">Etapper med flest vindskydd</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Etapp eller delsträcka</th><th class="tal">Längd</th><th class="tal">Vindskydd</th></tr></thead>
+    <tbody>{etapper.filter((r) => per.get(r.id)).sort((a, b) => per.get(b.id) - per.get(a.id)).slice(0, 30).map((r) => <tr><td>{r.namn}</td><td class="tal">{kmTal(r.km)} km</td><td class="tal">{per.get(r.id)}</td></tr>)}</tbody>
+  </table></div>
+
+  {res.size > 0 && <>
+    <h2>Naturreservat som leden passerar</h2>
+    <ul class="rutnat">{[...res].sort((a, b) => b[1] - a[1]).slice(0, 18).map(([id, n]) => { const r = reservatAv(id); const s = omradeSidaAv(id); return <li>{s ? <a href={s.href}>{r.namn}<small>{n} {n === 1 ? "plats" : "platser"} vid leden</small></a> : <span class="ruta">{r.namn} <small>{n} {n === 1 ? "plats" : "platser"} vid leden</small></span>}</li>; })}</ul>
+  </>}
+
+  <h2 id="grillplatser">Grillplatser vid leden</h2>
+  <Delar del="grill" lista={f.platser} />
+
+  <nav class="lankrad" aria-label="Mer"><a href="/#leder">Fler leder</a> · <a href="/sova-i-vindskydd/">Sova i vindskydd</a> · <a href="/elda-vid-vindskydd/">Elda vid vindskydd</a></nav>
+</Sida>

@@ -1,0 +1,56 @@
+---
+// Verktyget "Närmaste skyddsrum": positionen läses i webbläsaren och skickas aldrig till oss. Bara de rutor
+// (0,5° × 0,5°) som ligger runt positionen hämtas. Varje träff får vägbeskrivning i Google Maps.
+// På undersidor visas bara rubrik och knappar (ingen förklarande text som upprepas på varje sida).
+import { RUTA } from "../site.js";
+const { rubrik = "Hitta närmaste skyddsrum", start = null } = Astro.props;
+---
+<section id="narmaste" class="nr-verktyg" data-ruta={RUTA} data-start={start ? JSON.stringify(start) : ""}>
+  <h2>{rubrik}</h2>
+  <slot />
+  <div class="nr-knappar">
+    <div><button type="button" class="nr-knapp" data-gps>Använd min position</button></div>
+    {start && <div><button type="button" class="nr-knapp tva" data-fran-start>Från {start.namn}</button></div>}
+  </div>
+  <p class="nr-status" aria-live="polite"></p>
+  <ol class="nr-resultat"></ol>
+</section>
+
+<script is:inline>
+  (() => {
+    const el = document.getElementById("narmaste");
+    if (!el) return;
+    const R = Number(el.dataset.ruta), status = el.querySelector(".nr-status"), ut = el.querySelector(".nr-resultat");
+    const tal = (n) => n.toLocaleString("sv-SE");
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const km = (a, b, c, d) => { const r = Math.PI / 180, x = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+    const kmText = (k) => (k < 1 ? `${Math.round(k * 100) * 10} m` : `${k.toFixed(k < 10 ? 1 : 0).replace(".", ",")} km`);
+    const cache = new Map();
+    const ruta = (id) => {
+      if (!cache.has(id)) cache.set(id, fetch(`/data/ruta/${id}.json`).then((r) => (r.ok ? r.json() : [])).catch(() => []));
+      return cache.get(id);
+    };
+    async function visa(lat, lon, fran) {
+      status.textContent = "Letar …"; ut.innerHTML = "";
+      let hittade = [];
+      for (let r = 1; r <= 3 && hittade.length < 10; r++) {
+        const i0 = Math.floor(lat / R), j0 = Math.floor(lon / R), ids = [];
+        for (let i = i0 - r; i <= i0 + r; i++) for (let j = j0 - r; j <= j0 + r; j++) ids.push(`${i}_${j}`);
+        hittade = (await Promise.all(ids.map(ruta))).flat();
+      }
+      const n = hittade.map((s) => ({ s, k: km(lat, lon, s[0], s[1]) })).sort((a, b) => a.k - b.k).slice(0, 10);
+      if (!n.length) { status.textContent = "Inga skyddsrum hittades i närheten enligt registret."; return; }
+      status.textContent = `De ${n.length} närmaste skyddsrummen ${fran} (fågelvägen):`;
+      ut.innerHTML = n.map(({ s, k }) => `<li><span class="km">${kmText(k)}</span><span><strong>${esc(s[4])}</strong>${s[5] ? `, ${esc(s[5])}` : ""} · <a href="${esc(s[7])}">${esc(s[6])}</a><br>${tal(s[2])} platser${s[3] ? ' · <span class="nr-begr">Tillfällig begränsning</span>' : ""}<br><a class="vag" href="https://www.google.com/maps/dir/?api=1&destination=${s[0]},${s[1]}" rel="nofollow noopener" target="_blank">Vägbeskrivning i Google Maps</a></span></li>`).join("");
+    }
+    el.querySelector("[data-gps]")?.addEventListener("click", () => {
+      if (!navigator.geolocation) { status.textContent = "Din webbläsare kan inte dela position. Välj kommun längre ner."; return; }
+      status.textContent = "Hämtar din position …";
+      navigator.geolocation.getCurrentPosition((p) => visa(p.coords.latitude, p.coords.longitude, "från din position"),
+        () => { status.textContent = "Positionen kunde inte hämtas. Tillåt platsdelning eller välj kommun längre ner."; },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    });
+    const start = el.dataset.start ? JSON.parse(el.dataset.start) : null;
+    el.querySelector("[data-fran-start]")?.addEventListener("click", () => visa(start.lat, start.lon, `från mitten av ${start.namn}`));
+  })();
+</script>

@@ -1,0 +1,26 @@
+---
+// Laddstationer som kort: effekt, namn, plats, operatör, kontakter och en knapp för vägbeskrivning i Google Maps.
+// Varje del står i ett eget block så att raden aldrig blir en lång mening som upprepas mellan sidor.
+// rader = [{ e, km? }]
+import { kommunNamn, effektText, kontaktText, klass, kmText, opHref, ortFor, gmaps } from "../site.js";
+const { rader, visaKommun = false, ankare = true } = Astro.props;
+const KLASS = { hpc: "150 kW+", dc: "snabb", ac: "normal" };
+const plats = (e) => [e.gatuadress ?? (e.extra.gataNara && !e.namn.includes(e.extra.gataNara) ? e.extra.gataNara : null), ortFor(e), visaKommun && e.kommun !== ortFor(e) ? kommunNamn(e.kommun) : null].filter(Boolean).join(", ");
+---
+<ul class="ls-lista">
+  {rader.map(({ e, km }) => {
+    const op = e.kedja ? opHref(e.kedja) : null;
+    const flaggor = [e.extra.dygnetRunt && "dygnet runt", e.extra.kund && "för kunder", e.extra.avgift === false && "märkt avgiftsfri", e.extra.parkeringsavgift && "p-avgift"].filter(Boolean);
+    return (
+      <li class={`ls-st ${klass(e)}`} id={ankare ? e.ankare : undefined}>
+        <div class="ls-kw">{effektText(e)}<small>{KLASS[klass(e)]}</small></div>
+        <div class="ls-namn">{ankare ? e.namn : <a href={e.href}>{e.namn}</a>}{km != null && <span class="ls-avst"> · {kmText(km)}</span>}</div>
+        <div class="ls-info">{plats(e)}</div>
+        {e.kedja && <div class="ls-info">{op ? <a href={op}>{e.kedja}</a> : e.kedja}</div>}
+        <div class="ls-info">{kontaktText(e) || "Kontakter ej angivna"}</div>
+        {flaggor.length > 0 && <div class="ls-flaggor">{flaggor.map((f) => <span>{f}</span>)}</div>}
+        <div class="ls-vag"><a href={gmaps(e)} rel="nofollow noopener" target="_blank">Vägbeskrivning i Google Maps</a></div>
+      </li>
+    );
+  })}
+</ul>

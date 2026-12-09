@@ -1,0 +1,36 @@
+---
+// Hubb: laddning längs E4, E6, E18 och E20 – jämförelse av stopp, snittavstånd och längsta glapp.
+import Layout from "@natverk/core/Layout.astro";
+import Stil from "../../components/Stil.astro";
+import { SITE, UPPDATERAD, KALLA, VAGAR, tal } from "../../site.js";
+const ort = (v, s) => s.st[0].e.ort ?? s.st[0].e.kommun;
+const nasta = (v, s) => v.stopp[v.stopp.indexOf(s) + 1];
+const tatast = [...VAGAR].sort((a, b) => a.snitt - b.snitt)[0];
+const hpcGlapp = (v) => { const h = v.stopp.filter((s) => s.maxKw >= 150); return h.length > 1 ? Math.max(...h.slice(1).map((s, i) => s.km - h[i].km)) : null; };
+const glesast = [...VAGAR].sort((a, b) => b.storstaGlapp.tillNasta - a.storstaGlapp.tillNasta)[0];
+---
+<Layout site={SITE} titel="Laddstationer längs E4, E6, E18 och E20 – laddstopp och glapp"
+  beskrivning={`Snabbladdare längs Europavägarna: ${VAGAR.map((v) => `${v.namn} ${v.stopp.length} stopp`).join(", ")}. Avstånd mellan stoppen och de längsta sträckorna utan laddning.`}
+  smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Längs vägen", href: "/vagar/" }]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
+  <Stil />
+  <h1>Laddstationer längs E-vägarna</h1>
+  <p class="svar">Tätast mellan snabbladdarna är det längs {tatast.namn}, med ett laddstopp var {tal(tatast.snitt)} km i snitt. Det längsta glappet finns på {glesast.namn}: {tal(glesast.storstaGlapp.tillNasta)} km mellan {ort(glesast, glesast.storstaGlapp)} och {ort(glesast, nasta(glesast, glesast.storstaGlapp))}.</p>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Väg</th><th>Sträcka</th><th class="num">Km</th><th class="num">Laddstopp</th><th class="num">Snitt km</th><th class="num">Längsta glapp</th><th class="num">Stopp 150 kW+</th></tr></thead>
+    <tbody>{VAGAR.map((v) => <tr><td><a href={v.href}>{v.namn}</a></td><td>{v.strack}</td><td class="num">{tal(v.langdKm)}</td><td class="num">{v.stopp.length}</td><td class="num">{tal(v.snitt)}</td><td class="num">{tal(v.storstaGlapp.tillNasta)} km</td><td class="num">{v.stopp.filter((s) => s.maxKw >= 150).length}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA} Snabbladdare inom 2 km från vägen; avstånd längs vägnätet i OpenStreetMap.</p>
+  <h2 id="afir">Vad EU kräver: AFIR och 60 km</h2>
+  <p>EU:s förordning om infrastruktur för alternativa drivmedel, AFIR, ställer krav på laddning för personbilar längs det transeuropeiska transportnätet (TEN-T). Längs stomvägnätet ska det finnas en laddpool med högst 60 km mellanrum i varje färdriktning. Senast utgången av 2025 skulle varje pool ge minst 400 kW sammanlagt, varav minst en laddpunkt på 150 kW. Senast utgången av 2027 höjs kravet till 600 kW och minst två laddpunkter på 150 kW. På vägar med lite trafik finns undantag: med under 3 000 fordon per dygn får avståndet vara upp till 100 km.</p>
+  <p>Avstånden här räknas på de snabbladdare som finns i OpenStreetMap och tar inte hänsyn till färdriktning eller till hur mycket effekt som finns vid varje stopp. En sträcka över 60 km här betyder därför att en laddare kan saknas i kartdatan lika väl som på vägen.</p>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Väg</th><th class="num">Sträckor över 60 km</th><th class="num">Längsta glapp, bara 150 kW+</th></tr></thead>
+    <tbody>{VAGAR.map((v) => <tr><td><a href={`${v.href}#glapp`}>{v.namn}</a></td><td class="num">{v.stopp.filter((s) => s.tillNasta > 60).length}</td><td class="num">{hpcGlapp(v) != null ? `${tal(hpcGlapp(v))} km` : "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: <a href="https://eur-lex.europa.eu/legal-content/SV/TXT/?uri=CELEX:32023R1804" rel="nofollow noopener">Förordning (EU) 2023/1804 (AFIR)</a>, artikel 3.4 och 3.7–3.9. {KALLA}</p>
+  <h2 id="planera">Planera laddningen på långresan</h2>
+  <p>Ett laddstopp räknas här när minst en snabbladdare ligger inom 2 km från vägen. Stationer inom 3 km från varandra, till exempel på var sin sida om vägen eller flera operatörer vid samma rastplats, slås ihop till ett stopp. Ladda gärna till omkring 80 procent vid varje stopp: därefter sjunker laddeffekten.</p>
+  <p>Vill du veta hur länge du behöver stå vid varje stopp, se <a href="/laddtid/">laddtid för elbil</a>. Laddare med hög effekt finns samlade på sidan om <a href="/snabbladdare/">snabbladdare</a>.</p>
+  <div class="ls-kort">{VAGAR.map((v) => <a href={v.href}><div><strong>Laddning längs {v.namn}</strong></div><div><small>{v.strack}</small></div></a>)}</div>
+</Layout>

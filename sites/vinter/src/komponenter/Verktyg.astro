@@ -1,0 +1,69 @@
+---
+// "Snö nära mig": position eller ortnamn → närmaste stationer med dagens snödjup, närmaste skidföre,
+// närmaste namngivna skidspår och skidanläggning. Räknas i webbläsaren; positionen skickas aldrig någonstans.
+import { PLATSER, KOMMUNER } from "../site.js";
+const namn = [...new Set([...PLATSER.flatMap((p) => p.orter.map((o) => o.namn)), ...KOMMUNER.map((k) => k.namn)])].sort((a, b) => a.localeCompare(b, "sv"));
+---
+<section class="sd-verktyg" id="nara">
+  <h2>Snö nära dig</h2>
+  <p>Se snödjupet vid de närmaste mätstationerna, var närmaste skidföre finns och vilka skidspår som ligger närmast.</p>
+  <div class="sd-verktyg-rad">
+    <button type="button" class="sd-knapp" id="sd-pos">Använd min position</button>
+    <form id="sd-sok" class="sd-verktyg-rad" action="/" onsubmit="return false">
+      <label for="sd-ort">eller skriv ort, kommun eller skidort</label>
+      <input id="sd-ort" list="sd-orter" placeholder="t.ex. Sälen" autocomplete="off" />
+      <datalist id="sd-orter">{namn.map((n) => <option value={n} />)}</datalist>
+      <button type="submit" class="sd-knapp sd-tunn">Visa</button>
+    </form>
+  </div>
+  <div id="sd-svar" aria-live="polite"></div>
+</section>
+<script is:inline>
+(() => {
+  const ut = document.getElementById("sd-svar");
+  let data;
+  const ladda = async () => data ??= await (await fetch("/data/sno.json")).json();
+  const r = Math.PI / 180;
+  const avst = (a, b) => { const dLa = (b.la - a.la) * r, dLo = (b.lo - a.lo) * r; const x = Math.sin(dLa / 2) ** 2 + Math.cos(a.la * r) * Math.cos(b.la * r) * Math.sin(dLo / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const kl = (v) => v < 1 ? "d0" : v <= 4 ? "d1" : v <= 19 ? "d2" : v <= 49 ? "d3" : v <= 99 ? "d4" : "d5";
+  const lank = (s) => s.h ? `<a href="${s.h}">${esc(s.n)}</a>` : esc(s.n);
+  const sortera = (lista, p) => lista.map((x) => ({ ...x, av: avst(p, x) })).sort((a, b) => a.av - b.av);
+  async function visa(p, rubrik) {
+    const d = await ladda();
+    const st = sortera(d.s, p);
+    const nara = st.slice(0, 6);
+    const fore = st.find((x) => x.cm >= 20);
+    const spar = sortera(d.t, p).slice(0, 4);
+    const anl = sortera(d.a, p)[0];
+    const n0 = nara[0];
+    ut.innerHTML = `<h3>${esc(rubrik)}</h3>
+      <p>Närmast är ${lank(n0)}, ${Math.round(n0.av)} km bort: <strong>${n0.cm >= 1 ? n0.cm + " cm snö" : "ingen snö"}</strong> (${esc(n0.d)} kl 06${n0.no != null ? `, normalt ${n0.no} cm nu` : ""}).
+      ${fore && fore !== n0 ? ` Närmaste station med minst 20 cm är ${lank(fore)}, ${Math.round(fore.av)} km bort (${fore.cm} cm).` : ""}
+      ${anl ? ` Närmaste skidanläggning med lift: ${esc(anl.n)} (${anl.l} liftar, ${Math.round(anl.av)} km).` : ""}</p>
+      <div class="sd-tabell"><table><thead><tr><th>Station</th><th class="n">Avstånd</th><th class="n">Höjd</th><th class="n">Snödjup</th><th class="n">Normalt</th></tr></thead><tbody>
+      ${nara.map((s) => `<tr><td>${lank(s)}</td><td class="n">${Math.round(s.av)} km</td><td class="n">${s.m} m</td><td class="n"><span class="sd-djup ${kl(s.cm)}">${s.cm} cm</span></td><td class="n">${s.no == null ? "–" : s.no + " cm"}</td></tr>`).join("")}
+      </tbody></table></div>
+      ${spar.length ? `<p>Närmaste namngivna skidspår: ${spar.map((x) => `${esc(x.n)} – ${String(x.km).replace(".", ",")} km långt${x.e ? ", belyst" : ""}, ${Math.round(x.av)} km bort`).join(" · ")}</p>` : ""}`;
+  }
+  const posKnapp = () => {
+    if (!navigator.geolocation) { ut.textContent = "Din webbläsare kan inte visa position. Skriv en ort i stället."; return; }
+    ut.textContent = "Hämtar position …";
+    navigator.geolocation.getCurrentPosition(
+      (pos) => visa({ la: pos.coords.latitude, lo: pos.coords.longitude }, "Snö nära dig"),
+      () => { ut.textContent = "Vi fick ingen position. Skriv en ort i stället."; },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 600000 });
+  };
+  document.getElementById("sd-pos").addEventListener("click", posKnapp);
+  document.querySelectorAll("[data-nara]").forEach((b) => b.addEventListener("click", () => { document.getElementById("nara").scrollIntoView({ behavior: "smooth" }); posKnapp(); }));
+  document.getElementById("sd-sok").addEventListener("submit", async () => {
+    const d = await ladda();
+    const q = document.getElementById("sd-ort").value.trim().toLowerCase();
+    if (!q) return;
+    const o = d.o.find((x) => x.n.toLowerCase() === q) ?? d.o.find((x) => x.n.toLowerCase().startsWith(q));
+    if (!o) { ut.textContent = "Hittade ingen ort med det namnet. Prova kommunens namn."; return; }
+    visa(o, `Snö nära ${o.n}`);
+    if (o.h) ut.insertAdjacentHTML("beforeend", `<p><a class="sd-knapp" href="${o.h}">Allt om snön i ${esc(o.n)}</a></p>`);
+  });
+})();
+</script>

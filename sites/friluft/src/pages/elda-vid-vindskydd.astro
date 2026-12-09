@@ -1,0 +1,81 @@
+---
+// Guide: elda vid vindskydd – eldstad, eldningsförbud och regler. Regler med källa (Naturvårdsverket, MCF).
+import Sida from "../components/Sida.astro";
+import { VS, GRILL, LAN, RIKET, statistik, iLan, lanRubrik, lanUrl, harLansida, tal, pct, KALLA_OSM, medEld, reservatAv, omradeSidaAv, syfteKort } from "../site.js";
+const NV_ELD = "https://www.naturvardsverket.se/amnesomraden/allemansratten/sa-gor-vi-allemansratt/eldning";
+const NV_SKYDD = "https://www.naturvardsverket.se/amnesomraden/allemansratten/sa-gor-vi-allemansratt/skyddade-omraden";
+const NV_FAQ = "https://www.naturvardsverket.se/vagledning-och-stod/allemansratten/fragor-och-svar";
+const MCF = "https://www.mcf.se/sv/amnesomraden/skydd-mot-olyckor-och-farliga-amnen/naturolyckor-och-klimat/skogsbrand-och-vegetationsbrand/eldningsforbud/";
+const KRIS = "https://www.krisinformation.se/din-beredskap/rad-vid-kriser/extremvader-och-naturolyckor/gras--och-skogsbrand/karta-over-eldningsforbud/";
+const eldstadVid = VS.filter((o) => o.eldstad).length;
+const grillNara = VS.filter((o) => !o.eldstad && o.grillNara != null && o.grillNara <= 60).length;
+const ved = VS.filter((o) => o.ved).length;
+const grillVatten = GRILL.filter((o) => o.vatten || o.hav != null).length;
+const lanRader = [...LAN].sort((a, b) => a.namn.localeCompare(b.namn, "sv")).map((l) => ({ l, s: statistik(iLan(l)) })).filter((x) => x.s.n > 0)
+  .sort((a, b) => b.s.eld / b.s.n - a.s.eld / a.s.n);
+const resEld = new Map(); for (const o of VS) if (o.reservat && medEld(o)) resEld.set(o.reservat, (resEld.get(o.reservat) ?? 0) + 1);
+const resRader = [...resEld].map(([id, n]) => ({ r: reservatAv(id), n })).filter((x) => x.r).sort((a, b) => b.n - a.n).slice(0, 25);
+const resEldSum = [...resEld.values()].reduce((s, n) => s + n, 0);
+const titel = "Elda vid vindskydd – eldstad, eldningsförbud och regler";
+const besk = `${tal(RIKET.eld)} av Sveriges ${tal(VS.length)} vindskydd har eldstad eller grill intill. Så kollar du eldningsförbud och vad allemansrätten säger om eld och ved.`;
+---
+<Sida titel={titel} beskrivning={besk} smulor={[{ namn: "Start", href: "/" }, { namn: "Elda vid vindskydd", href: "/elda-vid-vindskydd/" }]}>
+  <h1>Elda vid vindskydd</h1>
+  <p class="ingress">Allemansrätten ger dig ingen självklar rätt att elda. Naturvårdsverket rekommenderar fasta grillplatser, och många vindskydd har en eldstad intill – men den ger ingen rätt att elda när det råder eldningsförbud. Förbuden beslutas av kommunen eller länsstyrelsen, så kolla deras besked eller appen Brandrisk Ute innan du tänder.</p>
+
+  <dl class="snabbfakta">
+    <div><dt>Eldstad vid skyddet</dt><dd>{tal(eldstadVid)}<small>av {tal(VS.length)} vindskydd</small></dd></div>
+    <div><dt>Grill inom 60 m</dt><dd>{tal(grillNara)}<small>utan egen eldstad</small></dd></div>
+    <div><dt>Grillplatser totalt</dt><dd>{tal(GRILL.length)}<small>{tal(grillVatten)} vid vatten</small></dd></div>
+    <div><dt>Ved angiven</dt><dd>{tal(ved)}<small>vindskydd i kartdatan</small></dd></div>
+  </dl>
+
+  <h2 id="eldningsforbud">Eldningsförbud: vem bestämmer och var ser du det?</h2>
+  <p>Enligt Myndigheten för civilt försvar, MCF (tidigare MSB), är det <a href={MCF} rel="nofollow noopener" target="_blank">kommunen eller länsstyrelsen</a> som beslutar om eldningsförbud. Ett beslut kan ha ändrats sedan du senast kollade. Vindskydden.se visar därför inga eldningsförbud.</p>
+  <p>Aktuella besked finns på tre ställen:</p>
+  <ul>
+    <li><strong>Kommunens eller räddningstjänstens webbplats</strong> – där står lokala förbud och undantag.</li>
+    <li><strong>Länsstyrelsen</strong> – länsstyrelserna har en gemensam karta över var eldningsförbud gäller, som visas på <a href={KRIS} rel="nofollow noopener" target="_blank">krisinformation.se</a>.</li>
+    <li><strong>Appen Brandrisk Ute</strong> från MCF – visar brandrisken där du är och aktuell information om eldningsförbud.</li>
+  </ul>
+  <p>Naturvårdsverket påpekar att <a href={NV_ELD} rel="nofollow noopener" target="_blank">brandrisken kan vara stor</a> även när det inte råder eldningsförbud.</p>
+
+  <h2 id="fast-eldstad">Gäller förbudet fasta eldstäder?</h2>
+  <p>Det beror på beslutet. Vid ett vanligt eldningsförbud kan det enligt Naturvårdsverket vara tillåtet att grilla på fasta grillplatser, men vid skärpt eldningsförbud är det ofta förbjudet att både elda och grilla. Läs därför vad beslutet i just din kommun säger om iordningställda eldstäder. Råder eldningsförbud gäller det även i naturreservat och nationalparker.</p>
+
+  <h2 id="allemansratten">Eld enligt allemansrätten</h2>
+  <ul>
+    <li><strong>Platsen.</strong> Använd en fast eldstad eller grillplats när det finns en. Annars ska underlaget vara grus eller sand. Undvik mossa, torvmark och jordig skogsmark. Elda inte heller på berghällar eller nära myrstackar och stubbar.</li>
+    <li><strong>Veden.</strong> Du får använda pinnar, grenar och kottar som ligger på marken. Du får inte ta ris, grenar eller näver från levande träd. Träd som har fallit omkull tillhör markägaren och får inte användas som ved utan lov.</li>
+    <li><strong>Släckningen.</strong> Ha vatten till hands, släck elden helt innan du går och krafsa i askan så att ingen glöd finns kvar.</li>
+    <li><strong>Skräp och mat.</strong> Ta med skräp och matrester hem.</li>
+  </ul>
+  <p class="kalla">Källa: <a href={NV_ELD} rel="nofollow noopener" target="_blank">Naturvårdsverket, Eldning</a> (granskad 26 maj 2026) och <a href={NV_FAQ} rel="nofollow noopener" target="_blank">Frågor och svar om allemansrätten</a>.</p>
+
+  <h2 id="naturreservat">Eld i naturreservat och nationalparker</h2>
+  <p>I skyddade områden kan det enligt Naturvårdsverket vara helt förbjudet att elda, eller bara tillåtet på vissa iordningställda eldplatser. Reglerna står i områdets <a href={NV_SKYDD} rel="nofollow noopener" target="_blank">föreskrifter</a>, på skyltar vid entréerna och hos länsstyrelsen eller kommunen. {tal(RIKET.reservat)} av Sveriges vindskydd ligger i ett naturreservat eller en nationalpark.</p>
+
+  <h3>Skyddade områden med flest vindskydd med eldplats</h3>
+  <p>{tal(resEldSum)} vindskydd med eldplats ligger i ett naturreservat eller en nationalpark. Att det finns en iordningställd eldplats tyder på att eld är tänkt där, men läs ändå föreskrifterna och kontrollera eldningsförbud innan du tänder.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Område</th><th>Kommun</th><th class="tal">Vindskydd med eldplats</th><th>Första syfte</th></tr></thead>
+    <tbody>{resRader.map(({ r, n }) => <tr><td>{omradeSidaAv(r.id) ? <a href={omradeSidaAv(r.id).href}>{r.namn}</a> : r.namn}</td><td>{(r.kommuner ?? []).join(", ") || "–"}</td><td class="tal">{n}</td><td>{syfteKort(r.syften?.[0])}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Områden: Naturvårdsregistret (Naturvårdsverket, CC0). Vindskydd: {KALLA_OSM}</p>
+
+  <h2 id="lan">Andel vindskydd med eldplats per län</h2>
+  <p>Räknat på hela landet har {pct(RIKET.eld, RIKET.n)} procent av vindskydden en eldstad vid skyddet eller en grillplats högst 60 meter bort. Skillnaden mellan länen är stor:</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="tal">Vindskydd</th><th class="tal">Med eldplats</th><th class="tal">Andel</th><th class="tal">Grillplatser</th></tr></thead>
+    <tbody>{lanRader.map(({ l, s }) => <tr><td>{harLansida(l) ? <a href={lanUrl(l)}>{lanRubrik(l)}</a> : lanRubrik(l)}</td><td class="tal">{s.n}</td><td class="tal">{s.eld}</td><td class="tal">{pct(s.eld, s.n)} %</td><td class="tal">{tal(s.grill)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">{KALLA_OSM} Eldplats = eldstad registrerad vid vindskyddet, eller en grillplats inom 60 meter.</p>
+  <p>Vindskydd med eldstad finns samlade på sidan <a href="/vindskydd-med-eldstad/">vindskydd med eldstad</a>, län för län.</p>
+
+  <h2 id="kallor">Källor</h2>
+  <ul class="kallista">
+    <li>Myndigheten för civilt försvar (MCF): <a href={MCF} rel="nofollow noopener" target="_blank">Eldningsförbud</a> (senast granskad 29 juni 2026).</li>
+    <li>Naturvårdsverket: <a href={NV_ELD} rel="nofollow noopener" target="_blank">Eldning</a>, <a href={NV_SKYDD} rel="nofollow noopener" target="_blank">Skyddade områden</a>, <a href={NV_FAQ} rel="nofollow noopener" target="_blank">Frågor och svar om allemansrätten</a>. Lästa 9 december 2026.</li>
+    <li>Statistiken: OpenStreetMap, bearbetad av vindskydden.se.</li>
+  </ul>
+</Sida>

@@ -1,0 +1,73 @@
+---
+// Snabbladdare för elbil i Sverige: effektklasser, största snabbladdningsplatserna, per län och alla med 300 kW+.
+import Layout from "@natverk/core/Layout.astro";
+import Stil from "../../components/Stil.astro";
+import Siffror from "../../components/Siffror.astro";
+import StationKort from "../../components/StationKort.astro";
+import { SITE, UPPDATERAD, KALLA, KAT, ST, DC, HPC, PLATSER, OPERATORER, opHref, sorteraStationer, laddtidMin, tidText, tal, procent, lista } from "../../site.js";
+const n300 = sorteraStationer(ST.filter((e) => e.extra.maxKw >= 300));
+const lan = [...KAT.lan].sort((a, b) => b.dc.length - a.dc.length);
+const lanAndel = [...KAT.lan].sort((a, b) => b.hpc.length / b.enheter.length - a.hpc.length / a.enheter.length);
+const kommunDc = [...KAT.kommuner].sort((a, b) => b.dc.length - a.dc.length).slice(0, 15);
+const opDc = [...OPERATORER].sort((a, b) => b.dc.length - a.dc.length).slice(0, 10);
+const utanDc = KAT.kommuner.filter((k) => k.dc.length === 0).length;
+const medKw = DC.filter((e) => e.extra.maxKw);
+const median = [...medKw].map((e) => e.extra.maxKw).sort((a, b) => a - b)[Math.floor(medKw.length / 2)];
+const cha = DC.filter((e) => e.extra.kontakter.chademo).length;
+---
+<Layout site={SITE} titel={`Snabbladdare för elbil – ${tal(DC.length)} st i Sverige, ${tal(HPC.length)} med 150 kW+`}
+  beskrivning={`${tal(DC.length)} snabbladdare för elbil i Sverige, varav ${HPC.length} med 150 kW eller mer och ${n300.length} med 300 kW+. Största laddplatserna, per län och kommun, med vägbeskrivning.`}
+  smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Snabbladdare", href: "/snabbladdare/" }]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste snabbladdare", geo: "/narmaste.json" } }}>
+  <Stil />
+  <h1>Snabbladdare för elbil i Sverige</h1>
+  <p class="svar">Av {tal(ST.length)} registrerade laddstationer laddar <strong>{tal(DC.length)}</strong> med likström. {tal(HPC.length)} är registrerade för minst 150 kW och {n300.length} för 300 kW eller mer. Medianen bland snabbladdarna med angiven effekt är {median} kW.</p>
+  <Siffror rutor={[
+    { etikett: "snabbladdare (DC)", tal: tal(DC.length), fyll: DC.length / ST.length },
+    { etikett: "150 kW eller mer", tal: tal(HPC.length), fyll: HPC.length / ST.length },
+    { etikett: "300 kW eller mer", tal: tal(n300.length), fyll: n300.length / ST.length },
+    { etikett: "kommuner utan snabbladdare", tal: tal(utanDc), not: `av ${KAT.kommuner.length} med laddstationer` },
+  ]} />
+
+  <h2 id="vad">Vad räknas som snabbladdare?</h2>
+  <p>En snabbladdare laddar bilen med likström (DC) direkt till batteriet, i stället för via bilens inbyggda laddare som vid växelström. Vi räknar en station som snabbladdare när den har en kontakt för likström (CCS, CHAdeMO eller Teslas egen) eller en registrerad effekt på minst 40 kW. Hur fort bilen laddar avgörs av det lägsta av laddarens och bilens maxeffekt, och effekten sjunker när batteriet närmar sig fullt.</p>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Laddarens effekt</th><th class="num">Stationer</th><th class="num">64 kWh, 10–80 %</th></tr></thead>
+    <tbody>
+      <tr><td>50 kW</td><td class="num">{DC.filter((e) => e.extra.maxKw >= 40 && e.extra.maxKw < 100).length}</td><td class="num">{tidText(laddtidMin(64, 50))}</td></tr>
+      <tr><td>100–149 kW</td><td class="num">{DC.filter((e) => e.extra.maxKw >= 100 && e.extra.maxKw < 150).length}</td><td class="num">{tidText(laddtidMin(64, 100))}</td></tr>
+      <tr><td>150–299 kW</td><td class="num">{DC.filter((e) => e.extra.maxKw >= 150 && e.extra.maxKw < 300).length}</td><td class="num">{tidText(laddtidMin(64, 150))}</td></tr>
+      <tr><td>300 kW eller mer</td><td class="num">{n300.length}</td><td class="num">{tidText(laddtidMin(64, 300))}</td></tr>
+      <tr><td>Effekt ej angiven</td><td class="num">{DC.filter((e) => !e.extra.maxKw).length}</td><td class="num">–</td></tr>
+    </tbody>
+  </table></div>
+  <p class="kalla">Källa: egen beräkning för en bil med 64 kWh batteri som tar emot 150 kW, se <a href="/laddtid/">laddtid</a>.</p>
+
+  <h2 id="storsta">De största snabbladdningsplatserna</h2>
+  <p>Här räknas stationer som ligger inom 250 meter från varandra som en plats, eftersom flera operatörer ofta finns vid samma rastplats eller köpcentrum. Antalet uttag är summan av de kontakter som registrerats.</p>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Plats</th><th>Kommun</th><th>Operatörer</th><th class="num">Uttag</th><th class="num">Max kW</th></tr></thead>
+    <tbody>{PLATSER.slice(0, 25).map((p) => <tr><td><a href={p.e.href}>{p.e.namn}</a></td><td>{p.e.kommun}</td><td>{p.ops.join(", ") || "–"}</td><td class="num">{p.uttag}</td><td class="num">{p.maxKw ?? "–"}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="lan">Snabbladdare per län</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Län</th><th class="num">Snabbladdare</th><th class="num">150 kW+</th><th class="num">Andel 150 kW+ av alla</th></tr></thead>
+    <tbody>{lan.map((l) => <tr><td><a href={l.href}>{l.namn}</a></td><td class="num">{l.dc.length}</td><td class="num">{l.hpc.length}</td><td class="num">{procent(l.hpc.length, l.enheter.length)} %</td></tr>)}</tbody>
+  </table></div>
+  <p>{lan[0].namn} har flest snabbladdare, men räknat som andel av alla laddstationer i länet ligger {lanAndel[0].namn} ({procent(lanAndel[0].hpc.length, lanAndel[0].enheter.length)} %) och {lanAndel[1].namn} ({procent(lanAndel[1].hpc.length, lanAndel[1].enheter.length)} %) högst när det gäller laddare på 150 kW eller mer.</p>
+
+  <h2 id="kommuner">Kommunerna med flest snabbladdare</h2>
+  <div class="ls-kort">{kommunDc.map((k) => <a href={k.href}><div><strong>{k.namn}</strong></div><div><small>{k.dc.length} snabbladdare · {k.hpc.length} med 150 kW+</small></div></a>)}</div>
+
+  <h2 id="operatorer">Vem driver snabbladdarna?</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Operatör</th><th class="num">Snabbladdare</th><th class="num">150 kW+</th></tr></thead>
+    <tbody>{opDc.map((o) => <tr><td>{opHref(o.namn) ? <a href={opHref(o.namn)}>{o.namn}</a> : o.namn}</td><td class="num">{o.dc.length}</td><td class="num">{o.hpc.length}</td></tr>)}</tbody>
+  </table></div>
+  <p>CHAdeMO finns på {cha} av snabbladdarna ({procent(cha, DC.length)} %). Den kontakten används främst av äldre japanska elbilar; nya elbilar i Europa laddar med CCS. Mer om kontakterna finns på sidan om <a href="/kontakter/">CCS, Typ 2 och CHAdeMO</a>.</p>
+
+  <h2 id="300-kw">Alla laddare med 300 kW eller mer</h2>
+  <StationKort rader={n300.map((e) => ({ e }))} visaKommun ankare={false} />
+  <p class="kalla">{KALLA}</p>
+</Layout>

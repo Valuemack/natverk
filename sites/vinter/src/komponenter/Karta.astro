@@ -1,0 +1,25 @@
+---
+// Statisk snökarta (SVG): länsgränser och en prick per mätstation, färgad efter senaste snödjupet. Ingen JS.
+import { LAN_KARTA, AKTUELLA } from "../site.js";
+import { djupKlass, KLASSER } from "./djup.js";
+
+const { markera = null, stationer = AKTUELLA, hojd = 560, utsnitt = null, etikett = "Karta över snödjupet vid SMHI:s mätstationer" } = Astro.props;
+const [minLon, maxLon, minLat, maxLat] = utsnitt ?? [10.8, 24.4, 55.2, 69.2];
+const KX = Math.cos((62 * Math.PI) / 180);
+const B = (maxLon - minLon) * KX, H = maxLat - minLat;
+const W = Math.round((hojd * B) / H);
+const x = (lon) => (((lon - minLon) * KX) / B) * W;
+const y = (lat) => ((maxLat - lat) / H) * hojd;
+const linjer = LAN_KARTA.flatMap((l) => l.linjer).map((ln) => ln.map(([lo, la]) => `${x(lo).toFixed(1)},${y(la).toFixed(1)}`).join(" "));
+const prickar = [...stationer].sort((a, b) => (a.senaste?.cm ?? 0) - (b.senaste?.cm ?? 0));
+---
+<figure class="sd-karta">
+  <svg viewBox={`0 0 ${W} ${hojd}`} role="img" aria-label={etikett}>
+    <g class="granser">{linjer.map((p) => <polyline points={p} />)}</g>
+    <g>{prickar.map((s) => (
+      <circle cx={x(s.lon).toFixed(1)} cy={y(s.lat).toFixed(1)} r={s.id === markera ? 7 : 4}
+        class:list={[djupKlass(s.senaste?.cm), { markerad: s.id === markera }]}><title>{s.namn}: {s.senaste ? `${s.senaste.cm} cm` : "ingen mätning"}</title></circle>
+    ))}</g>
+  </svg>
+  <figcaption><ul class="sd-forklaring">{KLASSER.map((k) => <li><span class={k.klass} />{k.text}</li>)}</ul></figcaption>
+</figure>

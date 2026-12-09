@@ -1,0 +1,87 @@
+---
+// Skyddsrum i ett län: kommunerna jämförda, och kommuner med få skyddsrum (under MIN_KOMMUN) som egna avsnitt
+// med alla adresser – de har ingen egen sida.
+import Sida from "../../components/Sida.astro";
+import Narmaste from "../../components/Narmaste.astro";
+import Lista from "../../components/Lista.astro";
+import Nyckeltal from "../../components/Nyckeltal.astro";
+import { utmarkandeLan } from "../../lib/utmarkande.js";
+import { iOrt, LAN, ALLA, REGISTERDATUM, FOLKMANGD_AR, TACKNING_SVERIGE, REGEL_AR, tal, pct, datumText, kommunHref, ortHref, narmast, kmText, plats, regelText } from "../../site.js";
+
+export function getStaticPaths() {
+  return LAN.map((l) => ({ params: { lan: l.slug }, props: { l } }));
+}
+const { l } = Astro.props;
+const reg = datumText(REGISTERDATUM);
+const rader = [...l.kommuner].sort((a, b) => b.tackning - a.tackning);
+const max = Math.max(...rader.map((k) => k.tackning), 0.01);
+const sma = l.kommuner.filter((k) => !k.egenSida && k.antal > 0);
+const utan = l.kommuner.filter((k) => k.antal === 0);
+const meningar = utmarkandeLan(l);
+const s1 = [...l.skyddsrum].sort((a, b) => b.platser - a.platser).slice(0, 10);
+const orter = l.kommuner.flatMap((k) => k.orter).filter((o) => o.namn !== "Övriga").sort((a, b) => b.antal - a.antal).slice(0, 15);
+const rk = (a, r) => a.filter((x) => x.regel === r).length / a.length;
+const regler = Object.keys(REGEL_AR).filter((r) => l.skyddsrum.some((x) => x.regel === r));
+const mitt = { lat: l.skyddsrum.reduce((a, s) => a + s.lat, 0) / l.antal, lon: l.skyddsrum.reduce((a, s) => a + s.lon, 0) / l.antal };
+---
+<Sida titel={`Skyddsrum i ${l.namn} – ${tal(l.antal)} st i ${l.kommuner.length} kommuner`}
+  beskrivning={`${l.namn} har ${tal(l.antal)} skyddsrum med ${tal(l.platser)} platser, plats för ${pct(l.tackning)} av invånarna. Jämför kommunerna och hitta närmaste skyddsrum med vägbeskrivning.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: l.namn, href: `/lan/${l.slug}/` }]}>
+  <h1>Skyddsrum i {l.namn}</h1>
+  <div class="svar">
+    <p><strong>{l.namn}: {tal(l.antal)} skyddsrum med {tal(l.platser)} platser.</strong></p>
+    {meningar.length > 0 && <p>{meningar[0]}</p>}
+  </div>
+  <Nyckeltal tal={[
+    [tal(l.antal), "skyddsrum"], [tal(l.platser), "platser"], [pct(l.tackning), `av ${tal(l.folk)} invånare`], [`${l.rank} av ${LAN.length}`, "län, platser/invånare"],
+  ]} />
+  <Narmaste rubrik={`Närmaste skyddsrum i ${l.kortnamn}`} start={{ namn: l.namn, lat: +mitt.lat.toFixed(4), lon: +mitt.lon.toFixed(4) }} />
+
+  {meningar.length > 1 && <ul>{meningar.slice(1).map((m) => <li>{m}</li>)}</ul>}
+
+  <h2>Kommunerna i {l.namn}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Skyddsrum</th><th class="num">Platser</th><th class="num">Invånare</th><th>Får plats</th></tr></thead>
+    <tbody>{rader.map((k) => (
+      <tr><td><a href={kommunHref(k)}>{k.namn}</a></td><td class="num">{tal(k.antal)}</td><td class="num">{tal(k.platser)}</td><td class="num">{tal(k.folkmangd)}</td>
+        <td><span class="nr-stapel" style={`width:${Math.max(1, Math.round((k.tackning / max) * 90))}px`}></span> {pct(k.tackning)}</td></tr>
+    ))}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Myndigheten för civilt försvars skyddsrumsregister ({reg}) och SCB:s folkmängd {FOLKMANGD_AR}. Riket: {pct(TACKNING_SVERIGE)}.</p>
+
+  <h2>Största skyddsrummen i länet</h2>
+  <Lista skyddsrum={s1} visaKommun />
+
+  <h2>Orter med flest skyddsrum</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Stadsdel/ort</th><th>Kommun</th><th class="num">Skyddsrum</th><th class="num">Platser</th></tr></thead>
+    <tbody>{orter.map((o) => <tr><td><a href={ortHref(o)}>{o.namn}</a></td><td>{o.kommun.namn}</td><td class="num">{tal(o.antal)}</td><td class="num">{tal(o.platser)}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2>Byggregler i {l.kortnamn}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Regel (gällde)</th><th class="num">Skyddsrum</th><th class="num">Andel i länet</th><th class="num">Andel i riket</th></tr></thead>
+    <tbody>{regler.map((r) => <tr><td>{regelText(r)}</td><td class="num">{tal(l.skyddsrum.filter((x) => x.regel === r).length)}</td><td class="num">{pct(rk(l.skyddsrum, r))}</td><td class="num">{pct(rk(ALLA, r))}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: teknisk regel ur MCF:s skyddsrumskarta {reg}; årtal ur handboken SK 16.</p>
+
+  {sma.map((k) => (
+    <section id={k.slug}>
+      <h2>Skyddsrum {iOrt(k.namn)}</h2>
+      <p><strong>{k.namn}: {tal(k.antal)} skyddsrum med {tal(k.platser)} platser</strong> ({pct(k.tackning)} av {tal(k.folkmangd)} invånare).</p>
+      <Lista skyddsrum={k.skyddsrum} visaOrt />
+    </section>
+  ))}
+
+  {utan.map((k) => {
+    const n = narmast(k.mitt, 3);
+    return (
+      <section id={k.slug}>
+        <h2>{k.namn} saknar skyddsrum</h2>
+        <p>Närmast kommunens mitt: {n.map(({ s, km }, i) => <>{i > 0 && "; "}{plats(s)} i {s.kommun} ({kmText(km)})</>)}. <a href={`/kommuner-utan-skyddsrum/#${k.slug}`}>Mer om {k.namn}</a>.</p>
+      </section>
+    );
+  })}
+
+  <p>Andra län: {LAN.filter((x) => x !== l).map((x, i) => <>{i > 0 && " · "}<a href={`/lan/${x.slug}/`}>{x.kortnamn}</a></>)}</p>
+</Sida>

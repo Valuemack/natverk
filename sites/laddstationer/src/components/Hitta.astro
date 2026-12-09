@@ -1,0 +1,70 @@
+---
+// Verktyget på startsidan: närmaste laddstationer med filter (snabbladdare, 150 kW+, CCS, Typ 2, CHAdeMO),
+// avstånd och knapp för vägbeskrivning. Positionen stannar i webbläsaren. Utan position: välj kommun eller län.
+import { KAT } from "../site.js";
+const val = [...KAT.kommuner.map((k) => ({ namn: k.namn, href: k.href })), ...KAT.lan.map((l) => ({ namn: l.namn, href: l.href }))].sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
+---
+<section class="ls-hitta" aria-labelledby="hitta-rubrik">
+  <h2 id="hitta-rubrik">Hitta närmaste laddstation</h2>
+  <fieldset class="ls-filter">
+    <legend>Visa</legend>
+    <label><input type="radio" name="hf" value="alla" checked /> Alla</label>
+    <label><input type="radio" name="hf" value="dc" /> Snabbladdare</label>
+    <label><input type="radio" name="hf" value="hpc" /> 150 kW eller mer</label>
+    <label><input type="radio" name="hf" value="ccs" /> CCS</label>
+    <label><input type="radio" name="hf" value="typ2" /> Typ 2</label>
+    <label><input type="radio" name="hf" value="chademo" /> CHAdeMO</label>
+  </fieldset>
+  <button class="ls-knapp" type="button" id="hitta-knapp">Visa de närmaste från min position</button>
+  <p class="ls-status" id="hitta-status" aria-live="polite"></p>
+  <ul class="ls-lista" id="hitta-lista"></ul>
+  <form class="ls-valj" id="hitta-valj" onsubmit="return false">
+    <label for="hitta-ort">Eller välj kommun eller län:</label>
+    <input id="hitta-ort" list="hitta-orter" autocomplete="off" placeholder="t.ex. Malung-Sälen" />
+    <datalist id="hitta-orter">{val.map((v) => <option value={v.namn} data-href={v.href} />)}</datalist>
+    <button type="submit">Visa</button>
+  </form>
+</section>
+<script is:inline>
+(() => {
+  const knapp = document.getElementById("hitta-knapp"), status = document.getElementById("hitta-status"), lista = document.getElementById("hitta-lista");
+  const valj = document.getElementById("hitta-valj"), ort = document.getElementById("hitta-ort");
+  valj.addEventListener("submit", () => {
+    const o = [...document.querySelectorAll("#hitta-orter option")].find((x) => x.value.toLowerCase() === ort.value.trim().toLowerCase());
+    if (o) location.href = o.dataset.href; else ort.setCustomValidity("Välj en kommun eller ett län i listan"), ort.reportValidity(), ort.setCustomValidity("");
+  });
+  if (!("geolocation" in navigator)) { knapp.hidden = true; status.textContent = "Din webbläsare kan inte dela position. Välj kommun eller län nedan."; return; }
+  let data = null, jag = null;
+  const km = (a, b) => { const r = Math.PI / 180, x = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+  const filter = () => document.querySelector('input[name="hf"]:checked').value;
+  const passar = (e, f) => f === "alla" || (f === "dc" && e.dc) || (f === "hpc" && e.kw >= 150) || (e.k || []).includes(f);
+  const el = (tag, cls, txt) => { const x = document.createElement(tag); if (cls) x.className = cls; if (txt != null) x.textContent = txt; return x; };
+  const visa = () => {
+    if (!data || !jag) return;
+    const f = filter();
+    const topp = data.filter((e) => passar(e, f)).map((e) => ({ ...e, d: km(jag, [e.lat, e.lon]) })).sort((a, b) => a.d - b.d).slice(0, 8);
+    lista.replaceChildren(...topp.map((e) => {
+      const li = el("li", "ls-st " + (e.kw >= 150 ? "hpc" : e.dc ? "dc" : "ac"));
+      const kw = el("div", "ls-kw", e.kw ? `${e.kw} kW` : e.dc ? "DC" : "AC");
+      kw.append(el("small", null, e.d < 1 ? `${Math.round(e.d * 100) * 10} m` : `${e.d.toFixed(1).replace(".", ",")} km`));
+      const namn = el("div", "ls-namn"); const a = el("a", null, e.namn); a.href = e.href; namn.append(a);
+      const info = el("div", "ls-info", [e.ort, e.op].filter(Boolean).join(" · "));
+      const vag = el("div", "ls-vag"); const g = el("a", null, "Vägbeskrivning i Google Maps");
+      g.href = `https://www.google.com/maps/dir/?api=1&destination=${e.lat},${e.lon}`; g.rel = "nofollow noopener"; g.target = "_blank"; vag.append(g);
+      li.append(kw, namn, info, vag); return li;
+    }));
+    status.textContent = topp.length ? "Avstånd fågelvägen. Kontrollera status och pris i operatörens app innan du åker." : "Inga stationer med det filtret i närheten.";
+  };
+  knapp.addEventListener("click", () => {
+    status.textContent = "Hämtar din position …";
+    navigator.geolocation.getCurrentPosition(async (pos) => {
+      try {
+        data ??= await (await fetch("/narmaste.json")).json();
+        jag = [pos.coords.latitude, pos.coords.longitude];
+        visa();
+      } catch { status.textContent = "Kunde inte hämta listan. Försök igen."; }
+    }, () => { status.textContent = "Du behöver tillåta platsåtkomst för att se närmaste laddstation. Du kan också välja kommun nedan."; }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 });
+  });
+  document.querySelectorAll('input[name="hf"]').forEach((r) => r.addEventListener("change", visa));
+})();
+</script>

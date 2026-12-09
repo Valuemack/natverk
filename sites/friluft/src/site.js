@@ -1,0 +1,287 @@
+// vindskydden.se (mapp sites/friluft): vindskydd i Sverige. Raststugor, kåtor, grillplatser, leder och
+// naturreservat är stödjande. All data byggs av scripts/10-build.mjs till data/friluft.json (OSM + Naturvårdsregistret).
+// Vilka sidor som byggs styrs av sökdata (seo/efterfragan.json) och trösklar – se seo/sokord.md.
+import { readFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { idagStockholm, iso } from "@natverk/core/datum.js";
+import { kmText, slug } from "@natverk/core/katalog.js";
+
+export const IDAG = idagStockholm();
+export const UPPDATERAD = iso(IDAG);
+
+const las = (f, std) => { const p = resolve(process.cwd(), f); return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : std; };
+const D = las(process.env.DATAFIL ?? "data/friluft.json", { objekt: [], reservat: [], kommuner: [], lan: [], leder: [], ledAlla: [], meta: {} });
+const KARTOR = las("data/kartor.json", { lan: {}, kommun: {} });
+const EFTER = las("seo/efterfragan.json", {});
+if (!D.objekt.length) console.warn("[vindskydden] Ingen data i data/friluft.json");
+export const META = D.meta;
+
+export const SITE = {
+  tema: "friluft",
+  namn: "Vindskydden",
+  visningsnamn: "vindskydden.se",
+  url: "https://vindskydden.se",
+  tagline: "Vindskydd i hela Sverige",
+  tjanstText: "Oberoende tjänst · kartdata från OpenStreetMap och Naturvårdsregistret",
+  beskrivning: "Hitta vindskydd nära dig: karta över vindskydd i hela Sverige med eldstad, närmaste sjö, parkering, hållplats och vandringsled.",
+  organisation: "vindskydden.se",
+  kontakt: "info@vindskydden.se",
+  ansvar: "Oberoende tjänst utan koppling till Naturvårdsverket, länsstyrelserna eller kommunerna.",
+  farg: "#2f4a2c",
+  kallor: ["© OpenStreetMap-bidragsgivare (ODbL)", "Naturvårdsverket, Naturvårdsregistret (CC0)"],
+  meny: [
+    { namn: "Karta", href: "/#karta" },
+    { namn: "Län", href: "/#lan" },
+    { namn: "Leder", href: "/#leder" },
+    { namn: "Sova i vindskydd", href: "/sova-i-vindskydd/" },
+    { namn: "Elda", href: "/elda-vid-vindskydd/" },
+  ],
+  sidfot: [
+    { namn: "Om vindskydden.se", href: "/om/" },
+    { namn: "Källor och metod", href: "/om/#kallor" },
+    { namn: "Kontakt", href: "/om/#kontakt" },
+    { namn: "Integritet och cookies", href: "/integritet/" },
+  ],
+};
+export const CTA = { huvud: { text: "Vindskydd nära mig", geo: "/data/narmaste.json" } };
+
+// ---------- text
+export const tal = (n) => Number(n).toLocaleString("sv-SE");
+export const st = (n, sing, plur) => `${tal(n)} ${n === 1 ? sing : plur}`;
+export const lista = (a) => (a.length <= 1 ? a.join("") : `${a.slice(0, -1).join(", ")} och ${a.at(-1)}`);
+export const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+export const mText = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : kmText(m / 1000));
+export const versal = (s) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
+export const ha = (x) => (x == null ? null : x >= 100 ? tal(Math.round(x)) : x.toLocaleString("sv-SE", { maximumFractionDigits: 1 }));
+export const kmTal = (km) => km.toLocaleString("sv-SE", { maximumFractionDigits: km < 10 ? 1 : 0 });
+/** Stabil variant per sida (samma sida får alltid samma formulering). */
+export const variant = (nyckel, n) => { let h = 0; for (const c of String(nyckel)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % n; };
+export const ATTR_OSM = "© OpenStreetMap-bidragsgivare (ODbL)";
+export const KALLA_OSM = `Källa: OpenStreetMap (${ATTR_OSM}), kartdata från ${META.osm_datum ?? "–"}.`;
+export const KALLA_NVR = `Källa: Naturvårdsverket, Naturvårdsregistret (CC0), hämtat ${META.nvr_datum ?? "–"}.`;
+
+// ---------- typer
+export const UNDERTYP = {
+  lean_to: "vindskydd", weather_shelter: "väderskydd", shelter: "vindskydd", rock_shelter: "klippskydd",
+  basic_hut: "raststuga", picnic_shelter: "grillkåta", wilderness_hut: "obemannad stuga", alpine_hut: "fjällstuga",
+  firepit: "eldstad", bbq: "grill", hut: "stuga", wildlife_hide: "fågeltorn/gömsle",
+};
+export const typNamn = (o) => UNDERTYP[o.undertyp] ?? (o.typ === "grillplats" ? "grillplats" : o.typ === "stuga" ? "raststuga" : "vindskydd");
+
+// ---------- data
+export const OBJEKT = D.objekt.filter((o) => o.typ !== "rastplats");
+// Städa namn från kartdatan: koordinater i namnet, interna koder (t.ex. "DANO63") och engelska "shelter".
+for (const o of OBJEKT) {
+  let n = o.namn.replace(/\s*LAT:.*$/i, "").replace(/\s*\((open shelter|windshelter[^)]*)\)/i, "").trim();
+  const kod = n.match(/^([A-ZÅÄÖ]{3,}\s?\d+)(?![\d])\s*[-–]?\s*(.*)$/);
+  if (kod) {
+    const plats = kod[2] || (o.vatten ? `vid ${o.vatten.namn}` : o.ort ? `${o.ort.m < 1500 ? "i" : "nära"} ${o.ort.namn}` : "");
+    n = `${o.typ === "stuga" ? "Raststuga" : "Vindskydd"} ${plats} (${kod[1]})`.replace(/\s+/g, " ");
+    if (!kod[2]) o.namngiven = false;
+  }
+  n = n.replace(/\s*(wind ?shelter|shelter)\b/gi, " vindskydd").replace(/'s vindskydd/, "s vindskydd").replace(/^Fishing vindskydd$/i, "Fiskeskydd").replace(/^vindskydd /, "Vindskydd ").replace(/\s+/g, " ").trim();
+  o.namn = svLed(n);
+  for (const l of o.leder ?? []) l.namn = svLed(l.namn);
+}
+for (const l of D.ledAlla ?? []) l.namn = svLed(l.namn);
+function svLed(s) { return s.replace(/High Coast Trail - Excursions/g, "Höga Kustenleden, utflyktsslingor"); }
+export const VS = OBJEKT.filter((o) => o.typ === "vindskydd");
+export const STUGOR = OBJEKT.filter((o) => o.typ === "stuga" && o.undertyp !== "wildlife_hide");
+export const GRILL = OBJEKT.filter((o) => o.typ === "grillplats");
+export const SKYDD = [...VS, ...STUGOR]; // det som får kort (vindskydd + raststugor/kåtor)
+export const RESERVAT = D.reservat;
+export const KOMMUNER = D.kommuner;
+export const LAN = D.lan;
+const resMap = new Map(RESERVAT.map((r) => [r.id, r]));
+export const reservatAv = (id) => resMap.get(id);
+const kommunMap = new Map(KOMMUNER.map((k) => [k.namn, k]));
+export const kommunAv = (n) => kommunMap.get(n);
+const lanMap = new Map(LAN.map((l) => [l.namn, l]));
+export const lanAv = (n) => lanMap.get(n);
+const ledRel = new Map((D.ledAlla ?? []).map((l) => [l.id, l]));
+export const ledRelAv = (id) => ledRel.get(id);
+
+export const vidVatten = (o) => !!(o.vatten || o.hav != null);
+export const medEld = (o) => !!(o.eldstad || (o.grillNara != null && o.grillNara <= 60));
+export const iReservat = (o) => !!o.reservat;
+export const vidLed = (o) => o.leder.length > 0;
+export const parkNara = (o, m = 500) => !!(o.parkering && o.parkering.m <= m);
+export const hallNara = (o, m = 1000) => !!(o.hallplats && o.hallplats.m <= m);
+
+// ---------- län: kort namn i rubriker ("Skåne", "Stockholms län")
+const LAN_RUBRIK = { "Stockholms län": "Stockholms län", "Uppsala län": "Uppsala län", "Örebro län": "Örebro län", "Kalmar län": "Kalmar län", "Jönköpings län": "Jönköpings län", "Kronobergs län": "Kronobergs län", "Västmanlands län": "Västmanland", "Södermanlands län": "Sörmland", "Skåne län": "Skåne", "Hallands län": "Halland", "Blekinge län": "Blekinge", "Gotlands län": "Gotland", "Dalarnas län": "Dalarna", "Värmlands län": "Värmland", "Jämtlands län": "Jämtland", "Gävleborgs län": "Gävleborg", "Västernorrlands län": "Västernorrland", "Västerbottens län": "Västerbotten", "Norrbottens län": "Norrbotten", "Östergötlands län": "Östergötland", "Västra Götalands län": "Västra Götaland" };
+export const lanRubrik = (l) => LAN_RUBRIK[l.namn] ?? l.kortnamn ?? l.namn;
+// Län-slug utan "-lan" och utan å/ä/ö: /skane/, /stockholm/, /vastra-gotaland/
+export const lanUrl = (l) => `/${l.slug}/`;
+
+// ---------- vilka sidor som byggs (seo/sokord.md)
+const antalVS = (lista) => lista.filter((o) => o.typ === "vindskydd").length;
+const perKommun = new Map(); const perLan = new Map();
+for (const o of OBJEKT) {
+  if (!perKommun.has(o.kommun)) perKommun.set(o.kommun, []); perKommun.get(o.kommun).push(o);
+  if (!perLan.has(o.lan)) perLan.set(o.lan, []); perLan.get(o.lan).push(o);
+}
+export const iKommun = (k, typ) => (perKommun.get(k.namn) ?? []).filter((o) => !typ || o.typ === typ);
+export const iLan = (l, typ) => (perLan.get(l.namn) ?? []).filter((o) => !typ || o.typ === typ);
+export const MIN_LAN = 10, MIN_KOMMUN = 15, MIN_LED = 10, MIN_OMRADE = 5;
+// Publiceringsspärren: en egen sida bara om den bär minst 1 500 ord belagt innehåll.
+// Sidorna nedan mättes med scripts/seo/kvalitet.mjs 2026-12-09 och låg under gränsen.
+// De byggs inte; deras vindskydd visas i stället på kommun- eller länssidan.
+// Mät om efter datauppdatering och ta bort en rad när sidan klarar gränsen.
+export const TUNNA = new Set([
+  "dalarna/orsa", "dalarna/hedemora", "ostergotland/boxholm", "ostergotland/valdemarsvik", "ostergotland/kinda", "ostergotland/finspang",
+  "norrbotten/pitea", "jonkoping/gislaved", "vastra-gotaland/tanum", "vastra-gotaland/vanersborg", "vastra-gotaland/munkedal",
+  "leder/tjustleden", "leder/roslagsleden", "leder/blekingeleden", "leder/bergslagsleden", "leder/hallandsleden",
+  "omrade/Skrylle", "omrade/Bogesundslandet", "omrade/Fulufjället", "omrade/Färnebofjärden",
+]);
+export const LANSIDOR = LAN.filter((l) => antalVS(perLan.get(l.namn) ?? []) >= MIN_LAN).sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
+const lanSida = new Set(LANSIDOR.map((l) => l.namn));
+export const harLansida = (l) => lanSida.has(l.namn ?? l);
+export const KOMMUNSIDOR = KOMMUNER.filter((k) => EFTER[k.namn] && lanSida.has(k.lan) && antalVS(perKommun.get(k.namn) ?? []) >= MIN_KOMMUN && !TUNNA.has(`${k.lanSlug}/${k.slug}`))
+  .sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
+const kommunSida = new Set(KOMMUNSIDOR.map((k) => k.namn));
+export const harKommunsida = (k) => kommunSida.has(k.namn ?? k);
+export const kommunUrl = (k) => `/${k.lanSlug}/${k.slug}/`;
+export const sokordFor = (namn) => EFTER[namn] ?? [];
+
+// Kända leder: etapper och delsträckor i kartdatan slås ihop under ledens namn.
+const LEDFAMILJER = [
+  ["Skåneleden", /^Skåneleden/i], ["Sörmlandsleden", /^Sörmlandsleden/i], ["Östgötaleden", /^Östgötaleden/i], ["Bohusleden", /^Bohusleden/i],
+  ["Upplandsleden", /^Upplandsleden/i], ["Bergslagsleden", /^Bergslagsleden/i], ["Hallandsleden", /^Hallandsleden/i],
+  ["Höga kusten", /^(Höga Kusten-?leden|High Coast Trail)/i, "Höga Kustenleden"], ["Blekingeleden", /^Blekingeleden/i], ["Roslagsleden", /^Roslagsleden/i],
+  ["Tjustleden", /^Tjustleden/i], ["Kalmarsundsleden", /^Kalmarsundsleden/i], ["Kungsleden", /^Kungsleden/i], ["Sjuhäradsleden", /^Sjuhäradsleden/i],
+];
+export const LEDER = LEDFAMILJER.map(([nyckel, re, visning]) => {
+  const rel = (D.ledAlla ?? []).filter((l) => re.test(l.namn));
+  const ids = new Set(rel.map((l) => l.id));
+  const platser = OBJEKT.filter((o) => o.leder.some((l) => ids.has(l.id)));
+  const km = rel.reduce((s, l) => s + (l.km ?? 0), 0);
+  const namn = visning ?? nyckel;
+  return { nyckel, namn, slug: slug(namn), href: `/leder/${slug(namn)}/`, rel, ids, platser, km, vs: platser.filter((o) => o.typ === "vindskydd"), efter: EFTER[nyckel] ?? [] };
+}).filter((f) => f.efter.length && f.vs.length >= MIN_LED && !TUNNA.has(`leder/${f.slug}`)).sort((a, b) => b.vs.length - a.vs.length);
+const ledSida = new Map(); for (const f of LEDER) for (const id of f.ids) ledSida.set(id, f);
+export const ledFamiljAv = (id) => ledSida.get(id);
+/** Ledens namn för ett objekt: familjen om leden har egen sida, annars relationens namn. */
+export const ledNamn = (l) => ledSida.get(l.id)?.namn ?? l.namn;
+
+// Skyddade områden med efterfrågan och minst 5 vindskydd inne i området.
+const OMRADE_KAND = ["Glaskogen", "Färnebofjärden", "Fulufjället", "Skrylle", "Bogesundslandet", "Tyresta", "Söderåsen", "Kullaberg", "Skuleskogen", "Vålådalen"];
+const perRes = new Map(); for (const o of OBJEKT) if (o.reservat) { if (!perRes.has(o.reservat)) perRes.set(o.reservat, []); perRes.get(o.reservat).push(o); }
+export const iOmrade = (r, typ) => (perRes.get(r.id) ?? []).filter((o) => !typ || o.typ === typ);
+export const omradeFor = (namn) => RESERVAT.filter((r) => r.namn === namn || r.namn === `${namn}s nationalpark` || r.namn === `${namn} nationalpark`).sort((a, b) => iOmrade(b).length - iOmrade(a).length)[0];
+export const OMRADEN = OMRADE_KAND.map((n) => ({ nyckel: n, r: omradeFor(n) })).filter((x) => x.r && EFTER[x.nyckel] && iOmrade(x.r, "vindskydd").length >= MIN_OMRADE && !TUNNA.has(`omrade/${x.nyckel}`))
+  .map(({ nyckel, r }) => ({ nyckel, r, href: `/${r.typ === "nationalpark" ? "nationalparker" : "naturreservat"}/${r.slug}/`, efter: EFTER[nyckel] }));
+const omradeSida = new Map(OMRADEN.map((x) => [x.r.id, x]));
+export const omradeSidaAv = (id) => omradeSida.get(id);
+/** Områden med efterfrågan men för få vindskydd för egen sida – de blir avsnitt på kommunsidan. */
+export const OMRADE_AVSNITT = OMRADE_KAND.map((n) => ({ nyckel: n, r: omradeFor(n) })).filter((x) => x.r && EFTER[x.nyckel] && !omradeSida.has(x.r.id));
+
+// ---------- var varje plats har sitt kort (en enda plats på sajten)
+export function hem(o) {
+  if (o.reservat && omradeSida.has(o.reservat)) return omradeSida.get(o.reservat).href;
+  const k = kommunAv(o.kommun);
+  if (k && kommunSida.has(k.namn)) return kommunUrl(k);
+  if (lanSida.has(o.lan)) return `/${k?.lanSlug ?? slug(o.lan)}/`;
+  return null;
+}
+export const ankare = (o) => `${o.kommunSlug}-${o.slug}${o.typ === "vindskydd" ? "" : o.typ === "stuga" ? "-stuga" : "-grill"}`;
+export const hrefFor = (o) => { const h = hem(o); return h ? `${h}#${ankare(o)}` : null; };
+
+// ---------- länkar ut
+export const vagLank = (o) => `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lon}`;
+export const osmLank = (o) => `https://www.openstreetmap.org/?mlat=${o.lat}&mlon=${o.lon}#map=16/${o.lat}/${o.lon}`;
+
+// ---------- vatten
+const VATTENTYP = { lake: "sjön", "sjö": "sjön", pond: "dammen", reservoir: "magasinet", river: "älven", stream: "bäcken", rapids: "forsen", canal: "kanalen", tarn: "tjärnen", basin: "dammen", oxbow: "korvsjön", "lake;pond": "sjön" };
+export const vattenText = (o) => (o.vatten ? o.vatten.namn : o.hav != null ? "havet" : null);
+export const vattenOrd = (v) => VATTENTYP[v?.typ] ?? "vattnet";
+
+// ---------- statistik för en samling platser (län, kommun, led, område) och för riket
+export function statistik(lista) {
+  const vs = lista.filter((o) => o.typ === "vindskydd");
+  const n = vs.length;
+  const rakna = (f) => vs.filter(f).length;
+  const vatten = new Map(); for (const o of vs) if (o.vatten) vatten.set(o.vatten.namn, (vatten.get(o.vatten.namn) ?? 0) + 1);
+  const res = new Map(); for (const o of vs) if (o.reservat) res.set(o.reservat, (res.get(o.reservat) ?? 0) + 1);
+  const led = new Map(); for (const o of vs) for (const nm of new Set(o.leder.map(ledNamn))) led.set(nm, (led.get(nm) ?? 0) + 1);
+  const ort = new Map(); for (const o of vs) if (o.ort) ort.set(o.ort.namn, (ort.get(o.ort.namn) ?? 0) + 1);
+  const topp = (m) => [...m].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "sv"))[0] ?? null;
+  const parkM = vs.filter((o) => o.parkering).map((o) => o.parkering.m).sort((a, b) => a - b);
+  return {
+    n, stugor: lista.filter((o) => o.typ === "stuga" && o.undertyp !== "wildlife_hide").length, grill: lista.filter((o) => o.typ === "grillplats").length,
+    eld: rakna(medEld), vatten: rakna(vidVatten), hav: rakna((o) => !o.vatten && o.hav != null), reservat: rakna(iReservat), led: rakna(vidLed),
+    park500: rakna((o) => parkNara(o, 500)), hall1000: rakna((o) => hallNara(o, 1000)), namngivna: rakna((o) => o.namngiven),
+    ved: rakna((o) => o.ved), toalett: rakna((o) => o.toalett), sov: rakna((o) => !!o.sovplatser),
+    parkMedian: parkM.length ? parkM[Math.floor(parkM.length / 2)] : null,
+    toppVatten: topp(vatten), toppRes: topp(res), toppLed: topp(led), toppOrt: topp(ort), antalVatten: vatten.size,
+  };
+}
+export const RIKET = statistik(OBJEKT);
+
+// ---------- kartor (SVG) – projicerar gränser och platser till en ruta
+export function karta(linjer, punkter, { bredd = 640, hojd = 520, marg = 12 } = {}) {
+  const alla = [...linjer.flat(), ...punkter.map((p) => [p.lat, p.lon])];
+  if (!alla.length) return null;
+  let a = 90, b = 180, c = -90, d = -180;
+  for (const [la, lo] of alla) { a = Math.min(a, la); c = Math.max(c, la); b = Math.min(b, lo); d = Math.max(d, lo); }
+  const k = Math.cos(((a + c) / 2) * Math.PI / 180);
+  const w = (d - b) * k || 0.01, h = c - a || 0.01;
+  const s = Math.min((bredd - 2 * marg) / w, (hojd - 2 * marg) / h);
+  const W = Math.round(w * s + 2 * marg), H = Math.round(h * s + 2 * marg);
+  const xy = (la, lo) => [+((lo - b) * k * s + marg).toFixed(1), +((c - la) * s + marg).toFixed(1)];
+  const vag = linjer.map((g) => g.map(([la, lo], i) => `${i ? "L" : "M"}${xy(la, lo).join(" ")}`).join("")).join("");
+  return { W, H, vag, xy, proj: { b, c, k, s, marg } };
+}
+export const konturLan = (l, fin = false) => (KARTOR.lan[l.slug]?.[fin ? "fin" : "grov"] ?? []);
+export const konturKommun = (k) => KARTOR.kommun[k.slug] ?? [];
+export const konturSverige = () => Object.values(KARTOR.lan).flatMap((x) => x.grov);
+
+// ---------- schema
+export const platsLd = (o) => ({
+  "@type": "TouristAttraction", name: o.namn, url: `${SITE.url}${hrefFor(o)}`,
+  geo: { "@type": "GeoCoordinates", latitude: o.lat, longitude: o.lon },
+  address: { "@type": "PostalAddress", addressLocality: o.ort?.namn ?? o.kommun, addressRegion: o.lan, addressCountry: "SE" },
+  isAccessibleForFree: o.avgift === true ? false : true, publicAccess: true,
+});
+export const itemListLd = (namn, lista) => ({
+  "@context": "https://schema.org", "@type": "ItemList", name: namn, numberOfItems: lista.length,
+  itemListElement: lista.slice(0, 100).map((o, i) => ({ "@type": "ListItem", position: i + 1, item: platsLd(o) })),
+});
+
+/** Grupperar Naturvårdsregistrets syften ("Huvudsyfte: detalj") per huvudsyfte. */
+export function syftesGrupper(r) {
+  const g = new Map();
+  for (const s of r.syften ?? []) { const i = s.indexOf(": "); const h = i > 0 ? s.slice(0, i) : s, d = i > 0 ? s.slice(i + 2) : null; if (h === "Ej angivet") continue; if (!g.has(h)) g.set(h, []); if (d && !/ej preciserat/i.test(d)) g.get(h).push(d); }
+  return [...g].map(([huvud, detaljer]) => ({ huvud, detaljer: [...new Set(detaljer)] }));
+}
+
+/** Avstånd i meter (haversine). */
+export function avstand(a, b) {
+  const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2;
+  return 12742000 * Math.asin(Math.sqrt(x));
+}
+
+/** Kort etikett för reservatets första syfte (Naturvårdsregistret) i tabeller. */
+const SYFTE_KORT = [
+  [/^Bevara biologisk mångfald/, "Biologisk mångfald"],
+  [/^Tillgodose behov av område för friluftslivet/, "Friluftsliv"],
+  [/^Vårda och bevara värdefulla naturmiljöer/, "Värdefull natur"],
+  [/^Skydda och återställa eller nyskapa värdefulla naturmiljöer/, "Återställa natur"],
+  [/^Skydda, återställa eller nyskapa livsmiljöer/, "Livsmiljöer för arter"],
+];
+export function syfteKort(s) {
+  if (!s || s.startsWith("Ej angivet")) return "–";
+  const h = s.split(": ")[0];
+  return SYFTE_KORT.find(([re]) => re.test(h))?.[1] ?? h;
+}
+
+/** Närmaste andra vindskydd (namngivet eller inte) inom 15 km, fågelvägen. */
+export function narmasteVs(o) {
+  let bast = null;
+  for (const v of VS) {
+    if (v === o || Math.abs(v.lat - o.lat) > 0.14 || Math.abs(v.lon - o.lon) > 0.28) continue;
+    const m = avstand(o, v);
+    if (m > 30 && m <= 15000 && (!bast || m < bast.m)) bast = { o: v, m };
+  }
+  return bast;
+}

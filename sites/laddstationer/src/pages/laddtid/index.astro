@@ -1,0 +1,50 @@
+---
+// Guide: hur lång tid det tar att ladda elbilen, med räknare och tabell per batteri och laddare.
+import Layout from "@natverk/core/Layout.astro";
+import Stil from "../../components/Stil.astro";
+import Raknare from "../../components/Raknare.astro";
+import { SITE, UPPDATERAD, KALLA, ST, DC, laddtidMin, tidText, tal, procent } from "../../site.js";
+const batterier = [40, 64, 82, 100];
+const laddare = [[2.3, "Vanligt uttag, 2,3 kW"], [3.7, "Laddbox 1-fas, 3,7 kW"], [11, "Laddbox/stolpe, 11 kW"], [50, "Snabbladdare 50 kW"], [150, "Snabbladdare 150 kW"], [300, "Snabbladdare 300 kW"]];
+const tid = (bat, kw, fran, till) => tidText(laddtidMin(bat, kw, fran, till, 150));
+const ac11 = ST.filter((e) => !e.extra.dc && e.extra.maxKw != null && e.extra.maxKw <= 11).length;
+const ac22 = ST.filter((e) => !e.extra.dc && e.extra.maxKw > 11 && e.extra.maxKw <= 22).length;
+const dc50 = DC.filter((e) => e.extra.maxKw >= 40 && e.extra.maxKw < 100).length;
+const dc150 = DC.filter((e) => e.extra.maxKw >= 150).length;
+---
+<Layout site={SITE} titel="Hur lång tid tar det att ladda en elbil? Laddtid per laddare"
+  beskrivning={`Laddtid för elbil: ${tid(64, 150, 10, 80)} på 150 kW och ${tid(64, 11, 10, 80)} på 11 kW för ett 64 kWh-batteri (10–80 %). Räknare och tabell för olika batterier och laddare.`}
+  smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Laddtid", href: "/laddtid/" }]} uppdaterad={UPPDATERAD}
+  cta={{ huvud: { text: "Närmaste snabbladdare", geo: "/narmaste.json" } }}>
+  <Stil />
+  <h1>Hur lång tid tar det att ladda en elbil?</h1>
+  <p class="svar">En elbil med 64 kWh batteri laddar från 10 till 80 procent på ungefär <strong>{tid(64, 150, 10, 80)}</strong> vid en snabbladdare på 150 kW, om bilen tar emot den effekten. Med en laddbox på 11 kW tar samma laddning cirka <strong>{tid(64, 11, 10, 80)}</strong>, och i ett vanligt eluttag cirka {tid(64, 2.3, 10, 80)}.</p>
+
+  <Raknare kw={150} />
+
+  <h2 id="tabell">Laddtid från 10 till 80 procent</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Laddare</th>{batterier.map((b) => <th class="num">{b} kWh</th>)}</tr></thead>
+    <tbody>{laddare.map(([kw, namn]) => <tr><td>{namn}</td>{batterier.map((b) => <td class="num">{tid(b, kw, 10, 80)}</td>)}</tr>)}</tbody>
+  </table></div>
+  <h2 id="fullt">Laddtid från 10 till 100 procent</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Laddare</th>{batterier.map((b) => <th class="num">{b} kWh</th>)}</tr></thead>
+    <tbody>{laddare.map(([kw, namn]) => <tr><td>{namn}</td>{batterier.map((b) => <td class="num">{tid(b, kw, 10, 100)}</td>)}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: egen beräkning. Växelström räknas med högst 11 kW och 90 % av effekten; snabbladdning med 70 % av laddarens effekt i snitt upp till 80 % och betydligt lägre därefter, för en bil som tar emot högst 150 kW. Kyla, batteriets temperatur och bilens laddkurva gör att verkliga tider kan bli längre.</p>
+
+  <h2 id="80">Varför går det långsammare efter 80 procent?</h2>
+  <p>Laddeffekten sjunker ju fullare batteriet blir. Polestar skriver att de sista 20 procenten, från 80 till 100, i ett vanligt litiumjonbatteri kan ta lika lång tid som de första 80. Därför lönar det sig på långresan att snabbladda till omkring 80 procent och köra vidare till nästa laddstopp, i stället för att vänta på full laddning. Hemma, där bilen står hela natten, spelar laddkurvan mindre roll.</p>
+  <p class="kalla">Källa: <a href="https://www.polestar.com/us/news/how-we-charged-a-polestar-in-10-minutes/" rel="nofollow noopener">Polestar</a>, artikel 2024-04-29, läst 2026-12-09.</p>
+
+  <h2 id="bilen">Bilen och laddaren – det lägsta värdet gäller</h2>
+  <p>Laddtiden bestäms av det lägsta av tre tak: laddarens effekt, bilens största laddeffekt och hur fullt batteriet redan är. En bil som tar emot högst 100 kW laddar inte snabbare på en 300 kW-laddare än på en 150 kW-laddare. Vid växelström är det bilens inbyggda laddare som begränsar, så en publik Typ 2-stolpe på 22 kW ger ofta samma tid som en laddbox på 11 kW.</p>
+  <p>Av laddstationerna i Sverige är {tal(ac11)} registrerade för upp till 11 kW och {tal(ac22)} för 12–22 kW. Bland snabbladdarna har {tal(dc50)} en effekt på 40–99 kW och {tal(dc150)} minst 150 kW ({procent(dc150, DC.length)} % av snabbladdarna). Se <a href="/snabbladdare/">alla snabbladdare</a>.</p>
+  <p class="kalla">{KALLA}</p>
+
+  <h2 id="hemma">Ladda hemma i vanligt eluttag?</h2>
+  <p>I ett vanligt vägguttag (Schuko) går det långsamt: runt 2,3 kW ger ungefär 23 kWh på tio timmar, vilket räcker till cirka 13 mil med en förbrukning på 1,8 kWh per mil. Elsäkerhetsverket avråder från att ladda elbilen regelbundet i ett vanligt vägguttag, eftersom uttaget inte är gjort för lång tids hög belastning och det över tid kan ge brandrisk. Verket rekommenderar en korrekt installerad laddbox.</p>
+  <p class="kalla">Källa: <a href="https://elsakerhetsverket.se/privatpersoner/din-elanlaggning/bygga-och-renovera/installation-av-elbilsladdare" rel="nofollow noopener">Elsäkerhetsverket, installation av elbilsladdare</a>, uppdaterad 2026-10-19, läst 2026-12-09.</p>
+  <p>Vad laddningen kostar, hemma och på olika operatörers snabbladdare, står i <a href="/laddkostnad/">guiden om laddkostnad</a>.</p>
+</Layout>
