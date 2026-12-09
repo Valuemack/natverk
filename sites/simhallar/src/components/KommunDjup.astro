@@ -1,0 +1,103 @@
+---
+// Kommunsidans utbyggda avsnitt (2026-12-09): jul- och nyårstider, öppettiderna per bad mot län och land,
+// hållplatser och parkering vid varje bad (OpenStreetMap) och anläggningarnas historik (Wikidata).
+// Bara avsnitt med data för kommunens egna bad visas. Siffrorna räknas i lib/djup.js.
+import { KAT, STANGDA } from "../site.js";
+import { tidStat, TID_RIKS, lanTid, timText, klText, narhet, mText, TRAFIK, jul, JUL_DAGAR, OSM_DATUM } from "../lib/djup.js";
+const { kommun: k, f = null } = Astro.props;
+const E = k.enheter;
+// Stängda bad i kommunen (STANGDA i site.js): räknas inte, men nämns här med länk och källa.
+const stangda = Object.values(STANGDA).filter((x) => x.kommun === k.namn).map((x) => ({ ...x, ny: KAT.enheter.find((e) => e.id === x.ersatt) }));
+const namnCell = (e) => (e.egenSida ? `<a href="${e.href}">${e.namn}</a>` : e.namn);
+const doman = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+
+// Jul och nyår (bara om fördjupningen inte redan har tiderna).
+const fJul = f && (f.avsnitt ?? []).some((a) => /jul|nyår/i.test(a.rubrik ?? ""));
+const julBad = fJul ? [] : E.map((e) => ({ e, j: jul(e) })).filter((x) => x.j);
+const julKol = JUL_DAGAR.filter((d) => julBad.some((x) => x.j.dagar[d.k]));
+const julKallor = [...new Map(julBad.map((x) => [x.j.kalla, x.j])).values()];
+
+// Öppettider per bad.
+const tider = E.map((e) => ({ e, t: tidStat(e) })).filter((x) => x.t).sort((a, b) => b.t.timmar - a.t.timmar);
+// Riksmedianen bara när kommunens bad skiljer sig tydligt (mittvärdet minst 30 % från riket).
+const kMed = tider.length ? tider.map((x) => x.t.timmar).sort((a, b) => a - b)[Math.floor((tider.length - 1) / 2)] : null;
+const visaRiks = kMed != null && Math.abs(kMed - TID_RIKS.timmar) >= 0.3 * TID_RIKS.timmar;
+const lt = lanTid(E[0]?.lan);
+const lanKort = KAT.lan.find((l) => l.slug === k.lanSlug);
+
+// Hållplatser och parkering.
+const hitta = E.map((e) => ({ e, n: narhet(e) })).filter((x) => x.n && (x.n.hallplatser.length || x.n.parkering));
+// Anläggningarna i Wikidata.
+const wd = E.map((e) => ({ e, w: narhet(e)?.wikidata })).filter((x) => x.w && (x.w.ar || x.w.arkitekter.length));
+
+// Kommunen i länet: placering efter antal bad.
+const iLan = lanKort ? [...lanKort.kommuner].sort((a, b) => b.enheter.length - a.enheter.length) : [];
+const lanPlats = iLan.length > 1 ? 1 + iLan.filter((x) => x.enheter.length > E.length).length : null;
+---
+
+{stangda.length > 0 && (
+  <section class="sim-del" id="stangda">
+    <h2>Stängda bad i {k.namn}</h2>
+    {stangda.map((x) => <p>{x.text} <a href={x.href}>{x.namn}</a>{x.ny && <> · <a href={x.ny.href}>{x.ny.namn}</a></>}. <span class="kalla">Källa: <a href={x.url} rel="nofollow noopener" target="_blank">kiruna.se</a>, 2026-12-09.</span></p>)}
+  </section>
+)}
+{julBad.length > 0 && julKol.length > 0 && (
+  <section class="sim-del" id="jul">
+    <h2>Jul och nyår 2026</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Bad</th>{julKol.map((d) => <th>{d.datum}</th>)}</tr></thead>
+      <tbody>{julBad.map((x) => <tr><td set:html={namnCell(x.e)} />{julKol.map((d) => <td>{x.j.dagar[d.k] ? `${x.j.dagar[d.k].v}${x.j.dagar[d.k].flera ? " *" : ""}` : "–"}</td>)}</tr>)}</tbody>
+    </table></div>
+    <p class="kalla">{julBad.some((x) => Object.values(x.j.dagar).some((v) => v.flera)) && "* Flera tider samma dag. "}– = inget publicerat. Källa: {julKallor.map((j, i) => <>{i > 0 && ", "}<a href={j.kalla} rel="nofollow noopener" target="_blank">{doman(j.kalla)}</a></>)}, avläst {julKallor.map((j) => j.avlast).sort().at(-1)}. <a href="/jul-och-nyar/">Jultider i hela landet</a></p>
+  </section>
+)}
+
+{tider.length > 0 && (
+  <section class="sim-del" id="oppettimmar">
+    <h2>Öppettimmar per vecka</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Bad</th><th class="num">Timmar</th><th class="num">Tidigast</th><th class="num">Senast</th><th class="num">Dagar</th></tr></thead>
+      <tbody>{tider.map((x) => <tr><td set:html={namnCell(x.e)} /><td class="num">{String(x.t.timmar).replace(".", ",")}</td><td class="num">{klText(x.t.tidigast)}</td><td class="num">{klText(x.t.senast)}</td><td class="num">{x.t.dagar}</td></tr>)}</tbody>
+    </table></div>
+    {(lt.antal >= 3 || visaRiks) && <div class="tabell"><table><tbody>
+      {lt.antal >= 3 && <tr><th scope="row">Mittvärde i {E[0].lan}</th><td>{timText(lt.timmar)} ({lt.antal} bad)</td></tr>}
+      {visaRiks && <tr><th scope="row">Mittvärde i Sverige</th><td>{timText(TID_RIKS.timmar)} ({TID_RIKS.antal} bad)</td></tr>}
+    </tbody></table></div>}
+    <p class="kalla">Källa: badens publicerade tider. <a href="/om/#narhet">Så räknar vi</a></p>
+  </section>
+)}
+
+{hitta.length > 0 && (
+  <section class="sim-del" id="hitta-hit">
+    <h2>Hållplatser och parkering vid baden</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Bad</th><th>Närmaste hållplats</th><th class="num">Fågelvägen</th><th class="num">P inom 250 m</th></tr></thead>
+      <tbody>{hitta.map((x) => { const h = x.n.hallplatser[0]; return <tr><td set:html={namnCell(x.e)} /><td>{h ? `${h.namn} (${(TRAFIK[h.typ] ?? h.typ).toLowerCase()})` : "–"}</td><td class="num">{h ? mText(h.m) : "–"}</td><td class="num">{x.n.parkering?.antal ?? 0}</td></tr>; })}</tbody>
+    </table></div>
+    <p class="kalla">Källa: OpenStreetMap (ODbL), {OSM_DATUM.hallplatser}. – = ingen inom 600 m. <a href="/om/#narhet">Om kartuppgifterna</a></p>
+  </section>
+)}
+
+{wd.length > 0 && (
+  <section class="sim-del" id="anlaggningar">
+    <h2>Byggår och arkitekter</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Bad</th><th>Öppnade</th><th>Arkitekt</th></tr></thead>
+      <tbody>{wd.map((x) => <tr><td set:html={namnCell(x.e)} /><td>{x.w.ar ?? "–"}</td><td>{x.w.arkitekter.join(" och ") || "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: Wikidata (CC0).</p>
+  </section>
+)}
+
+{lanKort && lanPlats && (
+  <section class="sim-del" id="i-lanet">
+    <h2>{k.namn} i {lanKort.namn}</h2>
+    <div class="tabell"><table><tbody>
+      <tr><th scope="row">Bad i länet</th><td>{lanKort.antal} i {lanKort.kommuner.length} kommuner</td></tr>
+      <tr><th scope="row">Plats efter antal bad</th><td>{lanPlats} av {iLan.length}</td></tr>
+      <tr><th scope="row">Flest bad i länet</th><td>{iLan.filter((x) => x.enheter.length === iLan[0].enheter.length).map((x, i, a) => <>{i > 0 && (i === a.length - 1 ? " och " : ", ")}<a href={x.href}>{x.namn}</a></>)}, {iLan[0].enheter.length}{iLan[1]?.enheter.length === iLan[0].enheter.length ? " vardera" : ""}</td></tr>
+    </tbody></table></div>
+    <p class="sim-kommunlankar">{iLan.filter((x) => x !== k).map((x, i) => <>{i > 0 && " · "}<a href={x.href}>{x.namn}</a> ({x.enheter.length})</>)}</p>
+    <p><a href={lanKort.href}>Alla bad i {lanKort.kortnamn}</a></p>
+  </section>
+)}

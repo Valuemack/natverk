@@ -6,6 +6,8 @@ import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
 import TypBlock from "../../../components/TypBlock.astro";
+import { typFakta } from "../../../lib/typfakta.js";
+import { datumText, nogAr, startText } from "../../../site.js";
 import { SITE, UPPDATERAD, KALLA, KALLA_HTML, REGIONER, TYPER, prognosFor, aktuell, kalenderFor, KALENDER_AR, mmdd, nivaText, OM_TYP } from "../../../site.js";
 
 // Pollenslag → guidefil i src/guider/. Hassel-guiden täcker även al (de blommar samtidigt); /pollen/al/ länkar dit.
@@ -26,13 +28,20 @@ const idag = REGIONER.map((r) => {
   return n ? { r, niva: n.niva } : null;
 }).filter(Boolean);
 const kal = REGIONER.map((r) => ({ r, k: kalenderFor(r, t) })).filter((x) => x.k && !x.k.tunn);
-const tidigast = [...kal].sort((a, b) => a.k.typisk_start.localeCompare(b.k.typisk_start))[0];
-const senast = [...kal].sort((a, b) => b.k.typisk_start.localeCompare(a.k.typisk_start))[0];
+// Vid lika datum behålls ordningen från norr till söder (samma val som live, till exempel Forshaga för gran).
+// Typisk start kräver minst tre giltiga år: tidigast/senast väljs bland de orterna om minst två finns.
+const kalD = kal.filter((x) => nogAr(x.k)).length >= 2 ? kal.filter((x) => nogAr(x.k)) : kal;
+const tidigast = [...kalD].sort((a, b) => a.k.typisk_start.localeCompare(b.k.typisk_start))[0];
+// Kom pollenet tidigare på en ort med färre än tre mätår sägs det att jämförelsen gäller orterna med tre mätår.
+const tidigastAlla = [...kal].sort((a, b) => a.k.typisk_start.localeCompare(b.k.typisk_start))[0];
+const bland = tidigast && tidigastAlla && tidigastAlla.k.typisk_start < tidigast.k.typisk_start;
+const senast = [...kalD].sort((a, b) => b.k.typisk_start.localeCompare(a.k.typisk_start))[0];
 const mest = [...kal].sort((a, b) => b.k.dagar_over_mattlig_snitt - a.k.dagar_over_mattlig_snitt)[0];
 const arText = KALENDER_AR.length ? `${KALENDER_AR[0]}–${KALENDER_AR.at(-1)}` : "";
 const g = t.gransvarden ?? {};
+const vf = typFakta(t);
 const fragor = [
-  tidigast && { fraga: `När börjar ${ord}säsongen?`, svar: `${Ord} kommer först i södra Sverige. Under ${arText} började säsongen i ${tidigast.r.namn} i snitt runt ${mmdd(tidigast.k.typisk_start)}${senast && senast !== tidigast ? ` och i ${senast.r.namn} runt ${mmdd(senast.k.typisk_start)}` : ""}.` },
+  tidigast && { fraga: `När börjar ${ord}säsongen?`, svar: `${Ord} kommer först i södra Sverige. Under ${arText} började säsongen ${bland ? "bland orterna med tre mätår först " : ""}i ${tidigast.r.namn} ${nogAr(tidigast.k) ? "i snitt " : ""}${startText(tidigast.k)}${senast && senast !== tidigast ? ` och i ${senast.r.namn} ${startText(senast.k)}` : ""}.` },
   g.lag != null && { fraga: `Vad räknas som höga halter av ${ord}?`, svar: `Naturhistoriska riksmuseet räknar för ${lag} upp till ${g.lag} korn/m³ som låga halter, upp till ${g.mattlig} som måttliga, upp till ${g.hog} som höga och däröver som mycket höga halter.` },
   OM_TYP[t.slug] && { fraga: `Vad är ${ord}?`, svar: OM_TYP[t.slug] },
 ].filter(Boolean);
@@ -46,7 +55,7 @@ import { CTA } from "../../../lib/cta.js";
   <p class="svar">
     {idag.length
       ? <>Högst halter av {ord} idag väntas i {[...idag].sort((a, b) => b.niva - a.niva).slice(0, 3).map((x) => `${x.r.namn} (${nivaText(x.niva).toLowerCase()})`).join(", ")}.</>
-      : <>Det finns ingen aktuell prognos för {ord} just nu.{tidigast && <> Säsongen brukar börja i {tidigast.r.namn} runt <strong>{mmdd(tidigast.k.typisk_start)}</strong>.</>}</>}
+      : <>Det finns ingen aktuell prognos för {ord} just nu.{tidigast && (nogAr(tidigast.k) ? (bland ? <> Bland orterna med tre mätår brukar säsongen börja först i {tidigast.r.namn}, runt <strong>{mmdd(tidigast.k.typisk_start)}</strong>.</> : <> Säsongen brukar börja i {tidigast.r.namn} runt <strong>{mmdd(tidigast.k.typisk_start)}</strong>.</>) : <> Säsongen började tidigast i {tidigast.r.namn}, <strong>{startText(tidigast.k)}</strong>.</>)}</>}
     {" "}{OM_TYP[t.slug]}
   </p>
   {t.slug === "al" && <p>Al och hassel blommar ungefär samtidigt. Läs mer i guiden <a href="/pollen/hassel/">Hasselpollen och alpollen</a>, som jämför de två pollenslagen ort för ort.</p>}
@@ -58,6 +67,16 @@ import { CTA } from "../../../lib/cta.js";
   <TypBlock typ={t} visa="sasong" ord={ord} />
   <TypBlock typ={t} visa="grans" ord={ord} />
   <TypBlock typ={t} visa="ar" ord={ord} rubrik={`${Ord} år för år`} />
+
+  {vf && <>
+    <h2 id="vaxten">{vf.rubrik}</h2>
+    {vf.stycken.map((p) => <p>{p}</p>)}
+    <p class="kalla">Källa: {vf.kallor.map((k, i) => <>{i > 0 && "; "}<a href={k.url} rel="nofollow">{k.namn}</a> (uppdaterad {datumText(k.uppdaterad)}, hämtad {datumText(k.hamtad)})</>)}.</p>
+  </>}
+
+  <TypBlock typ={t} visa="orter" ord={Ord} />
+  <TypBlock typ={t} visa="veckor" ord={Ord} />
+  <TypBlock typ={t} visa="rekord" ord={ord} />
 
   <h2>Andra pollenslag</h2>
   <ul class="kolumner">{TYPER.filter((x) => x !== t).map((x) => <li><a href={`/pollen/${x.slug}/`}>{x.namn}</a></li>)}</ul>

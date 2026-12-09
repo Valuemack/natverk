@@ -21,6 +21,8 @@ function Sida() {
   const medTid = META?.medTid ?? NATIONELL.medTid;
   const topp = senastTommda(ALLA, 5);
   const storst = [...KOMMUNER].sort((a, b) => b.antalBrevlador - a.antalBrevlador).filter(harSida).slice(0, 30);
+  // Alla övriga kommuner med egen sida, så att även de nyaste sidorna får en länk från startsidan.
+  const ovrigaEgna = KOMMUNER.filter((k) => harSida(k) && !storst.includes(k));
   const utan = Object.fromEntries(KOMMUNER.filter((k) => !harSida(k)).map((k) => [k.slug, k.lanSlug]));
   const sokLista = KOMMUNER.map((k) => [k.namn, kommunHref(k), k.antalBrevlador]);
   const vanl = NATIONELL.vanligaste[0];
@@ -102,7 +104,7 @@ function Sida() {
                 <td className="text-right tabular-nums">{tal(s.antal)}</td>
                 <td className="text-right tabular-nums">{tal(s.dagliga)}</td>
                 <td className="text-right tabular-nums">{procent(s.fore12, s.medVardag)} %</td>
-                <td className="text-right tabular-nums">{s.senaste ?? "–"}</td>
+                <td className="text-right tabular-nums">{s.senaste ?? "ingen känd tid"}</td>
               </tr>
             ); })}
           </tbody>
@@ -117,6 +119,17 @@ function Sida() {
           ))}
         </ul>
       </section>
+
+      {ovrigaEgna.length > 0 && (
+        <section aria-labelledby="fler-kommuner">
+          <h2 id="fler-kommuner">Fler kommuner med egen sida ({tal(ovrigaEgna.length)})</h2>
+          <ul data-lista="platser" className="mt-3 grid gap-x-6 gap-y-1 sm:grid-cols-2">
+            {ovrigaEgna.map((k) => (
+              <li key={k.slug}><a className="underline underline-offset-2" href={kommunHref(k)}>{k.namn}</a>: {tal(k.antalBrevlador)} lådor{k.senasteTomning ? `, sist kl. ${k.senasteTomning}` : ""} ({k.lan})</li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {topp.length > 0 && (
         <section aria-labelledby="senast">

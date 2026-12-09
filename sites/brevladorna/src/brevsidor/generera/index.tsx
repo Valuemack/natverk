@@ -11,9 +11,10 @@ import { routes as brevlada } from "../pages/brevlada/routes";
 import { routes as postombud } from "../pages/postombud/routes";
 import { routes as guider } from "../pages/guider/routes";
 import { O } from "../components/O";
-import { arPublicerad, SAMMANSLAGNA } from "../fas";
+import { arPublicerad, SAMMANSLAGNA, SOM_AVSNITT } from "../fas";
 import { kommunPerSlug, kommunPerKod, kommunUrl, ALLA as BL_ALLA, NATIONELL, KOMMUNER as BL_KOMMUNER, DATALAGE as BL_DATALAGE } from "../components/brevlada/data";
-import { RAKNING_ALLA, DATALAGE as PO_DATALAGE } from "../components/postombud/data";
+import { RAKNING_ALLA, DATALAGE as PO_DATALAGE, ALLA as PO_ALLA, BRING_DATUM } from "../components/postombud/data";
+import { TATORTER } from "../components/brevlada/tatorter";
 import { PTS } from "../components/postombud/ui";
 
 export type Brevsida = {
@@ -163,7 +164,7 @@ export function omdirigeringar(underGrans: string[]): { fran: string; till: stri
     if (/^\/(brevlada|postombud)\/lan\//.test(p)) return "/" + p.split("/")[1];
     return SAMMANSLAGNA[p] ?? "/";
   };
-  const ut = [...Object.keys(SAMMANSLAGNA), ...underGrans].map((p) => ({ fran: url(p), till: url(mal(p)) }));
+  const ut = [...Object.keys(SAMMANSLAGNA), ...SOM_AVSNITT, ...underGrans].map((p) => ({ fran: url(p), till: url(mal(p)) }));
   return ut.filter((x, i) => x.fran !== x.till && ut.findIndex((y) => y.fran === x.fran) === i);
 }
 
@@ -175,6 +176,8 @@ export const omData = () => ({
   ombud: RAKNING_ALLA,
   ombudDatum: PO_DATALAGE,
   pts: PTS,
+  bring: { antal: PO_ALLA.filter((o) => o.kalla === "bring-api").length, datum: BRING_DATUM },
+  scb: TATORTER ? { kalla: TATORTER.kalla, referensdag: TATORTER.referensdag, hamtad: TATORTER.hamtad, tatorter: Object.values(TATORTER.kommuner).reduce((n, k) => n + k.tatorter.filter((t) => !t.delvis).length, 0) } : null,
 });
 
 /**

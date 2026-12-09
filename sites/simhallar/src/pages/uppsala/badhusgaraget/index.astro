@@ -1,0 +1,51 @@
+---
+// Badhusgaraget i Uppsala är inget bad (utrett 2026-12-09). I grunddatan låg det som simhall med tiderna 06–24, men
+// OpenStreetMap-objektet (node 10742375487) är en laddplats för elbil i Vasakronans parkeringsgarage, cirka 20 m från
+// Actic Centralbadet. Det är borttaget ur badlistorna (INTE_BAD i site.js). URL:en finns kvar eftersom den har visningar
+// för sökningar på Centralbadet; titel och H1 är oförändrade, sidan säger nu vad platsen är och leder till baden.
+import Layout from "@natverk/core/Layout.astro";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { SITE, KAT, UPPDATERAD } from "../../../site.js";
+import { avstandKm, kmText, adressRad } from "@natverk/core/katalog.js";
+import { narhet, mText, TRAFIK, OSM_DATUM } from "../../../lib/djup.js";
+
+const ID = "osm-node-10742375487";
+const g = JSON.parse(readFileSync(resolve(process.cwd(), "data/simhallar.json"), "utf8")).find((x) => x.id === ID);
+const n = narhet(g);
+const bad = KAT.enheter.filter((e) => e.lat != null).map((e) => ({ e, km: avstandKm(g, e) })).sort((a, b) => a.km - b.km).slice(0, 4);
+const cb = bad[0];
+const uppsala = KAT.kommuner.find((k) => k.namn === "Uppsala");
+---
+<Layout site={SITE} titel="Badhusgaraget Uppsala · öppettider"
+  beskrivning={`Badhusgaraget är ett parkeringsgarage med laddplats för elbil, inget bad. Det ligger cirka ${Math.round(cb.km * 1000 / 10) * 10} meter från ${cb.e.namn} på ${cb.e.gatuadress}.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Uppsala län", href: "/lan/uppsala/" }, { namn: "Uppsala", href: uppsala.href }, { namn: "Badhusgaraget", href: "/uppsala/badhusgaraget/" }]}
+  uppdaterad={UPPDATERAD} cta={{ huvud: { text: `Till ${cb.e.namn}`, href: cb.e.href } }}>
+  <h1>Badhusgaraget</h1>
+  <p class="svar">Badhusgaraget är ett parkeringsgarage i centrala Uppsala, inget bad. Det ligger cirka {Math.round(cb.km * 1000 / 10) * 10} meter från <a href={cb.e.href}>{cb.e.namn}</a> på {adressRad(cb.e)}, och den som söker badtider för Centralbadet hittar dem på badets sida.</p>
+  <h2>Vad finns i Badhusgaraget?</h2>
+  <div class="tabell"><table><tbody>
+    <tr><th scope="row">Typ</th><td>Parkeringsgarage med laddplats för elbil</td></tr>
+    <tr><th scope="row">Drivs av</th><td>{g.kedja}</td></tr>
+    <tr><th scope="row">Laddning</th><td>2 uttag (Schuko), 3,6 kW</td></tr>
+    <tr><th scope="row">Parkering</th><td>avgiftsbelagd</td></tr>
+    <tr><th scope="row">Tillgång</th><td>öppen för alla (access=yes)</td></tr>
+    <tr><th scope="row">Laddregistret NOBIL</th><td>station nr 2486</td></tr>
+    <tr><th scope="row">Laddplatser</th><td>2 bilar samtidigt (capacity=2)</td></tr>
+  </tbody></table></div>
+  <p class="kalla">Källa: <a href="https://www.openstreetmap.org/node/10742375487" rel="nofollow noopener" target="_blank">OpenStreetMap</a> (ODbL), kontrollerat där 18 juni 2026. Tidigare stod garaget här som bad. Det var fel och är rättat.</p>
+  <h2>Närmaste bad</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Bad</th><th>Adress</th><th class="num">Fågelvägen</th></tr></thead>
+    <tbody>{bad.map((b) => <tr><td>{b.e.egenSida ? <a href={b.e.href}>{b.e.namn}</a> : b.e.namn}</td><td>{adressRad(b.e) || b.e.ort || b.e.kommun}</td><td class="num">{kmText(b.km)}</td></tr>)}</tbody>
+  </table></div>
+  <p><a href={uppsala.href}>Alla bad i Uppsala med tider och entré</a></p>
+  {n?.hallplatser?.length > 0 && <>
+    <h2>Hållplatser runt garaget</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Hållplats</th><th>Trafik</th><th class="num">Fågelvägen</th></tr></thead>
+      <tbody>{n.hallplatser.map((h) => <tr><td>{h.namn}</td><td>{TRAFIK[h.typ] ?? h.typ}</td><td class="num">{mText(h.m)}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: OpenStreetMap (ODbL), {OSM_DATUM.hallplatser}.</p>
+  </>}
+</Layout>

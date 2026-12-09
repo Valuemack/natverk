@@ -1,0 +1,92 @@
+---
+// Enhetssidans djup (2026-12-09): veckans öppettimmar jämförda med kommunen, länet och riket, läget (SCB-tätort,
+// hållplatser i OpenStreetMap, avstånd till huvudbiblioteket) och närmaste bibliotek som har öppet när det här är
+// stängt. Bara uppgifter som finns för just den här enheten; saknas de visas inget avsnitt.
+import BibLank from "./BibLank.astro";
+import { KAT } from "../site.js";
+import { talText, avstandKm } from "@natverk/core/katalog.js";
+import {
+  fullVecka, veckoTimmar, oppnaDagar, senast, tidigast, kvallar, klock, timText, medianTimmar, RIKET_TIDER, platsTimmar,
+  alternativ, tatortFor, narhetFor, NARHET, huvudbiblioteket, narmasteAnnanKommun, hallTyp, enhetMeningar, avst, behovKommun, visaKommun, narmastText,
+} from "../lib/djup.js";
+
+const { enhet: e } = Astro.props;
+const k = KAT.kommuner.find((x) => x.slug === e.kommunSlug);
+const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
+const fv = fullVecka(e);
+const h = fv ? veckoTimmar(e) : null;
+const mk = medianTimmar(k.enheter), ml = lan ? medianTimmar(lan.kommuner.flatMap((x) => x.enheter)) : null;
+const meningar = enhetMeningar(e);
+// Kommunkolumnen bara när kommunen har fler bibliotek med veckotider, länskolumnen bara när länet är större än kommunen.
+const visaK = mk && mk.antal > 1, visaL = ml && lan && lan.kommuner.length > 1;
+// Bara när bibliotekets egna tider är kända hela veckan; annars vet vi inte om det själv har öppet då.
+const alt = e.lat != null && fv ? alternativ(e) : [];
+const t = tatortFor(e);
+const iTatorten = t ? (NARHET.kommuner[t.kod.slice(0, 4)] ?? []).find((x) => x.kod === t.kod)?.bib ?? [] : [];
+const samma = iTatorten.map((id) => KAT.enheter.find((x) => x.id === id)).filter((x) => x && x !== e && x.lat != null && e.lat != null)
+  .map((x) => ({ x, km: avstandKm(e, x) })).sort((a, b) => a.km - b.km);
+const n = narhetFor(e);
+const hb = huvudbiblioteket(k);
+const tillHb = hb && hb !== e && e.lat != null && hb.lat != null ? avstandKm(e, hb) : null;
+const annan = e.lat != null ? narmasteAnnanKommun(e) : null;
+const kb = n.kb ?? {};
+const visaTider = fv && h > 0;
+const visaLage = meningar.lage.length || t || n.hall?.length || tillHb != null || annan || kb.skol || kb.tidigare;
+---
+{(visaTider || meningar.tider.length > 0) && (
+  <section aria-labelledby="bib-tim">
+    <h2 id="bib-tim">Öppettimmarna jämförda</h2>
+    {meningar.tider.map((m) => <p>{m}</p>)}
+    {visaTider && <>
+      <div class="bib-dj-tabell"><table>
+        <thead><tr><th></th><th>{e.namn}</th>{visaK && <th>{k.namn} ({mk.antal})</th>}{visaL && <th>{lan.namn} ({ml.antal})</th>}<th>Riket ({talText(RIKET_TIDER.antal)})</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Ordinarie timmar per vecka</th><td>{timText(h)}</td>{visaK && <td>{timText(mk.median)}</td>}{visaL && <td>{timText(ml.median)}</td>}<td>{timText(RIKET_TIDER.median)}</td></tr>
+          <tr><th scope="row">Plats i landet</th><td>{platsTimmar(h)}</td>{visaK && <td></td>}{visaL && <td></td>}<td></td></tr>
+          <tr><th scope="row">Dagar med öppet</th><td>{oppnaDagar(e)}</td>{visaK && <td></td>}{visaL && <td></td>}<td></td></tr>
+          <tr><th scope="row">Öppnar tidigast</th><td>{klock(tidigast(e))}</td>{visaK && <td></td>}{visaL && <td></td>}<td></td></tr>
+          <tr><th scope="row">Stänger senast</th><td>{klock(senast(e))}</td>{visaK && <td></td>}{visaL && <td></td>}<td>{klock(RIKET_TIDER.senast)}</td></tr>
+          <tr><th scope="row">Kvällsöppna vardagar</th><td>{kvallar(e)}</td>{visaK && <td></td>}{visaL && <td></td>}<td></td></tr>
+        </tbody>
+      </table></div>
+    </>}
+  </section>
+)}
+
+{alt.length > 0 && (
+  <section aria-labelledby="bib-alt">
+    <h2 id="bib-alt">När {e.namn} har stängt</h2>
+    <div class="bib-dj-tabell"><table>
+      <thead><tr><th>Behov</th><th>Närmaste bibliotek</th><th>Avstånd fågelvägen</th></tr></thead>
+      <tbody>{alt.map((a) => <tr><th scope="row">{a.namn}</th><td><BibLank e={a.enhet} />{behovKommun(a.enhet, e.kommun) && `, ${a.enhet.kommun}`}</td><td>{avst(a.km)}</td></tr>)}</tbody>
+    </table></div>
+  </section>
+)}
+
+{visaLage && (
+  <section aria-labelledby="bib-lage">
+    <h2 id="bib-lage">Läget och vägen dit</h2>
+    {meningar.lage.map((m) => <p>{m}</p>)}
+    <dl class="fakta">
+      {t && <><dt>Tätort enligt SCB</dt><dd>{t.namn}, {talText(t.bef)} invånare</dd></>}
+      {!t && e.lat != null && <><dt>Tätort enligt SCB</dt><dd>Utanför tätort</dd></>}
+      {samma.length > 0 && <>{samma.length > 4 && <><dt>Bibliotek i tätorten</dt><dd>{samma.length + 1}</dd></>}<dt>{samma.length > 4 ? "Närmast i tätorten" : "Fler i tätorten"}</dt><dd>{samma.slice(0, 4).map(({ x, km }, i) => <>{i > 0 && "; "}<BibLank e={x} />{behovKommun(x, e.kommun) && ` (${x.kommun})`}, {avst(km)}</>)}</dd></>}
+      {(n.hall ?? []).map((x, i) => <><dt>{i === 0 ? "Närmaste hållplats" : "Hållplats"}</dt><dd>{x.namn} ({hallTyp(x.typ)}), {x.m} m</dd></>)}
+      {e.lat != null && !n.hall?.length && !n.ungefar && NARHET.kalla.hallplatserHamtad && <><dt>Hållplats</dt><dd>Ingen inom 600 m</dd></>}
+      {tillHb != null && <><dt>Till huvudbiblioteket</dt><dd><BibLank e={hb} />, {avst(tillHb)}{(hb.extra?.status || hb.extra?.tillfalligt_stangt) && " (stängt)"}</dd></>}
+      {annan && <><dt>{narmastText(e) ?? "Närmaste i annan kommun"}</dt><dd><BibLank e={annan.enhet} />{visaKommun(annan.enhet) && `, ${annan.enhet.kommun}`}, {avst(annan.km)}</dd></>}
+      {kb.skol && <><dt>Kombinerat bibliotek</dt><dd>Folk- och skolbibliotek{kb.skola ? `, ${kb.skola}` : ""}</dd></>}
+      {kb.tidigare && <><dt>Tidigare namn</dt><dd>{kb.tidigare}</dd></>}
+    </dl>
+  </section>
+)}
+
+{(visaTider || meningar.tider.length > 0 || alt.length > 0 || visaLage) && <p class="bib-dj-not">Källor: KB, SCB, OSM. <a href="/om/#kallor">Om källorna</a>.</p>}
+
+<style is:global>
+  .bib-dj-tabell { overflow-x: auto; margin: 0.5rem 0 0.25rem; }
+  .bib-dj-tabell table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  .bib-dj-tabell th, .bib-dj-tabell td { padding: 0.35rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); text-align: left; }
+  .bib-dj-tabell th[scope="row"] { font-weight: 400; }
+  .bib-dj-not { font-size: 0.85rem; opacity: 0.8; }
+</style>

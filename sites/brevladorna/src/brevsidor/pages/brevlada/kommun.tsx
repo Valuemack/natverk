@@ -135,8 +135,8 @@ function OrtTabell({ k, l }: { k: Kommun; l: Brevlada[] }) {
               <td className="text-right tabular-nums">{tal(x.length)}</td>
               <td className="text-right tabular-nums">{tal(st.dagliga)}</td>
               {medVarannan && <td className="text-right tabular-nums">{tal(st.varannan)}</td>}
-              <td className="text-right tabular-nums">{st.senaste ?? "–"}</td>
-              <td className="text-right tabular-nums">{st.vanligaste[0]?.tid ?? "–"}</td>
+              <td className="text-right tabular-nums">{st.senaste ?? "ingen känd tid"}</td>
+              <td className="text-right tabular-nums">{st.vanligaste[0]?.tid ?? "ingen känd tid"}</td>
             </tr>
           );
         })}
@@ -332,7 +332,7 @@ function Dagar({ k, l, s }: { k: Kommun; l: Brevlada[]; s: Stat }) {
           <thead><tr><th scope="col">Ort</th><th scope="col">Närmaste dagliga låda</th><th scope="col" className="text-right">Fågelvägen</th><th scope="col" className="text-right">Sist</th></tr></thead>
           <tbody data-lista="platser">
             {narmastDaglig.map((r) => (
-              <tr key={r.ort}><td>{r.ort}</td><td>{varText(r.b, k)}</td><td className="text-right tabular-nums">{r.km} km</td><td className="text-right tabular-nums">{sistaTid(r.b.tomning.vardag) ?? "–"}</td></tr>
+              <tr key={r.ort}><td>{r.ort}</td><td>{varText(r.b, k)}</td><td className="text-right tabular-nums">{r.km} km</td><td className="text-right tabular-nums">{sistaTid(r.b.tomning.vardag) ?? "okänd"}</td></tr>
             ))}
           </tbody>
         </Ram>
@@ -370,7 +370,7 @@ function Postnummer({ k, l }: { k: Kommun; l: Brevlada[] }) {
                   <td className="px-3 py-2">{orter.slice(0, 2).join(", ")}{orter.length > 2 ? " m.fl." : ""}</td>
                   <td className="px-3 py-2 text-right">{tal(x.length)}</td>
                   <td className="px-3 py-2 text-right">{tal(x.filter((b) => b.daglig).length)}</td>
-                  <td className="px-3 py-2 text-right">{sist ?? "–"}</td>
+                  <td className="px-3 py-2 text-right">{sist ?? "ingen känd tid"}</td>
                 </tr>
               );
             })}
@@ -423,7 +423,7 @@ function Sida({ k }: { k: Kommun }) {
 
       <Orter k={k} l={l} />
 
-      <TatorterAvsnitt k={k} ladorTotalt={l.length} utanDaglig={new Map(utanDaglig(l).map((r) => [r.ort, { km: r.m / 1000, text: varText(r.b, k) }]))} />
+      <TatorterAvsnitt k={k} ladorTotalt={l.length} senaste={s.senaste} utanDaglig={new Map(utanDaglig(l).map((r) => [r.ort, { km: r.m / 1000, text: varText(r.b, k) }]))} />
 
       {l.length > 0 && <Dagar k={k} l={l} s={s} />}
 

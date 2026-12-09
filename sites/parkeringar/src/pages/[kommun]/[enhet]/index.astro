@@ -11,10 +11,13 @@ import OppetNu from "@natverk/core/katalog/OppetNu.astro";
 import OppetNuSkript from "@natverk/core/katalog/OppetNuSkript.astro";
 import Karta from "../../../components/Karta.astro";
 import Metod from "../../../components/Metod.astro";
+import EnhetJamfor from "../../../components/EnhetJamfor.astro";
+import { malpunkter, laddstationerNara, OMGIVNING_KALLOR } from "../../../omgivning.js";
 import { besk } from "@natverk/core/seo.js";
 import { enhetLd, veckoSammanfattning, kartLank, adressRad } from "@natverk/core/katalog.js";
 import { SITE, KAT, UPPDATERAD, SCHEMA_TYP, SEO, h1For } from "../../../site.js";
 import { dygnetRunt } from "../../../grind.js";
+import { jamforbartPris, timmeKostar } from "../../../fakta.js";
 import { TYP, krTim, prisText, timprisAv, dygnspris, naraMedPris, prisLage, kmText, arGratis, platser, maxTid, tal } from "../../../fakta.js";
 
 export const getStaticPaths = () => KAT.enheter.filter((e) => e.egenSida)
@@ -36,7 +39,7 @@ const oppetDygn = vTider ? /dygnet runt|00–24|00-24/i.test(vTider) && !/infart
 const eVisa = vTider ? { ...e, oppettider: null } : e;
 const lage = prisLage(e, k.enheter);
 const nara = naraMedPris(e, KAT.enheter, 8, 3);
-const billigare = tim ? naraMedPris(e, KAT.enheter.filter((y) => timprisAv(y) && timprisAv(y) < tim), 4, 2) : [];
+const billigare = timmeKostar(e) ? naraMedPris(e, KAT.enheter.filter((y) => jamforbartPris(y) && jamforbartPris(y) < timmeKostar(e)), 4, 2) : [];
 const gratisNara = !arGratis(e) ? naraMedPris(e, KAT.enheter.filter(arGratis), 3, 2) : [];
 const plats = e.ort ?? e.kommun;
 const harOrt = plats && e.namn.toLowerCase().includes(plats.toLowerCase());
@@ -74,6 +77,9 @@ const kallor = [
   e.webb && !v && { namn: operator ?? "Operatörens sida", url: e.webb, datum: e.uppdaterad },
   ...(e.kallor ?? []).filter((s) => typeof s === "string" && !/anläggningssida/.test(s)).map((s) => (s === "OpenStreetMap" ? { namn: "Öppna kartdata", url: "/datakallor/" } : { namn: s })),
   ...(seo.kallor ?? []),
+  // Målpunkter och laddstationer runt parkeringen (EnhetJamfor) har egna källor.
+  ...[...new Set(malpunkter(e, 0.5, 8).map((m) => m.kalla))].map((n) => OMGIVNING_KALLOR[n]),
+  laddstationerNara(e, 0.5, 1).length > 0 && OMGIVNING_KALLOR.ladd,
 ].filter(Boolean);
 // Taxan som tabell: varje rad delas i när/vad, pris och tid ("Besöksparkering: 60 kr / timme — Alla dagar 00-24").
 const taxaRader = v?.taxa?.length ? v.taxa : (x.taxa ? x.taxa.split(/\s*[|;]\s*/).map((y) => y.replace(/:\s*$/, "").trim()).filter((y) => y.length > 2) : []);
@@ -104,7 +110,7 @@ const status = [prisText(e), oppetDygn ? "dygnet runt" : null].filter(Boolean).j
   {taxa.length > 0 && <>
     <h2>Taxa för {e.namn}</h2>
     <div class="tabell"><table>
-      <tbody>{taxa.map((r) => <tr>{r.map((c, i) => (i === 0 ? <th scope="row">{c}</th> : <td>{c}</td>))}{r.length < bredd && <td colspan={bredd - r.length} />}</tr>)}</tbody>
+      <tbody>{taxa.map((r) => <tr>{r.map((c, i) => (i === 0 ? <th scope="row">{c}</th> : <td>{c}</td>))}{r.length < bredd && <td colspan={bredd - r.length} />}</tr>)}{x.periodtaxa && <tr><th scope="row">En hel timme</th><td colspan={bredd}>{tal(x.periodtaxa.timme)} kr, eftersom en timme är två påbörjade perioder à {tal(x.periodtaxa.kr)} kr</td></tr>}</tbody>
     </table></div>
   </>}
   {v?.anmarkning && <p>{v.anmarkning}</p>}
@@ -121,13 +127,15 @@ const status = [prisText(e), oppetDygn ? "dygnet runt" : null].filter(Boolean).j
     <h2>Prisläge i {k.namn}</h2>
     <div class="tabell"><table>
       <tbody>
-        <tr><th scope="row">{e.namn}</th><td class="num">{krTim(tim)}</td></tr>
+        <tr><th scope="row">{e.namn}</th><td class="num">{x.periodtaxa ? `${tal(lage.t)} kr för en timme` : krTim(tim)}</td></tr>
         <tr><th scope="row">Mittenvärde i {k.namn}</th><td class="num">{krTim(lage.median)}</td></tr>
         <tr><th scope="row">Dyrare parkeringar</th><td class="num">{lage.dyrare} av {lage.n}</td></tr>
         <tr><th scope="row">Billigare parkeringar</th><td class="num">{lage.billigare} av {lage.n}</td></tr>
       </tbody>
     </table></div>
   </>}
+
+  <EnhetJamfor enhet={e} kommun={k} />
 
   <Annons plats="enhet-1" />
 
@@ -146,6 +154,7 @@ const status = [prisText(e), oppetDygn ? "dygnet runt" : null].filter(Boolean).j
       <thead><tr><th>Parkering</th><th>Typ</th><th>Pris</th><th class="num">Avstånd</th></tr></thead>
       <tbody>{nara.map((n) => <tr><td><a href={n.enhet.href}>{n.enhet.namn}</a></td><td>{TYP[n.enhet.typ] ?? "Parkering"}</td><td>{prisText(n.enhet) ?? "–"}</td><td class="num">{kmText(n.km)}</td></tr>)}</tbody>
     </table></div>
+    {nara.some((n) => !prisText(n.enhet)) && <p class="kalla">– = pris saknas i källan.</p>}
   </>}
 
   <h2>Karta</h2>

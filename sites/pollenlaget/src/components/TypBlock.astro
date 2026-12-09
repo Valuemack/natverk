@@ -3,7 +3,8 @@
 // Används både av den korta typsidan och av de långa guiderna, så att innehållet är detsamma.
 // visa = "idag" | "sasong" | "grans". id/rubrik kan skickas in så att blocket passar i guidens innehållsförteckning.
 import { UPPDATERAD, KALLA_NRM, LICENS_SA, TUNN_SUMMA, REGIONER, prognosFor, aktuell, kalenderFor, KALENDER_AR, mmdd, kornText, nivaText } from "../site.js";
-import { perArNationellt, dagNr, tal } from "../lib/fakta.js";
+import { perArNationellt, dagNr, tal, rekord, slagTopp, DELAR, veckaManad, klass, KLASSFARG, KLASSNAMN, MANADER } from "../lib/fakta.js";
+import { datumText, datumKort } from "../site.js";
 
 const { typ: t, visa, id, rubrik, ord } = Astro.props;
 const arText = KALENDER_AR.length ? `${KALENDER_AR[0]}–${KALENDER_AR.at(-1)}` : "";
@@ -20,6 +21,16 @@ const arRad = visa === "ar" ? perArNationellt(t) : [];
 const arSort = arRad.filter((a) => a.start).sort((a, b) => dagNr(a.start) - dagNr(b.start));
 const arSkillnad = arSort.length > 1 ? dagNr(arSort.at(-1).start) - dagNr(arSort[0].start) : 0;
 const arStorst = [...arRad].sort((a, b) => b.summa - a.summa)[0], arMinst = [...arRad].sort((a, b) => a.summa - b.summa)[0];
+// Per ort: säsongssumma per år, snitt dagar med höga halter och ortens högsta dygnsvärde (norr till söder läses som tabellen ovan: söder först).
+const orter = visa === "orter" ? [...REGIONER].reverse().map((r) => ({ r, k: kalenderFor(r, t), tp: slagTopp(r, t) })).filter((x) => x.k) : [];
+const rek = visa === "rekord" ? rekord(t) : [];
+// Vecka för vecka i tre landsdelar: median över orterna i landsdelen av varje orts veckomedian.
+const med = (a) => { const x = a.filter((v) => v != null).sort((p, q) => p - q); if (!x.length) return null; const m = x.length >> 1; return x.length % 2 ? x[m] : Math.round((x[m - 1] + x[m]) / 2); };
+const vDel = visa === "veckor" ? DELAR.map((d) => { const m = new Map(); for (const r of d.orter) for (const [w, v] of kalenderFor(r, t)?.veckor ?? []) { if (!m.has(w)) m.set(w, []); m.get(w).push(v); } return { d, m }; }) : [];
+const vV = (x, w) => med(x.m.get(w) ?? []);
+const vAktiva = vDel.length ? [...new Set(vDel.flatMap((x) => [...x.m.keys()].filter((w) => (vV(x, w) ?? 0) >= 2)))].sort((a, b) => a - b) : [];
+const vVeckor = vAktiva.length ? Array.from({ length: vAktiva.at(-1) - vAktiva[0] + 1 }, (_, i) => vAktiva[0] + i) : [];
+const kort = (d) => `${+d.slice(8, 10)} ${MANADER[+d.slice(5, 7) - 1].slice(0, 3)} ${d.slice(0, 4)}`;
 const kal = visa === "sasong" ? REGIONER.map((r) => ({ r, k: kalenderFor(r, t) })).filter((x) => x.k) : [];
 ---
 {visa === "idag" && idag.length > 0 && <>
@@ -35,9 +46,9 @@ const kal = visa === "sasong" ? REGIONER.map((r) => ({ r, k: kalenderFor(r, t) }
   {rubrik !== false && <h2 id={id}>{rubrik ?? `När kommer ${ord}?`}</h2>}
   <div class="tabell"><table>
     <thead><tr><th>Ort</th><th>Börjar</th><th>Topp</th><th>Slutar</th><th class="num">Dagar med höga halter*</th><th class="num">Högsta dygnsvärde</th></tr></thead>
-    <tbody>{[...kal].reverse().map(({ r, k }) => <tr><td><a href={`/${r.slug}/`}>{r.namn}</a></td><td>{k.tunn ? "–" : mmdd(k.typisk_start, false)}</td><td>{k.tunn ? "–" : mmdd(k.typisk_topp, false)}</td><td>{k.tunn ? "–" : mmdd(k.typiskt_slut, false)}</td><td class="num">{k.dagar_over_mattlig_snitt}</td><td class="num">{kornText(k.hogsta_dygnsvarde)}</td></tr>)}</tbody>
+    <tbody>{[...kal].reverse().map(({ r, k }) => <tr><td><a href={`/${r.slug}/`}>{r.namn}</a></td><td>{k.tunn ? "–" : datumKort(k, "start")}</td><td>{k.tunn ? "–" : datumKort(k, "topp")}</td><td>{k.tunn ? "–" : datumKort(k, "slut")}</td><td class="num">{k.dagar_over_mattlig_snitt}</td><td class="num">{kornText(k.hogsta_dygnsvarde)}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Källa: typisk säsong per ort från söder till norr, median {arText} ur uppmätta halter från {KALLA_NRM} (<Fragment set:html={LICENS_SA} />); * snitt per år med dygnsvärden över {g.mattlig ?? "–"} korn/m³; ”–” betyder att säsongssumman är under {TUNN_SUMMA} pollenkorn.</p>
+  <p class="kalla">Källa: {KALLA_NRM}, uppmätta halter {arText} i vår bearbetning (<Fragment set:html={LICENS_SA} />); <a href="/om/#metod">så räknar vi</a>.</p>
 </>}
 
 {visa === "grans" && g.lag != null && <>
@@ -64,5 +75,32 @@ const kal = visa === "sasong" ? REGIONER.map((r) => ({ r, k: kalenderFor(r, t) }
     <thead><tr><th>År</th><th>Börjar</th><th>Topp</th><th>Slutar</th><th class="num">Summa*</th><th class="num">Orter med datum</th></tr></thead>
     <tbody>{arRad.map((a) => <tr><td>{a.ar}</td><td>{a.start ? mmdd(a.start.slice(5), false) : "–"}</td><td>{a.topp ? mmdd(a.topp.slice(5), false) : "–"}</td><td>{a.slut ? mmdd(a.slut.slice(5), false) : "–"}</td><td class="num">{tal(a.summa)}</td><td class="num">{a.orterDatum}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Källa: vår bearbetning av uppmätta halter från {KALLA_NRM}, <Fragment set:html={LICENS_SA} />; datumen är medianen över orterna som fick minst {TUNN_SUMMA} pollenkorn det året (”–” om färre än fem), och * summan är alla dygnsvärden under säsongen (korn/m³) för de {arRad[0].summaOrter} orter som har mätningar alla år.</p>
+  <p class="kalla">Källa: {KALLA_NRM}, uppmätta halter {arText} i vår bearbetning (<Fragment set:html={LICENS_SA} />); <a href="/om/#metod-ar">så räknar vi</a>.</p>
+</>}
+
+{visa === "orter" && orter.length > 0 && <>
+  {rubrik !== false && <h2 id={id}>{rubrik ?? `${ord} ort för ort`}</h2>}
+  <div class="tabell"><table>
+    <thead><tr><th>Ort</th>{KALENDER_AR.map((a) => <th class="num">{a}</th>)}<th class="num">Dagar höga/år</th><th>Högsta dygnsvärde</th></tr></thead>
+    <tbody>{orter.map(({ r, k, tp }) => <tr><td><a href={`/${r.slug}/`}>{r.namn}</a></td>{KALENDER_AR.map((a) => { const y = (k.arAlla ?? k.ar).find((z) => z.ar === a); return <td class="num">{y ? <>{tal(y.summa)}{y.bortfall && "*"}</> : "–"}</td>; })}<td class="num">{k.dagar_over_mattlig_snitt}</td><td>{tp ? `${tal(tp.varde)} (${kort(tp.datum)})` : "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: {KALLA_NRM}, uppmätta halter {arText} i vår bearbetning (<Fragment set:html={LICENS_SA} />); <a href="/om/#metod-uppehall">så räknar vi</a>.</p>
+</>}
+
+{visa === "rekord" && rek.length > 0 && <>
+  {rubrik !== false && <h2 id={id}>{rubrik ?? `Rekorddagarna för ${ord}`}</h2>}
+  <div class="tabell"><table>
+    <thead><tr><th class="num">Nr</th><th>Ort</th><th>Datum</th><th class="num">Korn/m³</th><th>Nivå</th></tr></thead>
+    <tbody>{rek.map((x, i) => { const c = klass(t, x.varde); return <tr><td class="num">{i + 1}</td><td><a href={`/${x.r.slug}/`}>{x.r.namn}</a></td><td>{datumText(x.datum)}</td><td class="num">{tal(x.varde)}</td><td><span class={`niva niva-${KLASSFARG[c]}`}>{KLASSNAMN[c]}</span></td></tr>; })}</tbody>
+  </table></div>
+  <p class="kalla">Källa: {KALLA_NRM}, uppmätta halter {arText} i vår bearbetning (<Fragment set:html={LICENS_SA} />); <a href="/om/#metod-rekord">så räknar vi</a>.</p>
+</>}
+
+{visa === "veckor" && vVeckor.length > 0 && <>
+  {rubrik !== false && <h2 id={id}>{rubrik ?? `${ord} vecka för vecka`}</h2>}
+  <div class="tabell"><table>
+    <thead><tr><th>Vecka</th><th>Månad</th>{vDel.map((x) => <th class="num">{x.d.namn}</th>)}</tr></thead>
+    <tbody>{vVeckor.map((w) => <tr><td>{w}</td><td>{MANADER[veckaManad(w)].slice(0, 3)}</td>{vDel.map((x) => { const v = vV(x, w); const c = klass(t, v ?? 0); return <td class="num">{v == null ? "–" : v === 0 ? "0" : <span class={`niva niva-${KLASSFARG[c]}`} title={KLASSNAMN[c]}>{tal(v)}</span>}</td>; })}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: {KALLA_NRM}, uppmätta halter {arText} i vår bearbetning (<Fragment set:html={LICENS_SA} />); <a href="/om/#metod-veckor">så räknar vi</a>.</p>
 </>}

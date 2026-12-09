@@ -1,0 +1,101 @@
+---
+// Länssidans utbyggda avsnitt (2026-12-09): alla bad i länet med länk, länet mot riket, topplistor ur datan och
+// jul- och nyårstider. Allt är tabeller ur samma siffror som bad- och kommunsidorna (lib/bad.js, lib/djup.js).
+import { KAT } from "../site.js";
+import { RIKS, pris, median, bassanger, ar50, arAventyr, BAD_50, simBassangTemp } from "../lib/bad.js";
+import { tidStat, TID_RIKS, narhet, jul, klText } from "../lib/djup.js";
+import { tolkaIntervall, talText, invanarePer, FOLK_SVERIGE } from "@natverk/core/katalog.js";
+const { lan: l } = Astro.props;
+const E = l.kommuner.flatMap((k) => k.enheter).sort((a, b) => a.kommun.localeCompare(b.kommun, "sv") || a.namn.localeCompare(b.namn, "sv"));
+const ALLA = KAT.enheter;
+const tal = (x) => String(x).replace(".", ",");
+const kr = (x) => (x == null ? "–" : x === 0 ? "gratis" : `${x} kr`);
+const lankad = (e) => `<a href="${e.href}">${e.namn}</a>`;
+const sondagOppet = (e) => (tolkaIntervall(e.oppettider?.sun) ?? []).length > 0;
+
+// Alla bad i länet.
+const rader = E.map((e) => ({ e, t: tidStat(e), p: pris(e) }));
+
+// Länet mot riket.
+const medTidL = rader.filter((r) => r.t), medTidR = ALLA.map((e) => tidStat(e)).filter(Boolean);
+const prisL = rader.filter((r) => r.p != null);
+const hpL = E.filter((e) => narhet(e)?.hallplatser?.some((h) => h.m <= 600)).length;
+const hpR = ALLA.filter((e) => narhet(e)?.hallplatser?.some((h) => h.m <= 600)).length;
+const medLageL = E.filter((e) => narhet(e)).length, medLageR = ALLA.filter((e) => narhet(e)).length;
+const sonL = E.filter((e) => tidStat(e) && sondagOppet(e)).length;
+const avL = E.filter(arAventyr).length, avR = ALLA.filter(arAventyr).length;
+const b50L = E.filter((e) => BAD_50.includes(e)).length;
+const julL = E.map((e) => ({ e, j: jul(e) })).filter((x) => x.j);
+const julR = ALLA.filter((e) => jul(e));
+const jamfor = [
+  prisL.length > 0 && ["Vuxenentré, mittvärde", `${median(prisL.map((r) => r.p))} kr (${prisL.length} bad)`, `${RIKS.vuxen} kr (${talText(RIKS.antal)} bad)`],
+  medTidL.length > 0 && ["Öppettimmar per vecka, mittvärde", `${tal(median(medTidL.map((r) => r.t.timmar * 10)) / 10)} (${medTidL.length} bad)`, `${tal(TID_RIKS.timmar)} (${TID_RIKS.antal} bad)`],
+  medTidL.length > 0 && ["Öppet på söndagar", `${sonL} av ${medTidL.length}`, `${TID_RIKS.sondag} av ${TID_RIKS.antal}`],
+  ["Äventyrsbad eller rutschkana", `${avL} av ${E.length}`, `${avR} av ${ALLA.length}`],
+  ["50-metersbassäng", `${b50L} av ${E.length}`, `${BAD_50.length} av ${ALLA.length}`],
+  l.folk && ["Invånare per bad", talText(invanarePer(l.folk, l.antal)), talText(invanarePer(FOLK_SVERIGE, ALLA.length))],
+  medLageL > 0 && ["Hållplats inom 600 m", `${hpL} av ${medLageL}`, `${hpR} av ${medLageR}`],
+  julL.length > 0 && ["Jultider publicerade", `${julL.length} av ${E.length}`, `${julR.length} av ${ALLA.length}`],
+].filter(Boolean);
+
+// Topplistor (bara när minst tre bad i länet har uppgiften).
+const billigast = prisL.slice().sort((a, b) => a.p - b.p || a.e.namn.localeCompare(b.e.namn, "sv")).slice(0, 5);
+const langst = medTidL.slice().sort((a, b) => b.t.timmar - a.t.timmar).slice(0, 5);
+const varma = E.flatMap((e) => bassanger(e).filter(simBassangTemp).map((b) => ({ e, b })))
+  .sort((a, b) => b.b.temp_c - a.b.temp_c).slice(0, 5);
+const tidig = medTidL.filter((r) => r.t.tidigastVardag != null).sort((a, b) => a.t.tidigastVardag - b.t.tidigastVardag).slice(0, 5);
+const JK = [["d24", "Julafton"], ["d31", "Nyårsafton"], ["d01", "Nyårsdagen"]];
+---
+<section class="sim-del" id="alla-bad">
+  <h2>Alla bad i {l.namn}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Bad</th><th>Kommun</th><th>Typ</th><th class="num">Vuxen</th><th class="num">Timmar/v</th><th class="num">Söndag</th></tr></thead>
+    <tbody>{rader.map((r) => { const k = KAT.kommuner.find((x) => x.namn === r.e.kommun); return <tr>
+      <td set:html={lankad(r.e)} /><td><a href={k.href}>{r.e.kommun}</a></td><td>{r.e.typ ?? "–"}</td>
+      <td class="num">{kr(r.p)}</td><td class="num">{r.t ? tal(r.t.timmar) : "–"}</td><td class="num">{r.t ? (sondagOppet(r.e) ? "öppet" : "stängt") : "–"}</td></tr>; })}</tbody>
+  </table></div>
+  <p class="kalla">– = inte publicerat. Timmar/v = öppettimmar per vecka.</p>
+</section>
+
+<section class="sim-del" id="jamfort">
+  <h2>{l.kortnamn} jämfört med Sverige</h2>
+  <div class="tabell"><table>
+    <thead><tr><th></th><th>{l.kortnamn}</th><th>Sverige</th></tr></thead>
+    <tbody>{jamfor.map(([a, b, c]) => <tr><th scope="row">{a}</th><td>{b}</td><td>{c}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källor: badens webbplatser, OpenStreetMap, SCB. <a href="/om/#narhet">Så räknar vi</a></p>
+</section>
+
+{billigast.length >= 3 && (
+  <section class="sim-del" id="billigast">
+    <h2>Lägst vuxenentré i {l.kortnamn}</h2>
+    <ol>{billigast.map((r) => <li><Fragment set:html={lankad(r.e)} />, {r.e.kommun}: {kr(r.p)}</li>)}</ol>
+    <p class="kalla"><a href="/simhall-priser/">Entrépriser i hela landet</a></p>
+  </section>
+)}
+
+{langst.length >= 3 && (
+  <section class="sim-del" id="langst-oppet">
+    <h2>Flest öppettimmar i {l.kortnamn}</h2>
+    <ol>{langst.map((r) => <li><Fragment set:html={lankad(r.e)} />, {r.e.kommun}: {tal(r.t.timmar)} timmar i veckan, {klText(r.t.tidigast)}–{klText(r.t.senast)}</li>)}</ol>
+    {tidig.length >= 3 && <p>Tidigast på vardagar: {tidig.map((r, i) => <>{i > 0 && ", "}<Fragment set:html={lankad(r.e)} /> {klText(r.t.tidigastVardag)}</>)}.</p>}
+  </section>
+)}
+
+{varma.length >= 3 && (
+  <section class="sim-del" id="varmast">
+    <h2>Varmaste bassängerna i {l.kortnamn}</h2>
+    <ol>{varma.map((x) => <li>{x.b.namn}, <Fragment set:html={lankad(x.e)} />: {tal(x.b.temp_c)} °C</li>)}</ol>
+  </section>
+)}
+
+{julL.length > 0 && (
+  <section class="sim-del" id="jul">
+    <h2>Jul och nyår 2026 i {l.kortnamn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Bad</th>{JK.map(([, n]) => <th>{n}</th>)}</tr></thead>
+      <tbody>{julL.map((x) => <tr><td set:html={lankad(x.e)} />{JK.map(([k]) => <td>{x.j.dagar[k]?.v ?? "–"}</td>)}</tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Badens egna tider. <a href="/jul-och-nyar/">Alla dagar och län</a></p>
+  </section>
+)}

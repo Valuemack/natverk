@@ -102,7 +102,7 @@ function LanTabell() {
             <td className="text-right tabular-nums">{tal(r.n)}</td>
             <td className="text-right tabular-nums">{tal(r.d)}</td>
             <td className="text-right tabular-nums">{tal(r.v)}</td>
-            <td className="text-right tabular-nums">{r.f ? tal(r.f) : "–"}</td>
+            <td className="text-right tabular-nums">{tal(r.f)}</td>
             <td className="text-right tabular-nums">{pct(r.d, r.n)}</td>
           </tr>
         ))}

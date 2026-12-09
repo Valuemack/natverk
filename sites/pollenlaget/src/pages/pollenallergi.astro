@@ -4,7 +4,7 @@
 // Astma- och Allergiförbundet, Naturhistoriska riksmuseet, Wikipedia (allergisk rinit). Granskad 2026-11-25.
 // Egen nytta: verktyget "Vilket pollen är i luften?" och tabellen per landsdel, ur pollenkalendern (NRM:s uppmätta dygnsvärden).
 import Guide from "@natverk/core/Guide.astro";
-import { SITE, KALLA, KALLA_HTML, kalenderFor } from "../site.js";
+import { SITE, KALLA, KALLA_HTML, kalenderFullFor as kalenderFor, periodKort } from "../site.js";
 import { PUBLICERAD, AR_TEXT, SODER_NORR, typ, doy, mmdd } from "../lib/guide.js";
 
 // De allergiframkallande pollenslagen: 1177:s fem (hassel, al, björk, gräs, gråbo) plus malörtsambrosia (NRM).
@@ -14,6 +14,7 @@ const data = SODER_NORR.map((r) => ({
   o: r.namn, s: r.slug,
   p: SLAG.map((t) => { const k = kalenderFor(r, t); return k && { n: NAMN[t.slug], u: t.slug, a: doy(k.typisk_start), t: doy(k.typisk_topp), b: doy(k.typiskt_slut), as: mmdd(k.typisk_start), ts: mmdd(k.typisk_topp), bs: mmdd(k.typiskt_slut), h: k.dagar_over_mattlig_snitt }; }).filter(Boolean),
 }));
+const ambOrter = SODER_NORR.filter((r) => SLAG.find((t) => t.slug === "malortsambrosia") && kalenderFor(r, SLAG.find((t) => t.slug === "malortsambrosia"))).map((r) => r.namn);
 const VISA = ["malmo", "stockholm", "umea", "kiruna"].map((s) => SODER_NORR.find((r) => r.slug === s)).filter(Boolean);
 
 const avsnitt = [
@@ -109,9 +110,9 @@ import { CTA } from "../lib/cta.js";
   <p>När pollenslagen kommer beror mycket på var i landet du bor. Tabellen visar den typiska säsongen på fyra orter från söder till norr, räknat från uppmätta halter {AR_TEXT}.</p>
   <div class="tabell"><table>
     <thead><tr><th>Pollen</th>{VISA.map((r) => <th><a href={`/${r.slug}/#kalender`}>{r.namn}</a></th>)}</tr></thead>
-    <tbody>{SLAG.map((t) => <tr><td><a href={`/pollen/${t.slug}/`}>{NAMN[t.slug]}</a></td>{VISA.map((r) => { const k = kalenderFor(r, t); return <td>{k ? `${mmdd(k.typisk_start, false)}–${mmdd(k.typiskt_slut, false)}` : "–"}</td>; })}</tr>)}</tbody>
+    <tbody>{SLAG.map((t) => <tr><td><a href={`/pollen/${t.slug}/`}>{NAMN[t.slug]}</a></td>{VISA.map((r) => { const k = kalenderFor(r, t); return <td>{periodKort(k)}</td>; })}</tr>)}</tbody>
   </table></div>
-  <p class="kalla">Typisk säsong (median {AR_TEXT}): dagarna mellan 5 och 95 procent av årets pollenmängd. Källa: bearbetning av uppmätta halter från Naturhistoriska riksmuseet.</p>
+  <p class="kalla">Typisk säsong (median {AR_TEXT}): dagarna mellan 5 och 95 procent av årets pollenmängd, och med färre än tre giltiga år står varje år för sig; ”–” = under 30 pollenkorn per säsong, för lite för egna datum {ambOrter.length > 0 && ambOrter.length <= 3 && <> (ambrosia når den mängden bara i {ambOrter.join(" och ")})</>}. Källa: bearbetning av uppmätta halter från Naturhistoriska riksmuseet.</p>
   <h3>Vilket pollen är i luften?</h3>
   <p>Välj ort och datum, till exempel en dag då du hade besvär. Verktyget visar vilka allergiframkallande pollen som brukar finnas i luften då, enligt mätningarna {AR_TEXT}. Det ersätter inte ett allergitest men kan ge en ledtråd.</p>
   <form class="berakning" id="pollenval" onsubmit="return false">

@@ -1,0 +1,89 @@
+---
+// Fördjupning på kommunsidorna utanför SEO-testet (2026-12-09). del="jamforelse": länet och riket (ersätter de gamla
+// jämförelsemeningarna, samma uppgifter finns kvar i tabellen). del="mer": veckans timmar, apoteken i registret,
+// tätorterna, när allt har stängt och vård. Bara avsnitt med data för just den här kommunen visas.
+import { DAGNAMN_LITEN, kmText } from "../site.js";
+import { djup, FOLKMANGD_AR, timText, paOn } from "../lib/kommundjup.js";
+import { narAndraStanger } from "../lib/ortsida.js";
+import { vardcentralerI, jourNara, akutNara, VARD_HAMTAT } from "../lib/vard.js";
+import { dagText } from "@natverk/core/katalog.js";
+import { medOrt } from "../lib/lika.js";
+
+const { k, del } = Astro.props;
+const d = djup(k);
+const Stor = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const ap = k.medTider;
+const stangt = (del === "mer" ? narAndraStanger(k).rader : []).filter((r) => paOn(k, r.a));
+const vc = del === "mer" ? vardcentralerI(k) : [];
+const jour = del === "mer" ? jourNara(k) : { egna: [], andra: [] }, akut = del === "mer" ? akutNara(k) : { egna: [], andra: [] };
+const datum = (s) => (s ? s : "uppgift saknas");
+const tatMed = d.tatorter.filter((t) => t.nar);
+---
+{del === "jamforelse" && <>
+  <h2 id="lanet">{d.egetLan ? `${k.namn} jämfört med riket` : `${k.namn} jämfört med ${d.lanNamn} och riket`}</h2>
+  {d.jamforelse.map((m) => <p>{m}</p>)}
+  <div class="tabell"><table>
+    <thead><tr><th></th><th>{k.namn}</th>{!d.egetLan && <th>{d.lanNamn}</th>}<th>Riket</th></tr></thead>
+    <tbody>{d.rader.map((r) => <tr><td>{r.etikett}</td><td>{r.kommun}</td>{!d.egetLan && <td>{r.lan}</td>}<td>{r.riket}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Läkemedelsverket, apotekskedjorna och SCB (folkmängd {FOLKMANGD_AR}). <a href="/om/#kommunsidor">Så räknar vi</a></p>
+</>}
+
+{del === "mer" && <>
+  {d.perDag.length > 0 && <>
+    <h2 id="veckan">Veckan i {k.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Dag</th><th class="num">Öppna apotek</th><th class="num">Timmar med minst ett öppet</th></tr></thead>
+      <tbody>{d.perDag.map((x) => <tr data-dag={x.d}><td>{Stor(DAGNAMN_LITEN[x.d])}</td><td class="num">{x.antal} av {ap.length}</td><td class="num">{timText(x.timmar)} h</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {d.register.length > 0 && <>
+    <h2 id="registret">Apoteken i Läkemedelsverkets register</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Apotek</th><th>Tillståndshavare</th><th>Nuvarande tillstånd från</th><th class="num">Öppet per vecka</th></tr></thead>
+      <tbody>{d.register.map((r) => <tr><td>{r.a.namn}<br /><small>{r.a.adress}</small>{r.a.sjukhus && <><br /><small><a href="/sjukhusapotek/">Sjukhusapotek</a>, tar emot alla kunder</small></>}</td><td>{r.havare ?? "uppgift saknas"}</td><td>{datum(r.fran)}</td><td class="num">{r.timmar != null ? `${timText(r.timmar)} h` : "tider ej publicerade"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek.</p>
+  </>}
+
+  {tatMed.length > 0 && <>
+    <h2 id="tatorter">Tätorterna och närmaste apotek</h2>
+    {d.tatortMeningar.map((m) => <p>{m}</p>)}
+    <div class="tabell"><table>
+      <thead><tr><th>Tätort{d.tatorterAntal > d.tatorter.length ? ` (${d.tatorter.length} största av ${d.tatorterAntal})` : ""}</th><th class="num">Invånare</th><th>Närmaste apotek</th><th>Närmaste kvällsöppna (20 eller senare)</th><th>Närmaste söndagsöppna</th></tr></thead>
+      <tbody>{tatMed.map((t) => <tr><td>{t.namn}</td><td class="num">{t.bef.toLocaleString("sv-SE")}</td>
+        <td>{kmText(t.nar.km)}, {medOrt(t.nar.a)}</td>
+        <td>{t.kvall ? (t.kvall.a === t.nar.a ? `${kmText(t.kvall.km)}, samma apotek` : `${kmText(t.kvall.km)}, ${medOrt(t.kvall.a)}`) : "inget i data"}</td>
+        <td>{t.son ? (t.son.a === t.nar.a ? `${kmText(t.son.km)}, samma apotek` : `${kmText(t.son.km)}, ${medOrt(t.son.a)}`) : "inget i data"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: SCB, tätorter 2025 (CC0).</p>
+  </>}
+
+  {stangt.length > 0 && <>
+    <h2 id="nar-det-ar-stangt">Stängt i {k.namn}?</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Behov</th><th>Apotek</th><th class="num">Avstånd</th><th>Tider</th></tr></thead>
+      <tbody>{stangt.map((r) => <tr><td>{r.behov}</td><td><a href={`/${r.a.kommunSlug}/`}>{r.a.namn}</a><br /><small>{r.a.adress}</small></td><td class="num">{r.km != null ? kmText(r.km) : "i kommunen"}</td><td>{r.tid}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {(vc.length > 0 || jour.egna.length > 0 || jour.andra.length > 0 || akut.egna.length > 0 || akut.andra.length > 0) && <>
+    <h2 id="vard">Vård i och nära {k.namn}</h2>
+    {vc.length > 0 && <div class="tabell"><table>
+      <thead><tr><th>Vårdcentral</th><th>Ort</th><th>Lördag</th><th>Söndag</th></tr></thead>
+      <tbody>{vc.slice(0, 15).map((v) => <tr><td>{v.url ? <a href={v.url} rel="nofollow noopener">{v.namn}</a> : v.namn}{v.jour && <small> · närakut/jour</small>}</td><td>{v.ort}</td><td>{v.lordag ? dagText(v.oppettider.sat) : "stängt"}</td><td>{v.sondag ? dagText(v.oppettider.sun) : "stängt"}</td></tr>)}</tbody>
+    </table></div>}
+    {vc.length > 15 && <p>Ytterligare {vc.length - 15} mottagningar finns i kommunen.</p>}
+    {(jour.egna.length > 0 || jour.andra.length > 0 || akut.egna.length > 0 || akut.andra.length > 0) && <div class="tabell"><table>
+      <thead><tr><th>Typ</th><th>Mottagning</th><th>Kommun</th><th class="num">Avstånd</th></tr></thead>
+      <tbody>
+        {jour.egna.map((x) => <tr><td>Närakut/jour</td><td>{x.namn}</td><td>{x.kommun}</td><td class="num">i kommunen</td></tr>)}
+        {jour.andra.map((g) => g.xs.map((x) => <tr><td>Närakut/jour</td><td>{x.namn}</td><td>{x.kommun}</td><td class="num">{kmText(g.km)}</td></tr>))}
+        {akut.egna.map((x) => <tr><td>Akutmottagning</td><td>{x.namn}</td><td>{x.kommun}</td><td class="num">i kommunen</td></tr>)}
+        {akut.andra.map((g) => g.xs.map((x) => <tr><td>Akutmottagning</td><td>{x.namn}</td><td>{x.kommun}</td><td class="num">{kmText(g.km)}</td></tr>))}
+      </tbody>
+    </table></div>}
+    <p class="kalla">Källa: 1177 Hitta vård, {VARD_HAMTAT}.</p>
+  </>}
+</>}

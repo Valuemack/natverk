@@ -2,24 +2,29 @@
 // Kommunens gatutaxa per zon, betalsätt och felparkeringsavgifter – från kommunens egen webbplats (data/kommuntaxor.json).
 // Valfria fält: rubrik (egen rubrik, t.ex. när gatan är gratis med p-skiva), prisText (när kommunen bara anger ett spann)
 // avgiftstid_not (när avgiftstiderna inte är publicerade), ingaAutomater (bara app/sms) och lokalt (lokala regler från kommunens sidor, var och en med egen källa).
+// MC-taxor räknas inte in i lägsta och högsta pris (bilZoner), men står kvar i tabellen.
+import { bilZoner } from "../site.js";
 const { kommun: k, kort = false } = Astro.props;
 const t = k.taxa;
-const kr = (n) => String(n).replace(".", ",");
-const priser = t?.zoner.filter((z) => z.timpris).map((z) => z.timpris) ?? [];
-// Avgiftsfria rader (timpris 0) räknas inte som taxor.
-const antal = t?.zoner.filter((z) => z.timpris !== 0).length ?? 0;
-const allaGratis = t?.zoner.every((z) => z.timpris === 0);
+const bil = bilZoner(t);
+const kr = (n) => String(n).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+const priser = bil.filter((z) => z.timpris).map((z) => z.timpris);
+// Bara rader med timpris räknas som taxor (inte avgiftsfria rader eller dygnsrader utan timpris).
+const antal = priser.length;
+const lika = priser.length > 1 && Math.min(...priser) === Math.max(...priser);
+const allaGratis = bil.length > 0 && bil.every((z) => z.timpris === 0);
 const rubrik = Astro.props.rubrik ?? t?.rubrik ?? `Gatuparkering i ${k.namn} – taxa per zon`;
 ---
 {t && <>
   <h2 id="gatutaxa">{rubrik}</h2>
   {allaGratis
     ? <p>Kommunens gatuplatser i tabellen är avgiftsfria i {k.namn}. Tidsgränsen står på skylten vid platsen.</p>
-    : <p>På gatorna sätter kommunen priset{t.prisText ? <>: <strong>{t.prisText}</strong>.</> : <>. {antal > 1 ? <>{k.namn} har {antal} taxor</> : <>{k.namn} har en taxa</>}{priser.length > 1 ? <>, från <strong>{kr(Math.min(...priser))} kr</strong> till <strong>{kr(Math.max(...priser))} kr i timmen</strong></> : priser.length === 1 ? <>: <strong>{kr(priser[0])} kr i timmen</strong></> : null}.</>} Vilken taxa som gäller står på skylten{!t.ingaAutomater && " eller automaten"} vid platsen.</p>}
+    : <p>På gatorna sätter kommunen priset{t.prisText ? <>: <strong>{t.prisText}</strong>.</> : <>. {antal > 1 ? <>{k.namn} har {antal} taxor</> : antal === 1 ? <>{k.namn} har en taxa</> : <>{k.namn} anger inget timpris för gatan</>}{lika ? <>, alla <strong>{kr(priser[0])} kr i timmen</strong></> : priser.length > 1 ? <>, från <strong>{kr(Math.min(...priser))} kr</strong> till <strong>{kr(Math.max(...priser))} kr i timmen</strong></> : priser.length === 1 ? <>: <strong>{kr(priser[0])} kr i timmen</strong></> : null}.</>} Vilken taxa som gäller står på skylten{!t.ingaAutomater && " eller automaten"} vid platsen.</p>}
   <div class="tabell"><table>
     <thead><tr><th>Taxa/zon</th><th class="num">Kr/tim</th><th>Avgiftstid</th>{!kort && <th>Längsta tid</th>}</tr></thead>
     <tbody>{t.zoner.map((z) => <tr><td>{z.namn}{!kort && z.anmarkning && <><br /><small>{z.anmarkning}</small></>}</td><td class="num">{z.timpris === 0 ? "gratis" : z.timpris != null ? kr(z.timpris) : "–"}</td><td>{z.avgiftstid ?? "–"}</td>{!kort && <td>{z.maxtid ?? "–"}</td>}</tr>)}</tbody>
   </table></div>
+  {t.zoner.some((z) => z.timpris == null || !z.avgiftstid || (!kort && !z.maxtid)) && <p class="kalla">– = kommunen anger inte uppgiften.</p>}
   {t.avgiftstid_not && <p>{t.avgiftstid_not}</p>}
   {t.sondag_helg && <p><strong>Sön- och helgdagar:</strong> {t.sondag_helg}</p>}
   {t.betalning?.length > 0 && <p><strong>Så betalar du på gatan i {k.namn}:</strong> {t.betalning.join(", ")}.{t.anmarkning_betalning && <> {t.anmarkning_betalning}</>} Jämför apparna i <a href="/guider/parkeringsappar/">guiden om parkeringsappar</a>.</p>}

@@ -46,7 +46,9 @@ export const ar50 = (b) => /50/.test(b.namn ?? "") ? !KORT_BASSANG.test(b.namn) 
 export const ar25 = (b) => !ar50(b) && (/25/.test(b.namn ?? "") || b.langd_m === 25) && !KORT_BASSANG.test(b.namn ?? "");
 export const har50 = (e) => (e.extra?.bassanger ?? []).some(ar50);
 export const bassanger = (e) => (e.extra?.bassanger ?? []).filter((b) => b.namn);
-export const varmast = (lista) => lista.flatMap((e) => bassanger(e).filter((b) => b.temp_c && !/bubbel|spa|jacuzzi/i.test(b.namn)).map((b) => ({ e, b })))
+// Bassänger att bada i (inte bubbelpooler, jacuzzi, spa eller relaxkällor) – samma urval överallt där "varmast" visas.
+export const simBassangTemp = (b) => !!b.temp_c && !/bubbel|spa|jacuzzi|relax|källa/i.test(b.namn);
+export const varmast = (lista) => lista.flatMap((e) => bassanger(e).filter(simBassangTemp).map((b) => ({ e, b })))
   .sort((a, b) => b.b.temp_c - a.b.temp_c)[0] ?? null;
 export const BAD_50 = KAT.enheter.filter(har50);
 

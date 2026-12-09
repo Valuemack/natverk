@@ -5,7 +5,7 @@ import type { Route } from "../../routes";
 import type { Kommun, Ombud } from "../../data/types";
 import { Brodsmulor } from "../../components/Brodsmulor";
 import { breadcrumbLd } from "../../lib/seo";
-import { DATALAGE, aldersSpann, grannar, kommunPath, kommunUrl, lanPath, ombudI, rakna } from "../../components/postombud/data";
+import { DATALAGE, KOMMUNER, aldersSpann, grannar, harSida, kommunPath, kommunUrl, lanPath, ombudI, rakna } from "../../components/postombud/data";
 import { DAGAR, NATVERK_NAMN, dagText, intervall, visningsnamn } from "../../components/postombud/tid";
 import { GruppLista, K, PTS, Kallista, Lankar, NATVERKSSIDOR, POSTOMBUD, START, SOKSIDOR, Sidhuvud, Uppdaterad, Svar, Tabell, grupper, placeLd, platser, tal } from "../../components/postombud/ui";
 import { Fakta } from "../../components/brevlada/ui";
@@ -28,7 +28,7 @@ export function NatverkTabell({ l, rubrik }: { l: ReturnType<typeof ombudI>; rub
       <thead><tr><th scope="col">Fraktbolag</th><th scope="col">Ombud i butik</th><th scope="col">Paketskåp</th><th scope="col">PostNord Inlämning</th><th scope="col">Kända tider</th></tr></thead>
       <tbody>
         {rader.map((r) => (
-          <tr key={r.n}><th scope="row">{NATVERK_NAMN[r.n]}</th><td>{r.ombud || "–"}</td><td>{r.box || "–"}</td><td>{r.fc || "–"}</td><td>{r.tider} av {r.tot}</td></tr>
+          <tr key={r.n}><th scope="row">{NATVERK_NAMN[r.n]}</th><td>{r.ombud}</td><td>{r.box}</td><td>{r.fc}</td><td>{r.tider} av {r.tot}</td></tr>
         ))}
       </tbody>
     </Tabell>
@@ -109,6 +109,8 @@ function Sida({ k }: { k: Kommun }) {
   const r = rakna(l);
   const g = grupper(l, k.namn);
   const gr = grannar(k, 8);
+  // Övriga kommuner med egen ombudssida (de är få), så att varje sådan sida får länkar från de andra.
+  const andraStader = KOMMUNER.filter((x) => x.kommunkod !== k.kommunkod && harSida(x) && !gr.includes(x));
   const alder = aldersSpann(l);
   const smulor = [START, POSTOMBUD, { namn: k.lan, href: lanPath({ slug: k.lanSlug }) }, { namn: k.namn, href: kommunPath(k) }];
   const sondagF = l.find((o) => o.oppettider && oppen(o.oppettider.sun) && !helaDygnet(o));
@@ -192,6 +194,15 @@ function Sida({ k }: { k: Kommun }) {
           <li><a href={lanPath({ slug: k.lanSlug })}>Hela {k.lan}</a></li>
         </ul>
       </section>
+
+      {andraStader.length > 0 && (
+        <section aria-labelledby="andra-stader" className="prosa">
+          <h2 id="andra-stader">Andra kommuner med egen ombudssida</h2>
+          <ul data-lista="platser" className="sm:columns-2">
+            {andraStader.map((x) => <li key={x.slug}><a href={kommunPath(x)}>{x.namn}</a> ({tal(ombudI(x.kommunkod).length)})</li>)}
+          </ul>
+        </section>
+      )}
 
       <Lankar lankar={[...SOKSIDOR, { href: "/postombud#gora", namn: "Vad ombudet gör" }, { href: "/postombud#hitta-ditt-ombud", namn: "Rätt PostNord-ombud" }, ...NATVERKSSIDOR]} />
       <Kallista nycklar={["bringApi", "osm"]} datalage={DATALAGE} />

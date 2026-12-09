@@ -48,6 +48,15 @@ export const SAMMANSLAGNA: Record<string, string> = {
  * som bygger om tills inga sådana sidor finns kvar). De visas då som avsnitt på länssidan eller navet, med 301 dit.
  * Samma regel gäller sidor som släpps senare enligt lanseringstakten nedan.
  */
+/**
+ * Kommunsidor som klarar 1 500 ord men som ännu inte visar efterfrågan i Search Console (lansering i steg). De står kvar
+ * som avsnitt på länssidan, med 301 dit precis som sidor under gränsen. Ta bort raden när orten får visningar.
+ * - 2026-12-09: passerade gränsen efter utbyggnaden av läns- och tabelltexterna (ingen fråga om orterna i GSC 90 dagar).
+ */
+export const SOM_AVSNITT = new Set(["/brevlada/tierp", "/brevlada/solleftea", "/brevlada/torsby", "/brevlada/vetlanda", "/brevlada/ystad", "/postombud/vasteras",
+  // 2026-12-09, omgång 2: passerade gränsen när tätortsavsnittet fick faktarader (Landskrona: 1 visning på länssidan).
+  "/brevlada/harryda", "/brevlada/landskrona", "/brevlada/leksand", "/brevlada/lidkoping", "/brevlada/strangnas", "/brevlada/tjorn", "/brevlada/trelleborg"]);
+
 export const UNDER_GRANS = new Set((process.env.BL_UNDER_GRANS ?? "").split(",").filter(Boolean));
 
 const kommunFil = import.meta.glob<Kommun[]>("/src/content/brevsidor/data/kommuner.json", { eager: true, import: "default" });
@@ -78,7 +87,7 @@ export function kommunPlats(path: string): number | null {
 }
 
 export const arPublicerad = (path: string) => {
-  if (HALLS_TILLBAKA.has(path) || path in SAMMANSLAGNA || UNDER_GRANS.has(path)) return false;
+  if (HALLS_TILLBAKA.has(path) || path in SAMMANSLAGNA || UNDER_GRANS.has(path) || SOM_AVSNITT.has(path)) return false;
   const plats = kommunPlats(path);
   return plats === null || plats < antalKommunerIdag();
 };

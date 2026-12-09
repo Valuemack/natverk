@@ -4,9 +4,10 @@ import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Prognos from "../../components/Prognos.astro";
 import OrtAr from "../../components/OrtAr.astro";
+import OrtDjup from "../../components/OrtDjup.astro";
 import { ortAr } from "../../lib/fakta.js";
 import { CTA } from "../../lib/cta.js";
-import { SITE, TUNN_SUMMA, LICENS_SA, UPPDATERAD, KALLA, KALLA_HTML, KALLA_NRM, REGIONER, TYPER, prognosFor, aktuell, MATNINGAR, MATT_FRAN, MATT_TILL, kalenderFor, KALENDER_AR, MIN_AR_SUMMA, mmdd, datumText, kornText, nivaText, kommunerNara } from "../../site.js";
+import { SITE, TUNN_SUMMA, LICENS_SA, LICENS_ND, UPPDATERAD, KALLA, KALLA_HTML, KALLA_NRM, REGIONER, TYPER, prognosFor, aktuell, MATNINGAR, MATT_FRAN, MATT_TILL, kalenderFor, KALENDER_AR, MIN_AR_SUMMA, nogAr, startText, datumKort, mmdd, datumText, kornText, nivaText, kommunerNara } from "../../site.js";
 
 export const getStaticPaths = () => REGIONER.map((r) => ({ params: { ort: r.slug }, props: { region: r } }));
 const { region: r } = Astro.props;
@@ -32,6 +33,8 @@ const undantag = kal.filter((x) => !x.k.tunn && MIN_AR_SUMMA[x.t.slug]).map((x) 
   const alla = x.k.ar.map((a) => a.ar), med = x.k.ar.filter((a) => a.summa >= MIN_AR_SUMMA[x.t.slug]).map((a) => a.ar);
   return med.length && med.length < alla.length ? { namn: x.t.namn.toLowerCase(), min: MIN_AR_SUMMA[x.t.slug], ar: arSpann(med) } : null;
 }).filter(Boolean);
+// Skyddade ortsidor (plats 1–5 i Search Console, 90 dagar): svaret högst upp har samma form som live 2026-12-09.
+const SKYDDAT_SVAR = new Set(["storuman"]);
 const titel = pagar ? `Pollenprognos ${r.namn} idag – björk, gräs och fler` : `Pollenprognos ${r.namn} – pollenkalender och halter`;
 ---
 <Layout site={SITE} titel={titel.length <= 60 ? titel : `Pollenprognos ${r.namn}`}
@@ -41,7 +44,8 @@ const titel = pagar ? `Pollenprognos ${r.namn} idag – björk, gräs och fler` 
   <p class="svar">
     {pagar
       ? (hogst.length ? <>Idag väntas {hogst.map((n, i) => <>{i > 0 && (i === hogst.length - 1 ? " och " : ", ")}<strong>{nivaText(n.niva).toLowerCase()} halter av {n.pollen.toLowerCase()}</strong></>)} i {r.namn}.</> : <>Idag väntas inga halter av pollen i {r.namn}.</>)
-      : <>{forsta && <>Säsongen öppnar: {forsta.pollen.toLowerCase()}, <strong>{mmdd(forsta.typisk_start)}</strong>.{kalBjork && forsta !== kalBjork && <><br />Björken: <strong>{mmdd(kalBjork.typisk_start)}</strong>.</>}</>}</>}
+      : SKYDDAT_SVAR.has(r.slug) ? <>Pollensäsongen är slut för i år i {r.namn}.{forsta && (nogAr(forsta) ? <> Nästa säsong börjar oftast med {forsta.pollen.toLowerCase()} runt <strong>{mmdd(forsta.typisk_start)}</strong>.</> : <> Säsongen började med {forsta.pollen.toLowerCase()} <strong>{startText(forsta)}</strong>.</>)}{kalBjork && (nogAr(kalBjork) ? <> Björkpollen brukar komma runt {mmdd(kalBjork.typisk_start)}.</> : <> Björkpollen kom {startText(kalBjork)}.</>)}</>
+      : <>{forsta && <>Säsongen öppnar: {forsta.pollen.toLowerCase()}, <strong>{nogAr(forsta) ? mmdd(forsta.typisk_start) : startText(forsta, "start", "kort")}</strong>.{kalBjork && forsta !== kalBjork && <><br />Björken: <strong>{nogAr(kalBjork) ? mmdd(kalBjork.typisk_start) : startText(kalBjork, "start", "kort")}</strong>.</>}</>}</>}
   </p>
 
   {(pagar || nyligen) && <>
@@ -64,12 +68,13 @@ const titel = pagar ? `Pollenprognos ${r.namn} idag – björk, gräs och fler` 
     <h2 id="kalender">Pollenkalender för {r.namn}</h2>
     <div class="tabell"><table>
       <thead><tr><th>Pollenslag</th><th>Börjar</th><th>Topp</th><th>Slutar</th><th class="num">Dagar med höga halter/år</th><th class="num">Högsta dygnsvärde</th></tr></thead>
-      <tbody>{kal.map(({ t, k }) => <tr><td><a href={`/pollen/${t.slug}/`}>{t.namn}</a></td><td>{k.tunn ? "–" : mmdd(k.typisk_start, false)}</td><td>{k.tunn ? "–" : mmdd(k.typisk_topp, false)}</td><td>{k.tunn ? "–" : mmdd(k.typiskt_slut, false)}</td><td class="num">{k.dagar_over_mattlig_snitt}</td><td class="num">{kornText(k.hogsta_dygnsvarde)}</td></tr>)}</tbody>
+      <tbody>{kal.map(({ t, k }) => <tr><td><a href={`/pollen/${t.slug}/`}>{t.namn}</a></td><td>{k.tunn ? "–" : datumKort(k, "start")}</td><td>{k.tunn ? "–" : datumKort(k, "topp")}</td><td>{k.tunn ? "–" : datumKort(k, "slut")}</td><td class="num">{k.dagar_over_mattlig_snitt}</td><td class="num">{kornText(k.hogsta_dygnsvarde)}</td></tr>)}</tbody>
     </table></div>
-    <p class="kalla">Källa: median {arText} ur uppmätta halter i {r.namn} från {KALLA_NRM}, räknat som i <a href="/pollenkalender/">pollenkalendern</a>, <Fragment set:html={LICENS_SA} />; ”–” betyder att säsongssumman är under {TUNN_SUMMA} pollenkorn, för lite för egna datum.{undantag.map((u) => <> Datumen för {u.namn} gäller {u.ar}: ett år räknas bara när det gav minst {u.min} pollenkorn.</>)}</p>
   </>}
 
   <OrtAr region={r} />
+
+  <OrtDjup region={r} />
 
   {nara.length > 1 && <>
     <h2>Närliggande kommuner</h2>
@@ -77,11 +82,16 @@ const titel = pagar ? `Pollenprognos ${r.namn} idag – björk, gräs och fler` 
     <ul class="kolumner">{nara.map((k) => <li>{k.namn} <small>({k.km} km)</small></li>)}</ul>
   </>}
 
-  <p>Läs mer: <a href="/pollenallergi/">pollenallergi</a>, <a href="/korsallergi/">korsallergi</a>, <a href="/allergimedicin/">allergimedicin</a>.</p>
+  <h2>Har du besvär?</h2>
+  <ul class="kolumner">
+    <li><a href="/pollenallergi/">Symtom på pollenallergi</a></li>
+    <li><a href="/korsallergi/">Korsallergi mot mat</a></li>
+    <li><a href="/allergimedicin/">Allergimedicin utan recept</a></li>
+  </ul>
 
   <h2>Andra orter</h2>
   <ul class="kolumner">{REGIONER.filter((x) => x !== r).map((x) => <li><a href={`/${x.slug}/`}>{x.namn}</a></li>)}</ul>
 
   <Annons plats="ort-2" />
-  <p class="kalla" set:html={KALLA_HTML} />
+  <p class="kalla">Källa: {KALLA_NRM} (<a href="https://pollenrapporten.se/" rel="nofollow">Pollenrapporten</a>): prognoser oförändrade (<Fragment set:html={LICENS_ND} />), uppmätta halter i {r.namn} {arText} och vår bearbetning av dem (<Fragment set:html={LICENS_SA} />). <a href="/om/#metod">Så räknar vi tabellerna</a>.</p>
 </Layout>

@@ -4,14 +4,15 @@
 // Naturhistoriska riksmuseet (pollenslagen). Granskad 2026-11-25.
 // Egen data: när björk- och gråbosäsongen pågår per ort (pollenkalendern, NRM:s uppmätta dygnsvärden).
 import Guide from "@natverk/core/Guide.astro";
-import { SITE, KALLA, KALLA_HTML, kalenderFor } from "../site.js";
+import { SITE, KALLA, KALLA_HTML, kalenderFor, periodKort, datumKort } from "../site.js";
 import { PUBLICERAD, AR_TEXT, SODER_NORR, typ, mmdd, dagarMellan } from "../lib/guide.js";
 
 const bjork = typ("bjork"), grabo = typ("grabo"), hassel = typ("hassel"), al = typ("al");
 const rader = SODER_NORR.map((r) => ({ r, b: kalenderFor(r, bjork), g: kalenderFor(r, grabo), h: kalenderFor(r, hassel), a: kalenderFor(r, al) })).filter((x) => x.b);
 // Hur många dagar trädpollen (hassel, al, björk) sammanlagt brukar finnas i luften: från första start till björkens slut.
 const tradDagar = (x) => {
-  const forst = [x.h?.typisk_start, x.a?.typisk_start, x.b.typisk_start].filter(Boolean).sort()[0];
+  // Bara slag med underlag för egna datum (inte enstaka korn, som hassel i Storuman med 1 och 11 korn per säsong).
+  const forst = [x.h && !x.h.tunn && x.h.typisk_start, x.a && !x.a.tunn && x.a.typisk_start, x.b.typisk_start].filter(Boolean).sort()[0];
   return dagarMellan(forst, x.b.typiskt_slut);
 };
 const langst = [...rader].sort((a, b) => tradDagar(b) - tradDagar(a))[0], kortast = [...rader].sort((a, b) => tradDagar(a) - tradDagar(b))[0];
@@ -116,7 +117,7 @@ import { CTA } from "../lib/cta.js";
   <p>1177 skriver att korsallergin ofta blir tydligare under pollensäsongen, eftersom kroppen då är extra känslig. Förbundet ger exemplet att ett färskt äpple kan ge symtom särskilt under pollensäsong. Därför är det användbart att veta när säsongen brukar pågå där du bor. Tabellen visar björk- och gråbosäsongen per ort, räknat från uppmätta halter {AR_TEXT}.</p>
   <div class="tabell"><table>
     <thead><tr><th>Ort</th><th>Björk</th><th>Björk topp</th><th>Gråbo</th><th class="num">Trädpollen totalt*</th></tr></thead>
-    <tbody>{rader.map((x) => <tr><td><a href={`/${x.r.slug}/#kalender`}>{x.r.namn}</a></td><td>{mmdd(x.b.typisk_start, false)}–{mmdd(x.b.typiskt_slut, false)}</td><td>{mmdd(x.b.typisk_topp, false)}</td><td>{x.g ? `${mmdd(x.g.typisk_start, false)}–${mmdd(x.g.typiskt_slut, false)}` : "–"}</td><td class="num">{tradDagar(x)} dagar</td></tr>)}</tbody>
+    <tbody>{rader.map((x) => <tr><td><a href={`/${x.r.slug}/#kalender`}>{x.r.namn}</a></td><td>{periodKort(x.b)}</td><td>{datumKort(x.b, "topp")}</td><td>{x.g ? periodKort(x.g) : "–"}</td><td class="num">{tradDagar(x)} dagar</td></tr>)}</tbody>
   </table></div>
   <p class="kalla">* Från att hassel, al eller björk börjar till att björksäsongen slutar. Typiska datum (median {AR_TEXT}), dagarna mellan 5 och 95 procent av årets pollenmängd.</p>
   <p>Längst trädpollensäsong har {langst.r.namn} med {tradDagar(langst)} dagar, kortast {kortast.r.namn} med {tradDagar(kortast)} dagar. Säsongen för fler pollenslag finns i <a href="/pollenkalender/">pollenkalendern</a>.</p>

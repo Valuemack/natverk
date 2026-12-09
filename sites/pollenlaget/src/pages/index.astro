@@ -7,8 +7,9 @@ import Prognos from "../components/Prognos.astro";
 import { GUIDER } from "../lib/guider-lista.js";
 import { CTA } from "../lib/cta.js";
 import { RANKING, FAKTA_AR_TEXT } from "../lib/fakta.js";
-import { SITE, UPPDATERAD, KALLA, KALLA_HTML, REGIONER, TYPER, SVERIGE, prognosFor, aktuell, SASONG_PAGAR, kalenderFor, mmdd, nivaText, datumText } from "../site.js";
+import { SITE, UPPDATERAD, KALLA, KALLA_HTML, REGIONER, TYPER, SVERIGE, prognosFor, aktuell, SASONG_PAGAR, kalenderFor, kalenderFullFor, nogAr, startText, startKort, mmdd, nivaText, datumText } from "../site.js";
 
+// Skyddad sida (plats 1–5 i Search Console): titel utanför säsong och beskrivning är desamma som live 2026-12-09.
 const riks = SVERIGE ? prognosFor(SVERIGE) : null;
 const rader = REGIONER.map((r) => {
   const p = prognosFor(r);
@@ -18,21 +19,24 @@ const rader = REGIONER.map((r) => {
 });
 const hassel = TYPER.find((t) => t.slug === "hassel"), bjork = TYPER.find((t) => t.slug === "bjork");
 const sodra = REGIONER.at(-1);
-const hStart = hassel && sodra ? kalenderFor(sodra, hassel)?.typisk_start : null;
+const hK = hassel && sodra ? kalenderFullFor(sodra, hassel) : null;
+const hStart = hK?.typisk_start ?? null;
+// Med färre än tre giltiga år skrivs datumen ut år för år i stället för "oftast runt".
+const hText = hK ? (nogAr(hK) ? `oftast runt ${mmdd(hStart)}` : startText(hK)) : null;
 const fragor = [
   { fraga: "Var kommer pollenprognoserna ifrån?", svar: "Prognoserna görs av Palynologiska laboratoriet vid Naturhistoriska riksmuseet utifrån pollenmätningar på 23 orter i Sverige. Vi visar prognoserna oförändrade och uppdaterar sajten varje dag." },
-  !SASONG_PAGAR && { fraga: "När kommer nästa pollenprognos?", svar: `Prognoserna börjar när hassel och al börjar blomma.${hStart ? ` I ${sodra.namn} har det under senare år skett runt ${mmdd(hStart)}.` : ""} Säsongens sista prognos kom ${riks ? datumText(riks.start) : "i september"}.` },
+  !SASONG_PAGAR && { fraga: "När kommer nästa pollenprognos?", svar: `Prognoserna börjar när hassel och al börjar blomma.${hText ? ` I ${sodra.namn} skedde det ${hText}.` : ""} Säsongens sista prognos kom ${riks ? datumText(riks.start) : "i september"}.` },
   { fraga: "Hur länge varar pollensäsongen?", svar: "I södra Sverige från februari till september: hassel och al först, björk i april och maj, gräs under sommaren och gråbo och ambrosia i augusti. I norr är säsongen kortare och börjar senare." },
 ].filter(Boolean);
 ---
-<Layout site={SITE} titel={SASONG_PAGAR ? "Pollenprognos idag – pollenläget i hela Sverige" : "Pollenprognos för 23 orter i Sverige | Pollenläget"}
-  beskrivning={SASONG_PAGAR ? "Pollenläget i Sverige: dagens prognos för 23 orter från Naturhistoriska riksmuseet, uppmätta halter av björk, gräs, hassel och al, och en pollenkalender per ort." : "Pollensäsongen är slut. Se när hassel, al, björk och gräs brukar komma på 23 orter och vilka orter som har flest dagar med höga halter."}
+<Layout site={SITE} titel={SASONG_PAGAR ? "Pollenprognos idag – pollenläget i hela Sverige" : "Pollenprognos och pollenkalender för hela Sverige"}
+  beskrivning="Pollenläget i Sverige: dagens prognos för 23 orter från Naturhistoriska riksmuseet, uppmätta halter av björk, gräs, hassel och al, och en pollenkalender per ort."
   jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={CTA}>
   <h1>Pollenläget i Sverige</h1>
   <p class="svar">
     {SASONG_PAGAR
       ? <>Här är dagens pollenprognos för {REGIONER.length} orter. Välj din ort för prognosen, uppmätta halter och ortens pollenkalender.</>
-      : <>Pollensäsongen är slut för i år. Nya prognoser kommer när hassel och al börjar blomma{hStart && <>, i {sodra.namn} oftast runt <strong>{mmdd(hStart)}</strong></>}. Under tiden visar <a href="/pollenkalender/">pollenkalendern</a> när varje pollenslag brukar komma, månad för månad och ort för ort.</>}
+      : <>Pollensäsongen är slut för i år. Nya prognoser kommer när hassel och al börjar blomma{hText && <>, i {sodra.namn} <strong>{hText}</strong></>}. Under tiden visar <a href="/pollenkalender/">pollenkalendern</a> när varje pollenslag brukar komma, månad för månad och ort för ort.</>}
   </p>
 
   <h2 id="orter">Pollenprognos per ort</h2>
@@ -40,7 +44,7 @@ const fragor = [
     <thead><tr><th>Ort</th><th>{SASONG_PAGAR ? "Högst halt idag" : "Björk brukar börja"}</th></tr></thead>
     <tbody>{rader.map(({ r, hogst }) => <tr><td><a href={`/${r.slug}/`}>{r.namn}</a></td><td>{SASONG_PAGAR
       ? (hogst && hogst.niva > 0 ? <><span class={`niva niva-${hogst.niva}`}>{nivaText(hogst.niva)}</span> {hogst.pollen.toLowerCase()}</> : "Inga halter")
-      : mmdd(bjork ? kalenderFor(r, bjork)?.typisk_start : null)}</td></tr>)}</tbody>
+      : (bjork ? startKort(kalenderFullFor(r, bjork)) : "–")}</td></tr>)}</tbody>
   </table></div>
   <p class="kalla">Orterna står från norr till söder.</p>
   {RANKING.length > 0 && <p>Flest dagar med höga pollenhalter hade {RANKING[0].r.namn}, {RANKING[1].r.namn} och {RANKING[2].r.namn}, och färst {RANKING.at(-1).r.namn} ({FAKTA_AR_TEXT}). Jämförelsen för alla orter finns i <a href="/pollenkalender/#flest">pollenkalendern</a>.</p>}

@@ -6,20 +6,20 @@
 import Guide from "@natverk/core/Guide.astro";
 import { SITE, KALLA, KALLA_HTML } from "../site.js";
 import { PUBLICERAD, AR_TEXT, SODER_NORR, typ, doy, mmdd, median } from "../lib/guide.js";
-import { kalenderFor } from "../site.js";
+import { kalenderFor, kalenderFullFor, startKort } from "../site.js";
 
 // De fem pollenslag som 1177 tar upp som allergiframkallande: hassel, al, björk, gräs och gråbo.
 const ALLERGI = ["hassel", "al", "bjork", "gras", "grabo"].map(typ).filter(Boolean);
 const bjork = typ("bjork"), gras = typ("gras");
 const perOrt = SODER_NORR.map((r) => {
-  const k = ALLERGI.map((t) => kalenderFor(r, t)).filter(Boolean);
-  if (k.length < 3) return null;
+  const k = ALLERGI.map((t) => kalenderFullFor(r, t)).filter(Boolean); // bara slag med egna datum, inte enstaka korn
+  if (k.length < 2) return null;
   // Antal dagar per år då minst ett av pollenslagen är inne i sin typiska säsong (union av intervallen).
   const dagar = new Set();
   for (const x of k) for (let d = doy(x.typisk_start); d <= doy(x.typiskt_slut); d++) dagar.add(d);
-  const forst = k.map((x) => x.typisk_start).sort()[0], sist = k.map((x) => x.typiskt_slut).sort().at(-1);
+  const forstK = [...k].sort((a, b) => a.typisk_start.localeCompare(b.typisk_start))[0], forst = forstK.typisk_start, sist = k.map((x) => x.typiskt_slut).sort().at(-1);
   const hoga = (kalenderFor(r, bjork)?.dagar_over_mattlig_snitt ?? 0) + (kalenderFor(r, gras)?.dagar_over_mattlig_snitt ?? 0);
-  return { r, forst, sist, veckor: Math.round(dagar.size / 7), hoga };
+  return { r, forst, forstK, sist, veckor: Math.round(dagar.size / 7), hoga };
 }).filter(Boolean);
 const langst = [...perOrt].sort((a, b) => b.veckor - a.veckor)[0], kortast = [...perOrt].sort((a, b) => a.veckor - b.veckor)[0];
 const medVeckor = median(perOrt.map((x) => x.veckor));
@@ -130,9 +130,9 @@ import { CTA } from "../lib/cta.js";
   <p>Medianorten har något av de fem pollenslagen i luften under ungefär {medVeckor} veckor per år. Längst säsong har {langst.r.namn} med {langst.veckor} veckor, kortast {kortast.r.namn} med {kortast.veckor} veckor. Flest dagar med höga halter av björk eller gräs hade {flestHoga.r.namn}, i snitt {Math.round(flestHoga.hoga)} dagar per år.</p>
   <div class="tabell"><table>
     <thead><tr><th>Ort</th><th>Första pollen brukar komma</th><th>Sista brukar ta slut</th><th class="num">Veckor med allergipollen</th><th class="num">Dagar med höga halter, björk + gräs</th></tr></thead>
-    <tbody>{perOrt.map((x) => <tr><td><a href={`/${x.r.slug}/#kalender`}>{x.r.namn}</a></td><td>{mmdd(x.forst, false)}</td><td>{mmdd(x.sist, false)}</td><td class="num">{x.veckor}</td><td class="num">{Math.round(x.hoga)}</td></tr>)}</tbody>
+    <tbody>{perOrt.map((x) => <tr><td><a href={`/${x.r.slug}/#kalender`}>{x.r.namn}</a></td><td>{startKort(x.forstK)}</td><td>{mmdd(x.sist, false)}</td><td class="num">{x.veckor}</td><td class="num">{Math.round(x.hoga)}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Typisk säsong (median {AR_TEXT}) för hassel, al, björk, gräs och gråbo, räknad från uppmätta halter. "Veckor med allergipollen" är antalet veckor då minst ett av de fem pollenslagen är inne i sin säsong.</p>
+  <p class="kalla">Typisk säsong (median {AR_TEXT}) för hassel, al, björk, gräs och gråbo, räknad från uppmätta halter; där färre än tre år går att använda står startdatumet för varje år. "Veckor med allergipollen" är antalet veckor då minst ett av de fem pollenslagen är inne i sin säsong.</p>
   <p>Den som bara reagerar på björk har en betydligt kortare säsong än tabellen visar. Varje pollenslag finns i <a href="/pollenkalender/">pollenkalendern</a>.</p>
 
   <h2 id="racker-inte">När receptfria läkemedel inte räcker</h2>

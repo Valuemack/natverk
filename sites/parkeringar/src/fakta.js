@@ -15,6 +15,8 @@ export const median = (v) => {
 };
 export const tal = (n) => String(n).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 export const timprisAv = (e) => (e.extra?.taxa_per_timme > 0 ? e.extra.taxa_per_timme : null);
+/** Timpris som går att jämföra: null för taxor per påbörjad 45 minuter (site.js periodTaxa), där en timme kostar två perioder. */
+export const jamforbartPris = (e) => (e.extra?.periodtaxa ? null : timprisAv(e));
 
 // Dygnspris: verifierat, annars ur taxetexten ("24 h - 100 kr", "60 kr/dag", "40 kr/dygn", "periodbiljett 24-tim").
 export function dygnspris(e) {
@@ -40,9 +42,11 @@ export function nyckeltal(alla) {
     medPris, dygn,
     medianTim: median(medPris.map(timprisAv)),
     medianDygn: median(dygn),
-    billiga: medPris.filter(publik),
-    billigast: medPris.find(publik) ?? null,
-    dyrast: medPris.at(-1) ?? null,
+    // Billigast/dyrast: taxor per påbörjad 45 minuter (periodtaxa) har inget jämförbart timpris och rangordnas inte.
+    // Mittenvärdet räknas som förut på alla timpriser.
+    billiga: medPris.filter((e) => publik(e) && !e.extra?.periodtaxa),
+    billigast: medPris.find((e) => publik(e) && !e.extra?.periodtaxa) ?? null,
+    dyrast: medPris.filter((e) => !e.extra?.periodtaxa).at(-1) ?? null,
     gratis, ladd, hcp, maxtid,
     laddPlatser: ladd.reduce((s, e) => s + e.extra.laddplatser, 0),
     hcpPlatser: hcp.reduce((s, e) => s + e.extra.handikapplatser, 0),
@@ -66,7 +70,8 @@ export const vidSjukhus = (alla) => alla.filter((e) => SJUKHUS.test(e.namn));
 export function prisText(e) {
   const t = timprisAv(e), d = dygnspris(e);
   if (arGratis(e)) return ["gratis", e.extra?.max_tid && `max ${maxTid(e.extra.max_tid)}`].filter(Boolean).join(" · ");
-  return [t && krTim(t), d && `${tal(d)} kr/dygn`].filter(Boolean).join(" · ") || null;
+  const pt = e.extra?.periodtaxa;
+  return [pt ? `${tal(pt.kr)} kr/${pt.min} min` : t && krTim(t), d && `${tal(d)} kr/dygn`].filter(Boolean).join(" · ") || null;
 }
 
 /** Närmaste parkeringar med avstånd och pris. */
@@ -78,10 +83,33 @@ export function naraMedPris(e, alla, n = 8, maxKm = 3) {
 export { kmText, krTim, TYP, arGratis, maxTid, platser };
 
 /** Prisläge mot övriga parkeringar med timpris i samma kommun: andel som är dyrare. */
+// En parkering med taxa per påbörjad 45 minuter jämförs med vad en hel timme kostar (två perioder), och andra sådana
+// parkeringar räknas inte bland de jämförda.
+export const timmeKostar = (e) => e.extra?.periodtaxa?.timme ?? timprisAv(e);
 export function prisLage(e, kommunEnheter) {
-  const t = timprisAv(e);
-  const ovr = kommunEnheter.filter((x) => x !== e && timprisAv(x));
+  const t = timmeKostar(e);
+  const ovr = kommunEnheter.filter((x) => x !== e && jamforbartPris(x));
   if (!t || ovr.length < 5) return null;
-  const dyrare = ovr.filter((x) => timprisAv(x) > t).length, billigare = ovr.filter((x) => timprisAv(x) < t).length;
-  return { dyrare, billigare, n: ovr.length, median: median(ovr.map(timprisAv)) };
+  const dyrare = ovr.filter((x) => jamforbartPris(x) > t).length, billigare = ovr.filter((x) => jamforbartPris(x) < t).length;
+  return { dyrare, billigare, n: ovr.length, median: median(ovr.map(jamforbartPris)), t };
+}
+
+/** Skiljer parkeringar med samma namn i en lista åt: gatuadress om den finns, annars läget i förhållande till varandra
+ *  ("västra", "östra") när de är två, annars en löpsiffra. Returnerar en funktion e -> visningsnamn. */
+export function skiljNamn(lista) {
+  const grupper = new Map();
+  for (const e of lista) grupper.set(e.namn, [...(grupper.get(e.namn) ?? []), e]);
+  const ut = new Map();
+  for (const [namn, g] of grupper) {
+    if (g.length < 2) continue;
+    const adr = (e) => e.gatuadress ?? e.skilj ?? null;
+    if (g.every(adr) && new Set(g.map(adr)).size === g.length) { g.forEach((e) => ut.set(e, `${namn}, ${adr(e)}`)); continue; }
+    if (g.length === 2 && g.every((e) => e.lat != null)) {
+      const [a, b] = g, dx = (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180), dy = a.lat - b.lat;
+      const [ra, rb] = Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? ["östra", "västra"] : ["västra", "östra"]) : dy > 0 ? ["norra", "södra"] : ["södra", "norra"];
+      ut.set(a, `${namn} (${ra})`); ut.set(b, `${namn} (${rb})`); continue;
+    }
+    g.forEach((e, i) => ut.set(e, `${namn} (${i + 1})`));
+  }
+  return (e) => ut.get(e) ?? e.namn;
 }

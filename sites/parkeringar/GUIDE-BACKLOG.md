@@ -7,7 +7,7 @@ Volymer: uppmätta månadsvolymer finns bara för huvudtermerna i `klusterrankin
 | # | Arbetsnamn (sökintention) | Volym | Bedömning | Egen data / källa | Kommentar |
 |---|---|---|---|---|---|
 | 1 | Ställplats och husbilsparkering – regler och var | ställplats 18 100 (kluster) | hög | typen husbilsparkering i datan, Transportstyrelsen, trafikförordningen | Störst uppmätt volym utan sida i dag |
-| 2 | Parkering i Göteborg – taxor och zoner | 49 500 (kluster) | hög | kräver Göteborgs stads taxor (saknas i kommuntaxor.json) | Gör först kommunsidan tjock med verifierad gatutaxa, sedan ev. guide |
+| 2 | Parkering i Göteborg – taxor och zoner | 49 500 (kluster) | hög | Göteborgs taxor finns i kommuntaxor.json sedan 2026-12-03 | Gör först kommunsidan tjock med verifierad gatutaxa, sedan ev. guide |
 | 3 | Parkering vid sjukhus – pris och tillstånd | ej uppmätt | medel | datan (namn med sjukhus/lasarett), regionernas sidor | Bara om regionernas taxor kan verifieras |
 | 4 | Datumparkering – så fungerar den | ej uppmätt | medel | kommunernas lokala trafikföreskrifter (STFS/RDT) | |
 | 5 | MC-parkering – regler och pris | ej uppmätt | medel | MC-taxor finns i kommuntaxor.json, trafikförordningen | |

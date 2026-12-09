@@ -45,7 +45,7 @@ function tolka(p) {
   return null;
 }
 /** Perioder från 1901 för en dag, med överlapp rättade: [{ fran, till, namn: [..] }] (till null = pågår). */
-function perioder(k) {
+export function perioder(k) {
   const per = (historikDag(k)?.perioder ?? []).map(tolka).filter((p) => p && p.fran >= 1901);
   // Överlapp i Wikipedias tabell: "2001–2026: Sibylla" + "Från 2001: Sibylla och Cassandra" betyder från 2027;
   // "2001–2027: Erika" + "Från 2027: Erika och Eira" betyder att den första perioden slutar 2026.

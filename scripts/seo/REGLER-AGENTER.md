@@ -30,5 +30,15 @@ Bakgrund: apoteken, bensinstationer, loppisar, förskolor, badstränder, komvux 
 8. **Lansering i steg:** ny eller ombyggd sajt publiceras med startsida + hubbar + sidor med efterfrågan. Utöka i omgångar och mät 2–4 veckor mellan omgångarna (seo-test.json).
 9. **Bygget stoppar** (kvalitet.mjs/tester) om en indexerbar sida bryter mot punkt 1–4. Tunna sidor åtgärdas med 301 till avsnitt (eller 410 om innehållet inte finns kvar någonstans) – aldrig noindex som lösning, och aldrig att hela sajten tas bort ur Google.
 
+## Tjocka sidor och skyddade rankningar – gäller ALLA nyttosajter (ägaren 2026-12-09)
+Gäller biblioteken, simhallar, parkeringar, jourapotek, vardcentralen, namnsdag (namnsdagaridag.se), lekplatserna, pollenlaget, brevladorna och dagensgodanyheter, samt varje ny sajt i nätverket.
+1. **Sidor får bara växa.** Ingen ändring får göra en indexerbar sida tunnare, ta bort belagd fakta eller ta bort ett sökord med visningar ur titeln. Före varje push jämförs live mot nytt bygge: ordantal per sida, titlar, H1, URL:er och noindex. Varje sida som tappar ord eller sökord ska ha ett skäl, till exempel en rättad faktauppgift.
+2. **Skyddade sidor.** Sidor med klick i Search Console de senaste 90 dagarna, eller på plats 1–5 för en fråga med visningar, behåller titel, H1, meta, URL och svaret högst upp. De får bara byggas ut med mer belagt värde längre ned eller i nya avsnitt.
+3. **Varje sida ska vara värdefull och unik.** Bara belagd fakta som gäller just den sidan, med källa och datum. Bytestestet (punkt 1 i spärren) ska klaras. Meningar väljs efter vad som sticker ut på sidan, med kandidatmeningar och trösklar mot riket (mönster: sites/brevladorna/src/brevsidor/components/postombud/oppet.tsx). Samma meningstyp får användas på högst cirka 3 % av sidorna.
+4. **Målet är ≥1 500 belagda ord på sidor som ska ranka**, men aldrig med utfyllnad. Räcker inte belagda fakta byggs sidan ut så långt fakta räcker, och sedan rapporteras den. Sidor utan visningar på 3 månader som inte kan bli unika slås ihop enligt 301-reglerna ovan, men bara efter ägarens godkännande.
+5. **Indexering.** Sidor med statusen "Upptäckt – inte indexerad" eller "Genomsökt – inte indexerad" prioriteras. De ska få unik lokal data och interna länkar från starka sidor (masterclassen 7B). De skickas inte in igen utan förbättring.
+6. **Siffror ska stämma mellan sidor.** Samma uppgift får inte visas olika på två sidor. Antal, tider och status ska komma från en och samma källa i koden.
+7. **Fortlöpande arbete.** Skanna Search Console regelbundet och förbättra sidor på plats 4–20 med många visningar (masterclassen 7). Skyddade sidor (punkt 2) behåller titel och H1.
+
 ## Rapport (på svenska)
 Vad som ändrats, antal sidor före/efter, kvalitet.mjs före/efter, antal 301 och hur de är implementerade, npm test-resultat, vad som inte kunde beläggas.

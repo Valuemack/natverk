@@ -94,7 +94,7 @@ function Sida() {
                 <td className="tabular-nums">{procent(x.dagliga, x.antal)} %</td>
                 <td className="tabular-nums">{procent(x.fore12, x.medVardag)} %</td>
                 <td className="tabular-nums">{procent(x.efter15, x.medVardag)} %</td>
-                <td className="tabular-nums">{x.senaste ?? "–"}</td>
+                <td className="tabular-nums">{x.senaste ?? "ingen känd tid"}</td>
               </tr>
             ))}
           </tbody>

@@ -23,6 +23,8 @@ Du kan också köra stegen ett i taget:
 | 3 | `03-fetch-1177-kort.mjs` | Hämtar ett kontaktkort per enhet (öppettider, drop-in, ägarform, webb). Cache finns i `data/raw/1177-kort/` | ca 24 min |
 | 4 | `04-fetch-kommungranser.mjs` | Hämtar SCB:s kommungränser (CC0). `run-all` kör steget högst var 30:e dag | 2 s |
 | 5 | `05-fetch-osm.mjs` | Hämtar OpenStreetMap via Overpass (ODbL) och provar flera speglar. `run-all` kör steget högst var 7:e dag | 1–5 min |
+| 9 | `09-scb-alder.mjs` | Folkmängd efter ålder per kommun, län och riket (SCB, CC0) till `data/ref/scb-alder.json`. Körs för hand en gång per år, inte i `run-all` | 2 s |
+| 11 | `11-tatorter-apotek.mjs` | SCB:s tätorter 2025 (CC0) med vilken tätort varje vårdcentral ligger i, och apotek med tillstånd (Läkemedelsverket, ur `../apoteken/data/apotek.json`), till `data/ref/`. Körs för hand | 20 s |
 | 10 | `10-build.mjs` | Slår ihop allt och skriver utdata. Gör inga nätverksanrop | 10 s |
 
 Steg 3 har två flaggor. `--max-age-h=20` är standard: kort äldre än 20 timmar hämtas om,

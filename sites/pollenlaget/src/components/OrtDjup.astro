@@ -1,0 +1,83 @@
+---
+// Fördjupning på ortsidan, bara ur ortens egna uppmätta dygnsvärden (pollenkalendern och src/data/pollenfakta.json)
+// och NRM:s uppgifter om mätnätet. Meningarna väljs i lib/fakta.js (ORT_DJUP): varje sorts mening står på en enda ort.
+// Avsnitt: pollenslagen år för år, vecka för vecka, mögelsporer, mätningarna och de närmaste mätorterna.
+import { TYPER, KALLA_NRM, LICENS_SA, TUNN_SUMMA, MIN_AR_SUMMA, kalenderFor, kalenderFullFor, mmdd, datumText } from "../site.js";
+import { fakta, ortDjup, matperiod, grannar, sporer, slagTopp, hogaPerAr, veckaManad, klass, KLASSFARG, KLASSNAMN, LAB, LAB_KALLA, UNDERLAG_SLUT, MANADER, tal } from "../lib/fakta.js";
+
+const { region: r } = Astro.props;
+const f = fakta(r);
+const kort = (d) => `${+d.slice(8, 10)} ${MANADER[+d.slice(5, 7) - 1].slice(0, 3)}`;
+
+// 1. Pollenslagen år för år: bara slag med underlag för egna datum, i den ordning de brukar komma.
+const slag = TYPER.map((t) => ({ t, k: kalenderFullFor(r, t) })).filter((x) => x.k).sort((a, b) => a.k.typisk_start.localeCompare(b.k.typisk_start));
+const arGrans = (t) => Math.max(TUNN_SUMMA, MIN_AR_SUMMA[t.slug] ?? 0);
+
+// 2. Vecka för vecka: veckomedianen (över åren) för slagen som når minst måttliga halter någon vecka.
+const vSlag = slag.filter((x) => x.k.veckor?.some(([, v]) => klass(x.t, v) >= 2)).slice(0, 7);
+const vAlla = [...new Set(vSlag.flatMap((x) => x.k.veckor.filter(([, v]) => klass(x.t, v) >= 2).map(([w]) => w)))].sort((a, b) => a - b);
+const veckor = vAlla.length ? Array.from({ length: vAlla.at(-1) - vAlla[0] + 1 }, (_, i) => vAlla[0] + i) : [];
+const vVarde = (x, w) => x.k.veckor.find(([v]) => v === w)?.[1] ?? null;
+
+// 3. Mögelsporer.
+const sp = sporer(r);
+const spAr = [...new Set(sp.flatMap((s) => Object.keys(s.ar)))].sort();
+const GRANS_SP = { alternaria: 100, epicoccum: 100, cladosporium: 4000 };
+
+// 4. Mätningarna och grannorterna.
+const mp = Object.entries(matperiod(r)).sort();
+const lab = LAB[r.slug];
+const bj = TYPER.find((t) => t.slug === "bjork"), gr = TYPER.find((t) => t.slug === "gras");
+const nara = grannar(r, 3).map((x) => ({ ...x, bj: kalenderFullFor(x.r, bj)?.typisk_start, gr: kalenderFullFor(x.r, gr)?.typisk_start, hoga: hogaPerAr(x.r) }));
+const egen = { bj: kalenderFullFor(r, bj)?.typisk_start, gr: kalenderFullFor(r, gr)?.typisk_start, hoga: hogaPerAr(r) };
+---
+{slag.length > 0 && <>
+  <h2 id="slagen">Pollenslagen år för år</h2>
+  {ortDjup(r, "slagen").map((m) => <p>{m}</p>)}
+  <div class="tabell"><table>
+    <thead><tr><th>Pollenslag</th><th>År</th><th>Började</th><th>Topp</th><th class="num">Toppvärde</th><th>Slutade</th><th class="num">Summa</th><th class="num">Dagar höga</th></tr></thead>
+    <tbody>{slag.flatMap(({ t, k }) => (k.arAlla ?? k.ar).map((a, i) => { const ok = !a.bortfall && a.summa >= arGrans(t); return <tr>
+      {i === 0 && <td rowspan={(k.arAlla ?? k.ar).length}><a href={`/pollen/${t.slug}/`}>{t.namn}</a></td>}
+      <td>{a.ar}</td><td>{a.bortfall ? "uppehåll" : ok ? kort(a.start) : "–"}</td><td>{ok ? kort(a.topp_datum) : "–"}</td><td class="num">{tal(a.topp_varde)}</td><td>{ok ? kort(a.slut) : "–"}</td><td class="num">{tal(a.summa)}{a.bortfall && "*"}</td><td class="num">{a.dagar_over_mattlig}</td>
+    </tr>; }))}</tbody>
+  </table></div>
+</>}
+
+{vSlag.length > 0 && veckor.length > 0 && <>
+  <h2 id="veckor">Vecka för vecka</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Vecka</th><th>Månad</th>{vSlag.map((x) => <th class="num">{x.t.namn}</th>)}</tr></thead>
+    <tbody>{veckor.map((w) => <tr><td>{w}</td><td>{MANADER[veckaManad(w)].slice(0, 3)}</td>{vSlag.map((x) => { const v = vVarde(x, w); const c = klass(x.t, v ?? 0);
+      return <td class="num">{v == null ? "–" : v === 0 ? "0" : <span class={`niva niva-${KLASSFARG[c]}`} title={KLASSNAMN[c]}>{tal(v)}</span>}</td>; })}</tr>)}</tbody>
+  </table></div>
+</>}
+
+{sp.length > 0 && <>
+  <h2 id="sporer">Mögelsporer i luften</h2>
+  {ortDjup(r, "sporer").map((m) => <p>{m}</p>)}
+  <div class="tabell"><table>
+    <thead><tr><th>Mögelsvamp</th><th>År</th><th class="num">Mätdagar</th><th class="num">Dagar med sporer</th><th class="num">Dagar över gränsen</th></tr></thead>
+    <tbody>{sp.flatMap((s) => spAr.filter((a) => s.ar[a]).map((a, i, l) => <tr>{i === 0 && <td rowspan={l.length}>{s.namn}<br /><small>topp {tal(s.topp.varde)} sporer/m³, {datumText(s.topp.datum)}</small></td>}<td>{a}</td><td class="num">{s.ar[a].matdagar}</td><td class="num">{s.ar[a].med}</td><td class="num">{s.ar[a].over}</td></tr>))}</tbody>
+  </table></div>
+</>}
+
+{(mp.length > 0 || lab) && <>
+  <h2 id="matning">Mätningarna i {r.namn}</h2>
+  {ortDjup(r, "matning").map((m) => <p>{m}</p>)}
+  <div class="tabell"><table>
+    <tbody>
+      {lab && <tr><th>Proverna analyseras</th><td>{lab}</td></tr>}
+      {mp.map(([a, p]) => <tr><th>Mätperiod {a}</th><td>{datumText(p.forsta)} – {p.sista.slice(5) === UNDERLAG_SLUT ? "minst 31 oktober" : datumText(p.sista)} ({f.ar[a]?.matdagar ?? 0} mätdagar)</td></tr>)}
+    </tbody>
+  </table></div>
+
+  <h3 id="grannar">Jämfört med de närmaste mätorterna</h3>
+  {ortDjup(r, "grannar").map((m) => <p>{m}</p>)}
+  <div class="tabell"><table>
+    <thead><tr><th>Mätort</th><th class="num">Avstånd</th><th>Björk börjar</th><th>Gräs börjar</th><th class="num">Dagar höga/år</th></tr></thead>
+    <tbody>
+      <tr><td><strong>{r.namn}</strong></td><td class="num">–</td><td>{mmdd(egen.bj, false)}</td><td>{mmdd(egen.gr, false)}</td><td class="num">{egen.hoga ?? "–"}</td></tr>
+      {nara.map((x) => <tr><td><a href={`/${x.r.slug}/`}>{x.r.namn}</a></td><td class="num">{x.km} km</td><td>{mmdd(x.bj, false)}</td><td>{mmdd(x.gr, false)}</td><td class="num">{x.hoga ?? "–"}</td></tr>)}
+    </tbody>
+  </table></div>
+</>}

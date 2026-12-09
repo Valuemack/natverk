@@ -174,9 +174,11 @@ export function OmbudJamforelse({ k }: { k: Kommun }) {
     .filter((y) => y.iv.length && !(y.iv[0][0] === "00:00" && y.iv[y.iv.length - 1][1] === "24:00"));
   if (vardag.length >= 2) {
     const namn = (x: Ombud) => `${visningsnamn(x.namn, x.typ, x.natverk)}${x.adress ? `, ${x.adress}` : x.ort && x.ort !== k.namn ? `, ${x.ort}` : ""}`;
-    const tidig = [...vardag].sort((a, b) => a.iv[0][0].localeCompare(b.iv[0][0]))[0];
+    // Ett intervall som börjar 00:00 är kvällen innan som fortsätter efter midnatt, inte en öppning.
+    const forst = (iv: (readonly [string, string])[]) => iv.find((x) => x[0] !== "00:00")?.[0] ?? "";
+    const tidig = vardag.filter((y) => forst(y.iv)).sort((a, b) => forst(a.iv).localeCompare(forst(b.iv)))[0];
     const sen = [...vardag].sort((a, b) => b.iv[b.iv.length - 1][1].localeCompare(a.iv[a.iv.length - 1][1]))[0];
-    rader.push(["Öppnar först", <span data-lista="platser">måndag kl. {tidig.iv[0][0]}: {namn(tidig.x)}</span>]);
+    if (tidig) rader.push(["Öppnar först", <span data-lista="platser">måndag kl. {forst(tidig.iv)}: {namn(tidig.x)}</span>]);
     rader.push(["Stänger sist", <span data-lista="platser">måndag kl. {sen.iv[sen.iv.length - 1][1]}: {namn(sen.x)}</span>]);
   }
 

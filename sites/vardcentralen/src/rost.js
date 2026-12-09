@@ -6,7 +6,7 @@ import { arTest, noter, telefoner, avgift, listningsUrl, listningsKo, TEST_KOMMU
 import { kommunSvarVag1, kommunTitelVag1, kommunBeskVag1 } from "./lib/vag1-kommun.js";
 // Sidor utanför seo-test.json får text byggd av det som sticker ut för just dem (lib/unik.js, 2026-12-08).
 import * as U from "./lib/unik.js";
-const ny = (x) => !U.fryst(x);
+const ny = (x) => !U.last(x);
 const sonText = (e) => veckoSammanfattning({ sun: e.oppettider.sun }).replace(/^sön /, "");
 
 // Våg 1 (seo-test.json): svaret först, 50–80 ord, i den ordning som sidans sökfrågor efterfrågar.

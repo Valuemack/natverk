@@ -256,6 +256,9 @@ export function MerOmBrevlador({ utan = [] as string[] }) {
     { href: "/brevlada", namn: "Brevlåda nära mig" },
     { href: "/brevlada/tomningstider", namn: "Tömningstider" },
     { href: "/postombud", namn: "Postombud" },
+    { href: "/nar-kommer-posten", namn: "När kommer posten" },
+    { href: "/guider/regler-for-egen-postlada", namn: "Regler för egen postlåda" },
+    { href: "/guider/skicka-brev-till-myndighet-i-tid", namn: "Brev till myndighet i tid" },
   ].filter((x) => !utan.includes(x.href));
   return (
     <section data-mall="gemensam" aria-labelledby="mer" className="prosa">

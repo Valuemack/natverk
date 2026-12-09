@@ -1,0 +1,159 @@
+---
+// Badsidans utbyggda avsnitt (2026-12-09), efter badtiderna. Bara avsnitt där det finns belagd data för just det här
+// badet visas: jul- och nyårstider, öppettiderna mot län och land, hållplatser och parkering (OpenStreetMap),
+// närmaste bad med rutschkana, bastu m.m., anläggningens historik (Wikidata) och kommunens simskola.
+// Siffrorna räknas i lib/djup.js. Jämförelser är tabellrader; meningar bara där badet sticker ut i landet.
+import { KAT } from "../site.js";
+import { tidStat, timRang, TID_RIKS, lanTid, timText, klText, narhet, OSM_DATUM, mText, TRAFIK, jul, JUL_DAGAR, datumText, narmastMed, SAKNAS, inomKm, utmarkt } from "../lib/djup.js";
+import { simskolaRader, kod } from "../lib/bad.js";
+import { tolkaIntervall } from "@natverk/core/katalog.js";
+const { enhet: e, f = null } = Astro.props;
+const kommun = KAT.kommuner.find((k) => k.slug === e.kommunSlug);
+const lankNamn = (x) => (x.egenSida ? `<a href="${x.href}">${x.namn}</a>` : x.namn);
+
+const sticker = utmarkt(e);
+const nyttNamn = e.extra?.namn_text ?? null;
+
+// Jul och nyår: bara om badet självt publicerat tider och sidans fördjupning inte redan har dem.
+const fJul = f && (f.avsnitt ?? []).some((a) => /jul|nyår/i.test(a.rubrik ?? ""));
+const j = fJul ? null : jul(e);
+const julRader = j ? JUL_DAGAR.filter((d) => j.dagar[d.k]).map((d) => ({ ...d, v: j.dagar[d.k] })) : [];
+
+// Öppettider i siffror.
+const t = tidStat(e);
+const lt = lanTid(e.lan);
+const iKommunen = kommun.enheter.map((x) => ({ x, t: tidStat(x) })).filter((y) => y.t);
+const kRang = iKommunen.length > 1 && t ? 1 + iKommunen.filter((y) => y.t.timmar > t.timmar).length : null;
+const sondag = e.oppettider ? tolkaIntervall(e.oppettider.sun) : null;
+const tidRader = t ? [
+  ["Öppet per vecka", timText(t.timmar)],
+  ["Plats i Sverige, flest timmar", `${timRang(e)} av ${TID_RIKS.antal}`],
+  // Riksmedianen bara när badet skiljer sig tydligt (minst 30 %), annars blir raden likadan på nästan alla sidor.
+  Math.abs(t.timmar - TID_RIKS.timmar) >= 0.3 * TID_RIKS.timmar && ["Mittvärde i Sverige", timText(TID_RIKS.timmar)],
+  lt.antal >= 3 && [`Mittvärde i ${e.lan}`, `${timText(lt.timmar)} (${lt.antal} bad)`],
+  kRang && [`Plats i ${kommun.namn}`, `${kRang} av ${iKommunen.length}`],
+  ["Dagar med öppet", `${t.dagar} av 7`],
+  t.tidigastVardag != null && ["Tidigast öppet en vardag", klText(t.tidigastVardag)],
+  ["Senaste stängning", klText(t.senast)],
+  ["Stänger kl. 20 eller senare", `${t.kvallar} ${t.kvallar === 1 ? "dag" : "dagar"}`],
+  sondag && !sondag.length && ["Söndag", "stängt"],
+].filter(Boolean) : [];
+
+// Hållplatser och parkering (OpenStreetMap).
+const n = narhet(e);
+const hall = n?.hallplatser ?? [];
+const p = n?.parkering ?? null;
+const pRader = p ? [
+  ["Parkeringar inom 250 m", String(p.antal)],
+  p.avgiftsfria > 0 && ["Märkta som avgiftsfria", String(p.avgiftsfria)],
+  p.avgift > 0 && ["Märkta med avgift", String(p.avgift)],
+  p.platser && ["Platser där antalet anges", `${p.platser} (på ${p.medPlatser} av parkeringarna)`],
+  p.rorelsehindrade && ["Platser för rörelsehindrade", String(p.rorelsehindrade)],
+  ["Närmaste parkering", `cirka ${mText(p.narmast_m)}`],
+].filter(Boolean) : [];
+
+// Närmaste andra bad med rutschkana, bastu m.m. – för det som badets egna uppgifter inte nämner. Facilitetsdatan är bara
+// true eller okänd (aldrig false), så sidan påstår aldrig att något saknas här (granskning 2026-12-09).
+const fac = e.extra?.faciliteter ?? {};
+const narmastMedRader = e.lat != null ? SAKNAS.filter(([k]) => fac[k] !== true).map(([, namn, villkor]) => ({ namn, n: narmastMed(e, villkor, 60) })).filter((x) => x.n) : [];
+const in10 = inomKm(e, 10), in30 = inomKm(e, 30);
+// Kort rubrik (under sex ord) så att den inte blir en mening som upprepas över sajten.
+const narmastRubrik = narmastMedRader.length === 1 ? `Närmaste bad med ${narmastMedRader[0].namn.toLowerCase()}` : narmastMedRader.length ? `Närmaste bad med ${narmastMedRader[0].namn.toLowerCase()} m.m.` : in30 > 0 ? "Andra bad i närheten" : null;
+
+// Anläggningen enligt Wikidata och OpenStreetMap.
+const wd = n?.wikidata;
+const RULLSTOL = { yes: "ja", limited: "delvis", no: "nej" };
+const omRader = [
+  wd?.ar && ["Öppnade", wd.ar],
+  wd?.arkitekter?.length && [wd.arkitekter.length > 1 ? "Arkitekter" : "Arkitekt", wd.arkitekter.join(" och ")],
+  n?.osm?.rullstol && RULLSTOL[n.osm.rullstol] && ["Rullstolsanpassat enligt OpenStreetMap", RULLSTOL[n.osm.rullstol]],
+  n?.osm?.toalettRullstol && RULLSTOL[n.osm.toalettRullstol] && ["Toalett för rullstol enligt OpenStreetMap", RULLSTOL[n.osm.toalettRullstol]],
+].filter(Boolean);
+const wiki = wd?.wiki && wd.namn && e.namn.toLowerCase().slice(0, 5) === wd.namn.toLowerCase().slice(0, 5) ? wd.wiki : null;
+
+// Simskola i kommunen (kursavgifter från kommunens sida, scripts/20-simskola.mjs).
+const skola = simskolaRader(kommun).slice(0, 5);
+const skolaKalla = skola[0]?.url ?? null;
+const doman = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+---
+{(sticker.length > 0 || nyttNamn) && (
+  <section class="sim-djup" id="i-korthet">
+    <h2>{nyttNamn ? "Om badet" : "Det som sticker ut"}</h2>
+    {nyttNamn && <p>{nyttNamn.text} <span class="kalla">Källa: <a href={nyttNamn.url} rel="nofollow noopener" target="_blank">{doman(nyttNamn.url)}</a>, {nyttNamn.hamtad}.</span></p>}
+    {sticker.map((s) => <p>{s}</p>)}
+  </section>
+)}
+
+{julRader.length > 0 && (
+  <section class="sim-djup" id="jul">
+    <h2>Jul och nyår 2026</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Dag</th><th>Datum</th><th>Badets tid</th></tr></thead>
+      <tbody>{julRader.map((r) => <tr><th scope="row">{r.namn}</th><td>{r.datum}</td><td>{r.v.v}{r.v.flera ? " *" : ""}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">{julRader.some((r) => r.v.flera) && "* Flera tider samma dag. "}Källa: <a href={j.kalla} rel="nofollow noopener" target="_blank">{doman(j.kalla)}</a>, avläst {j.avlast}. <a href="/jul-och-nyar/">Jultider i hela landet</a></p>
+  </section>
+)}
+
+{tidRader.length > 0 && (
+  <section class="sim-djup" id="tider-i-siffror">
+    <h2>Öppettiderna jämfört med andra bad</h2>
+    <div class="tabell"><table><tbody>{tidRader.map(([a, b]) => <tr><th scope="row">{a}</th><td>{b}</td></tr>)}</tbody></table></div>
+    <p class="kalla">Källa: badens publicerade tider.</p>
+  </section>
+)}
+
+{(hall.length > 0 || pRader.length > 0) && (
+  <section class="sim-djup" id="hitta-hit">
+    <h2>Kollektivtrafik och parkering</h2>
+    {hall.length > 0 && <div class="tabell"><table>
+      <thead><tr><th>Hållplats inom 600 m</th><th>Trafik</th><th class="num">Fågelvägen</th></tr></thead>
+      <tbody>{hall.map((h) => <tr><td>{h.namn}</td><td>{TRAFIK[h.typ] ?? h.typ}</td><td class="num">{mText(h.m)}</td></tr>)}</tbody>
+    </table></div>}
+    {pRader.length > 0 && <div class="tabell"><table>
+      <thead><tr><th colspan="2">Parkering på kartan</th></tr></thead>
+      <tbody>{pRader.map(([a, b]) => <tr><th scope="row">{a}</th><td>{b}</td></tr>)}</tbody>
+    </table></div>}
+    <p class="kalla">Källa: OpenStreetMap (ODbL), {OSM_DATUM.hallplatser}. <a href="/om/#narhet">Om kartuppgifterna</a></p>
+  </section>
+)}
+
+{narmastRubrik && (
+  <section class="sim-djup" id="narmast-med">
+    <h2>{narmastRubrik}</h2>
+    {narmastMedRader.length > 0 && <div class="tabell"><table>
+      <thead><tr><th>Med</th><th>Närmaste bad</th><th>Kommun</th><th class="num">Fågelvägen</th></tr></thead>
+      <tbody>{narmastMedRader.map((x) => <tr><th scope="row">{x.namn}</th><td set:html={lankNamn(x.n.e)} /><td>{x.n.e.kommun}</td><td class="num">{Math.round(x.n.km) || "<1"} km</td></tr>)}</tbody>
+    </table></div>}
+    {in30 > 0 && <div class="tabell"><table><tbody>
+      <tr><th scope="row">Andra bad inom 10 km</th><td>{in10}</td></tr>
+      <tr><th scope="row">Andra bad inom 30 km</th><td>{in30}</td></tr>
+    </tbody></table></div>}
+  </section>
+)}
+
+{(omRader.length > 0 || wiki) && (
+  <section class="sim-djup" id="anlaggningen">
+    <h2>Anläggningen</h2>
+    {omRader.length > 0 && <div class="tabell"><table><tbody>{omRader.map(([a, b]) => <tr><th scope="row">{a}</th><td>{b}</td></tr>)}</tbody></table></div>}
+    {wiki && <p><a href={wiki} rel="noopener" target="_blank">{wd.namn} på svenska Wikipedia</a></p>}
+    <p class="kalla">Källor: {wd && <a href={`https://www.wikidata.org/wiki/${wd.qid}`} rel="nofollow noopener" target="_blank">Wikidata {wd.qid}</a>}{wd && n?.osm && ", "}{n?.osm && "OpenStreetMap"}.</p>
+  </section>
+)}
+
+{skola.length > 0 && (
+  <section class="sim-djup" id="simskola-kommun">
+    <h2>Simskola i {kommun.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kurs</th><th class="num">Avgift</th></tr></thead>
+      <tbody>{skola.map((r) => <tr><td>{r.text}{r.ickeKommuninvanare && " (ej kommuninvånare)"}</td><td class="num">{r.pris} kr</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: {skolaKalla ? <a href={skolaKalla} rel="nofollow noopener" target="_blank">{doman(skolaKalla)}</a> : "kommunens webbplats"}. <a href={`${kommun.href}#simskola`}>Simskola i {kommun.namn}</a> · <a href="/simskola/">Simskolans nivåer</a></p>
+  </section>
+)}
+
+<style>
+  .sim-djup { margin-block: 1.6rem; }
+  .sim-djup table caption { text-align: left; font-weight: 600; padding: .3rem 0; }
+  .sim-djup th[scope="row"] { text-align: left; font-weight: 500; }
+</style>

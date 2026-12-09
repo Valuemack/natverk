@@ -1,6 +1,7 @@
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
+import PFAKTA from "./data/pollenfakta.json";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -48,17 +49,39 @@ const dagMd = (n) => new Date(Date.UTC(2025, 0, 1) + n * 864e5).toISOString().sl
 const medianDagar = (a) => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : Math.floor((s[m - 1] + s[m]) / 2); };
 /** Säsongssumma under denna gräns (median över åren) räknas som för tunt underlag för egna datum: enstaka korn, inte en säsong. */
 export const TUNN_SUMMA = 30;
-/** Ett år under denna säsongssumma räknas inte som en säsong för slaget (Malmö 2024 gav 31 björkpollenkorn). */
-export const MIN_AR_SUMMA = { bjork: 500 };
-export const KALENDER = (KAL.kalender ?? []).map((k) => {
-  const ar = k.ar ?? [];
-  if (!ar.length) return k;
-  const sum = [...ar.map((a) => a.summa)].sort((x, y) => x - y);
+/** Ett år under denna säsongssumma räknas inte som en säsong för slaget (ett säkerhetsnät utöver mätuppehållen nedan). */
+// Tidigare krävdes 500 björkpollen för att ett år skulle räknas. Gränsen är borttagen (2026-12-09) nu när år med mätuppehåll
+// tas bort i stället; den tog annars bort fullständigt mätta år som Kiruna 2026. Objektet finns kvar för slag som kan behöva en egen gräns.
+export const MIN_AR_SUMMA = {};
+/**
+ * Mätuppehåll: ett år där någon månad i slagets typiska säsong (efter startmånaden) har mätvärden färre än hälften av dagarna
+ * (till exempel Malmö april–maj 2024, 0 och 3 mätdagar). Sådana år räknas inte i datum, snitt eller jämförelser mellan år.
+ */
+const MDAGAR = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const bortfall = (k, ar) => {
+  const t = PFAKTA.orter?.[k.region_slug]?.tackning?.[ar];
+  if (!t || !k.typisk_start || !k.typiskt_slut) return false;
+  const m0 = +k.typisk_start.slice(0, 2) - 1;
+  // Startmånaden räknas bara om den saknas nästan helt: fällan startar ofta en bit in i februari eller mars.
+  if (t[m0] < 5) return true;
+  for (let m = m0 + 1; m <= +k.typiskt_slut.slice(0, 2) - 1; m++) if (t[m] < MDAGAR[m] / 2) return true;
+  return false;
+};
+export const KALENDER = (KAL.kalender ?? []).map((k0) => {
+  const ar = (k0.ar ?? []).map((a) => ({ ...a, bortfall: bortfall(k0, a.ar) }));
+  if (!ar.length) return k0;
+  const hela = ar.filter((a) => !a.bortfall).length ? ar.filter((a) => !a.bortfall) : ar;
+  // k.ar = åren utan mätuppehåll (används överallt); k.arAlla = alla år med flaggan bortfall (ortens år-för-år-tabell).
+  const k = { ...k0, ar: hela, arAlla: ar, dagar_over_mattlig_snitt: Math.round(hela.reduce((n, a) => n + a.dagar_over_mattlig, 0) / hela.length) };
+  const sum = [...hela.map((a) => a.summa)].sort((x, y) => x - y);
   // Typiska datum bara från år som nådde slagets årsgräns (björk: MIN_AR_SUMMA.bjork korn), om något år gör det.
   const min = MIN_AR_SUMMA[k.pollen_slug] ?? 0;
-  const arD = ar.some((a) => a.summa >= min) ? ar.filter((a) => a.summa >= min) : ar;
+  const arD = hela.some((a) => a.summa >= min) ? hela.filter((a) => a.summa >= min) : hela;
+  // Giltiga år för datum: utan mätuppehåll och med minst TUNN_SUMMA (björk: MIN_AR_SUMMA) pollenkorn det året.
+  const datumAr = hela.filter((a) => a.summa >= Math.max(TUNN_SUMMA, min));
   return {
     ...k,
+    datumAr,
     typisk_start: dagMd(medianDagar(arD.map((a) => mdDag(a.start)))),
     typisk_topp: dagMd(medianDagar(arD.map((a) => mdDag(a.topp_datum)))),
     typiskt_slut: dagMd(medianDagar(arD.map((a) => mdDag(a.slut)))),
@@ -67,6 +90,51 @@ export const KALENDER = (KAL.kalender ?? []).map((k) => {
   };
 });
 export const KALENDER_AR = KAL._meta?.ar ?? [];
+/** "Oftast", "brukar" och median kräver minst så här många giltiga år; annars skrivs åren ut var för sig. */
+export const MIN_AR_MEDIAN = 3;
+export const nogAr = (k) => (k?.datumAr?.length ?? 0) >= MIN_AR_MEDIAN;
+/** Del av månaden i ord: början (1–10), mitten (11–20), slutet (21–). */
+const delAv = (md) => (+md.slice(3, 5) <= 10 ? "början" : +md.slice(3, 5) <= 20 ? "mitten" : "slutet");
+/** Ungefärlig tid i ord för några datum ("MM-DD"): "i slutet av januari eller februari", "i mitten av april". */
+export const ungefar = (mdLista) => {
+  const l = [...mdLista].sort(), x = l[0], y = l.at(-1);
+  const m1 = MANLANG[+x.slice(0, 2) - 1], m2 = MANLANG[+y.slice(0, 2) - 1], p1 = delAv(x), p2 = delAv(y);
+  if (m1 === m2) return p1 === p2 ? `i ${p1} av ${m1}` : `i ${p1} eller ${p2} av ${m1}`;
+  return p1 === p2 ? `i ${p1} av ${m1} eller ${m2}` : `i ${p1} av ${m1} eller ${p2} av ${m2}`;
+};
+/**
+ * Startdatum som text. Med minst tre giltiga år: "runt 3 april". Annars kort först och åren inom parentes:
+ * lang: "i slutet av januari eller februari (31 januari 2025, 27 februari 2026)"; kort: "… (2025: 31 jan, 2026: 27 feb)".
+ */
+export const startText = (k, falt = "start", form = "lang") => {
+  if (!k) return "–";
+  if (nogAr(k)) return `runt ${mmdd(falt === "start" ? k.typisk_start : k.typisk_topp)}`;
+  const ar = (k.datumAr?.length ? k.datumAr : k.ar).map((a) => ({ ar: a.ar, d: falt === "start" ? a.start : a.topp_datum }));
+  if (!ar.length) return "–";
+  const par = form === "kort" ? ar.map((a) => `${a.ar}: ${mmdd(a.d.slice(5), false)}`).join(", ") : ar.map((a) => datumText(a.d)).join(", ");
+  return `${ungefar(ar.map((a) => a.d.slice(5)))} (${par})`;
+};
+/** Ett datum (start, topp eller slut) som tabelltext: medianen med minst tre giltiga år, annars varje år för sig. */
+export const datumKort = (k, falt = "start") => {
+  if (!k) return "–";
+  const kf = { start: "typisk_start", topp: "typisk_topp", slut: "typiskt_slut" }[falt], af = { start: "start", topp: "topp_datum", slut: "slut" }[falt];
+  if (nogAr(k)) return mmdd(k[kf], false);
+  return (k.datumAr?.length ? k.datumAr : k.ar).map((a) => `${mmdd(a[af].slice(5), false)} ${a.ar}`).join(", ");
+};
+/** Markerar en median som bygger på färre än tre giltiga år (för breda tabeller med fotnot). */
+export const faAr = (k) => (k && !nogAr(k) ? "*" : "");
+/** Säsong som tabelltext: "27 feb–21 mars" med minst tre giltiga år, annars varje år för sig. */
+export const periodKort = (k) => {
+  if (!k) return "–";
+  if (nogAr(k)) return `${mmdd(k.typisk_start, false)}–${mmdd(k.typiskt_slut, false)}`;
+  return (k.datumAr?.length ? k.datumAr : k.ar).map((a) => `${mmdd(a.start.slice(5), false)}–${mmdd(a.slut.slice(5), false)} ${a.ar}`).join("; ");
+};
+/** Kort form för tabeller: "3 apr" eller "13 apr 2025, 25 mars 2026". */
+export const startKort = (k) => {
+  if (!k) return "–";
+  if (nogAr(k)) return mmdd(k.typisk_start, false);
+  return (k.datumAr?.length ? k.datumAr : k.ar).map((a) => `${mmdd(a.start.slice(5), false)} ${a.ar}`).join(", ");
+};
 export const kalenderFor = (region, typ) => KALENDER.find((k) => k.region_slug === region.slug && k.pollen_slug === typ.slug) ?? null;
 /** Kalenderraden bara när underlaget räcker för egna datum (annars visas "–"). */
 export const kalenderFullFor = (region, typ) => { const k = kalenderFor(region, typ); return k && !k.tunn ? k : null; };

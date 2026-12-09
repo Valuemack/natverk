@@ -1,0 +1,55 @@
+---
+// Sida för en URL som tidigare var ett eget bad men visade sig vara en dubblett eller ett stängt bad (DUBBLETT/STANGDA i site.js, 2026-12-09).
+// Titel, H1 och metabeskrivning anges av sidan (frysta till live på kontrollsidorna i simhallar-v1).
+// Innehållet leder till badet som faktiskt finns och visar dess uppgifter från samma data som badets egen sida.
+import Layout from "@natverk/core/Layout.astro";
+import { SITE, KAT, UPPDATERAD } from "../site.js";
+import { adressRad, harOppettider, DAGAR, DAGNAMN, dagText, kartLank, avstandKm, kmText } from "@natverk/core/katalog.js";
+import { narhet, mText, TRAFIK, OSM_DATUM, tidStat, timText, klText } from "../lib/djup.js";
+
+const { titel, h1, beskrivning, malId, svar, kalla } = Astro.props;
+const m = KAT.enheter.find((e) => e.id === malId);
+const k = KAT.kommuner.find((x) => x.enheter.includes(m));
+const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
+const n = narhet(m);
+const t = tidStat(m);
+const sida = Astro.url.pathname;
+const andra = m.lat != null ? KAT.enheter.filter((x) => x !== m && x.lat != null).map((x) => ({ e: x, km: avstandKm(m, x) })).sort((a, b) => a.km - b.km).slice(0, 4) : [];
+---
+<Layout site={SITE} titel={titel} beskrivning={beskrivning}
+  smulor={[{ namn: "Start", href: "/" }, { namn: lan.kortnamn, href: lan.href }, { namn: k.namn, href: k.href }, { namn: h1, href: sida }]}
+  uppdaterad={UPPDATERAD} cta={{ huvud: { text: `Till ${m.namn}`, href: m.href } }}>
+  <h1>{h1}</h1>
+  <p class="svar"><Fragment set:html={svar} /></p>
+  <p class="kalla">Källa: <a href={kalla.url} rel="nofollow noopener" target="_blank">{kalla.text}</a>, {kalla.datum}.</p>
+  <h2>{m.namn} i korthet</h2>
+  <div class="tabell"><table><tbody>
+    <tr><th scope="row">Adress</th><td>{adressRad(m) || m.ort || m.kommun}</td></tr>
+    {m.typ && <tr><th scope="row">Typ</th><td>{m.typ[0].toUpperCase() + m.typ.slice(1)}</td></tr>}
+    {m.fakta.map((f) => <tr><th scope="row">{f.namn}</th><td>{typeof f.varde === "object" ? <Fragment set:html={f.varde.__html} /> : f.varde}</td></tr>)}
+    {t && <tr><th scope="row">Öppet per vecka</th><td>{timText(t.timmar)}, {t.dagar} dagar</td></tr>}
+  </tbody></table></div>
+  {harOppettider(m) && <>
+    <h2>Öppettider på {m.namn}</h2>
+    <div class="tabell"><table><tbody>
+      {DAGAR.map((d) => <tr><th scope="row">{DAGNAMN[d]}</th><td>{dagText(m.oppettider[d])}</td></tr>)}
+    </tbody></table></div>
+    <p class="kalla">Källa: badets webbplats. Avvikande tider under lov och helger visas på <a href={m.href}>sidan om {m.namn}</a>.</p>
+  </>}
+  {n?.hallplatser?.length > 0 && <>
+    <h2>Hållplatser vid {m.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Hållplats</th><th>Trafik</th><th class="num">Fågelvägen</th></tr></thead>
+      <tbody>{n.hallplatser.map((h) => <tr><td>{h.namn}</td><td>{TRAFIK[h.typ] ?? h.typ}</td><td class="num">{mText(h.m)}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: OpenStreetMap (ODbL), {OSM_DATUM.hallplatser}. <a href="/om/#narhet">Om kartuppgifterna</a></p>
+  </>}
+  {andra.length > 0 && <>
+    <h2>Andra bad nära {m.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Bad</th><th>Kommun</th><th>Vuxenentré</th><th class="num">Fågelvägen</th></tr></thead>
+      <tbody>{andra.map((x) => <tr><td>{x.e.egenSida ? <a href={x.e.href}>{x.e.namn}</a> : x.e.namn}</td><td>{x.e.kommun}</td><td>{x.e.extra?.priser?.vuxen != null ? `${x.e.extra.priser.vuxen} kr` : "inget publicerat pris"}</td><td class="num">{kmText(x.km)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+  <p><a href={m.href}>Allt om {m.namn}</a> · <a href={kartLank(m)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a> · <a href={k.href}>Alla bad i {k.namn}</a></p>
+</Layout>

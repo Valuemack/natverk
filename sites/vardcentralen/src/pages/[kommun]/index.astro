@@ -3,16 +3,18 @@ import KatalogKommun from "@natverk/core/katalog/KatalogKommun.astro";
 import KommunData from "../../components/KommunData.astro";
 import KommunDataFryst from "../../components/KommunDataFryst.astro";
 import KommunFordjup from "../../components/KommunFordjup.astro";
+import KommunLage from "../../components/KommunLage.astro";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA, TITEL_ORD } from "../../site.js";
 import { info, NPE_PERIOD } from "../../lib/kommun.js";
 import { TEST_KOMMUNER } from "../../lib/vag1.js";
-import { fryst } from "../../lib/unik.js";
+import { last } from "../../lib/unik.js";
 
 export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
 const { kommun } = Astro.props;
 // Kommunsidorna i seo-test.json (test och kontroll) byggs som förut. Övriga får KommunData (2026-12-08), där
 // frågan om bästa betyg är borttagen: den blev samma fråga på 167 sidor, och betygen står i tabellen.
-const frys = fryst(kommun) || TEST_KOMMUNER.has(kommun.slug);
+// Skyddade sidor (data/skyddade.json) behåller också live-versionen; alla får KommunLage längre ned (2026-12-09).
+const frys = last(kommun) || TEST_KOMMUNER.has(kommun.slug);
 const komma = (x) => x.toFixed(1).replace(".", ",");
 const npe = kommun.enheter.map((e) => ({ e, x: info(e).npe })).filter((r) => r.x).sort((a, b) => b.x.till - a.x.till);
 const extraFragor = [
@@ -23,4 +25,5 @@ const vag1 = TEST_KOMMUNER.has(kommun.slug);
 <KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} extraFragor={extraFragor}>
   {vag1 && <KommunFordjup kommun={kommun} />}
   {frys ? <KommunDataFryst kommun={kommun} /> : <KommunData kommun={kommun} />}
+  <KommunLage kommun={kommun} />
 </KatalogKommun>

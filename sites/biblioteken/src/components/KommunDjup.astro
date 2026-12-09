@@ -1,0 +1,95 @@
+---
+// Kommunsidans djup (2026-12-09): kommunens bibliotek jämförda (öppettimmar, helger, kväll, tätort, hållplats) och
+// SCB:s tätorter i kommunen med antal bibliotek och närmaste bibliotek för orter som saknar ett. Högst två meningar,
+// och bara när kommunen sticker ut (varje meningstyp på högst cirka 3 % av kommunsidorna).
+import BibLank from "./BibLank.astro";
+import { KAT } from "../site.js";
+import { talText, oppetHelg } from "@natverk/core/katalog.js";
+import { fullVecka, veckoTimmar, senast, klock, timText, tatorterI, tatortFor, narhetFor, hallTyp, RIKET_TIDER, medianTimmar, avst, behovKommun, platsTimmar, narmasteAnnanKommun, NARHET, visaKommun, narmastText, namnetsBibliotek } from "../lib/djup.js";
+import { kommunMeningar } from "../lib/djup-kommun.js";
+
+const { kommun: k } = Astro.props;
+const n = k.enheter.length;
+const medTider = k.enheter.filter(fullVecka).sort((a, b) => veckoTimmar(b) - veckoTimmar(a));
+// Kommunens egna SCB-tätorter, plus tätorter som SCB räknar till en grannkommun men där kommunens bibliotek ligger
+// (t.ex. Arlöv i Burlöv, som ingår i tätorten Malmö).
+const egnaTat = tatorterI(k);
+const andraTat = [...new Set(k.enheter.map((e) => tatortFor(e)?.kod).filter((kod) => kod && !egnaTat.some((t) => t.kod === kod)))]
+  .map((kod) => (NARHET.kommuner[kod.slice(0, 4)] ?? []).find((t) => t.kod === kod)).filter(Boolean);
+const tat = [...egnaTat, ...andraTat];
+const hitta = (id) => KAT.enheter.find((x) => x.id === id);
+const meningar = kommunMeningar(k);
+const summa = medTider.reduce((s, e) => s + veckoTimmar(e), 0);
+const mk = medianTimmar(k.enheter);
+const hall = (e) => (narhetFor(e).hall ?? [])[0];
+const ensam = medTider.length === 1 ? medTider[0] : n === 1 ? k.enheter[0] : null;
+const ensamTider = ensam && fullVecka(ensam);
+const ensamTat = ensam ? tatortFor(ensam) : null;
+const ensamKb = ensam ? narhetFor(ensam).kb ?? {} : {};
+const ensamAnnan = ensam && ensam.lat != null ? narmasteAnnanKommun(ensam) : null;
+const visaTat = tat.length >= 1;
+---
+{ensam && (ensamTider || ensamTat || hall(ensam) || ensamAnnan || ensamKb.skol) && (
+  <section aria-labelledby="bib-kj">
+    <h2 id="bib-kj">{ensamTider ? `${ensam.namn} jämfört med landet` : `Läget för ${ensam.namn}`}</h2>
+    {meningar.tider.map((m) => <p>{m}</p>)}
+    <dl class="fakta">
+      {ensamTider && <>
+        <dt>Timmar per vecka</dt><dd>{timText(veckoTimmar(ensam))} i {ensam.namn}, median {timText(RIKET_TIDER.median)} i landet</dd>
+        <dt>Plats i landet</dt><dd>{platsTimmar(veckoTimmar(ensam))} av {talText(RIKET_TIDER.antal)}</dd>
+        <dt>Stänger senast</dt><dd>{klock(senast(ensam))}</dd>
+        <dt>Helger</dt><dd>{oppetHelg(ensam, "sat") ? "Öppet lördag" : "Stängt lördag"}, {oppetHelg(ensam, "sun") ? "öppet söndag" : "stängt söndag"}</dd>
+      </>}
+      {ensamTat && <><dt>Tätort enligt SCB</dt><dd>{ensamTat.namn}, {talText(ensamTat.bef)} invånare</dd></>}
+      {ensamKb.skol && <><dt>Kombinerat bibliotek</dt><dd>Folk- och skolbibliotek{ensamKb.skola ? `, ${ensamKb.skola}` : ""}</dd></>}
+      {hall(ensam) && <><dt>Närmaste hållplats</dt><dd>{hall(ensam).namn} ({hallTyp(hall(ensam).typ)}), {hall(ensam).m} m</dd></>}
+      {ensamAnnan && <><dt>{narmastText(ensam) ?? "Närmaste i annan kommun"}</dt><dd><BibLank e={ensamAnnan.enhet} />{visaKommun(ensamAnnan.enhet) && `, ${ensamAnnan.enhet.kommun}`}, {avst(ensamAnnan.km)}</dd></>}
+    </dl>
+  </section>
+)}
+
+{medTider.length >= 2 && (
+  <section aria-labelledby="bib-kj">
+    <h2 id="bib-kj">Biblioteken i {k.namn} jämförda</h2>
+    {meningar.tider.map((m) => <p>{m}</p>)}
+    <div class="bib-dj-tabell"><table>
+      <thead><tr><th>Bibliotek</th><th>Timmar per vecka</th><th>Stänger senast</th><th>Lördag</th><th>Söndag</th><th>Närmaste hållplats</th></tr></thead>
+      <tbody>{medTider.map((e) => { const hp = hall(e); return (
+        <tr><th scope="row"><BibLank e={e} /></th><td>{timText(veckoTimmar(e))}</td><td>{klock(senast(e))}</td>
+          <td>{oppetHelg(e, "sat") ? "Öppet" : "Stängt"}</td><td>{oppetHelg(e, "sun") ? "Öppet" : "Stängt"}</td>
+          <td>{hp ? `${hp.namn}, ${hp.m} m` : ""}</td></tr>
+      ); })}</tbody>
+    </table></div>
+    <dl class="fakta">
+      <dt>Med kända veckotider</dt><dd>{medTider.length} av {n}</dd>
+      <dt>Öppettimmar tillsammans per vecka</dt><dd>{timText(Math.round(summa * 10) / 10)}</dd>
+      {mk && <><dt>Median i {k.namn}</dt><dd>{timText(mk.median)} timmar</dd></>}
+      <dt>Median i landet</dt><dd>{timText(RIKET_TIDER.median)} timmar</dd>
+    </dl>
+  </section>
+)}
+
+{visaTat && (
+  <section aria-labelledby="bib-tat">
+    <h2 id="bib-tat">Tätorterna och biblioteken i {k.namn}</h2>
+    {meningar.tatorter.map((m) => <p>{m}</p>)}
+    <div class="bib-dj-tabell"><table>
+      <thead><tr><th>Tätort</th><th>Invånare</th><th>Bibliotek i orten</th><th>Närmaste, om inget finns</th></tr></thead>
+      <tbody>{[...egnaTat.slice(0, 25), ...andraTat].map((x) => { const nb = x.narmast && hitta(x.narmast.id); return (
+        <tr><th scope="row">{x.namn}{andraTat.includes(x) && ` (delvis i ${k.namn})`}</th><td>{talText(x.bef)}</td>
+          <td>{x.bib.length > 6 ? (() => { const egna = x.bib.map(hitta).filter((e) => e?.kommun === k.namn).length; return egna === x.bib.length ? `${x.bib.length} bibliotek` : `${egna} här, ${x.bib.length - egna} i andra kommuner`; })() : x.bib.length ? x.bib.map(hitta).filter(Boolean).map((e, i) => <>{i > 0 && ", "}<BibLank e={e} />{e.kommun !== k.namn && ` (${e.kommun})`}</>) : namnetsBibliotek(x) ? "Inget inom tätortsgränsen" : "Inget"}</td>
+          <td>{nb ? <><BibLank e={nb} />{behovKommun(nb, k.namn) && `, ${nb.kommun}`}, {avst(x.narmast.km)}</> : ""}</td></tr>
+      ); })}</tbody>
+    </table></div>
+    {egnaTat.length > 25 && <p class="bib-dj-not">Plus {egnaTat.length - 25} mindre tätorter.</p>}
+  </section>
+)}
+{(medTider.length >= 1 || ensam || visaTat) && <p class="bib-dj-not">Källor: KB, SCB, OSM. <a href="/om/#kallor">Om källorna</a>.</p>}
+
+<style is:global>
+  .bib-dj-tabell { overflow-x: auto; margin: 0.5rem 0 0.25rem; }
+  .bib-dj-tabell table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  .bib-dj-tabell th, .bib-dj-tabell td { padding: 0.35rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); text-align: left; }
+  .bib-dj-tabell th[scope="row"] { font-weight: 400; }
+  .bib-dj-not { font-size: 0.85rem; opacity: 0.8; }
+</style>

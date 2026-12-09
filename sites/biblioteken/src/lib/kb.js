@@ -85,7 +85,8 @@ export function plats(namn, falt) {
   const mitt = NT.get(kod)?.[falt];
   if (mitt == null) return null;
   const varden = [...NT.values()].map((x) => x?.[falt]).filter((v) => v != null);
-  return { plats: varden.filter((v) => v > mitt).length + 1, av: varden.length };
+  // minst: antal kommuner med samma eller högre värde (delad plats räknas fullt).
+  return { plats: varden.filter((v) => v > mitt).length + 1, minst: varden.filter((v) => v >= mitt).length, av: varden.length };
 }
 /** Alla kommuner (namn) sorterade efter ett nyckeltal, högst först. */
 export function topplista(falt, n = 10, { minInv = 0 } = {}) {

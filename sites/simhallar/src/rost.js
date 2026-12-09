@@ -26,11 +26,13 @@ export const ROST = {
     `${n}${harOrt ? "" : ` ${plats}`} · ${vs ? titelOrd : "adress"}`,
     `${n} · ${vs ? "öppettider" : "adress"}`,
   ],
+  // extra.ligger_i: ortnamn utan gatuadress efter rättelse (Särna). Övriga svar orörda: många skyddade sidor säger "ligger på <ort>".
   enhetSvar: ({ e, adress, plats, kommun }) =>
-    `${e.extra?.status_text ? `${e.extra.status_text} ` : ""}${e.namn} är ${kommun.enheter.length === 1 ? `badhuset i ${kommun.namn}` : `ett av ${kommun.enheter.length} bad i ${kommun.namn}`} och ligger på ${adress || plats}.`,
+    `${e.extra?.status_text ? `${e.extra.status_text} ` : ""}${e.namn} är ${kommun.enheter.length === 1 ? `badhuset i ${kommun.namn}` : `ett av ${kommun.enheter.length} bad i ${kommun.namn}`} och ligger ${e.extra?.ligger_i ? "i" : "på"} ${adress || plats}.`,
+  // extra.fryst_besk: skyddade sidor som fick kartpunkt 2026-12-09 behåller metabeskrivningen (utan "Fler bad i närheten").
   // Med status_text lovar metan inga öppettider: bara statusmeningarna (så många som ryms).
   enhetBesk: ({ e, nara }) => (e?.extra?.status_text ? e.extra.status_text.split(/(?<=[.!?])\s+/)
-    : ["Bassänger, entré och öppettider för bad och motionssim.", nara.length && "Fler bad i närheten.", "Kolla badtiderna innan du åker."]),
+    : ["Bassänger, entré och öppettider för bad och motionssim.", nara.length && !e?.extra?.fryst_besk && "Fler bad i närheten.", "Kolla badtiderna innan du åker."]),
   kommunSvar: ({ k, n, orter }) => {
     const E = k.enheter, e0 = E[0];
     const pr = E.map((e) => e.extra?.priser?.vuxen).filter((x) => x != null);
@@ -38,7 +40,8 @@ export const ROST = {
       const har = badetHar(e0);
       return `${e0.namn}${e0.ort && e0.ort !== k.namn ? ` i ${e0.ort}` : ""} är badet i ${k.namn}${har.length ? `, med ${ochLista(har)}` : ""}.${pr.length ? ` Entré för vuxen: ${pr[0]} kr.` : ""}`;
     }
-    const av = E.filter((e) => e.typ === "äventyrsbad").map((e) => e.namn);
+    // Stängda bad (extra.tillfalligt_stangd) nämns inte som äventyrsbad i svaret (Kiruna, granskning 2026-12-09).
+    const av = E.filter((e) => e.typ === "äventyrsbad" && e.extra?.tillfalligt_stangd !== true).map((e) => e.namn);
     const t = [`${k.namn} har ${n} bad${orter.length > 1 ? ` på ${orter.length} orter` : ""}.`];
     if (av.length) t.push(`${ochLista(av)} ${av.length === 1 ? "är äventyrsbad" : "är äventyrsbad"}.`);
     if (pr.length > 1 && Math.min(...pr) !== Math.max(...pr)) t.push(`Vuxenentré ${Math.min(...pr)}–${Math.max(...pr)} kr.`);
@@ -47,7 +50,9 @@ export const ROST = {
   },
   kommunBesk: ({ k }) => ["Bassänger, entré och öppettider för varje bad.", `Jämför baden i ${k.namn} och grannkommunerna.`, "Motionssim och äventyrsbad."],
   lanTitel: ({ l }) => [`Simhallar i ${l.namn} · ${l.antal} badhus`, `Simhallar i ${l.kortnamn}`],
-  lanSvar: ({ l, storst }) => `${l.antal} simhallar och badhus i ${l.namn}. Flest bad har ${storst[0].namn} (${storst[0].enheter.length}).`,
+  // Delar flera kommuner förstaplatsen nämns alla (granskning 2026-12-09, Uppsala län).
+  lanSvar: ({ l, storst }) => { const max = storst[0].enheter.length, forst = storst.filter((k) => k.enheter.length === max).map((k) => k.namn);
+    return `${l.antal} simhallar och badhus i ${l.namn}. Flest bad har ${forst.length > 1 ? `${forst.slice(0, -1).join(", ")} och ${forst.at(-1)}` : forst[0]} (${max}${forst.length > 1 ? " vardera" : ""}).`; },
   lanBesk: () => ["Alla kommuner i länet med antal bad.", "Hitta äventyrsbad, 50-metersbassänger och motionssim.", "Badtider och entré på varje badhus sida."],
   rubrik: {
     tider: () => "Badtider",
@@ -63,7 +68,8 @@ export const ROST = {
     lanStorst: () => "Kommuner med flest bad",
   },
   ordning: {
-    enhet: ["slot", "tider", "helg", "kontakt", "nara"],
+    // Badtiderna först (svaret), sedan jämförelser och de utbyggda avsnitten (2026-12-09).
+    enhet: ["tider", "slot", "helg", "kontakt", "nara"],
     kommun: ["lista", "slot", "tidtabell", "tathet", "grannar"],
     lan: ["tabell", "storst"],
   },
@@ -87,7 +93,8 @@ export const ROST = {
     // Unika faciliteter i kommunen: vilka och var styrs helt av datan.
     fac: ({ rader, kolumner }) => {
       const unik = kolumner.map(([key, namn]) => ({ namn, bad: rader.filter((r) => r.fac[key]).map((r) => r.e.namn) })).filter((x) => x.bad.length === 1 && rader.length > 1);
-      return unik.length ? unik.slice(0, 3).map((x) => `${x.namn} bara på ${x.bad[0]}`).join(", ") + "." : "";
+      // Facilitetsdatan är bara true eller okänd, så texten säger vad badens uppgifter visar, aldrig att något saknas ("bara på" borttaget 2026-12-09).
+      return unik.length ? unik.slice(0, 3).map((x) => `${x.namn} enligt badens uppgifter: ${x.bad[0]}.`).join(" ") : "";
     },
     // Enhetssidans jämförelseruta (components/BadJamfor.astro): rubrik; själva jämförelsen är en tabell.
     enhetRubrik: (e) => `${e.namn} jämfört med andra bad`,

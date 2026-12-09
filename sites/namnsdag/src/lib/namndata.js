@@ -66,7 +66,10 @@ const BORT = /(för andra betydelser|olika betydelser|se även|liknande namnet|a
 // Citatet ska börja med en mening som nämner namnet (annars blir det obegripligt utan sammanhang).
 export function rensaUrsprung(text, namn, titel = "") {
   const ord = [namn, titel.replace(/\s*\(.*\)$/, "")].filter(Boolean);
-  const m = (text ?? "").split(/(?<=[.!?])\s+(?=[A-ZÅÄÖ])/).filter((s) => !BORT.test(s));
+  // En "mening" på över 50 ord där namnet står minst fyra gånger är en personlista utan punkter (artikeln José), inte
+  // en mening om namnet.
+  const lista = (s) => s.split(/\s+/).length > 50 && ord.some((o) => s.split(o).length > 4);
+  const m = (text ?? "").split(/(?<=[.!?])\s+(?=[A-ZÅÄÖ])/).filter((s) => !BORT.test(s) && !lista(s));
   const start = m.findIndex((s) => ord.some((o) => s.includes(o)) || /^(Namnet|Mansnamnet|Kvinnonamnet)\b/.test(s));
   return start < 0 ? null : m.slice(start, start + 2).join(" ").trim() || null;
 }
@@ -76,7 +79,14 @@ export const ursprung = (namn) => {
   return text ? { ...w, ursprung: text } : null;
 };
 /** Kända personer med namnet (Wikidata, personer med artikel på svenska Wikipedia). */
-export const personer = (namn) => PERS.namn[namn] ?? [];
+// Saknar stavningen egna personer används samma namn med accent (Jose → José), som Wikidata har personerna under.
+const UTAN_ACCENT = new Map(Object.keys(PERS.namn).map((k) => [k.replace(/[éèë]/g, "e").replace(/[áà]/g, "a").replace(/[óò]/g, "o").replace(/[íì]/g, "i").replace(/[úù]/g, "u"), k]));
+// Lånade personer visas bara med kort yrkesbeskrivning.
+export const personer = (namn) => PERS.namn[namn] ?? (PERS.namn[UTAN_ACCENT.get(namn) ?? ""] ?? []).filter((p) => p.beskr);
+/** Stavningen med accent vars personer lånas (Jose → José), eller null när namnet har egna personer. */
+export const accentForm = (namn) => (PERS.namn[namn] ? null : UTAN_ACCENT.get(namn) ?? null);
+/** Wikipedias hela ursprungstext (för enstaka uppgifter som tas ut med mönster, inte citeras). */
+export const ursprungRa = (namn) => WIKI.namn[namn]?.ursprung ?? null;
 
 // ---------- Liknande namn ----------
 // Alla namn som har en egen sida (almanackan + vanliga namn utan namnsdag). Namn som slagits ihop efter Search Console
@@ -177,8 +187,18 @@ const ALM_AV = new Map(ALLA_NAMN.filter((n) => !n.fran || n.fran <= new Date().g
  * Namn som Wikidata säger är samma namn (åt båda hållen) och som finns i Sverige: minst 10 bärare enligt SCB 2020
  * eller i almanackan. [{ namn, antal, slug, datum }] sorterade efter antal bärare.
  */
+// Rättning 2026-12-09: par som granskningen fann felaktiga tas bort (de kom från den omvända riktningen, där t.ex.
+// Elsas post räknar Tina som samma namn). Tina är inte en form av Elsa eller Lisbet, Jean inte av Jonna, Toni inte av
+// Antonia och Ilse inte av Ella; Ilse – Isabella bedöms som tveksamt, samma bedömning som i dagnamn.js.
+const EJ_PAR = new Map([
+  ["Tina", new Set(["Elsa", "Lisbet", "Lisbeth"])],
+  ["Jean", new Set(["Jonna"])],
+  ["Toni", new Set(["Antonia"])],
+  ["Ilse", new Set(["Ella", "Isabella", "Isabel", "Isabelle", "Izabella", "Izabela", "Izabel"])],
+]);
 export function sammaNamn(namn, utesluta = []) {
   const ut = new Set([...(WDN.namn[namn]?.samma ?? []), ...(OMVAND.get(namn) ?? [])]);
+  for (const x of EJ_PAR.get(namn) ?? []) ut.delete(x);
   const bort = new Set([namn, ...utesluta]);
   return [...ut].filter((s) => !bort.has(s) && ((scb(s)?.tilltal ?? 0) >= 10 || ALM_AV.has(s)))
     .map((s) => ({ namn: s, antal: scb(s)?.tilltal ?? 0, slug: SIDA_AV.get(s)?.slug ?? null, datum: ALM_AV.get(s)?.datum ?? null }))

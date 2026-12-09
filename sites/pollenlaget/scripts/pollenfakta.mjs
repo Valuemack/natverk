@@ -73,7 +73,46 @@ for (const reg of regioner) {
       if (!varst || kvot > varst.kvot) varst = { kvot, datum, pollen: x.typ.namn, slug: x.typ.slug, varde: x.v };
     }
   }
+  // Mätperioden per år: första och sista dagen med mätvärden (alla slag, även svampsporer).
+  const matperiod = {};
+  for (const datum of [...dagar.keys()].sort()) { const p = (matperiod[datum.slice(0, 4)] ??= { forsta: datum, sista: datum }); p.sista = datum; }
+  // Toppdagen per pollenslag (alla år): högsta dygnsvärdet och dess datum.
+  const slagTopp = {};
+  for (const [datum, lista] of dagar) for (const x of lista) {
+    if (!x.typ.har_prognoser) continue;
+    const t = slagTopp[x.typ.slug];
+    if (!t || x.v > t.varde) slagTopp[x.typ.slug] = { datum, varde: x.v };
+  }
+  // Svampsporer (bara mätningar, inga prognoser): per slag och år antal mätdagar, dagar med sporer och dagar över NRM:s gräns
+  // för måttliga halter. Ett år med färre än 20 dagar med sporer räknas inte som mätår: då har slaget i regel inte analyserats
+  // (värdena står som 0), till exempel Alternaria i Kristianstad och Bräkne-Hoby 2024.
+  const SPOR_MIN_DAGAR = 20;
+  const sporRad = {};
+  for (const [datum, lista] of dagar) for (const x of lista) {
+    if (x.typ.har_prognoser) continue;
+    (((sporRad[x.typ.slug] ??= { typ: x.typ, ar: {} }).ar[datum.slice(0, 4)]) ??= []).push({ datum, v: x.v });
+  }
+  const sporer = {};
+  for (const [slug, { typ, ar }] of Object.entries(sporRad)) {
+    const s = { namn: typ.namn, ar: {}, uteslutna: [], topp: null, manad: Array(12).fill(0) };
+    for (const [a, l] of Object.entries(ar)) {
+      const med = l.filter((x) => x.v > 0).length;
+      if (med < SPOR_MIN_DAGAR) { s.uteslutna.push(a); continue; }
+      const over = l.filter((x) => x.v > typ.gransvarden.mattlig);
+      s.ar[a] = { matdagar: l.length, med, over: over.length };
+      for (const x of over) s.manad[+x.datum.slice(5, 7) - 1]++;
+      for (const x of l) if (!s.topp || x.v > s.topp.varde) s.topp = { datum: x.datum, varde: x.v };
+    }
+    if (Object.keys(s.ar).length) sporer[slug] = s;
+  }
+  // Mätdagar per år och månad: visar mätuppehåll (Malmö saknar nästan hela april och maj 2024).
+  const tackning = {};
+  for (const datum of dagar.keys()) (tackning[datum.slice(0, 4)] ??= Array(12).fill(0))[+datum.slice(5, 7) - 1]++;
   orter[reg.slug] = {
+    matperiod,
+    tackning,
+    slagTopp,
+    sporer,
     namn: reg.namn,
     ar: Object.fromEntries(Object.entries(perAr).map(([ar, a]) => [ar, { ...a, sistaHog: sistaHog[ar]?.datum ?? null, sistaHogSlag: sistaHog[ar]?.slag ?? [] }])),
     // Snitt per år: dagar med höga halter i varje månad (bara år med mätningar den månaden räknas).
@@ -85,7 +124,16 @@ for (const reg of regioner) {
   };
 }
 
+// Rekorddagarna per pollenslag i hela underlaget: de tio högsta dygnsvärdena, högst ett per ort och dag.
+const rekord = {};
+for (const [slug, dagar] of perOrt) for (const [datum, lista] of dagar) for (const x of lista) {
+  if (!x.typ.har_prognoser || !(x.v > 0)) continue;
+  (rekord[x.typ.slug] ??= []).push({ ort: slug, datum, varde: x.v });
+}
+for (const k of Object.keys(rekord)) rekord[k] = rekord[k].sort((a, b) => b.varde - a.varde || a.datum.localeCompare(b.datum)).slice(0, 10);
+
 writeFileSync(join(HAR, "..", "src", "data", "pollenfakta.json"), JSON.stringify({
+  rekord,
   _meta: {
     skapad: new Date().toISOString().slice(0, 10),
     kalla: "Palynologiska laboratoriet, Naturhistoriska riksmuseet (uppmätta dygnsvärden, api.pollenrapporten.se)",

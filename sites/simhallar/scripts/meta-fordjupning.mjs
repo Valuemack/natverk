@@ -54,6 +54,24 @@ export default function metaFordjupning() {
             .replace(/(<meta name="twitter:description" content=")[^"]*(")/, `$1${esc(b)}$2`);
           if (ny !== h) { writeFileSync(fil, ny); bytta.push(`${sida} (${skal})`); }
         }
+        // Frysta test-/kontrollsidor (data/frysta-sidor.json): titel och metabeskrivning som live (granskning 2026-12-09).
+        const frysFil = join(process.cwd(), "data/frysta-sidor.json");
+        const frysta = existsSync(frysFil) ? JSON.parse(readFileSync(frysFil, "utf8")) : {};
+        for (const [sida, v] of Object.entries(frysta)) {
+          if (sida.startsWith("_")) continue;
+          const fil = join(ut, sida, "index.html");
+          if (!existsSync(fil)) { logger.warn(`frysta-sidor: ${sida} finns inte i bygget`); continue; }
+          const h = readFileSync(fil, "utf8");
+          const ny = h
+            .replace(/<title>[^<]*<\/title>/,`<title>${esc(v.titel)}</title>`)
+            .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${esc(v.titel)}$2`)
+            .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${esc(v.titel)}$2`)
+            .replace(/(<meta name="description" content=")[^"]*(")/, `$1${esc(v.meta)}$2`)
+            .replace(/(<meta property="og:description" content=")[^"]*(")/, `$1${esc(v.meta)}$2`)
+            .replace(/(<meta name="twitter:description" content=")[^"]*(")/, `$1${esc(v.meta)}$2`)
+            .replace(/(<h1[^>]*>)[^<]*(<\/h1>)/, (m, a, b) => (v.h1 ? a + esc(v.h1) + b : m));
+          if (ny !== h) writeFileSync(fil, ny);
+        }
         // Postort i versaler (t.ex. "591 35 MOTALA" från badens egna adressrader) skrivs normalt ("591 35 Motala") på alla
         // sidor utom de frysta test- och kontrollsidorna i v1–v3, som byggs som live tills testen är utvärderade
         // (se BEHALL_ORT i src/site.js och anteckningen i seo-test.json). Granskning 3, 2026-12-08.

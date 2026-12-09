@@ -1,0 +1,76 @@
+---
+// simhallar.se:s länssida: kopia av core/katalog/KatalogLan.astro (samma titel, H1, metabeskrivning och svar) med en
+// slot för de utbyggda avsnitten (components/LanDjup.astro, 2026-12-09). Core har ingen slot på länssidan.
+// Länssida: alla kommuner i länet med antal enheter, täthet per invånare och söndagsöppet.
+// All synlig mallt text kommer från sajtens röst (SITE.rost, se rost.js).
+import Layout from "@natverk/core/Layout.astro";
+import Annons from "@natverk/core/Annons.astro";
+import Faq from "@natverk/core/Faq.astro";
+import { faqLd, besk } from "@natverk/core/seo.js";
+import { harOppettider, oppetHelg, invanarePer, talText, FOLK_SVERIGE, FOLKMANGD_AR } from "@natverk/core/katalog.js";
+import { rost, valjTitel60 } from "@natverk/core/rost.js";
+
+const { site, kat, lan: l, ord, uppdaterad, kallaText, cta: ctaProp = null } = Astro.props;
+// Klistrad CTA: närmaste från besökarens position (alla katalogsajter har /narmaste.json).
+const cta = ctaProp ?? { huvud: { text: `Närmaste ${ord.sing}`, geo: true }, status: `${l.antal} ${l.antal === 1 ? ord.sing : ord.plur} i ${l.namn}` };
+const R = rost(site, ord);
+const Plur = ord.plur[0].toUpperCase() + ord.plur.slice(1);
+const storst = [...l.kommuner].sort((a, b) => b.enheter.length - a.enheter.length);
+const enheter = l.kommuner.flatMap((k) => k.enheter);
+const medTider = enheter.filter(harOppettider);
+const visaTider = medTider.length >= enheter.length * 0.5;
+const sondag = visaTider ? enheter.filter((e) => oppetHelg(e, "sun") === true) : [];
+const allaN = kat.kommuner.reduce((s, x) => s + x.enheter.length, 0);
+const perLan = invanarePer(l.folk, l.antal), perRiket = invanarePer(FOLK_SVERIGE, allaN);
+const tathet = l.kommuner.filter((k) => k.folk).map((k) => ({ k, per: invanarePer(k.folk, k.enheter.length) })).sort((a, b) => a.per - b.per);
+const tatast = tathet[0], glesast = tathet.length > 2 ? tathet.at(-1) : null;
+const enhetText = (x) => (x === 1 ? `${ord.art} ${ord.sing}` : `${x} ${ord.plur}`);
+const lanRang = [...kat.lan].filter((x) => x.folk).sort((a, b) => b.antal / b.folk - a.antal / a.folk);
+const rang = lanRang.indexOf(l) + 1;
+const c = { l, ord, storst, sondag, visaTider, perLan, perRiket, tatast, glesast, rang, antalLan: lanRang.length, enhetText, talText, ar: FOLKMANGD_AR };
+
+const fragor = R.faq.lan(c).filter(Boolean);
+const titel = valjTitel60([...(R.lanTitel ? R.lanTitel(c) : []), `${Plur} i ${l.namn}`, `${Plur} i ${l.kortnamn}`]);
+const beskrivning = besk(`${l.antal} ${l.antal === 1 ? ord.sing : ord.plur} i ${l.namn}, ${l.kommuner.length} kommuner.`, ...(R.lanBesk ? R.lanBesk(c) : []));
+// Sajtens lanTathet-funktion avgör om sektionen visas; som standard visas siffrorna som data (se rost.js).
+const tathetText = perLan && perRiket ? R.lanTathet(c) : null;
+---
+<Layout site={site} titel={titel} beskrivning={beskrivning}
+  smulor={[{ namn: "Start", href: "/" }, { namn: l.kortnamn, href: l.href }]} jsonld={fragor.length ? [faqLd(fragor)] : []} uppdaterad={uppdaterad} cta={cta}>
+  <h1>{Plur} i {l.namn}</h1>
+  {R.lanSvar ? <p class="svar">{R.lanSvar(c)}</p> : <p class="svar">{l.namn} har <strong>{enhetText(l.antal)}</strong> i {l.kommuner.length} kommuner. Flest finns i {storst[0].namn} ({storst[0].enheter.length} st).</p>}
+
+  {R.ordning.lan.map((sek) => sek === "tabell" ? <>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">{Plur.length > 12 ? "Antal" : Plur}</th>{perLan && <th class="num">Invånare per {ord.sing}</th>}{visaTider && <th class="num">Söndagsöppet</th>}</tr></thead>
+      <tbody>{l.kommuner.map((k) => <tr>
+        <td><a href={k.href}>{k.namn}</a></td>
+        <td class="num">{k.enheter.length}</td>
+        {perLan && <td class="num">{k.folk ? talText(invanarePer(k.folk, k.enheter.length)) : "–"}</td>}
+        {visaTider && <td class="num">{k.enheter.filter((e) => oppetHelg(e, "sun") === true).length}</td>}
+      </tr>)}</tbody>
+    </table></div>
+    {perLan && <p class="kalla">Folkmängd 31 december {FOLKMANGD_AR}: SCB.</p>}
+    <Annons plats="lan-1" />
+  </> : sek === "tathet" ? (tathetText && <>
+    <h2>{R.rubrik.lanTathet(l)}</h2>
+    {R.meningar.lanTathet ? <p>{tathetText}</p> : <dl class="fakta">
+      <dt>{l.namn}</dt><dd>{talText(perLan)} invånare per {ord.sing}</dd>
+      <dt>Hela landet</dt><dd>{talText(perRiket)} invånare per {ord.sing}</dd>
+      {tatast && glesast && <><dt>Tätast i länet</dt><dd><a href={tatast.k.href}>{tatast.k.namn}</a>, {talText(tatast.per)} per {ord.sing}</dd>
+        <dt>Glesast i länet</dt><dd><a href={glesast.k.href}>{glesast.k.namn}</a>, {talText(glesast.per)} per {ord.sing}</dd></>}
+      {rang > 0 && <><dt>Plats per invånare</dt><dd>{rang} av {lanRang.length}</dd></>}
+    </dl>}
+  </>) : sek === "sondag" ? (sondag.length > 0 && <>
+    <h2>{R.rubrik.lanSondag(l)}</h2>
+    <ul class="kolumner">{sondag.slice(0, 40).map((e) => <li>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}, {e.kommun}</li>)}</ul>
+    {sondag.length > 40 && <p class="kalla">{sondag.length - 40} till finns på kommunsidorna.</p>}
+  </>) : sek === "storst" ? <>
+    <h2>{R.rubrik.lanStorst(l)}</h2>
+    <div class="kort">{storst.slice(0, 6).map((k) => <a href={k.href}><strong>{k.namn}</strong><small>{enhetText(k.enheter.length)}</small></a>)}</div>
+  </> : null)}
+
+  <slot />
+  {fragor.length > 0 && <Faq fragor={fragor} />}
+  <p class="kalla">{kallaText}</p>
+</Layout>

@@ -3,7 +3,7 @@
 // (100 korn/m³ för träd, 30 för gräs, gråbo och ambrosia). Gran och tall räknas inte (de ger sällan besvär).
 // År med klart ofullständiga mätningar räknas inte i snitten.
 import FAKTA from "../data/pollenfakta.json";
-import { REGIONER, TYPER, KALENDER, KALENDER_AR, kalenderFor, datumText, TUNN_SUMMA } from "../site.js";
+import { REGIONER, TYPER, KALENDER, KALENDER_AR, kalenderFor, kalenderFullFor, datumText, mmdd, TUNN_SUMMA, MIN_AR_MEDIAN } from "../site.js";
 
 export const FAKTA_AR = FAKTA._meta.ar;
 const arSpann = (a) => (a.length ? (a[0] === a.at(-1) ? `${a[0]}` : `${a[0]}–${a.at(-1)}`) : "");
@@ -94,7 +94,7 @@ export const perArNationellt = (t) => {
     return new Date(Math.floor(m / 864e5) * 864e5).toISOString().slice(0, 10);
   };
   return ar.map((a) => {
-    const s = rader.map((k) => k.ar.find((x) => x.ar === a)).filter(Boolean);
+    const s = rader.map((k) => k.ar.find((x) => x.ar === a)).filter((x) => x && !x.bortfall);
     // Datum bara från orter med en säsongssumma på minst TUNN_SUMMA det året (samma tunnregel som per ort).
     const d = s.filter((x) => x.summa >= TUNN_SUMMA);
     const ok = d.length >= 5;
@@ -104,11 +104,11 @@ export const perArNationellt = (t) => {
 };
 
 /**
- * Samma urval för alla jämförelser mellan år, på alla sidor: orter med mätningar alla år i pollenkalendern.
+ * Samma urval för alla jämförelser mellan år, på alla sidor: orter med mätningar alla år i pollenkalendern, utan mätuppehåll i säsongen.
  * Ger antalet orter (n) och per år summan av säsongens dygnsvärden, dagar med höga och med minst måttliga halter.
  */
 export const arJmf = (t) => {
-  const alla = KALENDER.filter((k) => k.pollen_slug === t.slug && KALENDER_AR.every((a) => k.ar.some((x) => x.ar === a)));
+  const alla = KALENDER.filter((k) => k.pollen_slug === t.slug && KALENDER_AR.every((a) => k.ar.some((x) => x.ar === a && !x.bortfall)));
   const perAr = KALENDER_AR.map((ar) => { const l = alla.map((k) => k.ar.find((x) => x.ar === ar));
     return { ar, summa: l.reduce((s, x) => s + x.summa, 0), hoga: l.reduce((s, x) => s + x.dagar_over_mattlig, 0), mattliga: l.reduce((s, x) => s + x.dagar_over_lag, 0) }; });
   return { n: alla.length, slugs: alla.map((k) => k.region_slug), perAr };
@@ -141,27 +141,27 @@ const avr = (x) => Math.round(x * 10) / 10;
 const forstaVar = (r) => {
   const h = forstaMattlig(r, "hassel"), a = forstaMattlig(r, "al");
   const d = [...new Set([...Object.keys(h), ...Object.keys(a)])].map((y) => Math.min(...[h[y], a[y]].filter(Boolean).map(dagNr)));
-  return d.length >= 2 ? medianTal(d) : null;
+  return d.length >= MIN_AR_MEDIAN ? medianTal(d) : null;
 };
 
 /**
- * Meningarna i avsnittet "Pollenåret" på ortsidorna. Varje sorts mening står på högst tre orter: de där
- * fakta skiljer ut orten mest. Det ger inga mallmeningar, och orter utan något som sticker ut får bara tabellerna.
+ * Meningarna i avsnittet "Pollenåret" på ortsidorna. Varje sorts mening står på högst två orter, och bara där
+ * orten är etta eller tvåa i landet på det som meningen mäter. Det ger inga mallmeningar, och orter utan något som sticker ut får bara tabellerna.
  */
 export const ORT_MENINGAR = (() => {
   const N = RANKING.length;
   const per = new Map(REGIONER.map((r) => [r.slug, []]));
-  const lagg = (sort, lista) => lista.filter(Boolean).sort((a, b) => b.styrka - a.styrka).slice(0, 3)
+  const lagg = (sort, lista) => lista.filter(Boolean).sort((a, b) => b.styrka - a.styrka).slice(0, 2)
     .forEach((x) => per.get(x.r.slug).push({ sort, v: x.v, m: x.m, manad: x.manad }));
   const ORD = ["flest", "näst flest", "tredje flest"], ORDF = ["färst", "näst färst", "tredje färst"];
 
   // 1. Flest och färst dagar med höga halter (plats räknas på avrundat snitt; lika värden delar plats).
   const delas = (x) => RANKING.filter((y) => y !== x && y.hoga === x.hoga).map((y) => y.r.namn);
-  lagg("topp", RANKING.filter((x) => x.plats <= 3).map((x) => ({ r: x.r, styrka: x.exakt, v: 3.5,
+  lagg("topp", RANKING.filter((x) => x.plats <= 2).map((x) => ({ r: x.r, styrka: x.exakt, v: 3.5,
     m: `${x.r.namn} hade ${ORD[x.plats - 1]} dagar med höga pollenhalter av de ${N} mätorterna${x.delad ? `, på delad plats med ${lista(delas(x))}` : ""}: i snitt ${x.hoga} per år ${ortSnittAr(x.r)}, mot ${RIKET_HOGA} som median för orterna.` })));
-  const botten = RANKING.filter((x) => x.plats > RANKING.at(-1).plats - 3 && x.plats > 3);
+  const botten = RANKING.filter((x) => N - RANKING.indexOf(x) <= 2 && x.plats > 2);
   lagg("botten", botten.map((x) => { const nr = N - RANKING.indexOf(x); return { r: x.r, styrka: -x.exakt, v: 3.4,
-    m: `Bara ${x.hoga} dagar per år med höga halter av allergipollen gör ${x.r.namn} till den mätort som hade ${ORDF[Math.min(2, nr - 1)]} sådana dagar (${ortSnittAr(x.r)}).` }; }));
+    m: `Bara ${x.hoga} dagar per år med höga halter av allergipollen gör ${x.r.namn} till den mätort som hade ${ORDF[Math.min(1, nr - 1)]} sådana dagar (${ortSnittAr(x.r)}).` }; }));
 
   // 2. Ett annat allergipollen än björk och gräs gav flest dagar med höga halter.
   lagg("slag", REGIONER.map((r) => { const s = hogaPerSlag(r); const a = s[0];
@@ -201,9 +201,12 @@ export const ORT_MENINGAR = (() => {
 
   // 5b. Månadsrekord: orten med flest dagar med höga halter en viss månad (minst 5, ingen delad plats).
   //     Månadsnamnet skiljer meningarna åt, så den kan stå på en ort per månad.
-  MANADER.forEach((namn, i) => {
+  //     Högst två månader (störst försprång före tvåan), så att meningen står på högst två orter.
+  MANADER.map((namn, i) => {
     const l = REGIONER.map((r) => ({ r, v: fakta(r)?.manad?.[i] ?? 0 })).sort((a, b) => b.v - a.v);
-    if (l[0].v >= 5 && l[0].v > l[1].v) per.get(l[0].r.slug).push({ sort: "rekord", v: 2.3, manad: i,
+    return l[0].v >= 5 && l[0].v > l[1].v ? { namn, i, l, marg: l[0].v - l[1].v } : null;
+  }).filter(Boolean).sort((a, b) => b.marg - a.marg).slice(0, 2).forEach(({ namn, i, l }) => {
+    per.get(l[0].r.slug).push({ sort: "rekord", v: 2.3, manad: i,
       m: `Ingen mätort hade fler dagar med höga halter i ${namn} än ${l[0].r.namn}: ${tal(avr(l[0].v))} per år, mot ${tal(avr(l[1].v))} i ${l[1].r.namn}.` });
   });
 
@@ -214,7 +217,11 @@ export const ORT_MENINGAR = (() => {
       .filter((x) => x.d >= 5).sort((a, b) => b.d - a.d);
     const lika = (x) => l.filter((y) => y !== x && Math.abs(y.d - x.d) < 1e-9);
     const plats = (x) => 1 + l.filter((y) => y.d > x.d + 1e-9).length;
-    for (const x of l.filter((y) => plats(y) <= 3)) {
+    let antal = 0, delad2 = false;
+    for (const x of l.filter((y) => plats(y) <= 2)) {
+      if (antal >= 2) break;
+      if (plats(x) === 2 && lika(x).length) { if (delad2) continue; delad2 = true; }
+      antal++;
       const p = plats(x), andra = lika(x).map((y) => y.r.namn), n = tal(avr(x.d));
       const m = slug === "gras"
         ? `Av alla mätorter hade ${x.r.namn} ${ORD[p - 1]} dagar med höga halter av gräs${andra.length ? `, lika många som ${lista(andra)}` : ""}: i snitt ${n} per år.`
@@ -223,10 +230,10 @@ export const ORT_MENINGAR = (() => {
     }
   }
 
-  // 6. Den högsta toppen i förhållande till gränsen för höga halter: bara de tre högsta orterna.
+  // 6. Den högsta toppen i förhållande till gränsen för höga halter: bara de två högsta orterna.
   lagg("topdag", REGIONER.map((r) => { const vd = fakta(r)?.varstaDag; return vd && { r, styrka: vd.ggrHog, v: 3, vd }; })
-    .filter(Boolean).sort((a, b) => b.styrka - a.styrka).slice(0, 3)
-    .map((x, i) => ({ ...x, m: `Den ${datumText(x.vd.datum)} uppmättes ${tal(x.vd.varde)} pollenkorn ${x.vd.pollen.toLowerCase()} per kubikmeter luft, ${tal(x.vd.ggrHog)} gånger gränsen för höga halter. ${["Det är den högsta toppen", "Bara en mätort hade en högre topp", "Bara två mätorter hade en högre topp"][i]} i förhållande till gränsen ${FAKTA_AR_TEXT}.` })));
+    .filter(Boolean).sort((a, b) => b.styrka - a.styrka).slice(0, 2)
+    .map((x, i) => ({ ...x, m: `Den ${datumText(x.vd.datum)} uppmättes ${tal(x.vd.varde)} pollenkorn ${x.vd.pollen.toLowerCase()} per kubikmeter luft, ${tal(x.vd.ggrHog)} gånger gränsen för höga halter. ${["Det är den högsta toppen för allergipollen", "Bara en mätort hade en högre topp för allergipollen", "Bara två mätorter hade en högre topp för allergipollen"][i]} i förhållande till gränsen ${FAKTA_AR_TEXT}.` })));
 
   // 7. Ambrosia: flera dagar med höga halter i september.
   lagg("ambrosia", REGIONER.map((r) => {
@@ -254,13 +261,136 @@ export const ORT_MENINGAR = (() => {
 
   // 10. Tidig eller sen vår (första måttliga halter av hassel eller al).
   const var_ = REGIONER.map((r) => ({ r, d: forstaVar(r) })).filter((x) => x.d != null).sort((a, b) => a.d - b.d);
-  lagg("tidig", var_.slice(0, 3).map((x) => ({ r: x.r, styrka: -x.d, v: 2,
-    m: `Vårens första pollen kommer tidigt till ${x.r.namn}: måttliga halter av hassel eller al brukar uppmätas runt ${dagTillText(x.d)}, bland de tre tidigaste av ${var_.length} orter.` })));
-  lagg("sen", var_.slice(-3).map((x) => ({ r: x.r, styrka: x.d, v: 2,
-    m: `Hassel och al når måttliga halter först runt ${dagTillText(x.d)} i ${x.r.namn}, bland de tre senaste av ${var_.length} orter.` })));
+  lagg("tidig", var_.slice(0, 2).map((x, i) => ({ r: x.r, styrka: -x.d, v: 2,
+    m: `Vårens första pollen kommer tidigt till ${x.r.namn}: måttliga halter av hassel eller al brukar uppmätas runt ${dagTillText(x.d)}, ${i ? "näst tidigast" : "tidigast"} av de ${var_.length} orter som mätt alla tre åren.` })));
+  lagg("sen", var_.slice(-2).reverse().map((x, i) => ({ r: x.r, styrka: x.d, v: 2,
+    m: `Hassel och al når måttliga halter först runt ${dagTillText(x.d)} i ${x.r.namn}, ${i ? "näst senast" : "senast"} av de ${var_.length} orter som mätt alla tre åren.` })));
 
   // En månad nämns bara en gång per ort: har orten månadsrekordet stryks meningen om att samma månad sticker ut.
   for (const l of per.values()) for (const x of l.filter((y) => y.sort === "rekord")) { const j = l.findIndex((y) => y.sort === "sticker" && y.manad === x.manad); if (j >= 0) l.splice(j, 1); }
 
   return Object.fromEntries([...per].map(([slug, l]) => [slug, l.sort((a, b) => b.v - a.v).slice(0, 4).map((x) => x.m)]));
 })();
+
+// ---------------------------------------------------------------------------------------------
+// Fördjupning 2026-12-09: mätperiod, mögelsporer, grannorter, rekorddagar och fler utvalda meningar.
+
+/** Var proverna från varje mätort analyseras. Källa: NRM, "Mätstationer och laboratorium" (uppdaterad 2026-02-24, hämtad 2026-12-09). */
+export const LAB_KALLA = { namn: "Naturhistoriska riksmuseet – Mätstationer och laboratorium", url: "https://www.nrm.se/natur--och-miljoovervakning/pollenovervakning/pollenrapporten/matstationer-och-laboratorium", hamtad: "2026-12-09" };
+const LAB_GBG = "Pollenlaboratoriet, Göteborgs universitet", LAB_STH = "Palynologiska laboratoriet, Naturhistoriska riksmuseet", LAB_UME = "Miljöarkeologiska laboratoriet, Umeå universitet";
+export const LAB = {
+  goteborg: LAB_GBG, malmo: LAB_GBG, kristianstad: LAB_GBG, hassleholm: LAB_GBG, "brakne-hoby": LAB_GBG, skovde: LAB_GBG, ostersund: LAB_GBG,
+  stockholm: LAB_STH, kiruna: LAB_STH, ljusdal: LAB_STH, borlange: LAB_STH, forshaga: LAB_STH, gavle: LAB_STH, jonkoping: LAB_STH, visby: LAB_STH,
+  umea: LAB_UME, sundsvall: LAB_UME, pitea: LAB_UME, storuman: LAB_UME, nassjo: LAB_UME,
+  vastervik: "på plats: Västerviks sjukhus, Region Kalmar län", norrkoping: "på plats: Vrinnevisjukhuset, Region Östergötland", eskilstuna: "på plats: Unilabs vid Mälarsjukhuset, Region Sörmland",
+};
+
+/** Rådata för mätningarna hämtades för januari–oktober; en mätperiod som slutar 31 oktober kan ha fortsatt längre. */
+export const UNDERLAG_SLUT = "10-31";
+export const matperiod = (r) => fakta(r)?.matperiod ?? {};
+
+const avstand = (a, b) => {
+  const k = Math.PI / 180, dLat = (b.lat - a.lat) * k, dLon = (b.lon - a.lon) * k;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * k) * Math.cos(b.lat * k) * Math.sin(dLon / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(x));
+};
+/** De närmaste andra mätorterna med avstånd fågelvägen i km. */
+export const grannar = (r, n = 3) => REGIONER.filter((x) => x !== r).map((x) => ({ r: x, km: Math.round(avstand(r, x)) })).sort((a, b) => a.km - b.km).slice(0, n);
+
+/** Rekorddagarna för ett pollenslag (de tio högsta dygnsvärdena i underlaget). */
+export const rekord = (t) => (FAKTA.rekord?.[t.slug] ?? []).map((x) => ({ ...x, r: REGIONER.find((r) => r.slug === x.ort) })).filter((x) => x.r);
+/** Ortens högsta dygnsvärde för ett pollenslag, med datum. */
+export const slagTopp = (r, t) => fakta(r)?.slagTopp?.[t.slug] ?? null;
+/** Mögelsporer som uppmätts på orten (minst 30 dagar med sporer). */
+export const sporer = (r) => Object.entries(fakta(r)?.sporer ?? {}).map(([slug, s]) => ({ slug, ...s }));
+
+/** Median av säsongssumman över åren (korn/m³ summerat över säsongen) för ett pollenslag på en ort. */
+export const summaMedian = (r, t) => { const k = kalenderFor(r, t); return k && k.ar.length >= MIN_AR_MEDIAN ? medianTal(k.ar.map((a) => a.summa)) : null; };
+
+/** Mätortens startdag (median över åren, dag i referensåret). */
+const startMedian = (r) => { const p = Object.values(matperiod(r)); return p.length >= MIN_AR_MEDIAN ? medianTal(p.map((x) => dagNr(x.forsta))) : null; };
+
+/**
+ * Fler utvalda meningar för ortsidornas fördjupning. Varje sorts mening står på EN ort: den där fakta
+ * sticker ut mest i hela landet. Nyckeln är avsnittet där meningen visas.
+ */
+export const ORT_DJUP = (() => {
+  const per = new Map(REGIONER.map((r) => [r.slug, {}]));
+  const satt = (r, avsnitt, m) => { const o = per.get(r.slug); (o[avsnitt] ??= []).push(m); };
+  const typ = (slug) => TYPER.find((t) => t.slug === slug);
+  const bj = typ("bjork"), tall = typ("tall"), ek = typ("ek"), bok = typ("bok"), al = typ("al");
+
+  // "Mest"/"flest" räknas bland orter med minst tre mätår. Har en ort med färre år ett högre värde läggs
+  // "av orterna med tre mätår" till, så att meningen inte påstår mer än underlaget visar.
+  const raSumma = (r, t) => { const k = kalenderFor(r, t); return k?.ar.length ? medianTal(k.ar.map((a) => a.summa)) : null; };
+  const fler = (top, varde, ftop) => REGIONER.some((r) => r !== top && (kalenderFor(r, ftop.t)?.ar.length ?? 3) < MIN_AR_MEDIAN && (varde(r) ?? -1) > ftop.v);
+  // Mest björkpollen över en hel säsong (median över åren).
+  if (bj) {
+    const l = REGIONER.map((r) => ({ r, s: summaMedian(r, bj) })).filter((x) => x.s != null).sort((a, b) => b.s - a.s);
+    if (l.length > 1) satt(l[0].r, "slagen", `Ingen mätort${fler(l[0].r, (r) => raSumma(r, bj), { t: bj, v: l[0].s }) ? " av dem med tre mätår" : ""} fick mer björkpollen under en säsong än ${l[0].r.namn}: summan av dygnsvärdena låg i mitten av åren på ${tal(Math.round(l[0].s))} korn/m³, mot ${tal(Math.round(l[1].s))} i ${l[1].r.namn} som kom tvåa.`);
+    // Störst skillnad mellan ett stort och ett litet björkår (minst 500 korn det minsta året, så att mätbortfall inte räknas).
+    const sv = REGIONER.map((r) => { const k = kalenderFor(r, bj); const a = (k?.ar ?? []).filter((x) => x.summa >= 500).sort((p, q) => p.summa - q.summa);
+      return a.length >= 2 ? { r, min: a[0], max: a.at(-1), kvot: a.at(-1).summa / a[0].summa } : null; }).filter(Boolean).sort((a, b) => b.kvot - a.kvot);
+    if (sv[0]) satt(sv[0].r, "slagen", `Björkåren skiljer sig mest i ${sv[0].r.namn}: ${sv[0].max.ar} gav ${tal(sv[0].max.summa)} korn/m³ över säsongen och ${sv[0].min.ar} bara ${tal(sv[0].min.summa)}, ${tal(Math.round(sv[0].kvot * 10) / 10)} gånger mindre.`);
+  }
+  // Mest tallpollen (ger sällan allergi men syns som gult damm).
+  if (tall) {
+    const l = REGIONER.map((r) => ({ r, s: summaMedian(r, tall) })).filter((x) => x.s != null).sort((a, b) => b.s - a.s);
+    if (l[0]) satt(l[0].r, "slagen", `Tallen släpper mer pollen här än vid någon annan ${fler(l[0].r, (r) => raSumma(r, tall), { t: tall, v: l[0].s }) ? "av orterna med tre mätår" : "mätort"}, i mitten av åren ${tal(Math.round(l[0].s))} korn/m³ under säsongen. Enligt Naturhistoriska riksmuseet är allergi mot tallpollen ovanlig, men mängderna kan täcka ytor utomhus med gult damm.`);
+  }
+  // Flest dagar med höga halter av ek respektive bok.
+  for (const [t, ord] of [[ek, "ekpollen"], [bok, "bokpollen"]]) {
+    if (!t) continue;
+    const l = REGIONER.map((r) => ({ r, k: kalenderFor(r, t) })).filter((x) => x.k && x.k.ar.length >= MIN_AR_MEDIAN && x.k.dagar_over_mattlig_snitt >= 2).sort((a, b) => b.k.dagar_over_mattlig_snitt - a.k.dagar_over_mattlig_snitt || b.k.hogsta_dygnsvarde - a.k.hogsta_dygnsvarde);
+    if (l[0]) { const tp = slagTopp(l[0].r, t);
+      satt(l[0].r, "slagen", `Av alla mätorter${fler(l[0].r, (r) => kalenderFor(r, t)?.dagar_over_mattlig_snitt, { t, v: l[0].k.dagar_over_mattlig_snitt }) ? " med tre mätår" : ""} har ${l[0].r.namn} flest dagar med höga halter av ${ord}: i snitt ${l[0].k.dagar_over_mattlig_snitt} per år${tp ? `, och den ${datumText(tp.datum)} uppmättes ${tal(tp.varde)} korn/m³` : ""}.`); }
+  }
+  // Alternaria: flest dagar över NRM:s gräns för måttliga halter (100 sporer/m³), snitt per år med mätningar.
+  const alt = REGIONER.map((r) => { const s = fakta(r)?.sporer?.alternaria; if (!s) return null; const a = Object.values(s.ar).filter((x) => x.matdagar >= 100);
+    return a.length ? { r, snitt: a.reduce((n, x) => n + x.over, 0) / a.length, s } : null; }).filter(Boolean).sort((a, b) => b.snitt - a.snitt);
+  // Åren skrivs ut ett och ett, eftersom orterna har olika många mätår för Alternaria.
+  const arLista = (x) => lista(Object.entries(x.s.ar).filter(([, v]) => v.matdagar >= 100).map(([ar, v]) => `${v.over} dagar ${ar}`));
+  if (alt[0] && alt[0].snitt >= 5) { const x = alt[0], y = alt[1], m = x.s.manad.indexOf(Math.max(...x.s.manad));
+    const yUte = y?.s.uteslutna?.length ? ` (${lista(y.s.uteslutna)} finns inga Alternariavärden där)` : "";
+    satt(x.r, "sporer", `Mögelsvampen Alternaria passerade gränsen för höga halter, 100 sporer per kubikmeter, i ${x.r.namn} ${arLista(x)}. Ingen annan mätort har så många sådana dagar räknat per mätår${y ? `; närmast kommer ${y.r.namn} med ${arLista(y)}${yUte}` : ""}. Flest dagar över gränsen kom i ${MANADER[m]}, och toppen var ${tal(x.s.topp.varde)} sporer den ${datumText(x.s.topp.datum)}.`); }
+  // Cladosporium uppmäts i någon mängd bara på en ort.
+  const cl = REGIONER.filter((r) => fakta(r)?.sporer?.cladosporium);
+  if (cl.length === 1) { const s = fakta(cl[0]).sporer.cladosporium, over = Object.values(s.ar).reduce((n, a) => n + a.over, 0);
+    satt(cl[0], "sporer", `${cl[0].namn} är den enda mätorten där mögelsvampen Cladosporium uppmäts i någon mängd. Dess sporer räknas i tusental: gränsen för höga halter är 4 000 sporer per kubikmeter, och den passerades ${over} dagar ${FAKTA_AR_TEXT}. Högst var det den ${datumText(s.topp.datum)}, med ${tal(s.topp.varde)} sporer.`); }
+  // Tidigast igång med mätningarna om våren (median av första mätdagen).
+  const st = REGIONER.map((r) => ({ r, d: startMedian(r) })).filter((x) => x.d != null).sort((a, b) => a.d - b.d);
+  if (st.length > 2) {
+    const nyar = Object.entries(matperiod(st[0].r)).filter(([, p]) => p.forsta.slice(5) === "01-01").map(([a]) => a);
+    const sena = st.filter((x) => x.d >= 31).length; // första mätdagen i februari eller senare
+    satt(st[0].r, "matning", nyar.length
+      ? `I ${st[0].r.namn} finns mätvärden redan från årets första dag ${lista(nyar)}, och räknat över alla år kommer mätningarna här i gång tidigast av alla orter. På ${sena} av de ${st.length} orter som mätt alla tre åren kommer mätningarna i gång först i februari eller senare.`
+      : `Mätningarna i ${st[0].r.namn} kommer i gång tidigast av alla orter, i mitten av åren runt ${dagTillText(st[0].d)}. På ${sena} av de ${st.length} orter som mätt alla tre åren startar de först i februari eller senare.`);
+    satt(st.at(-1).r, "matning", `Fällan i ${st.at(-1).r.namn} startar senast av alla mätorter, i mitten av åren runt ${dagTillText(st.at(-1).d)}.`); }
+  // Största skillnaden i björkstart ett enskilt år mot den närmaste mätorten (år då båda orterna har giltiga data). Åren skrivs ut.
+  if (bj) {
+    const g = REGIONER.map((r) => { const n = grannar(r, 1)[0], a = kalenderFullFor(r, bj), b = n && kalenderFullFor(n.r, bj);
+      if (!a || !b) return null;
+      const ar = (a.datumAr ?? []).map((x) => ({ ar: x.ar, a: x.start, b: (b.datumAr ?? []).find((y) => y.ar === x.ar)?.start })).filter((x) => x.b);
+      if (!ar.length) return null;
+      const d = ar.map((x) => dagNr(x.b) - dagNr(x.a));
+      const i = d.reduce((m, v, j) => (Math.abs(v) > Math.abs(d[m]) ? j : m), 0);
+      return { r, n, ar, diff: d[i], storst: ar[i].ar };
+    }).filter(Boolean).sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+    if (g[0] && Math.abs(g[0].diff) >= 7) { const x = g[0];
+      satt(x.r, "grannar", `Björken kom till ${x.r.namn} den ${lista(x.ar.map((y) => datumText(y.a)))} och till ${x.n.r.namn} den ${lista(x.ar.map((y) => datumText(y.b)))}, trots att orterna bara ligger ${x.n.km} km från varandra. År ${x.storst} skilde det ${Math.abs(x.diff)} dagar, den största skillnaden ett enskilt år mellan två grannorter i mätnätet.`); }
+  }
+  // Hassel: den tidigaste säsongsstarten ett enskilt år i hela underlaget, om den ligger minst en vecka före nästa ort samma år.
+  const ha = typ("hassel");
+  if (ha) {
+    const l = REGIONER.flatMap((r) => (kalenderFullFor(r, ha)?.datumAr ?? []).map((a) => ({ r, a }))).sort((x, y) => dagNr(x.a.start) - dagNr(y.a.start) || x.a.ar - y.a.ar);
+    const x = l[0], y = x && l.find((z) => z.r !== x.r && z.a.ar === x.a.ar);
+    if (x && y && dagNr(y.a.start) - dagNr(x.a.start) >= 7) {
+      const andra = (kalenderFullFor(x.r, ha).datumAr ?? []).filter((a) => a.ar !== x.a.ar);
+      satt(x.r, "slagen", `Den tidigaste hasselstarten i hela underlaget kom i ${x.r.namn} den ${datumText(x.a.start)}, ${dagNr(y.a.start) - dagNr(x.a.start)} dagar före ${y.r.namn} samma år.${andra.length ? ` ${andra.length === 1 ? `År ${andra[0].ar}` : `Åren ${lista(andra.map((a) => a.ar))}`} började hasseln här den ${lista(andra.map((a) => mmdd(a.start.slice(5))))}.` : ""}`);
+    }
+  }
+  // Al: högsta enskilda dygnsvärdet.
+  if (al) { const rk = rekord(al)[0]; if (rk) satt(rk.r, "slagen", `Det högsta dygnsvärdet av alpollen i hela underlaget uppmättes i ${rk.r.namn} den ${datumText(rk.datum)}: ${tal(rk.varde)} korn/m³, långt över gränsen för höga halter på 100.`); }
+  return per;
+})();
+export const ortDjup = (r, avsnitt) => ORT_DJUP.get(r.slug)?.[avsnitt] ?? [];

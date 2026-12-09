@@ -16,6 +16,9 @@ import { ingress, jamforelse, grupperadeDagar, rubrikSent, rubrikSon, rubrikAlla
 import KommunV1 from "../../components/KommunV1.astro";
 import SasongLank from "../../components/SasongLank.astro";
 import { TEST_KOMMUNER } from "../../lib/vag1.js";
+import KommunDjup from "../../components/KommunDjup.astro";
+import { harDjup, paOn } from "../../lib/kommundjup.js";
+import { helgdagarFram, grannarMedTider } from "../../lib/ortsida.js";
 import { cta } from "../../lib/cta.js";
 
 export function getStaticPaths() {
@@ -65,12 +68,17 @@ const titel = vSen >= 21 * 60
   : valjTitel(`Jourapotek ${k.namn} – apotek öppet nu, sent och söndag`, `Jourapotek ${k.namn} – öppet nu och söndag`, `Jourapotek ${k.namn}`);
 // Våg 1: testkommunerna får den skräddarsydda sidan; övriga (bl.a. kontrollsidorna) behåller mallen nedan.
 const v1 = TEST_KOMMUNER.has(k.slug);
+// 2026-12-09: övriga kommunsidor (inte test- eller kontrollsidor) får fördjupningen. Titel, H1, meta och svaret överst är orörda.
+const dj = harDjup(k);
+const helgNarmast = dj ? new Map(helgdagarFram(k, 4).map((x) => [x.h.slug, x.narmast && paOn(k, x.narmast.a) ? x.narmast : null])) : null;
+// På Gotland ligger grannkommunerna på fastlandet: där visas bara länkarna, utan avstånd och tider.
+const grannTider = dj && paOn(k, { kommun: "" }) ? grannarMedTider(k, 8) : [];
 ---
 {v1 ? <KommunV1 k={k} /> : <Layout site={SITE} titel={titel} cta={cta({ status: vardagSist ? `Sist öppet vardagar: ${klSlut(vSen)} · ${vardagSist.namn}` : null })}
   beskrivning={`Jourapotek i ${k.namn}: ${vardagSist ? `${vardagSist.namn} har öppet till ${klSlut(vSen)}` : `${k.apotek.length} apotek`}. ✓ Öppet nu ✓ Söndagsöppet (${son.length}) ✓ Helgdagar ✓ Närmaste alternativ. Uppdateras varje natt.`}
-  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Kommuner", href: "/kommuner/" }, { namn: k.namn, href: `/${k.slug}/` }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
+  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Kommuner", href: "/kommuner/" }, { namn: k.namn, href: `/${k.slug}/` }]} jsonld={dj || !fragor.length ? [] : [faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Jourapotek i {k.namn}</h1>
-  <p class="svar">{ingress(k, lage)}</p>
+  <p class="svar">{dj ? ingress(k, lage).replace(" Båda har stängt på söndagar.", ` Båda apoteken i ${k.namn} har stängt på söndagar.`) : ingress(k, lage)}</p>
 
   {ap.length > 0 && <ul class="tidsrutor">
     <li><span class="tnamn">Vardagar, senast</span><span class="tal">{klSlut(vSen)}</span>{sent.length > 1 && <span class="tinfo">{sent.length} öppna efter 20</span>}</li>
@@ -79,7 +87,8 @@ const v1 = TEST_KOMMUNER.has(k.slug);
     {tidig && tidigastVardag(tidig) < Infinity && <li><span class="tnamn">Vardagar, tidigast</span><span class="tal">{kl(tidigastVardag(tidig))}</span></li>}
   </ul>}
 
-  {jamf.length > 0 && <>
+  {dj && <KommunDjup k={k} del="jamforelse" />}
+  {!dj && jamf.length > 0 && <>
     <h2>Länet och riket</h2>
     <p>{jamf.join(" ")}</p>
   </>}
@@ -121,10 +130,11 @@ const v1 = TEST_KOMMUNER.has(k.slug);
   <h2>Helgdagarna framåt</h2>
   {helgSammanfattning(k, helger) && <p>{helgSammanfattning(k, helger)}</p>}
   <div class="tabell"><table class="jour-helg">
-    <thead><tr><th>Helgdag</th><th>Öppet i {k.namn}</th></tr></thead>
+    <thead><tr><th>Helgdag</th><th>Öppet i {k.namn}</th>{dj && <th>Närmaste med publicerat öppet</th>}</tr></thead>
     <tbody>{helger.map(({ h, kanda, oppna }) => (
       <tr><td><a href={`/helgdagar/${h.slug}/`}>{h.namn}</a><br /><small>{veckodagIso(h.nasta)} {datumText(h.nasta)}</small></td>
-        <td>{kanda === 0 ? "ej publicerat" : oppna.length === 0 ? `stängt (${kanda} kända)` : oppna.map((x) => `${x.a.namn} ${x.tid.toLowerCase()}`).join("; ")}</td></tr>
+        <td>{kanda === 0 ? "ej publicerat" : oppna.length === 0 ? `stängt (${kanda} kända)` : oppna.map((x) => `${x.a.namn} ${x.tid.toLowerCase()}`).join("; ")}</td>
+        {dj && <td>{oppna.length ? "öppet i kommunen" : helgNarmast.get(h.slug) ? `${helgNarmast.get(h.slug).a.namn} (${helgNarmast.get(h.slug).a.kommun}), ${kmText(helgNarmast.get(h.slug).km)}, ${helgNarmast.get(h.slug).tid.toLowerCase()}` : paOn(k, { kommun: "" }) ? "inget publicerat inom 100 km" : `inget publicerat på ${k.namn}`}</td>}</tr>
     ))}</tbody>
   </table></div>
 
@@ -136,12 +146,22 @@ const v1 = TEST_KOMMUNER.has(k.slug);
 
   <Annons plats="kommun-2" />
 
-  {grannar.length > 0 && <>
+  {dj && <KommunDjup k={k} del="mer" />}
+
+  {(!dj || !grannTider.length) && grannar.length > 0 && <>
     <h2>Grannkommuner</h2>
     <ul class="kolumner">{grannar.map((g) => <li><a href={`/${g.slug}/`}>{g.namn}</a></li>)}</ul>
   </>}
+  {dj && grannTider.length > 0 && <>
+    <h2>Grannkommuner</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Avstånd</th><th class="num">Apotek</th><th>Längst öppet vardagar</th><th>Söndag</th></tr></thead>
+      <tbody>{grannTider.map((x) => <tr><td><a href={`/${x.g.slug}/`}>{x.g.namn}</a></td><td class="num">{kmText(x.km)}</td><td class="num">{x.antal}</td><td>{x.sist ? `${klSlut(senastVardag(x.sist))}, ${x.sist.namn}` : "tider ej publicerade"}</td><td>{x.son ? `till ${klSlut(x.son.stanger.sun)}` : "stängt"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
 
-  <Faq fragor={fragor} />
+  {!dj && <Faq fragor={fragor} />}
   <p class="akut"><strong>1177</strong> – vårdråd<br /><strong>112</strong> – akut</p>
+  {dj && <p class="kalla">Källa: Läkemedelsverket och apotekskedjorna, uppdaterat varje natt. Kartlägen delvis © OpenStreetMap-bidragsgivare (ODbL). <a href="/om/#kallor">Källor och metod</a></p>}
   <OppetNuJour slot="skript" />
 </Layout>}

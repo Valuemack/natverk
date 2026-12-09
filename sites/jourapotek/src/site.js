@@ -101,6 +101,9 @@ export const APOTEK = KAT.enheter.map((e) => {
     oppettider: e.oppettider, iv, stanger, oppnar, harTider, dygnet,
     sjukhus: SJUKHUS.test(`${e.namn} ${e.gatuadress ?? ""}`),
     avvikande: avvikandePerDatum(e),
+    // Ur Läkemedelsverkets register (via apoteken.nu): kommunkod, tillståndshavare och tillståndets startdatum.
+    kommunkod: e.kommunkod ?? null, tillstandshavare: e.tillstandshavare ?? null, tillstandFran: e.tillstand_fran ?? null,
+    koordinatKalla: e.koordinat_kalla ?? null,
   };
 });
 export const MED_TIDER = APOTEK.filter((a) => a.harTider);

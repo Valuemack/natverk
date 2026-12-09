@@ -1,0 +1,89 @@
+---
+// Länssidans djup (2026-12-09): kommunerna i länet i KB:s statistik, länets bibliotek med flest öppettimmar,
+// söndags- och meröppna bibliotek, de största tätorterna utan bibliotek (SCB) och alla bibliotekssidor i länet.
+import BibLank from "./BibLank.astro";
+import { KAT } from "../site.js";
+import { talText, oppetHelg } from "@natverk/core/katalog.js";
+import { KB, AR, RIKET, kbRad, nyckeltal, lanTal, komma, heltal } from "../lib/kb.js";
+import { fullVecka, veckoTimmar, timText, tatorterI, RIKET_TIDER, medianTimmar, avst, namnetsBibliotek } from "../lib/djup.js";
+
+const { lan: l } = Astro.props;
+const E = l.kommuner.flatMap((k) => k.enheter);
+const L = lanTal(l.namn);
+const rader = l.kommuner.map((k) => ({ k, t: nyckeltal(kbRad(k.namn)), r: kbRad(k.namn) })).filter((x) => x.t);
+const tider = E.filter(fullVecka).sort((a, b) => veckoTimmar(b) - veckoTimmar(a));
+const ml = medianTimmar(E);
+const sondag = E.filter((e) => oppetHelg(e, "sun") === true && !e.extra?.tillfalligt_stangt);
+const mer = E.filter((e) => e.extra?.meroppet === true);
+const hitta = (id) => KAT.enheter.find((x) => x.id === id);
+const utan = l.kommuner.flatMap((k) => tatorterI(k).filter((t) => !t.bib.length && t.narmast && !namnetsBibliotek(t)).map((t) => ({ ...t, k }))).sort((a, b) => b.bef - a.bef);
+const sidor = l.kommuner.map((k) => ({ k, e: k.enheter.filter((x) => x.egenSida) })).filter((x) => x.e.length);
+---
+{rader.length > 0 && (
+  <section aria-labelledby="bib-lkb">
+    <h2 id="bib-lkb">Kommunerna i {l.namn} i KB:s statistik {AR}</h2>
+    <div class="bib-dj-tabell"><table>
+      <thead><tr><th>Kommun</th><th>Besök per invånare</th><th>Lån per invånare</th><th>Aktiva låntagare</th><th>Kronor per invånare</th><th>Längst öppna, timmar/vecka</th></tr></thead>
+      <tbody>
+        {rader.map(({ k, t }) => <tr><th scope="row"><a href={k.href}>{k.namn}</a></th><td>{komma(t.besok)}</td><td>{komma(t.lan)}</td><td>{t.aktiva != null && t.aktiva < 90 ? `${heltal(t.aktiva)} %` : ""}</td><td>{heltal(t.kostnad)}</td><td>{t.timmar != null ? heltal(t.timmar) : ""}</td></tr>)}
+        {L && <tr class="bib-lan-sum"><th scope="row">{l.kortnamn}</th><td>{komma(L.besok)}</td><td>{komma(L.lan)}</td><td>{L.aktiva != null ? `${heltal(L.aktiva)} %` : ""}</td><td>{heltal(L.kostnad)}</td><td>{L.timmar != null ? heltal(L.timmar) : ""}</td></tr>}
+        <tr class="bib-lan-sum"><th scope="row">Riket</th><td>{komma(RIKET.besok)}</td><td>{komma(RIKET.lan)}</td><td>{heltal(RIKET.aktiva)} %</td><td>{heltal(RIKET.kostnad)}</td><td>{heltal(RIKET.medianTimmar)}</td></tr>
+      </tbody>
+    </table></div>
+    <p class="bib-dj-not">Källa: <a href={KB.url} rel="noopener">KB, Bibliotek {AR}</a>.</p>
+  </section>
+)}
+
+{tider.length >= 3 && (
+  <section aria-labelledby="bib-ltid">
+    <h2 id="bib-ltid">Öppettimmar per vecka i {l.kortnamn}</h2>
+    <ol>{tider.slice(0, 10).map((e) => <li><BibLank e={e} />, {e.kommun}: {timText(veckoTimmar(e))} timmar i veckan</li>)}</ol>
+    <dl class="fakta">
+      <dt>Med kända veckotider</dt><dd>{tider.length} av {E.length}</dd>
+      {ml && <><dt>Median i länet</dt><dd>{timText(ml.median)} timmar</dd></>}
+      <dt>Median i landet</dt><dd>{timText(RIKET_TIDER.median)} timmar</dd>
+      <dt>Söndagsöppna</dt><dd>{sondag.length}</dd>
+      <dt>Meröppna</dt><dd>{mer.length}</dd>
+    </dl>
+    {sondag.length > 0 && sondag.length <= 30 && <>
+      <h3>Söndagsöppna bibliotek</h3>
+      <ul class="kolumner">{sondag.map((e) => <li><BibLank e={e} />, {e.kommun}</li>)}</ul>
+    </>}
+    {mer.length > 0 && mer.length <= 40 && <>
+      <h3>Meröppna bibliotek</h3>
+      <ul class="kolumner">{mer.map((e) => <li><BibLank e={e} />, {e.kommun}</li>)}</ul>
+    </>}
+  </section>
+)}
+
+{utan.length > 0 && (
+  <section aria-labelledby="bib-lutan">
+    <h2 id="bib-lutan">Största tätorterna utan bibliotek i KB:s databas</h2>
+    <div class="bib-dj-tabell"><table>
+      <thead><tr><th>Tätort</th><th>Kommun</th><th>Invånare</th><th>Närmaste bibliotek</th></tr></thead>
+      <tbody>{utan.slice(0, 10).map((x) => { const nb = hitta(x.narmast.id); return (
+        <tr><th scope="row">{x.namn}</th><td><a href={x.k.href}>{x.k.namn}</a></td><td>{talText(x.bef)}</td><td>{nb ? <><BibLank e={nb} />, {avst(x.narmast.km)}</> : ""}</td></tr>
+      ); })}</tbody>
+    </table></div>
+  </section>
+)}
+
+{sidor.length > 0 && (
+  <section aria-labelledby="bib-lalla">
+    <h2 id="bib-lalla">Alla bibliotek med egen sida i {l.kortnamn}</h2>
+    {sidor.map(({ k, e }) => <>
+      <h3><a href={k.href}>{k.namn}</a></h3>
+      <ul class="kolumner">{e.map((x) => <li><a href={x.href}>{x.namn}</a>{x.ort && x.ort !== k.namn && !x.namn.includes(x.ort) && `, ${x.ort}`}</li>)}</ul>
+    </>)}
+  </section>
+)}
+<p class="bib-dj-not">Källor: KB, SCB, OSM. <a href="/om/#kallor">Om källorna</a>.</p>
+
+<style is:global>
+  .bib-dj-tabell { overflow-x: auto; margin: 0.5rem 0 0.25rem; }
+  .bib-dj-tabell table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+  .bib-dj-tabell th, .bib-dj-tabell td { padding: 0.35rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); text-align: left; }
+  .bib-dj-tabell th[scope="row"] { font-weight: 400; }
+  .bib-dj-not { font-size: 0.85rem; opacity: 0.8; }
+  .bib-lan-sum th, .bib-lan-sum td { font-weight: 600; }
+</style>

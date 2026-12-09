@@ -1,0 +1,112 @@
+---
+// Fördjupning på länssidor utanför de pågående testerna (2026-12-09): länet mot riket, kommunerna rangordnade,
+// SCB:s största tätorter, redskap mot riket, senast upprustade och kommuner med få registrerade lekplatser.
+// Siffrorna räknas i src/lib/fordjupning.js (samma värden som på kommunsidorna). Inga nya stilar.
+import { KAT, UTRUSTNING, utrustning } from "../site.js";
+import { friLank } from "../lib/testsidor.js";
+import { aggKommun, aggLan, RIKET, ANDEL_RIKET, tatorterILan, km1, dec, procent } from "../lib/fordjupning.js";
+import { talText } from "@natverk/core/katalog.js";
+
+const { l } = Astro.props;
+const al = aggLan(l);
+const alla = l.kommuner.flatMap((k) => k.enheter);
+const iL = `${l.kortnamn === "Gotland" ? "på" : "i"} ${l.kortnamn}`;
+const kLank = (k) => friLank(k.href);
+const eLank = (e) => (e.egenSida ? friLank(e.href) : null);
+
+const rader = [
+  al.per10k != null && ["Lekplatser per 10 000 invånare", dec(al.per10k), dec(RIKET.per10k)],
+  ["Andel med kända redskap", procent(al.red), procent(RIKET.red)],
+  al.redSnitt != null && ["Redskapstyper per lekplats", dec(al.redSnitt), dec(RIKET.redSnitt)],
+  ["Andel tema- och naturlekplatser", procent(al.tema), procent(RIKET.tema)],
+  al.nn != null && ["Typiskt avstånd till nästa lekplats", km1(al.nn), km1(RIKET.nn)],
+  ["Andel inom en tätort (SCB)", procent(al.tatort), procent(RIKET.tatort)],
+  ["Parkering inom 300 m", procent(al.park), procent(RIKET.park)],
+  ["Grillplats inom 300 m", procent(al.grill), procent(RIKET.grill)],
+  ["Hållplats inom 300 m", procent(al.hall), procent(RIKET.hall)],
+  ["Offentlig toalett inom 300 m", procent(al.toa), procent(RIKET.toa)],
+].filter(Boolean);
+
+// Rangordning: kommunerna efter lekplatser per invånare, med plats bland landets kommuner.
+const RANG = KAT.kommuner.filter((k) => k.folk).sort((a, b) => b.enheter.length / b.folk - a.enheter.length / a.folk);
+const rang = l.kommuner.filter((k) => k.folk).map((k) => ({ k, a: aggKommun(k), plats: RANG.indexOf(k) + 1 })).sort((a, b) => a.plats - b.plats);
+
+// Tätorter: de största i länet och de största utan registrerad lekplats.
+const tat = tatorterILan(l).sort((a, b) => b.bef - a.bef);
+const tatStorst = tat.slice(0, 15);
+const tatUtan = tat.filter((x) => !x.lek && x.bef >= 500).slice(0, 10);
+
+// Redskap: länet mot riket (andelar räknade på lekplatser med kända redskap).
+const medRed = alla.filter((e) => utrustning(e).length);
+const red = medRed.length >= 10 ? Object.keys(UTRUSTNING).map((u) => ({ u, n: medRed.filter((e) => e.extra?.utrustning?.includes(u)).length }))
+  .filter((x) => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, 12) : [];
+
+// Senast upprustade enligt kommunernas register.
+const renov = alla.filter((e) => /^\d{4}$/.test(e.extra?.senast_renoverad ?? "")).sort((a, b) => +b.extra.senast_renoverad - +a.extra.senast_renoverad || a.namn.localeCompare(b.namn, "sv"));
+const renovVisa = [...new Map(renov.map((e) => [`${e.kommun}|${e.namn}`, e])).values()].slice(0, 10);
+
+// Kommuner med få registrerade lekplatser (svagast underlag) och deras största tätort.
+const fa = l.kommuner.filter((k) => k.enheter.length <= 5).sort((a, b) => a.enheter.length - b.enheter.length || a.namn.localeCompare(b.namn, "sv"));
+const storstaTat = (k) => tat.find((x) => x.kommun === k);
+---
+<h2 id="lanet-mot-riket">{l.kortnamn} jämfört med hela landet</h2>
+<div class="tabell"><table>
+  <thead><tr><th>Mått</th><th class="num">{l.kortnamn}</th><th class="num">Riket</th></tr></thead>
+  <tbody>{rader.map(([namn, x, r]) => <tr><th scope="row">{namn}</th><td class="num">{x}</td><td class="num">{r}</td></tr>)}</tbody>
+</table></div>
+
+{rang.length > 1 && <>
+  <h2 id="rangordning">Kommunerna {iL} rangordnade efter lekplatser per invånare</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Per 10 000 inv.</th><th class="num">Plats av {RANG.length}</th><th class="num">Typiskt avstånd till nästa</th><th class="num">Inom tätort</th><th class="num">Grillplats inom 300 m</th></tr></thead>
+    <tbody>{rang.map((x) => <tr>
+      <td>{kLank(x.k) ? <a href={kLank(x.k)}>{x.k.namn}</a> : x.k.namn}</td>
+      <td class="num">{dec(x.a.per10k)}</td>
+      <td class="num">{x.plats}</td>
+      <td class="num">{x.a.nn != null ? km1(x.a.nn) : "för få"}</td>
+      <td class="num">{procent(x.a.tatort)}</td>
+      <td class="num">{procent(x.a.grill)}</td>
+    </tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Folkmängd: SCB.{rang.some((x) => x.a.nn == null) && " \"För få\": kommunen har för få lekplatser med läge för att räkna ett typiskt avstånd."}</p>
+</>}
+
+{tatStorst.length > 0 && <>
+  <h2 id="tatorter">De största tätorterna {iL}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Tätort</th><th>Kommun</th><th class="num">Invånare 2025</th><th class="num">Lekplatser</th><th class="num">Invånare per lekplats</th></tr></thead>
+    <tbody>{tatStorst.map((x) => <tr><td>{x.namn}</td><td>{x.kommun.namn}</td><td class="num">{talText(x.bef)}</td><td class="num">{x.lek}</td><td class="num">{x.lek ? talText(Math.round(x.bef / x.lek)) : "ingen lekplats"}</td></tr>)}</tbody>
+  </table></div>
+  {tatUtan.length > 0 && <div class="tabell"><table>
+    <caption>Största tätorterna utan registrerad lekplats</caption>
+    <thead><tr><th>Tätort</th><th>Kommun</th><th class="num">Invånare 2025</th><th>Närmaste kända lekplats</th><th class="num">Avstånd</th></tr></thead>
+    <tbody>{tatUtan.map((x) => <tr><td>{x.namn}</td><td>{x.kommun.namn}</td><td class="num">{talText(x.bef)}</td><td>{x.narmast ? (eLank(x.narmast.e) ? <a href={eLank(x.narmast.e)}>{x.narmast.e.namn}</a> : x.narmast.e.namn) : "ingen inom 30 km"}</td><td class="num">{x.narmast ? km1(x.narmast.km) : ""}</td></tr>)}</tbody>
+  </table></div>}
+  <p class="kalla">Källa: SCB, tätorter 2025 (CC0). Avstånd fågelvägen från tätortens mitt.</p>
+</>}
+
+{red.length > 2 && <>
+  <h2 id="redskap-lan">Vanligaste redskapen {iL}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Redskap</th><th class="num">Lekplatser</th><th class="num">Andel {iL}</th><th class="num">Andel i landet</th></tr></thead>
+    <tbody>{red.map((x) => <tr><td>{UTRUSTNING[x.u]}</td><td class="num">{x.n}</td><td class="num">{procent(x.n / medRed.length)}</td><td class="num">{procent(ANDEL_RIKET[x.u])}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Andelarna räknas på lekplatser med kända redskap: {medRed.length} {iL}.</p>
+</>}
+
+{renovVisa.length >= 5 && <>
+  <h2 id="upprustade">Senast upprustade lekplatser {iL}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Lekplats</th><th>Kommun</th><th class="num">År</th></tr></thead>
+    <tbody>{renovVisa.map((e) => <tr><td>{eLank(e) ? <a href={eLank(e)}>{e.namn}</a> : e.namn}</td><td>{e.kommun}</td><td class="num">{e.extra.senast_renoverad}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">År för senaste upprustning finns bara i kommunernas egna register: {renov.length} lekplatser {iL}.</p>
+</>}
+
+{fa.length > 0 && <>
+  <h2 id="fa-lekplatser">Kommuner med få registrerade lekplatser</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Lekplatser</th><th>Största tätort</th><th class="num">Invånare 2025</th><th class="num">Lekplatser där</th></tr></thead>
+    <tbody>{fa.map((k) => { const t = storstaTat(k); return <tr><td>{kLank(k) ? <a href={kLank(k)}>{k.namn}</a> : k.namn}</td><td class="num">{k.enheter.length}</td><td>{t?.namn ?? ""}</td><td class="num">{t ? talText(t.bef) : ""}</td><td class="num">{t ? t.lek : ""}</td></tr>; })}</tbody>
+  </table></div>
+</>}

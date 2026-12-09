@@ -148,12 +148,12 @@ function Sida() {
           <thead><tr><th scope="col">Fraktbolag</th><th scope="col">Ombud</th><th scope="col">Paketskåp</th><th scope="col">Summa</th></tr></thead>
           <tbody>
             <tr><th scope="row">PostNord</th><td>{tal(PTS.PostNord.ombud)} (+{tal(PTS.PostNord.utlamning)} utlämningsställen, {tal(PTS.PostNord.egenRegi)} i egen regi)</td><td>{tal(PTS.PostNord.paketbox)}</td><td>{tal(PTS.PostNord.totalt)}</td></tr>
-            <tr><th scope="row">Instabee (Instabox, Budbee)</th><td>–</td><td>{tal(PTS.Instabee.paketbox)}</td><td>{tal(PTS.Instabee.totalt)}</td></tr>
+            <tr><th scope="row">Instabee (Instabox, Budbee)</th><td>inga</td><td>{tal(PTS.Instabee.paketbox)}</td><td>{tal(PTS.Instabee.totalt)}</td></tr>
             <tr><th scope="row">Bring</th><td>{tal(PTS.Bring.ombud)}</td><td>{tal(PTS.Bring.paketbox)}</td><td>{tal(PTS.Bring.totalt)}</td></tr>
             <tr><th scope="row">DHL</th><td>{tal(PTS.DHL.ombud)} (+{tal(PTS.DHL.egenRegi)} i egen regi)</td><td>{tal(PTS.DHL.paketbox)}</td><td>{tal(PTS.DHL.totalt)}</td></tr>
-            <tr><th scope="row">Schenker (i dag DSV)</th><td>{tal(PTS.Schenker.ombud)}</td><td>–</td><td>{tal(PTS.Schenker.totalt)}</td></tr>
-            <tr><th scope="row">Iboxen (skåp som flera fraktbolag delar)</th><td>–</td><td>{tal(PTS.Iboxen.paketbox)}</td><td>{tal(PTS.Iboxen.totalt)}</td></tr>
-            <tr><th scope="row">UPS</th><td>{tal(PTS.UPS.totalt)}</td><td>–</td><td>{tal(PTS.UPS.totalt)}</td></tr>
+            <tr><th scope="row">Schenker (i dag DSV)</th><td>{tal(PTS.Schenker.ombud)}</td><td>inga</td><td>{tal(PTS.Schenker.totalt)}</td></tr>
+            <tr><th scope="row">Iboxen (skåp som flera fraktbolag delar)</th><td>inga</td><td>{tal(PTS.Iboxen.paketbox)}</td><td>{tal(PTS.Iboxen.totalt)}</td></tr>
+            <tr><th scope="row">UPS</th><td>{tal(PTS.UPS.totalt)}</td><td>inga</td><td>{tal(PTS.UPS.totalt)}</td></tr>
             <tr><th scope="row">Bussgods</th><td colSpan={2}>ombud, ställen i egen regi och ett fåtal skåp</td><td>{tal(PTS.Bussgods.totalt)}</td></tr>
           </tbody>
         </Tabell>

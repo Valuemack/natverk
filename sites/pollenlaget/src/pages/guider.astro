@@ -3,13 +3,25 @@
 import Layout from "@natverk/core/Layout.astro";
 import { SITE, KALLA, KALLA_HTML } from "../site.js";
 import { GUIDER } from "../lib/guider-lista.js";
+import { TYPER, LICENS_SA, KALLA_NRM, mmdd } from "../site.js";
+import { raderDatum, ytterlagen, AR_TEXT } from "../lib/guide.js";
+import { RANKING } from "../lib/fakta.js";
+import { TYP_FAKTA_SLAG } from "../lib/typfakta.js";
+
+// Översikt över alla pollenslag ur pollenkalendern: tidigaste och senaste typiska säsongsstart och var flest dagar med höga halter uppmättes.
+const GUIDEHREF = new Set(GUIDER.map((g) => g.href));
+const slag = TYPER.map((t) => { const rd = raderDatum(t); if (!rd.length) return { t, n: 0 };
+  const y = ytterlagen(rd), mest = [...rd].sort((a, b) => b.k.dagar_over_mattlig_snitt - a.k.dagar_over_mattlig_snitt)[0];
+  return { t, n: rd.length, y, mest, guide: GUIDEHREF.has(`/pollen/${t.slug}/`) || t.slug === "al" };
+}).sort((a, b) => (a.y?.forst.k.typisk_start ?? "99").localeCompare(b.y?.forst.k.typisk_start ?? "99"));
+const utan = TYPER.filter((t) => TYP_FAKTA_SLAG.includes(t.slug));
 
 const allergi = GUIDER.filter((g) => g.grupp === "allergi"), pollen = GUIDER.filter((g) => g.grupp === "pollen");
 import { CTA } from "../lib/cta.js";
 ---
 <Layout site={SITE} titel="Guider om pollen och pollenallergi"
   beskrivning="Guider om pollenallergi, korsallergi och receptfri allergimedicin, och om björk-, gräs-, hassel-, al-, gråbo- och ambrosiapollen med säsong per ort."
-  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }]} uppdaterad="2026-11-25" cta={CTA}>
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }]} uppdaterad="2026-12-09" cta={CTA}>
   <h1>Guider om pollen och pollenallergi</h1>
   <p class="svar">Här finns våra längre guider. Allergiguiderna bygger på 1177, Läkemedelsverket och Astma- och Allergiförbundet. Pollenguiderna bygger på Naturhistoriska riksmuseets mätningar på 23 orter. Sidorna ger information, inte personliga råd. Ring 1177 för sjukvårdsrådgivning och 112 vid akuta besvär.</p>
 
@@ -18,6 +30,21 @@ import { CTA } from "../lib/cta.js";
 
   <h2>Pollenslagen</h2>
   <div class="kort">{pollen.map((g) => <a href={g.href}><strong>{g.namn}</strong><small>{g.text}</small></a>)}</div>
+
+  <h2 id="slagen">Alla pollenslag i korthet</h2>
+  <p>Tabellen sammanfattar pollenkalendern för de {TYPER.length} pollenslag som Naturhistoriska riksmuseet gör prognoser för, i den ordning säsongerna brukar börja. Flest dagar med höga halter av alla allergipollen sammantaget hade {RANKING[0]?.r.namn}.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Pollenslag</th><th>Börjar tidigast</th><th>Börjar senast</th><th class="num">Orter med egna datum</th><th>Flest dagar med höga halter</th></tr></thead>
+    <tbody>{slag.map((x) => <tr><td><a href={`/pollen/${x.t.slug}/`}>{x.t.namn}</a></td>
+      <td>{x.y ? <>{mmdd(x.y.forst.k.typisk_start, false)} <small>({x.y.forstNamn})</small></> : "–"}</td>
+      <td>{x.y ? <>{mmdd(x.y.sist.k.typisk_start, false)} <small>({x.y.sistNamn})</small></> : "–"}</td>
+      <td class="num">{x.n}</td>
+      <td>{x.mest && x.mest.k.dagar_over_mattlig_snitt > 0 ? <>{x.mest.r.namn} <small>({x.mest.k.dagar_over_mattlig_snitt} per år)</small></> : "inga"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: pollenkalendern, median {AR_TEXT} ur uppmätta halter från {KALLA_NRM} (<Fragment set:html={LICENS_SA} />); höga halter = över NRM:s gräns för måttliga halter för pollenslaget.</p>
+
+  <h2 id="trad">Pollenslag utan egen lång guide</h2>
+  <p>För {utan.map((t, i) => <>{i > 0 && (i === utan.length - 1 ? " och " : ", ")}<a href={`/pollen/${t.slug}/`}>{t.namn.toLowerCase()}</a></>)} finns kortare sidor med säsong per ort, rekorddagar och fakta om växten från Naturhistoriska riksmuseet. Ek och al kan ge besvär för den som är allergisk mot björk, medan allergi mot gran- och tallpollen är ovanlig.</p>
 
   <p>Vill du se när alla pollenslag brukar komma på din ort? Se <a href="/pollenkalender/">pollenkalendern</a>.</p>
   <p class="kalla" set:html={KALLA_HTML} />

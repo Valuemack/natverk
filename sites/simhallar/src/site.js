@@ -74,8 +74,31 @@ const bassangText = (b) => {
 const UTAN_EGEN_SIDA = new Set(["osm-node-9152780384", "osm-way-318857625", "osm-way-1106442633", "osm-way-662955023", "osm-way-105254412",
   "osm-node-6978249502", "osm-way-1131518822", "osm-way-188671593", "osm-way-296849346", "osm-node-4473468171"]);
 
+// Inte bad (2026-12-09): Badhusgaraget i Uppsala är Vasakronans parkeringsgarage med laddplatser vid Centralbadet
+// (OpenStreetMap: amenity=charging_station). Det räknas inte som bad; URL:en har en egen sida (pages/uppsala/badhusgaraget).
+export const INTE_BAD = new Set(["osm-node-10742375487"]);
+
+// Dubbletter (granskning 2026-12-09): samma anläggning fanns två gånger. Dubbletten räknas inte; id -> det bad som visas.
+// - "Badhus och bassängbad" (Danderyd) är rubriken på kommunens sida om Mörbybadet och Kvarnparksbadet, samma adress som Mörbybadet.
+// - "Hallstaviks badhus" (Badhusvägen 3) är en kartbyggnad; Norrtälje kommun har ett badhus i Hallstavik, på Ansgarsvägen 20.
+// - "Badhuset i Östermalm" (Kiruna) är samma byggnad som Simhallsbadet, 20 m bort.
+// URL:er med visningar finns kvar som egna sidor som leder till badet (pages/danderyd/…, pages/norrtalje/…).
+// Stängda bad (granskning 2026-12-09) räknas inte som aktiva och står inte i listor eller antal. URL:en finns kvar som egen
+// sida (pages/kiruna/simhallsbadet) och kommunsidan nämner badet i brödtexten (KommunDjup).
+export const STANGDA = {
+  "osm-node-849813276": { namn: "Simhallsbadet", kommun: "Kiruna", href: "/kiruna/simhallsbadet/", ersatt: "web-2584-midnattssolsbadet",
+    text: "Kirunas gamla badhus, Simhallsbadet på Bergmästaregatan 10, är stängt. Det påverkas av gruvbrytningen, och kommunen har byggt Midnattssolsbadet på Badhusgatan 8 som ersättning. Det nya badhuset öppnade 10 maj 2026.",
+    url: "https://kiruna.se/stadsomvandling/startsida/besokare/avslutade-projekt/badhus.html" },
+};
+export const DUBBLETT = { "web-0162-badhus-och-bassangbad": "osm-way-121808105", "osm-way-569153900": "osm-way-983812871", "osm-way-426900211": "osm-node-849813276" };
+
+// Bad som redan har en egen sida behåller den när en rättelse tar bort felaktig adress eller tid (2026-12-09):
+// Särna simhall (adressen var kommunens besöksadress i Älvdalen).
+const BEHALL_SIDA = new Set(["web-2039-sarna-simhall"]);
+
 export const KAT = laddaKatalog("data/simhallar.json", {
-  harEgenSida: (e) => !UTAN_EGEN_SIDA.has(e.id) && !!(e.oppettider || e.extra?.priser || e.gatuadress),
+  filter: (e) => !INTE_BAD.has(e.id) && !DUBBLETT[e.id] && !STANGDA[e.id],
+  harEgenSida: (e) => !UTAN_EGEN_SIDA.has(e.id) && (BEHALL_SIDA.has(e.id) || !!(e.oppettider || e.extra?.priser || e.gatuadress)),
   forbered: (e0) => {
     const e = tillampaRattelse(e0);
     const r = RATTELSER[e.id];

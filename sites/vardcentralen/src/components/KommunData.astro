@@ -5,7 +5,7 @@
 // som sticker ut skrivs som mening, högst upp på sidan (lib/unik.js kommunSvar).
 import { veckoSammanfattning, rakna, harOppettider, oppetHelg } from "@natverk/core/katalog.js";
 import { KAT } from "../site.js";
-import { stat, RIKET, lanStat, info, tillRang, kommunExtra, NPE_PERIOD } from "../lib/kommun.js";
+import { stat, RIKET, lanStat, info, tillRang, kommunExtra, NPE_PERIOD, forstaOppning, minText } from "../lib/kommun.js";
 import { jourNara, kommunMitt, JOUR_HAMTAD, etjanst, bokaText } from "../lib/unik.js";
 import { dropinKlass, raderText, oppetKommentarer } from "../lib/dropin.js";
 
@@ -46,6 +46,10 @@ const bvc = X.bvc.filter(hemma), mvc = X.mvc.filter(hemma), umo = X.umo.filter(h
 const jour = jourNara(kommunMitt(k), 3);
 const iKommunen = new Set(k.enheter);
 const egnaJour = X.jour.filter((j) => !jour.some((x) => x.namn === j.namn));
+// Tillagt 2026-12-09: uppgifter som stod i den tidigare texten (KommunDataFryst) och inte fick plats i omgjorda
+// sidan – tidigaste öppning, bemötande, mottagningar för provtagning och vilka kommuner i länet som har jour.
+const tidig = k.enheter.map((e) => ({ e, m: forstaOppning(e) })).filter((r) => r.m != null).sort((a, b) => a.m - b.m)[0] ?? null;
+const jourLan = !X.jour.length && lan ? [...new Set(KAT.kommuner.filter((kk) => kk.lanSlug === k.lanSlug && kommunExtra(kk).jour.length).map((kk) => kk.namn))] : [];
 const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") === true || oppetHelg(e, "sun") === true));
 ---
 <h2 id="siffror">{k.namn} i siffror</h2>
@@ -54,10 +58,13 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
   {L && <><dt>Andel privata</dt><dd>{S.privatAndel} % i kommunen, {L.privatAndel} % i länet, {RIKET.privatAndel} % i landet</dd></>}
   <dt>Med drop-in</dt><dd>{S.dropin.length ? `${S.dropin.length} av ${n}` : "Ingen enligt 1177"}{S.dropinProv.length > 0 && `; ${S.dropinProv.length} bara för provtagning`}</dd>
   <dt>Helgöppet</dt><dd>{helgE.length ? helgE.map((e) => `${e.namn}${helgOm(e) ? ` (${helgOm(e)})` : ""}`).join(", ") : "Ingen"}</dd>
+  {tidig && <><dt>Öppnar tidigast en vardag</dt><dd>{tidig.e.namn}, kl. {minText(tidig.m)}</dd></>}
   {S.kvall.length > 0 && <><dt>Öppet efter 20</dt><dd>{S.kvall.map((e) => e.namn).join(", ")}</dd></>}
   {etj.length > 0 && <><dt>Boka tid direkt på 1177</dt><dd>{bokaDirekt} av {n}</dd></>}
   <dt>Kö för listning</dt><dd>{S.ko.length ? S.ko.map((e) => e.namn).join(", ") : "Ingen vid senaste avläsningen"}</dd>
   {S.nNpe > 0 && <><dt>Tillgänglighet (patientenkät)</dt><dd>{komma(S.till)} av 100</dd><dt>Länet och landet</dt><dd>{komma(L?.till)} och {komma(RIKET.till)}</dd></>}
+  {S.nNpe > 0 && S.bem != null && <><dt>Bemötande (patientenkät)</dt><dd>{komma(S.bem)} av 100; länet {komma(L?.bem)}, landet {komma(RIKET.bem)}</dd></>}
+  {X.prov > 0 && <><dt>Mottagningar för provtagning</dt><dd>{X.prov} enligt 1177:s register</dd></>}
   {rangK && <><dt>Plats för tillgänglighet</dt><dd>{rangK.plats} av {rangK.av}</dd></>}
 </dl>
 {rangK && <p class="kalla">Källa: Nationell patientenkät {NPE_PERIOD}; platsen gäller bland de {rangK.av} kommuner som har minst tre vårdcentraler i enkäten.</p>}
@@ -115,6 +122,7 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
     {egnaJour.map((j) => <tr><td>{j.namn}{j.narakut && " (närakut)"}</td><td class="num">i kommunen</td></tr>)}
   </tbody>
 </table></div>}
+{jourLan.length > 0 && <dl class="fakta"><dt>Jour i länet</dt><dd>{jourLan.length === 1 ? jourLan[0] : `${jourLan.slice(0, -1).join(", ")} och ${jourLan.at(-1)}`}</dd></dl>}
 {jour.length === 0 && egnaJour.length === 0 && <p>1177:s register har ingen jourmottagning eller närakut inom 12 mil från {k.namn}s vårdcentraler.</p>}
 {jour.length > 0 && <p class="kalla">Källa: 1177:s register över jourmottagningar och närakuter ({JOUR_HAMTAD}), avstånd fågelvägen från kommunens vårdcentraler.</p>}
 <p>Livshotande: ring 112. Rådgivning: 1177. <a href="/akut-narakut-jourcentral/">Akut eller jour?</a></p>

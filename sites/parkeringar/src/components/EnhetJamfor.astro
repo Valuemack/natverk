@@ -1,0 +1,64 @@
+---
+// Parkeringen jämförd med samma slags parkeringar i kommunen, länet och hela landet, placering i kommunen,
+// de meningar som säger mest om just den här parkeringen (src/jamfor.js) och målpunkter och laddstationer runt den
+// (src/omgivning.js). Allt räknas ur samma data som resten av sajten; avstånd är fågelvägen.
+import { krTim, tal, jamforbartPris, dygnspris, platser } from "../fakta.js";
+import { grupp, KORT, iKommun, iLan, iRiket, mitten, placering, meningarFor } from "../jamfor.js";
+import { malpunkter, laddstationerNara } from "../omgivning.js";
+import { kmText } from "@natverk/core/katalog.js";
+const { enhet: e, kommun: k } = Astro.props;
+const g = KORT[grupp(e)];
+const kol = [mitten(iKommun(e)), mitten(iLan(e), 5), mitten(iRiket(e), 5)];
+const rader = [
+  { namn: "Timpris", egen: jamforbartPris(e), nyckel: "tim", f: krTim },
+  { namn: "Dygnspris", egen: dygnspris(e), nyckel: "dygn", f: (x) => `${tal(x)} kr` },
+  { namn: "Antal platser", egen: platser(e), nyckel: "platser", f: (x) => tal(Math.round(x)) },
+].filter((r) => r.egen && kol.some((c) => c[r.nyckel]));
+const plac = placering(e);
+const meningar = meningarFor(e.href, 3);
+const mal = malpunkter(e, 0.5, 8);
+const ladd = laddstationerNara(e, 0.5, 6);
+// Kort cell ("150 kW DC, 4 uttag"): högsta effekt, likström (snabbladdning) och antal uttag enligt kartdatan.
+// Över 50 uttag på en station är nästan alltid ett fel i kartdatan (Circle K Marconigatan: 300), så antalet visas inte då.
+const typ = (d) => (d.kw ? `${d.kw} kW${d.dc ? " DC" : ""}` : d.dc ? "DC" : null);
+const ut = (d) => (d.uttag && d.uttag <= 50 ? d.uttag : null);
+// En rad kan vara flera punkter från samma operatör på samma gata (omgivning.js). Varje punkts egna värden visas,
+// grupperade per effekt: "22 kW, 2 × 2 uttag" eller "22 kW (2 uttag) och 50 kW DC (3 uttag)". Inga värden räknas fram.
+const effekt = (s) => {
+  const g = new Map();
+  for (const d of s.delar ?? [s]) { const k = typ(d) ?? "okänd effekt"; g.set(k, [...(g.get(k) ?? []), d]); }
+  const uttagText = (ds) => { const u = ds.map(ut); if (u.some((x) => x == null)) return null; return u.every((x) => x === u[0]) ? (u.length > 1 ? `${u.length} × ${u[0]} uttag` : `${u[0]} uttag`) : `${u.join(" + ")} uttag`; };
+  const delar = [...g].map(([k, ds]) => ({ k, u: uttagText(ds) }));
+  if (delar.length === 1) return [delar[0].k === "okänd effekt" ? null : delar[0].k, delar[0].u].filter(Boolean).join(", ") || "okänd";
+  return delar.map((d) => (d.u ? `${d.k} (${d.u})` : d.k)).join(" och ");
+};
+---
+{(rader.length > 0 || meningar.length > 0) && <>
+  <h2 id="jamfort">Jämförelse med {g}</h2>
+  {meningar.map((m) => <p>{m}</p>)}
+  {rader.length > 0 && <>
+    <div class="tabell"><table>
+      <thead><tr><th></th><th class="num">{e.namn}</th><th class="num">Mitten i {k.namn}</th><th class="num">Mitten i länet</th><th class="num">Mitten i landet</th></tr></thead>
+      <tbody>{rader.map((r) => <tr><th scope="row">{r.namn}</th><td class="num">{r.f(r.egen)}</td>{kol.map((c) => <td class="num">{c[r.nyckel] ? r.f(c[r.nyckel].m) : "–"}</td>)}</tr>)}</tbody>
+    </table></div>
+    <p class="kalla">– = för få uppgifter.</p>
+  </>}
+</>}
+{plac.length > 0 && <>
+  <h2 id="placering">Placering bland parkeringarna i {k.namn}</h2>
+  <div class="tabell"><table>
+    <tbody>{plac.map((r) => <tr><th scope="row">{r.namn}</th><td>{r.text}</td></tr>)}</tbody>
+  </table></div>
+</>}
+{(mal.length > 0 || ladd.length > 0) && <>
+  <h2 id="omgivning">Nära {e.namn}</h2>
+  {mal.length > 0 && <div class="tabell"><table>
+    <thead><tr><th>Målpunkt inom 500 m</th><th>Slag</th><th class="num">Avstånd</th></tr></thead>
+    <tbody>{mal.map((x) => <tr><td>{x.namn}</td><td>{x.slag}</td><td class="num">{kmText(x.km)}</td></tr>)}</tbody>
+  </table></div>}
+  {ladd.length > 0 && <div class="tabell"><table>
+    <thead><tr><th>Laddstation inom 500 m</th><th>Effekt</th><th class="num">Avstånd</th></tr></thead>
+    <tbody>{ladd.map((s) => <tr><td>{s.namn}</td><td>{effekt(s)}</td><td class="num">{kmText(s.km)}</td></tr>)}</tbody>
+  </table></div>}
+  <p class="kalla">Avstånd fågelvägen.{ladd.some((s) => (s.delar ?? [s]).some((d) => d.dc)) && " DC = snabbladdning."}</p>
+</>}

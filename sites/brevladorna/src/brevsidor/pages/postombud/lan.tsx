@@ -14,6 +14,7 @@ import { beskr, fyll } from "./text";
 import { KartaRuta, ombudPunkt } from "../../components/KartaRuta";
 import { RegionaltLan } from "../../components/Lokalt";
 import { Fakta } from "../../components/brevlada/ui";
+import { LanOmbudTatorter } from "../../components/postombud/lanTatorter";
 
 const och = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} och ${a[a.length - 1]}` : a[0] ?? "");
 const arBox = (o: Ombud) => o.typ === "paketbox";
@@ -90,7 +91,9 @@ function TiderAvsnitt({ l, alla }: { l: Lan; alla: Ombud[] }) {
   const mandag = ombud
     .map((o) => ({ o, iv: intervall(o.oppettider!.mon) }))
     .filter((x): x is { o: Ombud; iv: [number, number][] } => !!x.iv && x.iv.length > 0 && !(x.iv[0][0] === 0 && x.iv[x.iv.length - 1][1] >= 1440));
-  const tidig = [...mandag].sort((a, b) => a.iv[0][0] - b.iv[0][0])[0];
+  // Ett intervall som börjar 00:00 är söndagskvällen som fortsätter efter midnatt, inte en öppning.
+  const forst = (iv: [number, number][]) => iv.find((x) => x[0] > 0)?.[0] ?? null;
+  const tidig = mandag.filter((x) => forst(x.iv) !== null).sort((a, b) => forst(a.iv)! - forst(b.iv)!)[0];
   const sen = [...mandag].sort((a, b) => b.iv[b.iv.length - 1][1] - a.iv[a.iv.length - 1][1])[0];
   const hh = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   return (
@@ -100,8 +103,8 @@ function TiderAvsnitt({ l, alla }: { l: Lan; alla: Ombud[] }) {
         ["Kända tider", ombud.length ? tal(ombud.length) : "inga"],
         ["Lördagsöppet", tal(lor.length)],
         ["Söndagsöppet", tal(son.length)],
-        mandag.length >= 2 && tidig && sen && tidig.o !== sen.o ? ["Först öppet", <span data-lista="platser">måndag kl. {hh(tidig.iv[0][0])}, {namnPa(tidig.o)}</span>] : null,
-        mandag.length >= 2 && tidig && sen && tidig.o !== sen.o ? ["Sist öppet", <span data-lista="platser">måndag kl. {hh(sen.iv[sen.iv.length - 1][1])}, {namnPa(sen.o)}</span>] : null,
+        mandag.length >= 2 && tidig && sen && tidig.o !== sen.o ? ["Först öppet", <span data-lista="platser">måndag kl. {hh(forst(tidig.iv)!)}, {namnPa(tidig.o)}</span>] : null,
+        mandag.length >= 2 && tidig && sen && tidig.o !== sen.o ? ["Sist öppet", <span data-lista="platser">måndag {sen.iv[sen.iv.length - 1][1] >= 1440 ? "till kl. 24:00" : `kl. ${hh(sen.iv[sen.iv.length - 1][1])}`}, {namnPa(sen.o)}</span>] : null,
         dygn ? ["Dygnet runt", `${tal(dygn)} av ${tal(boxar.length)}`] : null,
       ]} />      {visa.length > 0 && (
         <>
@@ -188,6 +191,7 @@ function Sida({ l }: { l: Lan }) {
 
       <OrterAvsnitt l={l} alla={alla} />
       <TiderAvsnitt l={l} alla={alla} />
+      <LanOmbudTatorter l={l} />
 
       <RegionaltLan lan={l.namn} koder={ks.map((k) => k.kommunkod)} sida="postombud" />
       {utanSida.length > 0 && (

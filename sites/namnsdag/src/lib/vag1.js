@@ -46,7 +46,8 @@ export function isof(namn) {
   const fd = falt.finland?.match(new RegExp(`^(\\d{1,2} (?:${MAN}))`))?.[1] ?? null;
   return {
     ...falt,
-    tidigast: tvatta(falt.tidigast?.replace(/\s*Starkaste tidsperiod.*$/, "")),
+    // Isof-sidan för Hannele har en fotnotssiffra framför årtalet ("11899" = not 1, år 1899).
+    tidigast: tvatta(falt.tidigast?.replace(/\s*Starkaste tidsperiod.*$/, "").replace(/^1(1[0-9]{3})$/, "$1")),
     starkast: tvatta(falt.starkast ?? falt.tidigast?.match(/Starkaste tidsperiod\s*(.*)$/)?.[1]),
     finland: fd,
   };

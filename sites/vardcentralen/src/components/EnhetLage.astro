@@ -1,0 +1,100 @@
+---
+// Läget runt mottagningen och öppettiderna jämförda (2026-12-09), på alla mottagningssidor under det som redan fanns.
+// Bara mottagningens egna uppgifter i tabeller: tätorten enligt SCB, närmaste apotek, mottagningar på samma adress,
+// e-tjänsterna i kontaktkortet och öppettiderna mot kommunen, länet och riket. Avsnitt utan data visas inte.
+// fordjup = sidan har redan EnhetFordjup (seo-test.json v1), som visar e-tjänster och samma adress; de tas då inte med här.
+import { KAT } from "../site.js";
+import { kommunExtra } from "../lib/kommun.js";
+import { kort as kortet } from "../lib/vag1.js";
+import { etjFrekvens, etjNamn, etjLanAndel } from "../lib/lage.js";
+import { tatortFor, vcITatort, apotekNara, apotekInom, timmarVecka, oppnarTidigast, stangerSenast, tidMedian, klText, timText, kmText, talText, TATORT_AR, APOTEK_HAMTAD } from "../lib/lage.js";
+import { harOppettider } from "@natverk/core/katalog.js";
+
+const { enhet: e, fordjup = false } = Astro.props;
+const kommun = KAT.kommuner.find((k) => k.slug === e.kommunSlug);
+const namn = e.namn.replace(/,.*$/, "");
+const ext = (u) => ({ href: u, rel: "nofollow noopener", target: "_blank" });
+
+// Tätort (SCB 2025).
+const t = tatortFor(e);
+const iTat = t ? vcITatort(t.kod) : [];
+const andraITat = iTat.filter((x) => x !== e);
+
+// Apotek (Läkemedelsverkets register).
+const apo = apotekNara(e, 3).filter((x) => x.km <= 25);
+const apoInom1 = apotekInom(e, 1);
+
+// Tillgänglighetsdatabasen och samma adress.
+const c = kortet(e);
+const tdUrl = c?.AccessibilityUrl && /^https:\/\/(www\.)?t-d\.se\//.test(c.AccessibilityUrl) ? c.AccessibilityUrl : null;
+const gata = (s) => (s ?? "").split(",")[0].toLowerCase().replace(/\s+/g, " ").trim();
+const minGata = gata(e.gatuadress);
+const X = kommunExtra(kommun);
+const sammaHus = !fordjup && minGata ? [["BVC", X.bvc], ["Barnmorskemottagning", X.mvc], ["Ungdomsmottagning", X.umo]]
+  .flatMap(([typ, l]) => l.filter((m) => gata(m.adress) === minGata).map((m) => ({ typ, ...m }))) : [];
+const sammaVc = minGata ? kommun.enheter.filter((x) => x !== e && gata(x.gatuadress) === minGata) : [];
+
+// E-tjänster: bara de ovanliga (högst 3 procent av vårdcentralerna har en e-tjänst med samma namn). De vanliga
+// (boka tid, förnya recept, sök vård digitalt) står redan i faktarutan, och hela listan är ofta densamma i hela regionen.
+// Namnvarianter slås ihop (lib/lage.js), och tjänster som minst 70 procent av länets vårdcentraler har tas bort
+// (granskning 2026-12-09: i t.ex. Västerbotten har alla samma lista).
+const etjM = etjNamn(e);
+const etjAlla = [...etjM.values()];
+const etj = fordjup ? [] : [...etjM].filter(([k]) => etjFrekvens(k) <= 15 && etjLanAndel(k, e.lan) < 0.7).map(([, s]) => s);
+
+// Öppettider jämförda.
+const tider = harOppettider(e);
+const lanNamn = e.lan;
+const mK = tidMedian(`k:${kommun.slug}`, kommun.enheter);
+const mL = tidMedian(`l:${lanNamn}`, KAT.enheter.filter((x) => x.lan === lanNamn));
+const mR = tidMedian("riket", KAT.enheter);
+const h = tider ? timmarVecka(e) : null;
+const kTider = kommun.enheter.filter(harOppettider);
+const plats = tider && kTider.length >= 3 ? 1 + kTider.filter((x) => timmarVecka(x) > h).length : null;
+const lika = tider && kTider.length >= 3 ? kTider.filter((x) => x !== e && timmarVecka(x) === h).length : 0;
+// Tabellen visas bara när mottagningen skiljer sig från riket (minst 2,5 timmar i veckan eller 30 minuter i öppning
+// eller stängning) eller när placeringen i kommunen visas – annars blev den samma tabell på hundratals sidor.
+// Mot länet, inte bara riket: i Västra Götaland har nästan alla 07–17 och skilde sig därför från riket på samma sätt.
+// Placeringen bara när mottagningen ensam har flest eller minst öppna timmar i en kommun med minst fyra mottagningar.
+const visaRang = !!plats && lika === 0 && kTider.length >= 4 && (plats === 1 || plats === kTider.length);
+const skiljer = (a, b, d) => a != null && b != null && Math.abs(a - b) >= d;
+const avviker = (m) => skiljer(h, m.timmar, 2.5) || skiljer(oppnarTidigast(e), m.oppnar, 30) || skiljer(stangerSenast(e), m.stanger, 30);
+const visaTider = tider && h > 0 && ((avviker(mR) && avviker(mL)) || visaRang);
+const visaLage = t || apo.length > 0 || tdUrl || sammaHus.length > 0 || sammaVc.length > 0;
+---
+{visaTider && <>
+  <h2 id="tider-jamfort">Öppettiderna jämförda</h2>
+  <div class="tabell"><table>
+    <thead><tr><th></th><th class="num">{namn.length > 22 ? "Här" : namn}</th>{kommun.enheter.length >= 2 && <th class="num">{kommun.namn} (median)</th>}<th class="num">Länet (median)</th><th class="num">Riket (median)</th></tr></thead>
+    <tbody>
+      <tr><td>Öppet per vecka</td><td class="num"><strong>{timText(h)}</strong></td>{kommun.enheter.length >= 2 && <td class="num">{timText(mK.timmar)}</td>}<td class="num">{timText(mL.timmar)}</td><td class="num">{timText(mR.timmar)}</td></tr>
+      <tr><td>Öppnar tidigast en vardag</td><td class="num"><strong>{klText(oppnarTidigast(e))}</strong></td>{kommun.enheter.length >= 2 && <td class="num">{klText(mK.oppnar)}</td>}<td class="num">{klText(mL.oppnar)}</td><td class="num">{klText(mR.oppnar)}</td></tr>
+      <tr><td>Stänger senast en vardag</td><td class="num"><strong>{klText(stangerSenast(e))}</strong></td>{kommun.enheter.length >= 2 && <td class="num">{klText(mK.stanger)}</td>}<td class="num">{klText(mL.stanger)}</td><td class="num">{klText(mR.stanger)}</td></tr>
+      {visaRang && <tr><td>Rang i kommunen (timmar)</td><td class="num" colspan={kommun.enheter.length >= 2 ? 4 : 3}><strong>{plats} av {kTider.length}</strong></td></tr>}
+    </tbody>
+  </table></div>
+  <p class="kalla">Källa: 1177. <a href="/om/#kallor">Så jämför vi</a>.</p>
+</>}
+
+{visaLage && <>
+  <h2 id="lage">Läget runt {namn}</h2>
+  <dl class="fakta">
+    {t && <><dt>Tätort</dt><dd>{t.namn}</dd><dt>Invånare i tätorten</dt><dd>{talText(t.folk)}</dd></>}
+    {t && <><dt>Vårdcentraler i tätorten</dt><dd>{iTat.length === 1 ? "Bara den här" : iTat.length}</dd></>}
+    {t && iTat.length > 1 && <><dt>Invånare per vårdcentral i tätorten</dt><dd>{talText(Math.round(t.folk / iTat.length / 100) * 100)}</dd></>}
+    {andraITat.length > 0 && andraITat.length <= 6 && <><dt>De andra i {t.namn}</dt><dd>{andraITat.map((x, i) => <>{i > 0 && ", "}{x.egenSida ? <a href={x.href}>{x.namn}</a> : x.namn}</>)}</dd></>}
+    {apo[0] && <><dt>Närmaste apotek</dt><dd>{apo[0].a.namn}, {apo[0].a.adress} ({kmText(apo[0].km)} fågelvägen)</dd></>}
+    {apo.length > 1 && <><dt>Fler apotek</dt><dd>{apo.slice(1).map((x, i) => <>{i > 0 && "; "}{x.a.namn} ({kmText(x.km)})</>)}</dd></>}
+    {apo[0] && <><dt>Apotek inom 1 km</dt><dd>{apoInom1 === 0 ? "Inget" : apoInom1}</dd></>}
+    {sammaVc.length > 0 && <><dt>Annan vårdcentral på samma adress</dt><dd>{sammaVc.map((x, i) => <>{i > 0 && ", "}{x.egenSida ? <a href={x.href}>{x.namn}</a> : x.namn}</>)}</dd></>}
+    {sammaHus.map((m) => <><dt>{m.typ} på samma adress</dt><dd>{m.url ? <a {...ext(m.url)}>{m.namn}</a> : m.namn}</dd></>)}
+    {tdUrl && <><dt>Tillgänglighet</dt><dd><a {...ext(tdUrl)}>Mottagningen i Tillgänglighetsdatabasen</a></dd></>}
+  </dl>
+  <p class="kalla">Källor: {t && "SCB, "}{apo[0] && "Läkemedelsverket (läge delvis © OpenStreetMap-bidragsgivare), "}1177. <a href="/om/#kallor">Om källorna</a>.</p>
+</>}
+
+{etj.length > 0 && <>
+  <h2 id="e-tjanster">Sällsynta e-tjänster ({etj.length} av {etjAlla.length})</h2>
+  <ul class="kolumner">{etj.map((s) => <li>{s}</li>)}</ul>
+  <p class="kalla">Källa: kontaktkortet på 1177. <a href="/om/#kallor">Om urvalet</a>.</p>
+</>}

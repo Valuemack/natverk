@@ -9,8 +9,8 @@ import Rader from "../../../components/Rader.astro";
 import Metod from "../../../components/Metod.astro";
 import { besk } from "@natverk/core/seo.js";
 import { talText } from "@natverk/core/katalog.js";
-import { SITE, KAT, UPPDATERAD } from "../../../site.js";
-import { nyckeltal, krTim, timprisAv, prisText, TYP, tal } from "../../../fakta.js";
+import { SITE, KAT, UPPDATERAD, bilZoner } from "../../../site.js";
+import { nyckeltal, krTim, timprisAv, prisText, TYP, tal, platser, HUS, skiljNamn } from "../../../fakta.js";
 
 export const getStaticPaths = () => KAT.lan.map((l) => ({ params: { lan: l.slug }, props: { lan: l } }));
 const { lan: l } = Astro.props;
@@ -23,6 +23,13 @@ const flestGratis = [...rader].sort((a, b) => b.s.gratis.length - a.s.gratis.len
 const punkter = alla.filter((e) => e.lat != null && (e.egenSida || timprisAv(e) || e.extra?.avgift === false)).slice(0, 700)
   .map((e) => ({ namn: e.namn, lat: e.lat, lon: e.lon, href: e.href, rad: prisText(e) ?? TYP[e.typ] }));
 
+// Topplistor ur datan: största p-hus och garage, flest laddplatser, och gatutaxan i de kommuner där vi har den från kommunen.
+const storstaHus = alla.filter((e) => HUS.includes(e.typ) && platser(e) > 0).sort((a, b) => platser(b) - platser(a)).slice(0, 10);
+const flestLadd = alla.filter((e) => e.extra?.laddplatser > 0).sort((a, b) => b.extra.laddplatser - a.extra.laddplatser).slice(0, 10);
+const gatutaxor = l.kommuner.filter((k) => k.harSida && k.taxa).map((k) => {
+  const z = bilZoner(k.taxa).map((x) => x.timpris).filter((x) => x > 0);
+  return { k, antal: z.length, pris: k.taxa.prisText ?? (z.length ? (Math.min(...z) === Math.max(...z) ? `${tal(z[0])} kr/tim` : `${tal(Math.min(...z))}–${tal(Math.max(...z))} kr/tim`) : k.taxa.zoner.every((x) => x.timpris === 0) ? "gratis med p-skiva" : "se kommunsidan") };
+}).sort((a, b) => a.k.namn.localeCompare(b.k.namn, "sv"));
 const fragor = [
   { fraga: `Hur många parkeringar finns det i ${l.namn}?`, svar: `Vi listar ${talText(s.n)} parkeringar i ${l.namn}, fördelade på ${l.kommuner.length} kommuner. Flest finns i ${rader[0].k.namn} (${rader[0].s.n}).` },
   s.medianTim && { fraga: `Vad kostar det att parkera i ${l.namn}?`, svar: `Mittenvärdet för de ${s.medPris.length} parkeringar i länet där vi har ett timpris är ${krTim(s.medianTim)}.${billigastKommun[0] ? ` Lägst mittenvärde av kommunerna med minst fem prissatta parkeringar har ${billigastKommun[0].k.namn} (${krTim(billigastKommun[0].s.medianTim)}).` : ""}` },
@@ -47,7 +54,7 @@ const titel = [`Parkering i ${l.namn} – pris och gratis per kommun`, `Parkerin
       <td class="num">{x.gratis.length}</td><td class="num">{x.hus.length}</td><td class="num">{x.laddPlatser || "–"}</td>
     </tr>)}</tbody>
   </table></div>
-  <p class="kalla">Timpris = ordinarie taxa för bil på anläggningar och ytor där operatören eller kommunen anger det. Gatuparkeringens zontaxor finns på kommunsidorna.</p>
+  <p class="kalla">– = uppgift saknas. Timpris = ordinarie taxa för bil på anläggningar och ytor där operatören eller kommunen anger det. Gatuparkeringens zontaxor finns på kommunsidorna.</p>
 
   {billigastKommun.length > 1 && <>
     <h2>Billigast och dyrast att parkera i {l.namn}</h2>
@@ -55,6 +62,32 @@ const titel = [`Parkering i ${l.namn} – pris och gratis per kommun`, `Parkerin
     <div class="tabell"><table><thead><tr><th>Billigast timpris i länet</th><th>Kommun</th><th>Pris</th></tr></thead>
       <tbody>{s.billiga.slice(0, 10).map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.kommun}</td><td>{prisText(e)}</td></tr>)}</tbody></table></div>
   </>}
+
+  {gatutaxor.length > 0 && <>
+    <h2 id="gatutaxor">Gatuparkering i {l.namn}: kommunernas taxor</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Taxor/zoner</th><th>Pris på gatan</th></tr></thead>
+      <tbody>{gatutaxor.map((x) => <tr><td><a href={`${x.k.href}#gatutaxa`}>Gatutaxa i {x.k.namn}</a></td><td class="num">{x.antal || "–"}</td><td>{x.pris}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: kommunernas egna webbplatser, datum på respektive kommunsida.</p>
+  </>}
+
+  {storstaHus.length >= 3 && <>
+    <h2 id="storsta">Största parkeringshusen och garagen i {l.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Parkering</th><th>Kommun</th><th class="num">Platser</th><th>Pris</th></tr></thead>
+      <tbody>{storstaHus.map((e) => <tr><td><a href={e.href}>{skiljNamn(storstaHus)(e)}</a></td><td>{e.kommun}</td><td class="num">{tal(platser(e))}</td><td>{prisText(e) ?? "–"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {flestLadd.length >= 3 && <>
+    <h2 id="laddning">Flest laddplatser i {l.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Parkering</th><th>Kommun</th><th class="num">Laddplatser</th><th>Pris</th></tr></thead>
+      <tbody>{flestLadd.map((e) => <tr><td><a href={e.href}>{skiljNamn(flestLadd)(e)}</a></td><td>{e.kommun}</td><td class="num">{tal(e.extra.laddplatser)}</td><td>{prisText(e) ?? "–"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+  {[...storstaHus, ...flestLadd].some((e) => !prisText(e)) && <p class="kalla">– = pris saknas i källan.</p>}
 
   <Annons plats="lan-1" />
 

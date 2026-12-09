@@ -1,0 +1,62 @@
+---
+// Fördjupning på lekplatssidor utanför de pågående testerna (2026-12-09): läget (SCB-tätort, närmaste lekplats,
+// tema-/naturlekplats, lekland och grillplats), redskapen jämförda med landet och fler lekplatser i samma tätort.
+// Siffrorna räknas i src/lib/fordjupning.js. Inga nya stilar, så att testsidorna byggs byte för byte som förut.
+import { KAT, UTRUSTNING, utrustning } from "../site.js";
+import { friLank } from "../lib/testsidor.js";
+import { omgivning, rangFor, enhetMeningar, ANDEL_RIKET, ANTAL_MED_RED, km1, procent } from "../lib/fordjupning.js";
+import { talText } from "@natverk/core/katalog.js";
+
+const { e, utesluten = [] } = Astro.props;
+const k = KAT.kommuner.find((x) => x.slug === e.kommunSlug);
+const o = omgivning(e);
+const u = utrustning(e);
+const r = rangFor(e);
+const meningar = enhetMeningar(e);
+const lank = (x) => (x.egenSida ? friLank(x.href) : null);
+// SCB:s tätort hör till en annan kommun (kommunkoden i ortkoden) än lekplatsen: tätorten sträcker sig över kommungränsen.
+const overGrans = !!o?.tatort && !!e.extra?.kommunkod && o.tatort.kommunkod !== e.extra.kommunkod;
+// Rader i lägestabellen: { namn, text } eller { namn, e (lekplats att länka), efter (text efter namnet) }.
+const utanKommun = (x) => (x.kommun !== e.kommun ? ` (${x.kommun})` : "");
+const rader = o ? [
+  { namn: "Tätort (SCB 2025)", text: o.tatort ? `${o.tatort.namn}${overGrans ? " (tätorten sträcker sig över flera kommuner)" : ""}, ${talText(o.tatort.bef)} invånare, ${o.tatort.lek.length} ${o.tatort.lek.length === 1 ? "lekplats" : "lekplatser"}` : "Utanför tätort" },
+  o.nn && { namn: "Närmaste andra lekplats", e: o.nn.e, efter: `${utanKommun(o.nn.e)}, ${km1(o.nn.km)}` },
+  o.tema && { namn: "Närmaste tema- eller naturlekplats", e: o.tema.e, efter: `${utanKommun(o.tema.e)}, ${km1(o.tema.km)}` },
+  o.lekland && { namn: "Närmaste lekland eller trampolinpark", text: `${o.lekland.x.namn} (${o.lekland.x.kommun}), ${km1(o.lekland.km)}` },
+  o.grill && o.grill.km <= 3 && { namn: "Närmaste grillplats", text: km1(o.grill.km) },
+  o.hall && { namn: "Närmaste hållplats", text: `${o.hall.namn ?? "namnlös"} (${o.hall.typ === "buss" ? "buss" : o.hall.typ === "spårvagn" ? "spårvagn" : "tåg"}), ${km1(o.hall.km)}` },
+  o.toa && { namn: "Närmaste offentliga toalett", text: `${km1(o.toa.km)}${[o.toa.avgift === 0 && "avgiftsfri", o.toa.avgift === 1 && "avgift", o.toa.rullstol === 1 && "rullstolsanpassad", o.toa.skotbord && "skötbord"].filter(Boolean).map((x) => `, ${x}`).join("")}` },
+  r && r.av >= 10 && r.plats <= 3 && u.length > 0 && { namn: "Redskapstyper", text: `${u.length} (plats ${r.plats} av ${r.av} i ${e.kommun})` },
+].filter(Boolean) : [];
+
+// Redskapen här jämförda med landet: hur ovanligt varje redskap är, ovanligast först.
+const kommunMed = (v) => k.enheter.filter((x) => x.extra?.utrustning?.includes(v)).length;
+// Bara ovanliga redskap (på under 10 procent av landets lekplatser med kända redskap); tabellen visas vid minst två.
+const jmf = u.map((v) => ({ v, riket: ANDEL_RIKET[v], kommun: kommunMed(v) })).filter((x) => x.riket < 0.1).sort((a, b) => a.riket - b.riket);
+
+// Fler lekplatser i samma tätort, närmast först (utom dem som redan står i listan över lekplatser i närheten).
+const ute = new Set(utesluten);
+const fler = (o?.iSammaTatort ?? []).filter((x) => !ute.has(x.e) && x.e.egenSida).slice(0, 10);
+---
+{rader.length <= 1 && meningar.map((m) => <p>{m}</p>)}
+
+{rader.length > 1 && <>
+  <h2 id="lage">Läget och närmaste alternativ</h2>
+  {meningar.map((m) => <p>{m}</p>)}
+  <div class="tabell"><table>
+    <tbody>{rader.map((x) => <tr><th scope="row">{x.namn}</th><td>{x.e ? <>{lank(x.e) ? <a href={lank(x.e)}>{x.e.namn}</a> : x.e.namn}{x.efter}</> : x.text}</td></tr>)}</tbody>
+  </table></div>
+</>}
+
+{jmf.length >= 2 && <>
+  <h2 id="redskap-jamfort">Ovanliga redskap på {e.namn}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Redskap</th><th class="num">Andel i landet</th><th class="num">Lekplatser i {e.kommun} med det</th></tr></thead>
+    <tbody>{jmf.map((x) => <tr><td>{UTRUSTNING[x.v]}</td><td class="num">{x.riket < 0.005 ? "under 1 %" : procent(x.riket)}</td><td class="num">{x.kommun}</td></tr>)}</tbody>
+  </table></div>
+</>}
+
+{fler.length > 0 && <>
+  <h2 id="fler-i-tatorten">{overGrans ? `Fler lekplatser i ${e.kommun} och tätorten ${o.tatort.namn}` : `Fler lekplatser i ${o.tatort.namn}`}</h2>
+  <ul class="kolumner">{fler.map((x) => <li>{lank(x.e) ? <a href={lank(x.e)}>{x.e.namn}</a> : x.e.namn}, {km1(x.km)}</li>)}</ul>
+</>}

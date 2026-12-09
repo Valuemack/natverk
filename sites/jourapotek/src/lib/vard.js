@@ -7,8 +7,10 @@ import { KOMMUNER } from "../site.js";
 import { avstandKm } from "@natverk/core/katalog.js";
 
 const las = (f, std) => { const p = resolve(process.cwd(), f); return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : std; };
-const ENHETER = las("../vardcentralen/data/enheter.json", []);
-const GUIDE = las("../vardcentralen/data/guidedata.json", {});
+// VARD_DATA (valfri) pekar på en annan mapp, t.ex. git-versionen av datan för att prova nattbygget.
+const VD = process.env.VARD_DATA ?? "../vardcentralen/data";
+const ENHETER = las(`${VD}/enheter.json`, []);
+const GUIDE = las(`${VD}/guidedata.json`, {});
 export const VARD_HAMTAT = GUIDE.hamtat?.jour ?? "2026-11-19";
 export const VARDCENTRALEN_URL = "https://vårdcentralen.nu";
 

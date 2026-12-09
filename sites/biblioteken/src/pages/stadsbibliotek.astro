@@ -4,7 +4,7 @@ import Layout from "@natverk/core/Layout.astro";
 import Faq from "@natverk/core/Faq.astro";
 import OppetNuSkript from "@natverk/core/katalog/OppetNuSkript.astro";
 import { faqLd, besk } from "@natverk/core/seo.js";
-import { DAGAR, dagText, tolkaIntervall, oppetHelg } from "@natverk/core/katalog.js";
+import { DAGAR, dagText, tolkaIntervall, oppetHelg, harOppettider } from "@natverk/core/katalog.js";
 import { helgTider } from "@natverk/core/helgtider.js";
 import { SITE, KAT, UPPDATERAD, KALLA } from "../site.js";
 
@@ -13,6 +13,7 @@ const huvud = KAT.enheter.filter((e) => e.typ === "huvudbibliotek" || /stadsbibl
 const vardag = (e) => {
   const v = DAGAR.slice(0, 5).map((d) => e.oppettider?.[d]).filter((x) => x != null);
   if (!v.length) return "–";
+  if (v.length < 5) return "varierar";
   return new Set(v).size === 1 ? dagText(v[0]) : "varierar";
 };
 const stanger = (e) => Math.max(0, ...DAGAR.flatMap((d) => (tolkaIntervall(e.oppettider?.[d]) ?? []).map(([, b]) => b)));
@@ -48,11 +49,14 @@ const fragor = [
   <div class="tabell"><table>
     <thead><tr><th>Kommun</th><th>Bibliotek</th><th>Mån–fre</th><th>Lör</th><th>Sön</th></tr></thead>
     <tbody>{huvud.map((e) => (
-      <tr><td>{e.kommun}</td><td><a href={e.href}>{e.namn}</a></td><td>{vardag(e)}</td>
-        <td>{e.oppettider?.sat != null ? dagText(e.oppettider.sat) : "–"}</td><td>{e.oppettider?.sun != null ? dagText(e.oppettider.sun) : "–"}</td></tr>
+      <tr><td>{e.kommun}</td><td><a href={e.href}>{e.namn}</a></td>
+        {/* 2026-12-09: stängda (t.ex. renovering) och bibliotek utan tider får en förklaring i stället för rader med bara "Stängt" eller "–". */}
+        {e.extra?.status || e.extra?.tillfalligt_stangt ? <td colspan="3">{e.extra.status_kort ?? "Tillfälligt stängt"}</td>
+          : !harOppettider(e) ? <td colspan="3">Tider saknas i våra källor</td>
+          : <><td>{vardag(e)}</td><td>{dagText(e.oppettider.sat)}</td><td>{dagText(e.oppettider.sun)}</td></>}</tr>
     ))}</tbody>
   </table></div>
-  <p class="kalla">"Varierar" betyder att tiderna skiljer sig mellan vardagarna – se bibliotekets sida. Tiderna kan avvika vid helgdagar och lov.</p>
+  <p class="kalla">"Varierar" betyder att tiderna skiljer sig mellan vardagarna – se bibliotekets sida. "–" betyder att just den dagen saknas i källan. Tiderna kan avvika vid helgdagar och lov.</p>
 
   <Faq fragor={fragor} />
   <p class="kalla">{KALLA}</p>

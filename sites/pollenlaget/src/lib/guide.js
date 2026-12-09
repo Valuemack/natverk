@@ -1,10 +1,12 @@
 // Gemensamma uträkningar för de långa guidesidorna. All data kommer från pollenkalendern
 // (bearbetning av NRM:s uppmätta dygnsvärden, se site.js). Inga egna antaganden om halter.
-import { REGIONER, TYPER, KALENDER_AR, kalenderFor, SASONG_PAGAR, UPPDATERAD, mmdd } from "../site.js";
+import { REGIONER, TYPER, KALENDER_AR, kalenderFor, SASONG_PAGAR, UPPDATERAD, mmdd, nogAr } from "../site.js";
 
 export const PUBLICERAD = "2026-11-25";
 /** Typsidorna visar dagens prognos i säsong (ändras dagligen); utanför säsong ändras inget förrän nästa vår. */
-export const TYP_UPPDATERAD = SASONG_PAGAR ? UPPDATERAD : PUBLICERAD;
+/** Senaste dagen innehållet på typsidorna faktiskt ändrades (utbyggnad 2026-12-09). */
+export const INNEHALL_ANDRAT = "2026-12-09";
+export const TYP_UPPDATERAD = SASONG_PAGAR ? UPPDATERAD : INNEHALL_ANDRAT;
 export const AR_TEXT = KALENDER_AR.length ? `${KALENDER_AR[0]}–${KALENDER_AR.at(-1)}` : "";
 
 export const typ = (slug) => TYPER.find((t) => t.slug === slug);
@@ -32,7 +34,10 @@ export const medianDag = (a) => { const s = a.filter(Boolean).sort(); return s.l
 
 /** Tidigaste och senaste typiska säsongsstart bland orterna. Delade platser ger alla orternas namn (forstNamn, sistNamn). */
 const listaNamn = (x) => (x.length <= 1 ? x.join("") : `${x.slice(0, -1).join(", ")} och ${x.at(-1)}`);
-export const ytterlagen = (rad) => {
+export const ytterlagen = (rad0) => {
+  // Bara orter med minst tre giltiga år har en typisk start; finns färre än två sådana orter används alla.
+  const full = rad0.filter((x) => nogAr(x.k));
+  const rad = full.length >= 2 ? full : rad0;
   const s = [...rad].sort((a, b) => a.k.typisk_start.localeCompare(b.k.typisk_start));
   const forst = s[0], sist = s.at(-1);
   return { forst, sist,

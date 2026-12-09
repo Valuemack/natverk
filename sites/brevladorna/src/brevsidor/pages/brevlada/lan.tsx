@@ -11,6 +11,7 @@ import { Attribution, BREVLADA, Fakta, Knapp, LadTabell, MerOmBrevlador, Ram, ST
 import { kommunHref } from "./kommun";
 import { KartaRuta, ladPunkt } from "../../components/KartaRuta";
 import { RegionaltLan } from "../../components/Lokalt";
+import { LanTatorter, tatorterKommun } from "../../components/brevlada/lanTatorter";
 
 /** "a", "a och b", "a, b och c" */
 const och = (d: string[]) => (d.length < 2 ? d.join("") : `${d.slice(0, -1).join(", ")} och ${d[d.length - 1]}`);
@@ -98,7 +99,7 @@ function Sida({ l }: { l: Lan }) {
         ]} />
         <Ram rubrik={`Kommunerna i ${l.namn}`}>
           <thead>
-            <tr><th scope="col">Kommun</th><th scope="col">Lådor</th><th scope="col">Varje vardag</th><th scope="col">Sista tid</th><th scope="col">Vanligast</th></tr>
+            <tr><th scope="col">Kommun</th><th scope="col">Lådor</th><th scope="col">Varje vardag</th><th scope="col">Sista tid</th><th scope="col">Vanligast</th><th scope="col">Tätorter</th><th scope="col">Tätorter utan daglig låda</th></tr>
           </thead>
           <tbody>
             {ks.map((k) => (
@@ -106,8 +107,10 @@ function Sida({ l }: { l: Lan }) {
                 <td><a className="inline-block py-1 font-medium underline underline-offset-2" href={kommunHref(k)}>{k.namn}</a></td>
                 <td className="tabular-nums">{tal(k.antalBrevlador)}</td>
                 <td className="tabular-nums">{tal(dagl(k))}</td>
-                <td className="tabular-nums">{k.senasteTomning ?? "–"}</td>
-                <td className="tabular-nums">{k.vanligasteTid ?? "–"}</td>
+                <td className="tabular-nums">{k.senasteTomning ?? "ingen känd tid"}</td>
+                <td className="tabular-nums">{k.vanligasteTid ?? "ingen känd tid"}</td>
+                <td className="tabular-nums">{tal(tatorterKommun(k.kommunkod)?.antal ?? 0)}</td>
+                <td className="tabular-nums">{tal(tatorterKommun(k.kommunkod)?.utanDaglig ?? 0)}</td>
               </tr>
             ))}
           </tbody>
@@ -140,6 +143,8 @@ function Sida({ l }: { l: Lan }) {
         </section>
       )}
 
+      <LanTatorter l={l} />
+
       {ovriga.length > 0 && (
         <section aria-labelledby="ovriga-rubrik" id="ovriga" className="scroll-mt-4">
           <h2 id="ovriga-rubrik">{ovriga.length === 1 ? `Brevlådorna i ${ovriga[0].namn}` : "Övriga kommuner"}</h2>
@@ -147,7 +152,7 @@ function Sida({ l }: { l: Lan }) {
             ["Kommuner", tal(ovriga.length)],
             ["Lådor", tal(ovrigaLador)],
             sma.length ? ["Färre än tio lådor", sma.length <= 3 ? och(sma.map((k) => `${k.namn} (${tal(k.antalBrevlador)})`)) : tal(sma.length)] : null,
-            ovriga.length - sma.length ? ["Kommer senare", tal(ovriga.length - sma.length)] : null,
+            ovriga.length - sma.length ? ["Tio lådor eller fler", tal(ovriga.length - sma.length)] : null,
           ]} />
           {ovriga.map((k) => <KommunAvsnitt key={k.slug} k={k} />)}
         </section>

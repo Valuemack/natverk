@@ -41,6 +41,11 @@ const rattad = (e) => {
   if ("meroppet" in r) { extra.meroppet = r.meroppet; extra.meroppet_tider = r.meroppet_tider ?? null; }
   if (r.stangt) { extra.tillfalligt_stangt = r.stangt; extra.stangt_till = r.till ?? null; extra.oppnar = r.oppnar ?? null; }
   if (r.tiderKalla) extra.tider_kalla = r.tiderKalla;
+  // 2026-12-09: status (t.ex. stängt för renovering) och förklaring när tider saknas, utan att röra tider eller
+  // metabeskrivning; notis = belagd uppgift om enheten (t.ex. att KB-posten avser samma bibliotek som en annan).
+  if (r.status) { extra.status = r.status; extra.status_kort = r.statusKort ?? r.status; }
+  if (r.tiderNot) extra.tider_not = r.tiderNot;
+  if (r.notis) extra.notis = r.notis;
   return { ...e, ...(r.falt ?? {}), oppettider: r.stangt ? STANGT : { ...e.oppettider, ...(r.tider ?? {}) }, extra };
 };
 
@@ -64,7 +69,11 @@ export const KAT = laddaKatalog("data/bibliotek.json", {
     return Object.defineProperty({
       ...e,
       fakta: [
+        x.status && { namn: "Status", varde: x.status },
         x.tillfalligt_stangt && { namn: "Tillfälligt stängt", varde: x.tillfalligt_stangt },
+        // Saknade tider förklaras i stället för att sidan bara tiger (kort text: samma rad står på många sidor).
+        !x.status && !x.tillfalligt_stangt && !harOppettider(e) && { namn: "Öppettider", varde: x.tider_not ?? "Saknas i våra källor" },
+        x.notis && { namn: "Obs", varde: x.notis },
         x.tider_kalla && { namn: "Källa för öppettiderna", varde: x.tider_kalla },
         x.meroppet === true && { namn: "Meröppet", varde: x.meroppet_tider ? `Ja, ${typeof x.meroppet_tider === "string" ? x.meroppet_tider : veckoSammanfattning(x.meroppet_tider) ?? "med lånekort och PIN-kod"}` : "Ja, med lånekort och PIN-kod utanför ordinarie tider" },
         annan && annan.s.tider && { namn: annan.namn, varde: `${veckoSammanfattning(annan.s.tider) ?? ""}${annan.s.fran ? ` (${fran(annan.s.fran)}–${fran(annan.s.till)})` : ""}` },

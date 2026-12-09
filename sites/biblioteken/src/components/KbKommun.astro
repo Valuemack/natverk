@@ -2,7 +2,8 @@
 // Kommunens folkbibliotek i KB:s officiella statistik: en siffertabell (kommunen, länet, riket, plats i landet),
 // en jämförelse med grannkommunerna och – bara när kommunen sticker ut – högst tre meningar om det.
 // Siffror som finns för alla kommuner står i tabeller i stället för i likadana meningar på 290 sidor.
-// kompakt: bara siffertabellen (används på enhetssidor med fördjupning när enheten är kommunens huvudbibliotek).
+// kompakt: bara siffertabellen (enhetssidor med fördjupning, som före 2026-12-09). kompakt="kort": tre rader om kommunen
+// och en länk till hela tabellen på kommunsidan (övriga huvudbibliotek och enda bibliotek), så att tabellen inte kopieras.
 import { grannkommuner } from "@natverk/core/katalog.js";
 import { KB, AR, RIKET, kbRad, nyckeltal, plats, lanTal, komma, heltal } from "../lib/kb.js";
 import { SITE, KAT } from "../site.js";
@@ -21,11 +22,11 @@ const rader = t ? [
   t.besok != null && ["Fysiska besök per invånare", komma(t.besok), komma(L?.besok), komma(RIKET.besok), platsText("besok")],
   t.besok != null && ["Besök totalt", heltal(r.besok), "", "", ""],
   t.lan != null && ["Fysiska lån per invånare", komma(t.lan), komma(L?.lan), komma(RIKET.lan), platsText("lan")],
-  t.aktiva != null && t.aktiva < 90 && ["Aktiva låntagare, andel av invånarna", `${heltal(t.aktiva)} %`, L?.aktiva != null ? `${heltal(L.aktiva)} %` : "–", `${heltal(RIKET.aktiva)} %`, platsText("aktiva")],
+  t.aktiva != null && t.aktiva < 90 && ["Aktiva låntagare, andel av invånarna", `${heltal(t.aktiva)} %`, L?.aktiva != null ? `${heltal(L.aktiva)} %` : "", `${heltal(RIKET.aktiva)} %`, platsText("aktiva")],
   t.barnLan != null && ["Barnbokslån per invånare 0–17 år", komma(t.barnLan), "", "", platsText("barnLan")],
   t.eLan != null && ["E-lån per 1 000 invånare", heltal(t.eLan), heltal(L?.eLan), heltal(RIKET.eLan), platsText("eLan")],
   t.fjarr != null && ["Fjärrinlån per 1 000 invånare", komma(t.fjarr), "", komma(RIKET.fjarr), platsText("fjarr")],
-  t.kostnad != null && ["Driftkostnad per invånare", `${heltal(t.kostnad)} kr`, L?.kostnad != null ? `${heltal(L.kostnad)} kr` : "–", `${heltal(RIKET.kostnad)} kr`, platsText("kostnad")],
+  t.kostnad != null && ["Driftkostnad per invånare", `${heltal(t.kostnad)} kr`, L?.kostnad != null ? `${heltal(L.kostnad)} kr` : "", `${heltal(RIKET.kostnad)} kr`, platsText("kostnad")],
   t.media != null && ["Fysiska medier, kronor per invånare", komma(t.media), "", komma(RIKET.media), ""],
   t.emedia != null && ["E-medier, kronor per invånare", komma(t.emedia), "", komma(RIKET.emedia), ""],
   t.arsverken != null && ["Årsverken per 10 000 invånare", komma(t.arsverken), "", komma(RIKET.arsverken), platsText("arsverken")],
@@ -34,8 +35,12 @@ const rader = t ? [
   t.integrerade > 0 && ["Varav integrerade folk- och skolbibliotek", heltal(t.integrerade), "", "", ""],
   t.obemannade > 0 && ["Obemannade utlåningsställen", heltal(t.obemannade), "", "", ""],
   t.bokbussar > 0 && ["Bokbussar (hållplatser)", `${heltal(t.bokbussar)}${t.hallplatser ? ` (${heltal(t.hallplatser)})` : ""}`, "", "", ""],
-  t.timmar != null && ["Öppettimmar per vecka, huvudbiblioteket", heltal(t.timmar), L?.timmar != null ? heltal(L.timmar) : "–", heltal(RIKET.medianTimmar), platsText("timmar")],
-  t.timmar != null && ["– varav kvällar och helger", heltal(t.kvallHelg ?? 0), "", "", ""],
+  // KB:s mått gäller kommunens bibliotek med längst öppettid. En del kommuner räknar in meröppna timmar utan
+  // personal (i Bjurholm är alla 84 timmar meröppna), andra inte. "Därav meröppet" visas bara när siffran ryms i
+  // totalen; annars har kommunen redovisat måtten på olika sätt (t.ex. Sorsele 98 mot 12).
+  t.timmar != null && ["Längst öppna biblioteket, timmar/vecka", heltal(t.timmar), L?.timmar != null ? heltal(L.timmar) : "", heltal(RIKET.medianTimmar), platsText("timmar")],
+  t.timmar != null && r.meroppet_huvud > 0 && r.meroppet_huvud <= t.timmar && ["– därav meröppet", heltal(r.meroppet_huvud), "", "", ""],
+  t.timmar != null && (t.kvallHelg ?? 0) <= t.timmar && ["– därav kväll/helg", heltal(t.kvallHelg ?? 0), "", "", ""],
   ["Meröppna timmar per vecka", t.meroppet > 0 ? heltal(t.meroppet) : "0", "", "", ""],
   r.aktiviteter > 0 && ["Programtillfällen under året", heltal(r.aktiviteter), "", "", ""],
   r.aktiviteter > 0 && r.aktiviteter_barn > 0 && ["– varav för barn och unga", heltal(r.aktiviteter_barn), "", "", ""],
@@ -47,14 +52,25 @@ const utmarker = t && !kompakt ? T.utmarker({ k, t, R: RIKET, AR, plats: P }) : 
 const grannar = !kompakt && t ? grannkommuner(k, KAT.kommuner, 4).map((g) => ({ namn: g.namn, href: g.href, t: nyckeltal(kbRad(g.namn)) })).filter((g) => g.t) : [];
 const jamfor = t ? [{ namn: k.namn, t, egen: true }, ...grannar] : [];
 ---
-{t && (
+{t && kompakt === "kort" && (
+  <section class="bib-kb" aria-labelledby="bib-kb-rubrik">
+    <h2 id="bib-kb-rubrik">{T.rubrik.enhet(k)}</h2>
+    <dl class="bib-kb-kort">
+      {t.besok != null && <><dt>Besök per invånare</dt><dd>{komma(t.besok)} i {k.namn}, {komma(RIKET.besok)} i riket</dd></>}
+      {t.lan != null && <><dt>Lån per invånare</dt><dd>{komma(t.lan)} i {k.namn}, {komma(RIKET.lan)} i riket</dd></>}
+      {t.bemannade > 0 && <><dt>Bemannade serviceställen</dt><dd>{heltal(t.bemannade)} i {k.namn}</dd></>}
+    </dl>
+    <p class="bib-kb-not">{T.tabellNot({ AR })} <a href={`${k.href}#bib-kb-rubrik`}>Hela KB-tabellen för {k.namn}</a></p>
+  </section>
+)}
+{t && kompakt !== "kort" && (
   <section class="bib-kb" aria-labelledby="bib-kb-rubrik">
     <h2 id="bib-kb-rubrik">{kompakt ? T.rubrik.enhet(k) : T.rubrik.siffror(k)}</h2>
     <div class="bib-kb-tabell"><table>
       <thead><tr><th>Mått, {AR}</th><th>{k.namn}</th><th>{lan ? lan.kortnamn : "Länet"}</th><th>Riket</th><th>Plats (1 = högst)</th></tr></thead>
-      <tbody>{rader.map(([namn, ...v]) => <tr><th scope="row">{namn}</th>{v.map((x) => <td>{x || "–"}</td>)}</tr>)}</tbody>
+      <tbody>{rader.map(([namn, ...v]) => <tr><th scope="row">{namn}</th>{v.map((x) => <td>{x === "–" ? "" : x}</td>)}</tr>)}</tbody>
     </table></div>
-    <p class="bib-kb-not">{T.tabellNot({ AR })} <a href={KB.url} rel="noopener">KB: Bibliotek {AR}</a>. Guider: <a href="/guider/meroppet-bibliotek/">meröppet</a>, <a href="/guider/e-bocker-och-ljudbocker/">e-böcker</a>, <a href="/guider/fjarrlan/">fjärrlån</a>.</p>
+    <p class="bib-kb-not">Källa: <a href={KB.url} rel="noopener">KB, Bibliotek {AR}</a>. <a href="/om/#kallor">Om källorna</a>. Guider: <a href="/guider/meroppet-bibliotek/">meröppet</a>, <a href="/guider/e-bocker-och-ljudbocker/">e-böcker</a>, <a href="/guider/fjarrlan/">fjärrlån</a>.</p>
     {utmarker.length > 0 && <>
       <h2 id="bib-kb-utmarker">{T.rubrik.utmarker(k)}</h2>
       <p>{utmarker.join(" ")}</p>
@@ -66,7 +82,7 @@ const jamfor = t ? [{ namn: k.namn, t, egen: true }, ...grannar] : [];
         <tbody>{jamfor.map((x) => (
           <tr class={x.egen ? "bib-kb-egen" : undefined}>
             <th scope="row">{x.href ? <a href={x.href}>{x.namn}</a> : x.namn}</th>
-            <td>{komma(x.t.besok)}</td><td>{komma(x.t.lan)}</td><td>{x.t.aktiva != null && x.t.aktiva < 90 ? `${komma(x.t.aktiva, 0)} %` : "–"}</td>
+            <td>{komma(x.t.besok)}</td><td>{komma(x.t.lan)}</td><td>{x.t.aktiva != null && x.t.aktiva < 90 ? `${komma(x.t.aktiva, 0)} %` : ""}</td>
             <td>{heltal(x.t.kostnad)}</td><td>{heltal(x.t.eLan)}</td>
           </tr>
         ))}</tbody>
@@ -81,5 +97,8 @@ const jamfor = t ? [{ namn: k.namn, t, egen: true }, ...grannar] : [];
   .bib-kb-tabell th, .bib-kb-tabell td { padding: 0.35rem 0.5rem; border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent); text-align: right; }
   .bib-kb-tabell th[scope="row"], .bib-kb-tabell thead th:first-child { text-align: left; font-weight: 400; }
   .bib-kb-egen { background: color-mix(in srgb, #7a3e9d 10%, transparent); font-weight: 600; }
+  .bib-kb-kort { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.5rem 0; }
+  .bib-kb-kort dt { font-weight: 600; }
+  .bib-kb-kort dd { margin: 0; }
   .bib-kb-not { font-size: 0.85rem; opacity: 0.8; }
 </style>

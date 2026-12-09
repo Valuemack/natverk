@@ -1,0 +1,46 @@
+---
+// Kommunen jämförd med länet och hela landet, de största parkeringarna och de meningar som säger mest om just den här
+// kommunen (src/jamfor.js väljer dem; varje meningstyp används på högst cirka 3 % av sidorna).
+import { KAT } from "../site.js";
+import { nyckeltal, krTim, tal, timprisAv, prisText, platser, TYP, median, dygnspris, arGratis, skiljNamn } from "../fakta.js";
+import { meningarFor, pct } from "../jamfor.js";
+const { kommun: k } = Astro.props;
+const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
+const lanAlla = lan ? lan.kommuner.flatMap((x) => x.enheter) : [];
+const kolumner = [
+  { namn: k.namn, alla: k.enheter },
+  lan && { namn: lan.namn, alla: lanAlla },
+  { namn: "Hela landet", alla: KAT.enheter },
+].filter(Boolean);
+const HUS = ["parkeringshus", "parkeringsgarage"];
+const med = (alla, f, min = 3) => { const v = alla.map(f).filter((x) => x > 0); return v.length >= min ? median(v) : null; };
+const laddAndel = (alla) => { const b = alla.filter((e) => e.extra?.laddplatser > 0 && platser(e) > e.extra.laddplatser); const p = b.reduce((s, e) => s + platser(e), 0); return b.length >= 3 && p ? b.reduce((s, e) => s + e.extra.laddplatser, 0) / p : null; };
+const rader = [
+  { namn: "Mittenvärde, timpris", v: kolumner.map((c) => med(c.alla, timprisAv)), f: krTim },
+  { namn: "Mittenvärde, timpris p-hus och garage", v: kolumner.map((c) => med(c.alla.filter((e) => HUS.includes(e.typ)), timprisAv)), f: krTim },
+  { namn: "Mittenvärde, dygnspris", v: kolumner.map((c) => med(c.alla, dygnspris)), f: (x) => `${tal(x)} kr` },
+  { namn: "Andel avgiftsfria", v: kolumner.map((c) => (c.alla.length >= 5 ? c.alla.filter(arGratis).length / c.alla.length : null)), f: pct },
+  { namn: "Laddning, andel av kända platser", v: kolumner.map((c) => laddAndel(c.alla)), f: pct },
+  { namn: "Mittenvärde, antal platser", v: kolumner.map((c) => med(c.alla, platser)), f: (x) => tal(Math.round(x)) },
+].filter((r) => r.v[0] != null);
+const meningar = meningarFor(k.href, 4);
+const storsta = k.enheter.filter((e) => platser(e) > 0).sort((a, b) => platser(b) - platser(a)).slice(0, 10);
+const visa = skiljNamn(storsta);
+---
+{rader.length > 0 && <>
+  <h2 id="jamfort">Jämfört med länet och landet</h2>
+  {meningar.map((m) => <p>{m}</p>)}
+  <div class="tabell"><table>
+    <thead><tr><th></th>{kolumner.map((c) => <th class="num">{c.namn}</th>)}</tr></thead>
+    <tbody>{rader.map((r) => <tr><th scope="row">{r.namn}</th>{r.v.map((x) => <td class="num">{x != null ? r.f(x) : "–"}</td>)}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">– = för få uppgifter.</p>
+</>}
+{storsta.length >= 5 && <>
+  <h2 id="storsta">Största parkeringarna i {k.namn}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Parkering</th><th>Typ</th><th class="num">Platser</th><th>Pris</th></tr></thead>
+    <tbody>{storsta.map((e) => <tr><td><a href={e.egenSida ? e.href : `#${e.ankare}`}>{visa(e)}</a></td><td>{TYP[e.typ] ?? "Parkering"}</td><td class="num">{tal(platser(e))}</td><td>{prisText(e) ?? "–"}</td></tr>)}</tbody>
+  </table></div>
+  {storsta.some((e) => !prisText(e)) && <p class="kalla">– = pris saknas i källan.</p>}
+</>}

@@ -6,7 +6,7 @@
 // just den kommunen (topp eller botten tio procent i landet). Sidor med en fördjupning (src/data/fordjupning)
 // får egen titel, eget svar och egen beskrivning därifrån.
 
-import { talText as tt2, DAGAR, dagText } from "@natverk/core/katalog.js";
+import { talText as tt2, DAGAR, dagText, harOppettider } from "@natverk/core/katalog.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fordjupning, meningarAv } from "./lib/fordjupning.js";
@@ -16,6 +16,11 @@ import { fordjupning, meningarAv } from "./lib/fordjupning.js";
 // (samma data som tabellen "Öppet den här veckan" på sidan). Sidor i besk-undantag.json (kontrollsidor, pågående
 // tester och sidor som redan får ovanligt många klick) behåller sin gamla beskrivning. Mäts i biblioteken-v4.
 export const BESK_UNDANTAG = JSON.parse(readFileSync(resolve(process.cwd(), "src/data/besk-undantag.json"), "utf8")).sidor;
+// Skyddade sidor (klick eller plats 1–5 i Search Console, 2026-12-09): titel, H1 och meta ändras inte.
+export const SKYDDADE = new Set(JSON.parse(readFileSync(resolve(process.cwd(), "src/data/skyddade.json"), "utf8")).sidor);
+const TESTSIDOR = JSON.parse(readFileSync(resolve(process.cwd(), "seo-test.json"), "utf8"))
+  .flatMap((g) => [...(g.test ?? []), ...(g.kontroll ?? [])]).map((u) => new URL(u).pathname);
+const FRYST = new Set([...SKYDDADE, ...TESTSIDOR, ...Object.keys(BESK_UNDANTAG)]);
 // Bara öppna dagar, i följd när tiden är densamma: "mån–tors 10–19, fre 10–17, lör 11–15". Stängda dagar utelämnas,
 // lunchstängning skrivs "10–13 och 14–19".
 const KORT = { mon: "mån", tue: "tis", wed: "ons", thu: "tors", fri: "fre", sat: "lör", sun: "sön" };
@@ -100,7 +105,9 @@ const MATT = {
     lag: ({ v }) => `Programverksamheten är liten med ${tal1(v)} tillfällen per 1 000 invånare.`,
   },
   timmar: {
-    hog: ({ v }) => `Huvudbiblioteket har en av de längsta öppettiderna i landet, ${tal0(v)} timmar i veckan enligt KB.`,
+    // KB:s mått: biblioteket med längst öppettid i kommunen; en del kommuner räknar in meröppna timmar.
+    // Bara de mest extrema kommunerna (topp/botten 3 %), se utmarker.
+    hog: ({ v }) => `Kommunens bibliotek med längst öppettid har en av de längsta öppetveckorna i landet: ${tal0(v)} timmar enligt KB.`,
     lag: ({ v, R }) => `Huvudbibliotekets öppettid är kort jämfört med andra kommuner: ${tal0(v)} timmar i veckan, där mittenkommunen har ${tal0(R)}.`,
   },
 };
@@ -121,12 +128,16 @@ const KB_TEXT = {
       if (!p || v == null) continue;
       const ref = falt === "timmar" ? R.medianTimmar : R[falt];
       const andel = p.plats / p.av;
-      if (andel <= 0.1) kand.push({ hur: andel, text: m.hog({ K: k.namn, v, R: ref, p: p.plats, N: p.av, AR }) });
+      // Långa öppettider: bara de mest extrema kommunerna, så att meningen står på högst 3 % av kommunsidorna.
+      // (Korta öppettider: samma gräns som övriga mått, som före 2026-12-09.)
+      const grans = falt === "timmar" ? 0.025 : 0.1;
+      if ((falt === "timmar" ? (p.minst ?? p.plats) / p.av : andel) <= grans) kand.push({ hur: andel, text: m.hog({ K: k.namn, v, R: ref, p: p.plats, N: p.av, AR }) });
       else if (andel > 0.9) kand.push({ hur: 1 - andel + 1 / p.av, text: m.lag({ K: k.namn, v, R: ref, p: p.plats, N: p.av, AR }) });
     }
     return kand.sort((a, b) => a.hur - b.hur).slice(0, 3).map((x) => x.text);
   },
-  tabellNot: ({ AR }) => `Källa: Kungliga biblioteket, Bibliotek ${AR}; länet och riket är summor delade med invånarna i de kommuner som redovisat uppgiften, och platsen räknas bland kommuner med uppgift.`,
+  // Metoden (summor per invånare, plats, öppettimmarnas mått) står en gång på /om/#kallor.
+  tabellNot: ({ AR }) => `Källa: KB, Bibliotek ${AR}.`,
   faq: () => [],
 };
 
@@ -154,7 +165,9 @@ export const ROST = {
   ],
   enhetSvar: ({ e, adress, plats, kommun }) =>
     fordjupning(e.href)?.svar ??
-    `${e.namn} är ett av folkbiblioteken i ${kommun.namn}${kommun.enheter.length > 1 ? ` (${kommun.enheter.length} totalt)` : ""} och finns på ${adress || plats}.`,
+    // 2026-12-09: "ett av folkbiblioteken" stämmer inte när kommunen bara har ett; frysta sidor behåller texten.
+    (kommun.enheter.length === 1 && !FRYST.has(e.href) ? `${e.namn} är det enda biblioteket i ${kommun.namn} kommun i KB:s biblioteksdatabas och finns på ${adress || plats}.`
+    : `${e.namn} är ett av folkbiblioteken i ${kommun.namn}${kommun.enheter.length > 1 ? ` (${kommun.enheter.length} totalt)` : ""} och finns på ${adress || plats}.`),
   enhetBesk: ({ e, kommun }) => {
     const fd = fordjupning(e.href);
     // Core inleder redan beskrivningen med namn och adress; upprepa dem inte.
@@ -163,7 +176,11 @@ export const ROST = {
     // Börjar fördjupningens beskrivning med "Öppettider" (tiderna med källa, t.ex. Dieselverkstaden) upprepas de inte.
     const tider = fd?.beskrivning?.startsWith("Öppettider") ? [] : tiderBesk(e);
     return [...tider, ...(fd?.beskrivning ? meningarAv(fd.beskrivning).map(utanUpprepning)
-      : tider.length ? [...(e.extra?.tillfalligt_stangt ? [] : ["Visar om det är öppet just nu."]), `Ett av ${kommun.enheter.length} bibliotek i ${kommun.namn}.`] : ["Veckans öppettider och kontaktuppgifter.", `Alla bibliotek i ${kommun.namn}.`, "Från KB:s biblioteksdatabas."])]
+      : tider.length ? [...(e.extra?.tillfalligt_stangt ? [] : ["Visar om det är öppet just nu."]), `Ett av ${kommun.enheter.length} bibliotek i ${kommun.namn}.`]
+      // 2026-12-09: utan tider lovar beskrivningen inte längre "veckans öppettider", och "alla bibliotek" bara när de är
+      // fler än ett. Skyddade sidor och sidor i testgrupperna (seo-test.json) behåller den gamla texten.
+      : FRYST.has(e.href) || harOppettider(e) ? ["Veckans öppettider och kontaktuppgifter.", `Alla bibliotek i ${kommun.namn}.`, "Från KB:s biblioteksdatabas."]
+      : ["Adress och kontaktuppgifter.", ...(kommun.enheter.length > 1 ? [`Alla bibliotek i ${kommun.namn}.`] : []), "Från KB:s biblioteksdatabas."])]
       .filter((t) => !(kommun.enheter.length === 1 && t.startsWith("Ett av ")));
   },
   kommunTitel: ({ k, n }) => [

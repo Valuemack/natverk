@@ -3,10 +3,22 @@
 import D from "../../data/kommundata.json";
 import { oppetHelg, sentOppet, tolkaIntervall, DAGAR, harOppettider } from "@natverk/core/katalog.js";
 import { KAT } from "../site.js";
+import { etjanst } from "./unik.js";
 
 export { D };
 const hsa = (e) => e.extra?.hsa_id;
-export const info = (e) => D.enhet[hsa(e)] ?? { npe: null, boka: null, recept: null, digital: null, journal: null, ko: false };
+// Boka tid, förnya recept och digital vård tolkas på ett ställe, etjanst() i lib/unik.js, så att kommunsidor,
+// startsidan och mottagningssidorna visar samma sak (2026-12-09; kommundata.json:s fält var snävare, t.ex. räknades
+// bara e-tjänsten "Boka tid" och inte "Boka tid direkt").
+const _info = new Map();
+export const info = (e) => {
+  if (!_info.has(e)) {
+    const d = D.enhet[hsa(e)] ?? { npe: null, boka: null, recept: null, digital: null, journal: null, ko: false };
+    const t = etjanst(e);
+    _info.set(e, { ...d, boka: t?.boka === "direkt", recept: !!t?.recept, digital: !!t?.digital });
+  }
+  return _info.get(e);
+};
 
 /** Tidigaste öppning en vardag (minuter) – null om tider saknas. */
 export const forstaOppning = (e) => {

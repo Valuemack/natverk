@@ -11,6 +11,8 @@ export const TITEL_ORD = "pris och öppettider";
 export const KALLA = "Källor: kommunernas öppna data, parkeringsoperatörernas webbplatser och öppna kartdata. Kontrollera alltid skyltningen på plats.";
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+// Tal med mellanslag som tusentalsavgränsare, som i resten av sajten ("2 700", inte "2700").
+const tusen = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 const KEDJA = { trafikverket: "Trafikverket", "okänd": null };
 export const TYP = {
   parkeringshus: "Parkeringshus", parkeringsgarage: "Parkeringsgarage", markparkering: "Markparkering", gatuparkering: "Gatuparkering",
@@ -45,6 +47,16 @@ export function timpris(taxa, kalla) {
   const p = priser.filter((v) => v > 0 && v < 200);
   return p.length ? p[0] : kalla ?? null;
 }
+/** Taxa per påbörjad period som inte går jämnt upp i en timme ("29 kr per påbörjad 45 min"). En timme kostar då två perioder,
+ *  så timpriset i källan (29 × 60/45 = 38,67) är inte vad en timme kostar. Används för en egen taxarad och för att hålla
+ *  parkeringen utanför jämförelser av timpris; svar och meta på befintliga sidor ändras inte. */
+export function periodTaxa(taxa) {
+  const m = (taxa ?? "").match(/(\d+(?:[,.]\d+)?)\s*(?:kr|sek)\s*(?:\/\s*)?(?:per\s+)?(?:påbörjade?\s+)?(\d+)[\s-]*min/i);
+  if (!m) return null;
+  const min = Number(m[2]), kr = Number(m[1].replace(",", "."));
+  if (!min || 60 % min === 0 || !(kr > 0)) return null;
+  return { kr, min, timme: kr * Math.ceil(60 / min) };
+}
 export const arGratis =(e) => e.extra?.avgift === false || e.extra?.taxa_per_timme === 0;
 
 import { flygplatsFor } from "./flygplatser.js";
@@ -55,7 +67,10 @@ const lasJson = (fil, reserv) => (existsSync(fil) ? JSON.parse(readFileSync(fil,
 /** Verifierade uppgifter (operatörens eller kommunens egen sida, med källa och datum) för de mest sökta anläggningarna. */
 export const VERIFIERADE = new Map(lasJson("data/verifierade-anlaggningar.json", []).map((v) => [v.id, v]));
 /** Kommunernas gatutaxor, boendeparkering, betalsätt och felparkeringsavgifter (kommunens egen webbplats, med datum). */
-export const KOMMUNTAXOR = lasJson("data/kommuntaxor.json", {});
+// Poster med "vantar" (kontrollsidor i ett pågående SEO-test, seo-test.json) är insamlade men visas inte än.
+export const KOMMUNTAXOR = Object.fromEntries(Object.entries(lasJson("data/kommuntaxor.json", {})).filter(([, t]) => !t.vantar));
+/** Kommunens taxor för bil: MC-taxor (Solnas taxa D) räknas inte när lägsta och högsta gatupris jämförs. */
+export const bilZoner = (t) => (t?.zoner ?? []).filter((z) => !/\b(MC|motorcykel)/i.test(z.namn));
 // Operatörernas egna flaggor (besöksparkering, endast uthyrning, inomhus, uppvärmt) från parkering-lek:s cache.
 // Saknas cachen blir flaggorna tomma och grinden bedömer bara på övriga uppgifter.
 const OP = new Map();
@@ -77,23 +92,25 @@ export const KAT = laddaKatalog("../parkering-lek/data/parkeringar.json", {
     // Det går inte att skilja från "alla platser förberedda", så talet visas inte om det inte är verifierat.
     if (!v?.laddplatser && x0.laddplatser && x0.kapacitet && x0.laddplatser >= x0.kapacitet && x0.kapacitet >= 20) x0.laddplatser = null;
     const x = v?.timpris != null ? { ...x0, taxa_per_timme: v.timpris, avgift: true } : x0.taxa ? { ...x0, taxa_per_timme: timpris(x0.taxa, x0.taxa_per_timme) } : x0;
+    if (!v?.timpris) x.periodtaxa = periodTaxa(x.taxa);
     const kedja = e.kedja in KEDJA ? KEDJA[e.kedja] : e.kedja;
     const taxa = v?.taxa?.length ? v.taxa : taxaRader(x.taxa);
     return {
       ...e,
       extra: x,
       kedja,
-      listaRad: [TYP[e.typ] ?? "Parkering", x.taxa_per_timme != null ? krTim(x.taxa_per_timme) : x.avgift === false ? "gratis" : null, x.kapacitet && `${x.kapacitet} platser`, x.max_tid && `max ${maxTid(x.max_tid)}`, x.laddplatser && "laddning"].filter(Boolean).join(" · "),
+      listaRad: [TYP[e.typ] ?? "Parkering", x.taxa_per_timme != null ? krTim(x.taxa_per_timme) : x.avgift === false ? "gratis" : null, x.kapacitet && `${tusen(x.kapacitet)} platser`, x.max_tid && `max ${maxTid(x.max_tid)}`, x.laddplatser && "laddning"].filter(Boolean).join(" · "),
       fakta: [
         { namn: "Typ", varde: TYP[e.typ] ?? "Parkering" },
         x.avgift === false && { namn: "Avgift", varde: "Avgiftsfri enligt källan – kontrollera skyltningen" },
-        x.taxa_per_timme != null && x.taxa_per_timme > 0 && { namn: "Pris per timme", varde: krTim(x.taxa_per_timme) },
+        x.periodtaxa && { namn: "Taxa per period", varde: `${tusen(String(x.periodtaxa.kr).replace(".", ","))} kr per påbörjad ${x.periodtaxa.min} min (en timme = ${tusen(String(x.periodtaxa.timme).replace(".", ","))} kr)` },
+        !x.periodtaxa && x.taxa_per_timme != null && x.taxa_per_timme > 0 && { namn: "Pris per timme", varde: krTim(x.taxa_per_timme) },
         taxa.length > 0 && { namn: "Taxa", varde: { __html: taxa.map(esc).join("<br>") } },
         x.anmarkning && { namn: "Anmärkning", varde: x.anmarkning },
         x.max_tid && { namn: "Längsta parkeringstid", varde: maxTid(x.max_tid) },
-        x.kapacitet && { namn: "Antal platser", varde: String(x.kapacitet) },
-        x.laddplatser && { namn: "Laddplatser", varde: String(x.laddplatser) },
-        x.handikapplatser && { namn: "Platser för rörelsehindrade", varde: String(x.handikapplatser) },
+        x.kapacitet && { namn: "Antal platser", varde: tusen(x.kapacitet) },
+        x.laddplatser && { namn: "Laddplatser", varde: tusen(x.laddplatser) },
+        x.handikapplatser && { namn: "Platser för rörelsehindrade", varde: tusen(x.handikapplatser) },
         x.hojdbegransning && { namn: "Höjdbegränsning", varde: `${String(x.hojdbegransning).replace(".", ",")} m` },
         x.zonkod && { namn: "Zonkod (för betalning i app)", varde: x.zonkod },
         x.taxezon_kommun?.namn && { namn: "Gatuparkering i närheten", varde: `${x.taxezon_kommun.namn}${x.taxezon_kommun.taxa ? `, ${x.taxezon_kommun.taxa}` : ""}` },

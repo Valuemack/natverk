@@ -50,7 +50,7 @@ export const SITE = {
   tema: "vard",
   tagline: "Vårdcentraler och hälsocentraler i Sverige",
   tjanstText: "Oberoende vårdguide · Akut: ring 112 · Rådgivning dygnet runt: 1177",
-  kallor: ["1177 Hitta vård (Inera)","Vårdbetyg öppna data (CC BY 4.0)","Västra Götalandsregionen (CC0)","SCB"],
+  kallor: ["1177 Hitta vård (Inera)","Vårdbetyg öppna data (CC BY 4.0)","Västra Götalandsregionen (CC0)","SCB (CC0)","Läkemedelsverket","© OpenStreetMap-bidragsgivare (ODbL)"],
   namn: "Vårdcentralen",
   visningsnamn: "vårdcentralen.nu",
   url: "https://xn--vrdcentralen-tcb.nu",
