@@ -1,0 +1,76 @@
+---
+// Kliniksida – bara för kliniker med en egen publicerad prislista (minst fyra åtgärder, inte en delad kedjelista).
+// Sidan består av klinikens egna data: priser mot referenspris och kommunmedian, egenkostnad, öppettider, kontakt.
+// Ingen löptext som upprepas mellan kliniker: bara rubriker, tabeller och källrader.
+import Layout from "@natverk/core/Layout.astro";
+import Prisskylt from "../../components/Prisskylt.astro";
+import { SITE, CTA, UPPDATERAD } from "../../site.js";
+import { ref, kr, kommunPris, kommunHref, KP_PERIOD, lanFor } from "../../priser.js";
+import { betala, kortNamn } from "../../rakna.js";
+import { steKod } from "../../stod.js";
+import { kortAtgard, MED_SIDA, klinikerI, klinikHref, klinikAnkare, oppetRader, motRef, procentText, webbVisning, webbHref } from "../../kliniker.js";
+
+export const getStaticPaths = () => MED_SIDA.map((k) => ({ params: { slug: k.slug }, props: { k } }));
+const { k } = Astro.props;
+const rader = Object.entries(k.priser).map(([nr, p]) => ({ nr, ...p, ref: ref(nr) })).filter((x) => x.ref?.allman).sort((a, b) => a.nr.localeCompare(b.nr));
+const kp = kommunPris(k.kommun);
+const kmed = (nr) => kp?.atgarder?.[nr]?.median ?? null;
+const egen = (nr, pris, alder) => betala({ koder: [nr], alder, pris: { [nr]: pris }, ste: alder >= 67 ? "alla" : "ingen", ...(alder >= 67 ? { bidrag: 0 } : {}) });
+const over = rader.filter((x) => x.pris > x.ref.allman).length, under = rader.filter((x) => x.pris < x.ref.allman).length, lika = rader.length - over - under;
+const viktiga = ["101", "111", "705", "503", "800", "103", "207"].filter((nr) => k.priser[nr]).slice(0, 3);
+const grannar = klinikerI(k.kommun).filter((x) => x !== k && x.priser).slice(0, 12);
+const l = lanFor(k.lan);
+const ort = k.ort && k.ort !== k.kommun ? `${k.ort}, ${k.kommun}` : k.kommun;
+const titel = [`${k.namn} – priser och referenspris (${k.kommun})`, `${k.namn} – priser i ${k.kommun}`, `${k.namn} – priser`].find((t) => t.length <= 62) ?? k.namn.slice(0, 60);
+const urls = [...new Set(rader.map((x) => x.url))];
+const hamtad = rader.map((x) => x.hamtad).sort().at(-1);
+---
+<Layout site={SITE} titel={titel} cta={CTA} uppdaterad={hamtad ?? UPPDATERAD}
+  beskrivning={`${k.namn} i ${ort}: ${rader.length} priser från klinikens egen prislista jämförda med TLV:s referenspris och kommunens medianpris. Öppettider och kontakt.`}
+  smulor={[{ namn: "Start", href: "/" }, l?.href ? { namn: l.namn, href: l.href } : { namn: "Billigast per kommun", href: "/billigast-tandlakare/" }, { namn: k.namn, href: `/klinik/${k.slug}/` }]}>
+  <h1>{k.namn}: priser</h1>
+  <p class="ingress">{k.gatuadress ? `${k.gatuadress}, ` : ""}{ort}{k.typ !== "allmäntandvård" ? ` · ${k.typ}` : ""}</p>
+  <Prisskylt poster={[
+    ...viktiga.map((nr, i) => ({ etikett: k.priser[nr].benamning ?? kortNamn(nr), varde: kr(k.priser[nr].pris), not: `referenspris ${kr(ref(nr).allman)}`, framhav: i === 0 })),
+    { etikett: "Mot referenspriset", varde: `${over} över · ${under} under`, not: lika ? `${lika} lika` : "" },
+  ]} />
+  <p class="kalla">Källa: klinikens egen prislista ({urls.map((u, i) => <>{i > 0 && ", "}<a href={u} rel="nofollow">{webbVisning(u)}</a></>)}), hämtad {hamtad}; referenspriser TLV 2026.</p>
+
+  <h2 id="priser">Klinikens priser</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Kod</th><th>Åtgärd</th><th class="num">Kliniken</th><th class="num">Referens­pris</th><th class="num">Skillnad</th><th class="num">Kommun­median</th><th class="num">Du betalar*</th><th class="num">67+*</th></tr></thead>
+    <tbody>{rader.map((x) => (
+      <tr><td>{x.benamning ? `(${x.nr})` : x.nr}</td><td>{x.benamning ? `${x.benamning} – klinikens benämning` : kortAtgard(x.nr, kortNamn)}</td><td class="num"><strong>{kr(x.pris)}</strong></td><td class="num">{kr(x.ref.allman)}</td><td class="num">{procentText(motRef(x.nr, x.pris))}</td><td class="num">{kr(kmed(x.nr))}</td><td class="num">{kr(egen(x.nr, x.pris, 40))}</td><td class="num">{kr(egen(x.nr, x.pris, 70))}{steKod(x.nr) === "framtand" && <sup>1–5</sup>}</td></tr>
+    ))}</tbody>
+  </table></div>
+  <p class="kalla">Källa*: egen beräkning till klinikens pris som periodens första behandling – 40 år efter 300 kr i allmänt tandvårdsbidrag, 70 år före bidraget (<sup>1–5</sup> = tandposition 1–5); kommunmedian från TLV, {KP_PERIOD}; se <a href="/hogkostnadsskydd-tandvard/">högkostnadsskyddet</a>.</p>
+
+  <h2 id="oppet">Öppettider</h2>
+  <div class="tabell"><table class="smal">
+    <tbody>{oppetRader(k.oppettider).map((r) => <tr><th scope="row">{r.dag}</th><td>{r.tid}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="kontakt">Kontakt</h2>
+  <div class="tabell"><table class="smal">
+    <tbody>
+      {k.gatuadress && <tr><th scope="row">Adress</th><td>{k.gatuadress}{k.postnummer ? `, ${k.postnummer}` : ""} {k.ort}</td></tr>}
+      {k.telefon && <tr><th scope="row">Telefon</th><td><a href={`tel:${k.telefon.replace(/[^\d+]/g, "")}`}>{k.telefon}</a></td></tr>}
+      {k.webb && <tr><th scope="row">Webbplats</th><td><a href={webbHref(k.webb)} rel="nofollow">{webbVisning(k.webb)}</a></td></tr>}
+      <tr><th scope="row">Kommun</th><td><a href={kommunHref({ namn: k.kommun, lan: k.lan })}>{k.kommun}</a></td></tr>
+    </tbody>
+  </table></div>
+  <p class="kalla">Källor: {k.kallor.map((s, i) => <>{i > 0 && "; "}<a href={s.url} rel="nofollow">{s.typ === "osm" ? "© OpenStreetMaps bidragsgivare (ODbL)" : s.namn}</a> ({s.datum})</>)}.</p>
+
+  {grannar.length > 0 && <>
+    <h2 id="fler">Fler kliniker i {k.kommun}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Klinik</th><th class="num">Undersökning</th><th class="num">Fyllning 705</th></tr></thead>
+      <tbody>{grannar.map((g) => <tr><td><a href={klinikHref(g)}>{g.namn}</a></td><td class="num">{kr(g.priser["101"]?.pris)}</td><td class="num">{kr(g.priser["705"]?.pris)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+  <nav class="lank-rad" aria-label="Fler sidor"><a href={kommunHref({ namn: k.kommun, lan: k.lan })}>Alla kliniker i {k.kommun}</a><a href="/priser/">Alla referenspriser</a><a href="/#kalkylator">Räkna ut ditt pris</a></nav>
+</Layout>
+<style>
+  .ingress { color: var(--dampad); margin-top: -.4rem; }
+  .smal { max-width: 28rem; }
+</style>

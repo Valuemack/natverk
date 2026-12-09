@@ -8,6 +8,9 @@ import { LAN, KOMMUNATGARDER, RIKS, kommunPris, kr, slug, ref, KP_PERIOD, KALLA_
 import { betala } from "../../rakna.js";
 import { steKod } from "../../stod.js";
 import { LANFAKTA } from "../../lanfakta.js";
+import Klinikrader from "../../components/Klinikrader.astro";
+import { kortAtgard, klinikerI, klinikerILan, FTV_LAN, motRef, procentText, webbVisning } from "../../kliniker.js";
+import { kortNamn } from "../../rakna.js";
 
 export const getStaticPaths = () => LAN.filter((l) => l.href).map((l) => ({ params: { lan: l.slug }, props: { l } }));
 const { l } = Astro.props;
@@ -27,6 +30,11 @@ const r = (nr) => ref(nr).allman;
 const egen = (nr, pris, alder) => betala({ koder: [nr], alder, pris: { [nr]: pris }, ste: alder >= 67 ? "alla" : "ingen", ...(alder >= 67 ? { bidrag: 0 } : {}) });
 const titel = [`Tandläkare priser i ${kort} – ${l.kommuner.length} kommuner jämförda`, `Tandläkarpriser i ${l.namn}`].find((t) => t.length <= 60);
 const u = lagst("101"), kr800 = lagst("800");
+const lanKliniker = klinikerILan(kort);
+const utanPris = [...new Set(lanKliniker.map((x) => x.kommun))].filter((namn) => !l.kommuner.some((k) => k.namn === namn)).sort((a, b) => a.localeCompare(b, "sv"));
+const ftv = FTV_LAN[kort];
+const ftvRader = ftv?.priser ? Object.entries(ftv.priser).filter(([nr]) => ref(nr)?.allman).sort(([a], [b]) => a.localeCompare(b)) : [];
+const medEgen = lanKliniker.filter((x) => x.priser && !x.ftv).length;
 const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100); return d === 0 ? "±0 %" : `${d > 0 ? "+" : "−"}${Math.abs(d)} %`; };
 ---
 <Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
@@ -53,6 +61,15 @@ const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100);
   </table></div>
   <p class="kalla">Källa: TLV, medianpriser {KP_PERIOD}, sorterat efter vårt <a href="/billigast-tandlakare/#metod">prisindex</a> (100 = landets mittkommun).</p>
 
+  {ftvRader.length > 0 && <>
+    <h2 id="folktandvarden">Folktandvårdens priser i {l.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kod</th><th>Åtgärd</th><th class="num">Folktand­vården</th><th class="num">Referens­pris</th><th class="num">Skillnad</th><th class="num">Du betalar*</th></tr></thead>
+      <tbody>{ftvRader.map(([nr, p]) => <tr><td>{nr}</td><td>{kortAtgard(nr, kortNamn)}</td><td class="num"><strong>{kr(p)}</strong></td><td class="num">{kr(r(nr))}</td><td class="num">{procentText(motRef(nr, p))}</td><td class="num">{kr(egen(nr, p, 40))}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: <a href={ftv.url} rel="nofollow">Folktandvårdens prislista ({webbVisning(ftv.url)})</a>{ftv.galler_fran ? `, gäller från ${ftv.galler_fran}` : ""}, hämtad {ftv.hamtad}; priset gäller alla Folktandvårdens kliniker i länet; *40 år, periodens första behandling, efter 300 kr i tandvårdsbidrag.</p>
+  </>}
+
   <h2 id="paket">Rotfyllning plus krona</h2>
   <div class="tabell"><table>
     <thead><tr><th>Kommun</th><th class="num">Median­pris 503 + 800</th><th class="num">Du betalar, 24–65 år</th></tr></thead>
@@ -70,9 +87,17 @@ const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100);
           <tr><td><a href={x.guide}>{x.kort}</a></td><td class="num">{kr(x.lagst)}</td><td class="num">{kr(x.median)}</td><td class="num">{kr(x.hogst)}</td><td class="num">{vs(x.median, x.nr)}</td><td class="num">{x.plats}/{x.antal}</td><td class="num">{kr(egen(x.nr, x.median, 40))}</td><td class="num">{kr(egen(x.nr, x.median, 70))}{steKod(x.nr) === "framtand" && <sup>1–5</sup>}</td></tr>
         ))}</tbody>
       </table></div>
+      <Klinikrader kliniker={klinikerI(k.namn)} />
+    </section>
+  ))}
+  {utanPris.map((namn) => (
+    <section id={slug(namn)} class="kommun">
+      <h3>Tandläkare i {namn}</h3>
+      <Klinikrader kliniker={klinikerI(namn)} />
     </section>
   ))}
   <p class="kalla">Källa: TLV/Tandpriskollen, mottagningarnas medianpriser {KP_PERIOD} (plats 1 = billigast i landet).</p>
+  <p class="kalla">Källa för klinikerna: 1177 Vårdguidens Hitta vård och © OpenStreetMaps bidragsgivare, ODbL (adress, telefon, öppettider); priser från klinikernas egna prislistor (<sup>e</sup>), kedjans gemensamma prislista (<sup>k</sup>) eller Folktandvårdens prislista (<sup>f</sup>); {lanKliniker.length} kliniker i länet, varav {medEgen} privata med publicerade priser; se <a href="/om/#kliniker">hur uppgifterna samlas in</a>.</p>
   <p class="kalla">Källa*: egen beräkning till medianpris, periodens första behandling, fyller 40 år (efter 300 kr i allmänt tandvårdsbidrag) respektive 70 år (före tandvårdsbidraget, som för den åldern är 600 kr) (<sup>1–5</sup> = tandposition 1–5).</p>
 
   <h2>Andra län</h2>

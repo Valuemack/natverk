@@ -1,0 +1,25 @@
+---
+// Kliniker i en kommun som tabellrader med ankare (#k-slug). Kliniker med egen prislista länkas till sin sida.
+import { kr } from "../priser.js";
+import { klinikAnkare, oppetKort, webbVisning, webbHref, PRISTYP } from "../kliniker.js";
+const { kliniker } = Astro.props;
+const harPris = kliniker.some((k) => k.priser);
+---
+{kliniker.length > 0 && (
+  <div class="tabell"><table class="kliniker">
+    <thead><tr><th>Klinik</th><th>Adress</th><th>Öppet</th><th>Telefon</th>{harPris && <><th class="num">Under­sökning</th><th class="num">Fyllning 705</th></>}</tr></thead>
+    <tbody>{kliniker.map((k) => (
+      <tr id={klinikAnkare(k)}>
+        <td>{k.egenSida ? <a href={`/klinik/${k.slug}/`}>{k.namn}</a> : k.namn}{k.webb && !k.egenSida && <> <a class="webb" href={webbHref(k.webb)} rel="nofollow">{webbVisning(k.webb)}</a></>}</td>
+        <td>{k.gatuadress ?? "–"}{k.ort && k.ort !== k.kommun ? `, ${k.ort}` : ""}</td>
+        <td>{[oppetKort(k.oppettider)].flat().map((g) => <div>{g}</div>)}</td>
+        <td>{k.telefon ? <a href={`tel:${k.telefon.replace(/[^\d+]/g, "")}`}>{k.telefon}</a> : "–"}</td>
+        {harPris && <><td class="num" title={k.prisTyp ? PRISTYP[k.prisTyp] : ""}>{kr(k.priser?.["101"]?.pris)}{k.prisTyp && k.priser?.["101"] && <sup>{k.prisTyp === "egen" ? "e" : k.prisTyp === "kedja" ? "k" : "f"}</sup>}</td><td class="num">{kr(k.priser?.["705"]?.pris)}</td></>}
+      </tr>
+    ))}</tbody>
+  </table></div>
+)}
+<style>
+  .kliniker td { font-size: .92rem; }
+  .webb { display: block; font-size: .8rem; color: var(--dampad); }
+</style>
