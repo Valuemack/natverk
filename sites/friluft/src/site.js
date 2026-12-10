@@ -34,6 +34,7 @@ export const SITE = {
     { namn: "Karta", href: "/#karta" },
     { namn: "Län", href: "/#lan" },
     { namn: "Leder", href: "/#leder" },
+    { namn: "Vid sjö", href: "/vindskydd-vid-sjo/" },
     { namn: "Sova i vindskydd", href: "/sova-i-vindskydd/" },
     { namn: "Elda", href: "/elda-vid-vindskydd/" },
   ],
@@ -60,6 +61,9 @@ export const variant = (nyckel, n) => { let h = 0; for (const c of String(nyckel
 export const ATTR_OSM = "© OpenStreetMap-bidragsgivare (ODbL)";
 export const KALLA_OSM = `Källa: OpenStreetMap (${ATTR_OSM}), kartdata från ${META.osm_datum ?? "–"}.`;
 export const KALLA_NVR = `Källa: Naturvårdsverket, Naturvårdsregistret (CC0), hämtat ${META.nvr_datum ?? "–"}.`;
+const MANAD = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+/** "2026-11-19" -> "19 november 2026" */
+export const datumText = (d) => { const m = String(d ?? "").match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[3])} ${MANAD[Number(m[2]) - 1]} ${m[1]}` : "–"; };
 
 // ---------- typer
 export const UNDERTYP = {
@@ -249,6 +253,35 @@ export function statistik(lista) {
   };
 }
 export const RIKET = statistik(OBJEKT);
+
+/**
+ * EN källrad per sida: vilka källor och vilket dataläge som gäller just den sidans platser.
+ * Antalen räknas ur samma platser som sidan visar, så raden skiljer sig mellan sidorna.
+ * Metoden (avstånd, definitioner) står bara på /om/.
+ */
+export function kallrad(namn, platser, { nvr = null } = {}) {
+  const S = statistik(platser);
+  const vatten = new Set(platser.map((o) => o.vatten?.namn).filter(Boolean)).size;
+  const leder = new Set(platser.flatMap((o) => o.leder.map((l) => l.id))).size;
+  const res = new Set(platser.map((o) => o.reservat).filter(Boolean)).size;
+  const objekt = [S.n && st(S.n, "vindskydd", "vindskydd"), S.stugor && st(S.stugor, "stuga eller kåta", "stugor och kåtor"), S.grill && st(S.grill, "grillplats", "grillplatser")].filter(Boolean);
+  const kring = [vatten && st(vatten, "namngivet vatten", "namngivna vatten"), leder && st(leder, "ledsträcka", "ledsträckor")].filter(Boolean);
+  const osm = `${lista(objekt)}${kring.length ? ` samt ${lista(kring)} intill dem` : ""} kommer från OpenStreetMap, uttaget ${datumText(META.osm_datum)} (© OpenStreetMap-bidragsgivare, ODbL)`;
+  const nvrDel = nvr ?? (res ? `gränserna för ${res === 1 ? "det skyddade område" : `de ${tal(res)} skyddade områden`} där platserna ligger` : null);
+  return `Källor för ${namn}: ${osm}${nvrDel ? `; ${nvrDel} kommer från Naturvårdsverkets naturvårdsregister, hämtat ${datumText(META.nvr_datum)} (CC0)` : ""}.`;
+}
+
+/** Sjöar och vatten med flest vindskydd. Samma namn räknas som ett vatten om platserna ligger inom 30 km från varandra (t.ex. Stora Le i två län). */
+export function sjoarMedVs(urval = VS.filter(vidVatten)) {
+  const sjoar = new Map();
+  for (const o of urval) if (o.vatten) {
+    const kand = sjoar.get(o.vatten.namn) ?? [];
+    let x = kand.find((k) => k.punkter.some((q) => avstand(q, o) <= 30000));
+    if (!x) { x = { namn: o.vatten.namn, typ: o.vatten.typ, lan: new Set(), kommuner: new Set(), punkter: [], n: 0, eld: 0 }; kand.push(x); sjoar.set(o.vatten.namn, kand); }
+    x.n++; x.punkter.push(o); x.lan.add(o.lan); x.kommuner.add(o.kommun); if (medEld(o)) x.eld++;
+  }
+  return [...sjoar.values()].flat().sort((a, b) => b.n - a.n);
+}
 
 // ---------- kartor (SVG) – projicerar gränser och platser till en ruta
 export function karta(linjer, punkter, { bredd = 640, hojd = 520, marg = 12 } = {}) {

@@ -7,7 +7,8 @@ import StationKort from "../../../components/StationKort.astro";
 import Siffror from "../../../components/Siffror.astro";
 import Effekt from "../../../components/Effekt.astro";
 import { OPFAKTA, PRIS_LAST } from "../../../operatorfakta.js";
-import { SITE, UPPDATERAD, KALLA, KAT, OP_MED_SIDA, VAGAR, sorteraStationer, tal, rakna } from "../../../site.js";
+import { OSM, uppgiftslage } from "../../../kallrad.js";
+import { SITE, UPPDATERAD, DATA_DATUM, KAT, OP_MED_SIDA, VAGAR, sorteraStationer, tal, rakna } from "../../../site.js";
 
 export const getStaticPaths = () => OP_MED_SIDA.map((o) => ({ params: { op: o.slug }, props: { o } }));
 const { o } = Astro.props;
@@ -20,6 +21,8 @@ const kommunTopp = rakna(o.stationer, (e) => e.kommun).slice(0, 10).map(([namn, 
   const k = KAT.kommuner.find((x) => x.namn === namn);
   return { namn, c, k, dc: o.stationer.filter((e) => e.kommun === namn && e.extra.dc).length };
 });
+const u = uppgiftslage(o.stationer);
+const prisKalla = f.pris?.url ? { url: f.pris.url, namn: f.pris.url.includes("aimocharge") ? "Aimo Charge" : `${o.namn}s prissida`, moms: !(f.pris.utanMoms || !f.pris.rader.length) } : null;
 const visa = o.namn === "Tesla" ? "Tesla Supercharger" : o.namn;
 const titel = valjTitel(
   `${visa} laddstationer – ${o.antal} st i Sverige${f.pris?.rader.length ? ", pris per kWh" : ""}`,
@@ -47,7 +50,6 @@ const beskrivning = `${o.antal} laddstationer från ${o.namn} i ${perLan.length}
       <tbody>{f.pris.rader.map(([a, b]) => <tr><td>{a}</td><td class="num">{b}</td></tr>)}</tbody>
     </table></div>}
     <p>{f.pris.not}</p>
-    {f.pris.url && <p class="kalla">Källa: <a href={f.pris.url} rel="nofollow noopener">{f.pris.url.includes("aimocharge") ? "Aimo Charge" : `${o.namn}s prissida`}</a>, läst {PRIS_LAST}{f.pris.utanMoms || !f.pris.rader.length ? "." : ", priser inklusive moms."}</p>}
     <p class="ls-ruta"><a href="/laddkostnad/">Jämför priserna mellan operatörerna</a></p>
   </>}
 
@@ -89,7 +91,7 @@ const beskrivning = `${o.antal} laddstationer från ${o.namn} i ${perLan.length}
     <h3>{l.namn} <small>{st.length} st</small></h3>
     <StationKort rader={st.map((e) => ({ e }))} ankare={false} />
   </section>)}
-  <p class="kalla">{KALLA}</p>
+  <p class="kalla ls-kallrad">Källor för {o.namn}: {tal(o.antal)} stationer där {o.namn} står som operatör eller nätverk i {OSM}, uttag {DATA_DATUM}, i {o.kommuner} kommuner och {perLan.length} län, varav {tal(u.kw)} med angiven effekt och {tal(u.kont)} med angivna kontakter{prisKalla && <>; priserna ur <a href={prisKalla.url} rel="nofollow noopener">{prisKalla.namn}</a>, läst {PRIS_LAST}{prisKalla.moms ? ", inklusive moms" : ""}</>}. <a href="/om/#tackning">Täckning och metod</a>.</p>
   <h2 id="andra">Andra operatörer</h2>
   <p class="lank-rad">{OP_MED_SIDA.filter((x) => x !== o).map((x) => <a href={x.href}>{x.namn}</a>)}</p>
 </Layout>

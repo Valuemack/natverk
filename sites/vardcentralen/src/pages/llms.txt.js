@@ -1,4 +1,4 @@
-import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
+import { SITE, KAT, ORD, UPPDATERAD, KALLA_LANG as KALLA } from "../site.js";
 import { harOppettider, oppetHelg, talText } from "@natverk/core/katalog.js";
 import { RIKET, NPE_PERIOD } from "../lib/kommun.js";
 

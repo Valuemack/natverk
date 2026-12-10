@@ -3,6 +3,7 @@
 // av scripts/generate-brevsidor.mjs. De läses bara vid genereringen; sidorna blir färdig HTML, så inget av detta
 // hamnar i appens bundle. Saknas filen eller är fakta tom renderas ingenting.
 import type { Kommun } from "../data/types";
+import { fryst } from "../frys";
 
 export type LokalKategori = "brevlador" | "utdelning" | "ombud" | "postkontor" | "historia" | "lokalt";
 export type LokaltFaktum = { kategori: LokalKategori; rubrik: string; text: string; kalla: { namn: string; url: string; datum: string } };
@@ -94,7 +95,7 @@ export function Lokalt({ k, sida }: { k: Kommun; sida: "brevlada" | "postombud" 
   return (
     <section aria-labelledby="lokalt" className="mt-10 rounded-2xl border border-border bg-card p-5 sm:p-6">
       <h2 id="lokalt" className="mt-0!">{sida === "brevlada" ? `${k.namn} lokalt` : `Lokalt, ${k.namn}`}</h2>
-      <p className="mt-2 text-sm text-muted-foreground">{fakta.length === 1 ? "En uppgift" : `${tal(fakta.length)} uppgifter`} ur {lista([...new Set(fakta.map((f) => f.kalla.namn))].sort((a, b) => a.localeCompare(b, "sv")))}.</p>
+      {(sida === "postombud" || fryst()) && <p className="mt-2 text-sm text-muted-foreground">{fakta.length === 1 ? "En uppgift" : `${tal(fakta.length)} uppgifter`} ur {lista([...new Set(fakta.map((f) => f.kalla.namn))].sort((a, b) => a.localeCompare(b, "sv")))}.</p>}
       <ul className="mt-4 space-y-5">
         {fakta.map((f) => (
           <li key={f.rubrik + f.kalla.url}>

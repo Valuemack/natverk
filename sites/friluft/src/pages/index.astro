@@ -4,7 +4,7 @@ import Sida from "../components/Sida.astro";
 import { websiteLd } from "@natverk/core/seo.js";
 import {
   SITE, VS, STUGOR, GRILL, LAN, LANSIDOR, KOMMUNER, LEDER, OMRADEN, RIKET, statistik, iLan, iKommun, iOmrade, lanRubrik, lanUrl, harLansida,
-  tal, pct, mText, kmTal, karta, konturSverige, KALLA_OSM, KALLA_NVR, KOMMUNSIDOR, kommunUrl,
+  tal, pct, mText, kmTal, karta, konturSverige, kallrad, sjoarMedVs, medEld, OBJEKT, KOMMUNSIDOR, kommunUrl,
 } from "../site.js";
 const k = karta(konturSverige(), [], { bredd: 420, hojd: 900, marg: 8 });
 const lanRader = [...LAN].sort((a, b) => a.namn.localeCompare(b.namn, "sv")).map((l) => ({ l, s: statistik(iLan(l)) }));
@@ -14,10 +14,17 @@ const lanTopp = [...lanRader].sort((a, b) => b.s.n - a.s.n)[0];
 const kommunTopp = toppKommuner[0];
 const avgiftVs = VS.filter((o) => o.avgift === true).length;
 const tagNara = VS.filter((o) => o.hallplats?.slag === "tåg" && o.hallplats.m <= 2000 && !/rastplats/i.test(o.hallplats.namn ?? "")).length;
+// Guidehubben: siffrorna räknas på samma sätt som på respektive guide.
+const sjoTopp = sjoarMedVs()[0];
+const eldstadVid = VS.filter((o) => o.eldstad).length;
+const eldLanTopp = [...LAN].map((l) => ({ l, m: iLan(l, "vindskydd").filter(medEld).length })).sort((a, b) => b.m - a.m)[0];
+const sov = VS.filter((o) => o.sovplatser).map((o) => o.sovplatser).sort((a, b) => a - b);
+const sovMedian = sov[Math.floor(sov.length / 2)];
+const vedVs = VS.filter((o) => o.ved).length;
 const titel = `Vindskydd nära dig – karta över ${tal(VS.length)} vindskydd i Sverige`;
 const besk = `Hitta närmaste vindskydd på karta: ${tal(VS.length)} vindskydd i hela Sverige. Filtrera på eldstad, sjö, parkering och hållplats och få vägbeskrivning direkt.`;
 ---
-<Sida titel={titel} beskrivning={besk} jsonld={[websiteLd(SITE)]} bred>
+<Sida titel={titel} beskrivning={besk} jsonld={[websiteLd(SITE)]} kalla={kallrad("kartan och tabellerna", OBJEKT)} bred>
   <h1>Vindskydd nära dig</h1>
   <p class="ingress">Kartan visar <strong>{tal(VS.length)} vindskydd</strong> och {tal(STUGOR.length)} raststugor och kåtor i hela Sverige. {tal(RIKET.eld)} av vindskydden har eldstad eller grillplats intill och {tal(RIKET.vatten)} ligger vid en sjö, ett vattendrag eller havet. Välj din position eller en kommun så visas de närmaste med vägbeskrivning.</p>
 
@@ -50,7 +57,6 @@ const besk = `Hitta närmaste vindskydd på karta: ${tal(VS.length)} vindskydd i
     <thead><tr><th>Län</th><th class="tal">Vindskydd</th><th class="tal">Med eld</th><th class="tal">Vid vatten</th><th class="tal">Stugor/kåtor</th><th class="tal">Grillplatser</th></tr></thead>
     <tbody>{lanRader.map(({ l, s }) => <tr><td>{harLansida(l) ? <a href={lanUrl(l)}>{lanRubrik(l)}</a> : lanRubrik(l)}</td><td class="tal">{tal(s.n)}</td><td class="tal">{tal(s.eld)}</td><td class="tal">{tal(s.vatten)}</td><td class="tal">{tal(s.stugor)}</td><td class="tal">{tal(s.grill)}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">{KALLA_OSM}</p>
 
   <h2>Kommuner med flest vindskydd</h2>
   <ul class="rutnat">{toppKommuner.map(({ x, n }) => <li><a href={kommunUrl(x)}>{x.namn}<small>{n} vindskydd</small></a></li>)}</ul>
@@ -60,15 +66,22 @@ const besk = `Hitta närmaste vindskydd på karta: ${tal(VS.length)} vindskydd i
 
   <h2 id="omraden">{OMRADEN.length === 1 ? "Skyddat område med egen sida" : "Naturreservat och nationalparker med många vindskydd"}</h2>
   <ul class="rutnat">{OMRADEN.map((x) => <li><a href={x.href}>{x.r.namn}<small>{iOmrade(x.r, "vindskydd").length} vindskydd · {x.r.typ}</small></a></li>)}</ul>
-  <p class="kalla">{KALLA_NVR}</p>
 
-  <h2>Hitta rätt sorts vindskydd</h2>
+  <h2 id="guider">Hitta rätt sorts vindskydd</h2>
   <ul class="rutnat">
     <li><a href="/vindskydd-med-eldstad/">Vindskydd med eldstad<small>{tal(RIKET.eld)} med eld intill</small></a></li>
     <li><a href="/vindskydd-vid-sjo/">Vindskydd vid sjö och hav<small>{tal(RIKET.vatten)} vid vatten</small></a></li>
     <li><a href="/sova-i-vindskydd/">Sova i vindskydd<small>allemansrätten och tips</small></a></li>
     <li><a href="/elda-vid-vindskydd/">Elda vid vindskydd<small>eldningsförbud och regler</small></a></li>
   </ul>
+  <h3><a href="/vindskydd-vid-sjo/">Vindskydd vid sjö och hav</a></h3>
+  <p>Guiden svarar på vilka vindskydd som ligger vid vatten och vilka sjöar som har flest. {tal(RIKET.vatten)} av {tal(VS.length)} vindskydd, {pct(RIKET.vatten, VS.length)} procent, ligger högst 150 meter från en namngiven sjö, ett vattendrag eller havet, och {tal(RIKET.hav)} av dem har havet som närmaste vatten.{sjoTopp && <> Flest vindskydd har {sjoTopp.namn} med {sjoTopp.n}.</>} Sidan listar sjöarna med minst tre vindskydd och upp till 20 strandnära vindskydd per län, med vägbeskrivning.</p>
+  <h3><a href="/vindskydd-med-eldstad/">Vindskydd med eldstad</a></h3>
+  <p>Guiden svarar på var du kan göra upp eld direkt vid skyddet. {tal(eldstadVid)} vindskydd har en eldstad registrerad vid skyddet och ytterligare {tal(RIKET.eld - eldstadVid)} har en grillplats högst 60 meter bort.{eldLanTopp && <> Flest finns i {lanRubrik(eldLanTopp.l)} ({tal(eldLanTopp.m)}).</>} Sidan har en tabell per län och de 25 kommuner som har flest vindskydd med eld.</p>
+  <h3><a href="/sova-i-vindskydd/">Sova i vindskydd</a></h3>
+  <p>Guiden svarar på vad Naturvårdsverkets vägledning om allemansrätten säger om att övernatta, ha hund med sig och sova i naturreservat. Av de {tal(sov.length)} vindskydd som har antalet sovplatser angivet i kartdatan är medianen {sovMedian} platser, och {tal(RIKET.reservat)} vindskydd ligger i ett naturreservat eller en nationalpark där föreskrifterna kan begränsa övernattning. Guiden listar också vindskydd nära en tågstation och lederna med flest vindskydd för den som vill sova flera nätter i rad.</p>
+  <h3><a href="/elda-vid-vindskydd/">Elda vid vindskydd</a></h3>
+  <p>Guiden svarar på vem som beslutar om eldningsförbud, om ett förbud gäller fasta eldstäder och vad allemansrätten säger om ved. Ved är angiven vid {tal(vedVs)} vindskydd i kartdatan, och i hela landet finns {tal(GRILL.length)} kartlagda grillplatser i naturen. Guiden visar andelen vindskydd med eldplats per län och de skyddade områden som har flest vindskydd med eldplats.</p>
 
   <h2 id="fragor">Snabba svar om vindskydd i Sverige</h2>
   <h3>Hur många vindskydd finns det?</h3>

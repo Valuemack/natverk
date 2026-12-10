@@ -4,6 +4,9 @@
 // från varje tätorts mitt, apotek i kommunen (Läkemedelsverket). Tabeller och nyckeltal; meningar bara när något
 // sticker ut (de 9 kommuner med störst tätort utan egen vårdcentral, mycket hög eller låg andel 80+).
 import { KAT } from "../site.js";
+import { valj } from "../lib/rubrik.js";
+import { last } from "../lib/unik.js";
+import { TEST_KOMMUNER } from "../lib/vag1.js";
 import { tatorterIKommun, utanToppKommun, alderKommun, alderLan, alderRiket, lanKodFor, andel, apotekIKommun, apotekILan, kmText, talText, TATORT_AR, ALDER_AR, APOTEK_HAMTAD } from "../lib/lage.js";
 
 const { kommun: k } = Astro.props;
@@ -13,6 +16,8 @@ const AK = alderKommun(k), AL = alderLan(lanKodFor(k)), AR = alderRiket();
 const pct = (x) => (x == null ? "–" : `${x.toFixed(1).replace(".", ",")} %`);
 const per = (x, f, antal) => (x && antal ? talText(Math.round(x[f] / antal / 10) * 10) : "–");
 const vcLan = lan ? lan.antal : null;
+// Rubriker (2026-12-10): frysta och skyddade kommunsidor behåller sina, övriga får rubriker efter kommunens egna siffror.
+const gammal = last(k) || TEST_KOMMUNER.has(k.slug);
 const vcRiket = KAT.enheter.length;
 const apo = apotekIKommun(k);
 const apoL = apotekILan(lanKodFor(k)), apoR = apotekILan(null);
@@ -30,7 +35,7 @@ const aldreMening = a80 != null && r80 && (a80 >= 1.6 * r80 || a80 <= 0.55 * r80
   : null;
 ---
 {AK && <>
-  <h2 id="befolkning">Invånarna i {k.namn} och vårdcentralerna</h2>
+  <h2 id="befolkning">{gammal ? `Invånarna i ${k.namn} och vårdcentralerna` : AK && AR && andel(AK, "a65") - andel(AR, "a65") >= 5 ? `Många äldre i ${k.namn}` : AK && AR && andel(AR, "a65") - andel(AK, "a65") >= 4 ? `Få äldre i ${k.namn}` : valj(k.href, [`Invånarna i ${k.namn} och vårdcentralerna`, `${talText(AK.tot)} invånare i ${k.namn}`, `Befolkningen i ${k.namn} och vården`])}</h2>
   {aldreMening && <p>{aldreMening}</p>}
   <div class="tabell"><table>
     <thead><tr><th></th><th class="num">{k.namn}</th>{AL && <th class="num">{lan?.namn ?? "Länet"}</th>}<th class="num">Riket</th></tr></thead>
@@ -43,15 +48,15 @@ const aldreMening = a80 != null && r80 && (a80 >= 1.6 * r80 || a80 <= 0.55 * r80
       <tr><td>Invånare per apotek</td><td class="num">{apo ? talText(Math.round(AK.tot / apo / 10) * 10) : "Inget apotek"}</td>{AL && <td class="num">{apoL ? talText(Math.round(AL.tot / apoL / 10) * 10) : "–"}</td>}<td class="num">{talText(Math.round(AR.tot / apoR / 10) * 10)}</td></tr>
     </tbody>
   </table></div>
-  <p class="kalla">Källor: SCB ({ALDER_AR}), 1177 och Läkemedelsverket ({apo} apotek i kommunen). <a href="/om/#kallor">Om källorna</a>.</p>
+  <p class="kalla">Källor: SCB ({ALDER_AR}), 1177, Läkemedelsverket ({apo} apotek i kommunen) · <a href="/om/#kallor">Om källorna</a></p>
 </>}
 
 {tat.length > 0 && <>
-  <h2 id="tatorter">Tätorterna i {k.namn}</h2>
+  <h2 id="tatorter">{gammal ? `Tätorterna i ${k.namn}` : tat.length === 1 ? `${tat[0].t.namn}, enda tätorten i ${k.namn}` : `${tat.length} tätorter i ${k.namn}, störst ${tat[0].t.namn}`}</h2>
   {utan1 && <p>{utan1.t.namn} ({talText(utan1.t.folk)} invånare) har ingen egen vårdcentral innanför tätortsgränsen; närmast från tätortens mitt är {utan1.nara.e.namn}, {kmText(utan1.nara.km)} fågelvägen.</p>}
   <div class="tabell"><table>
     <thead><tr><th>Tätort</th><th class="num">Invånare</th><th class="num">Vårdcentraler</th><th>Närmaste vårdcentral från tätortens mitt</th><th class="num">Avstånd fågelvägen</th></tr></thead>
     <tbody>{tat.slice(0, MAX).map((r) => <tr><td>{r.t.namn}{r.annan && <small> (räknas till {r.annan})</small>}</td><td class="num">{talText(r.t.folk)}</td><td class="num">{r.antal}{r.andraKommuner.length > 0 && <small> (varav {r.andraKommuner.map(([km, n]) => `${n} i ${km}`).join(", ")})</small>}</td><td>{r.nara ? (r.nara.e.egenSida ? <a href={r.nara.e.href}>{r.nara.e.namn}</a> : r.nara.e.namn) : "–"}</td><td class="num">{r.nara ? (r.nara.km == null ? "i tätorten" : kmText(r.nara.km)) : "–"}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Källa: SCB:s tätorter {TATORT_AR}{tat.length > MAX ? `, de ${MAX} största av ${tat.length}` : ""}. <a href="/om/#kallor">Så räknar vi</a>.</p>
+  <p class="kalla">Källa: SCB:s tätorter {TATORT_AR}{tat.length > MAX ? `, de ${MAX} största av ${tat.length}` : ""} · <a href="/om/#kallor">Så räknar vi</a></p>
 </>}

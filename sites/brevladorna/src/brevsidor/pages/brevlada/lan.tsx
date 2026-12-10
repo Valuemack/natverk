@@ -11,6 +11,7 @@ import { Attribution, BREVLADA, Fakta, Knapp, LadTabell, MerOmBrevlador, Ram, ST
 import { kommunHref } from "./kommun";
 import { KartaRuta, ladPunkt } from "../../components/KartaRuta";
 import { RegionaltLan } from "../../components/Lokalt";
+import { nytt } from "../../frys";
 import { LanTatorter, tatorterKommun } from "../../components/brevlada/lanTatorter";
 
 /** "a", "a och b", "a, b och c" */
@@ -88,6 +89,18 @@ function Sida({ l }: { l: Lan }) {
       <KartaRuta sida={lanPath(l)} typ="brevlada" punkter={alla.map(ladPunkt)} plats={l.namn} />
       {/* Kartan har egen knapp för närmaste låda; länken behövs bara när kartan saknas. */}
       {alla.length === 0 && <div className="mt-6"><Knapp href="/brevlada#hitta">Närmaste låda</Knapp></div>}
+
+      {/* Städernas egna sidor högt upp (granskningen 2026-12-10: frågor som "brevlådor jönköping" landar på länssidan). */}
+      {nytt() && egna.length > 0 && (
+        <section aria-labelledby="stader">
+          <h2 id="stader">{egna.length === 1 ? `Egen sida för ${egna[0].namn}` : `${egna.length} kommuner med egen sida`}</h2>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {[...egna].sort((a, b) => b.antalBrevlador - a.antalBrevlador).map((k) => (
+              <li key={k.slug}><a className="underline underline-offset-2" href={kommunHref(k)}>Brevlådor i {k.namn}</a> <span className="text-sm text-muted-foreground">({tal(k.antalBrevlador)} lådor{k.senasteTomning ? `, sista ${k.senasteTomning}` : ""})</span></li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="kommuner">
         <h2 id="kommuner">{ks.length} kommuner i {l.namn}</h2>

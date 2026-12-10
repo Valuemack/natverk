@@ -36,6 +36,16 @@ export const prognosFor = (region) => PROGNOSER.find((p) => p.region_id === regi
 /** En prognos är aktuell om den gäller idag eller senare och inte är säsongens sista. */
 export const aktuell = (p) => !!p && p.slut >= UPPDATERAD && p.dagar?.length > 0;
 export const SASONG_PAGAR = PROGNOSER.some(aktuell);
+/**
+ * En prognos som slutat gälla visas som "senaste prognosen" bara i högst så här många dagar (räknat vid byggtid,
+ * bygget körs varje natt och i säsong tre gånger om dagen). Äldre prognoser visas aldrig som aktuella: de står bara som
+ * historik med datum i pollenkalendern (#vinteruppehall) och som datum i ortens mättabell.
+ */
+export const PROGNOS_MAX_DAGAR = 3;
+export const prognosAlder = (p) => (p?.slut ? Math.round((Date.parse(`${UPPDATERAD}T12:00:00Z`) - Date.parse(`${p.slut}T12:00:00Z`)) / 864e5) : null);
+export const nyligenSlut = (p) => !!p && !aktuell(p) && prognosAlder(p) != null && prognosAlder(p) <= PROGNOS_MAX_DAGAR;
+/** Prognosen är för gammal för att visas som senaste prognos (den räknas som historik). */
+export const prognosHistorik = (p) => !!p && !aktuell(p) && !nyligenSlut(p);
 
 const MAT = las("pollen-matningar.json", { matningar: [] });
 export const MATNINGAR = MAT.matningar ?? [];

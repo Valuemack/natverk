@@ -1,4 +1,8 @@
 ---
+import { avstandKm, veckoSammanfattning, adressRad } from "@natverk/core/katalog.js";
+import { prisText, timprisAv, tal, platser } from "../fakta.js";
+import { dygnetRunt } from "../grind.js";
+import { h1For, UPPDATERAD } from "../site.js";
 // Fördjupning för Stockholm (SEO-test v3, 2026-12-03): "parkering stockholm" 18 100 sök/mån, "boendeparkering stockholm" 6 600.
 // Gatutaxan, boendepriserna och felparkeringsbeloppen står i Gatutaxa-komponenten (data/kommuntaxor.json). Här: avgiftsfria
 // tider per taxa, helgdagar, servicetider, Stockholm Parkerings garage, boendeparkering i detalj, laddning, infartsparkering
@@ -22,6 +26,13 @@ const GARAGE = [
 ];
 const hagastaden = ["hagastaden-p-hus-mitt-vasastan", "hagastaden-p-hus-vastra-vasastan"].map(hitta).filter(Boolean);
 const globen = hitta("globen-infarts-p-johanneshov");
+// Parkering i Hagastaden (2026-12-10, "parkering/garage hagastaden" sprids över fyra sidor på plats 22–52): alla p-hus och
+// garage inom 600 m från Norra stationsparken ur samma data som garagesidorna, med öppettider och status i dag.
+const HAGA = { lat: 59.3478, lon: 18.0365 };
+const hagaHus = k.enheter.filter((e) => e.lat != null && ["parkeringshus", "parkeringsgarage"].includes(e.typ) && avstandKm(HAGA, e) <= 0.6 && (e.egenSida || /öppnar/i.test(e.namn)))
+  .sort((a, b) => Number(/öppnar/i.test(a.namn)) - Number(/öppnar/i.test(b.namn)) || (timprisAv(a) ?? 999) - (timprisAv(b) ?? 999));
+const oppetText = (e) => { const m = e.namn.match(/öppnar[^,]*/i); if (m) return m[0].charAt(0).toUpperCase() + m[0].slice(1); if (dygnetRunt(e.oppettider)) return "Dygnet runt"; return e.oppettider ? veckoSammanfattning(e.oppettider) ?? "–" : "–"; };
+const hagaOppna = hagaHus.filter((e) => !/öppnar/i.test(e.namn));
 ---
 <h2 id="gratis-tider">När är det gratis att parkera på gatan i Stockholm?</h2>
 <p>Det avgör taxan på skylten. I de centrala taxorna 1 och 2 kostar det alltid något, medan taxa 3–5 är avgiftsfria på kvällar, nätter, söndagar och helgdagar.</p>
@@ -52,6 +63,16 @@ const globen = hitta("globen-infarts-p-johanneshov");
 <p class="kalla">Källa: Stockholm Parkering, varje anläggnings sida under Hitta oss på kartan, lästa 3 december 2026. Alla kräver betalning i förskott. Antal platser och höjd anges inte på bolagets sidor.</p>
 <p>Prisskillnaden är stor. På Norrmalm och Östermalm kostar en timme 95 kr och ett dygn 425 kr, på Medborgarplatsen, Fleminggatan och i Rådhusgaraget 60 kr och 295 kr, och i Rosenlund på Södermalm 30 kr och 150 kr. Parkerar du på kvällen är fastpriset värt att känna till: 75 kr för kvällen från klockan 19 och 75 kr för natten i de flesta av husen, till exempel 19–24 på Norra Bantorget och 19–01 i Gallerian. I Kungsbron finns också 5 dygn för 1 700 kr och 30 dagar för 5 100 kr. Viking vid Tegelvikshamnen tar 250 kr för 26 timmar och har högst 8 timmars timparkering. Brunkebergstorg och Kulturhusgaraget hyr bara ut fasta platser.</p>
 {hagastaden.length > 0 && <p>I Hagastaden har Stockholm Parkering tre garage under Norra stationsparken; se {hagastaden.map((e, i) => <>{i > 0 && " och "}<a href={e.egenSida ? e.href : `#${e.ankare ?? e.slug}`}>{e.namn}</a></>)} för taxorna där.</p>}
+
+{hagaHus.length > 1 && <>
+  <h2 id="hagastaden">Parkering i Hagastaden</h2>
+  <p>Inom 600 meter från Norra stationsparken finns {hagaHus.length} p-hus och garage i vår data, och {hagaOppna.length} av dem är öppna i dag. {hagaHus.length > hagaOppna.length && <>Stockholm Parkerings östra hus öppnar enligt bolaget preliminärt 2030 och har inget pris än.</>}{" "}Hagastaden har ingen boendeparkering på gatan, så garagen är det som finns för den som ska stå länge.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>P-hus eller garage</th><th>Adress</th><th class="num">Platser</th><th>Pris</th><th>Öppet</th><th>Drivs av</th></tr></thead>
+    <tbody>{hagaHus.map((e) => <tr><th scope="row">{e.egenSida ? <a href={e.href}>{h1For(e)}</a> : h1For(e).replace(/\.?\s*Öppnar preliminärt \d{4}/i, "")}</th><td>{adressRad(e) || "–"}</td><td class="num">{platser(e) ? tal(platser(e)) : "–"}</td><td>{prisText(e) ?? "–"}</td><td>{oppetText(e)}</td><td>{e.kedja ?? "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Pris, platser och öppettider från operatörernas egna sidor (Stockholm Parkering, Aimo Park och Apcoa) i vår data, {UPPDATERAD}. – = uppgiften saknas hos operatören. Öppettiderna gäller in- och utfart.</p>
+</>}
 
 <h2 id="boende">Boendeparkering i Stockholm – vem, var och hur</h2>
 <ul>

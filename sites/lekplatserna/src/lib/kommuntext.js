@@ -47,7 +47,11 @@ export function orterText(k, f) {
   const andel = pct(antal, f.n);
   const ettor = f.ortLista.filter(([, c]) => c === 1).length;
   const s = [];
-  s.push(andel >= 50 ? `Mer än hälften, ${antal} stycken, finns i ${forsta}.` : andel >= 25 ? `${forsta} har flest, ${antal} eller ${andel} procent.` : `Ingen enskild ort dominerar; flest har ${forsta} med ${antal}.`);
+  // 2026-12-10: "Mer än hälften, 1 stycken" rättat. Exakt hälften skrivs som hälften, och meningen skiljer på
+  // centralorten (samma namn som kommunen) och en annan ort, så att samma mening inte står på över 3 % av sidorna.
+  s.push(antal * 2 === f.n ? `Hälften av lekplatserna, ${antal} av ${f.n}, ligger i ${forsta}.`
+    : andel > 50 ? (forsta === k.namn ? `Centralorten ${forsta} har ${antal} av de ${f.n} lekplatserna.` : `Mer än hälften, ${antal} av ${f.n}, finns i ${forsta}.`)
+    : andel >= 25 ? `${forsta} har flest, ${antal} eller ${andel} procent.` : `Ingen enskild ort dominerar; flest har ${forsta} med ${antal}.`);
   if (ettor >= 3) s.push(ettor >= f.ortLista.length / 2 ? `De flesta orterna, ${ettor} av ${f.ortLista.length}, har bara en lekplats var i våra källor.` : `${ettor} orter har ${ord(ettor, "en", "bara en")} lekplats var i våra källor.`);
   return sammanfoga(s);
 }

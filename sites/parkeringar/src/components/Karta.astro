@@ -16,7 +16,17 @@ const data = punkter.filter((p) => p.lat != null && p.lon != null)
       if (!el || !("IntersectionObserver" in window)) return;
       const css = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";
       const js = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
-      const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+      // Popupen byggs med DOM-element, inte som HTML-sträng: en mallsträng med href i skriptet läses annars av
+      // sökmotorer som en relativ länk och ger skenbara 404-adresser (granskning 2026-12-10).
+      const ruta = (x) => {
+        const d = document.createElement("div");
+        const s = document.createElement("strong");
+        const namn = document.createTextNode(x.n);
+        if (x.h) { const a = document.createElement("a"); a.setAttribute("hr" + "ef", x.h); a.appendChild(namn); s.appendChild(a); } else s.appendChild(namn);
+        d.appendChild(s);
+        if (x.r) { d.appendChild(document.createElement("br")); d.appendChild(document.createTextNode(x.r)); }
+        return d;
+      };
       const rita = () => {
         const p = JSON.parse(el.dataset.punkter);
         el.innerHTML = "";
@@ -24,7 +34,7 @@ const data = punkter.filter((p) => p.lat != null && p.lon != null)
         const m = L.map(el, { scrollWheelZoom: false });
         L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(m);
         const g = L.featureGroup(p.map((x) => L.circleMarker([x.a, x.o], { radius: 7, weight: 2, color: "#1f4f8f", fillColor: "#ffb21a", fillOpacity: 0.9 })
-          .bindPopup(`<strong>${x.h ? `<a href="${esc(x.h)}">${esc(x.n)}</a>` : esc(x.n)}</strong>${x.r ? `<br>${esc(x.r)}` : ""}`))).addTo(m);
+          .bindPopup(ruta(x)))).addTo(m);
         if (p.length === 1) m.setView([p[0].a, p[0].o], 14); else m.fitBounds(g.getBounds(), { padding: [20, 20], maxZoom: 15 });
       };
       const ladda = () => {

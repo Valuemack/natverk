@@ -41,17 +41,42 @@ test("byggd sajt: ingen FAQPage, inget ordet AI, ingen noindex utöver integrite
   }
 });
 
-test("byggd sajt: varje ortssida har minst en egen mening och ingen meningstyp används på fler än 5 sidor", { skip: !byggd && "dist saknas" }, () => {
+test("byggd sajt: varje ortssida har minst två egna meningar och ingen meningstyp används på fler än 4 sidor (3 %)", { skip: !byggd && "dist saknas" }, () => {
   const normal = (t) => t.replace(/\d+([.,]\d+)?/g, "#").replace(/(?<=\s)[A-ZÅÄÖ][\wåäöé-]*/g, "X");
   const antal = new Map();
   for (const p of P.platser) {
     const s = sidor.find((x) => x.url === `/${p.slug}/`);
     assert.ok(s, `/${p.slug}/ saknas`);
     const li = [...(s.html.match(/<ul class="sd-lyft">([\s\S]*?)<\/ul>/)?.[1] ?? "").matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1]);
-    assert.ok(li.length >= 1, `/${p.slug}/: ingen egen mening`);
+    assert.ok(li.length >= 2, `/${p.slug}/: färre än två egna meningar`);
     for (const m of li) antal.set(normal(m), (antal.get(normal(m)) ?? 0) + 1);
   }
-  for (const [m, n] of antal) assert.ok(n <= 5, `${n} sidor: ${m}`);
+  for (const [m, n] of antal) assert.ok(n <= 4, `${n} sidor: ${m}`);
+});
+
+test("byggd sajt: länssidornas egna meningar står på högst en länssida var", { skip: !byggd && "dist saknas" }, () => {
+  const normal = (t) => t.replace(/\d+([.,]\d+)?/g, "#").replace(/(?<=\s)[A-ZÅÄÖ][\wåäöé-]*/g, "X");
+  const antal = new Map();
+  for (const s of sidor.filter((x) => /^\/lan\/[^/]+\/$/.test(x.url))) {
+    const li = [...(s.html.match(/<ul class="sd-lyft">([\s\S]*?)<\/ul>/)?.[1] ?? "").matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => m[1]);
+    for (const m of li) antal.set(normal(m), (antal.get(normal(m)) ?? 0) + 1);
+  }
+  for (const [m, n] of antal) assert.ok(n <= 1, `${n} länssidor: ${m}`);
+});
+
+test("byggd sajt: en enda sidspecifik källrad per orts- och länssida", { skip: !byggd && "dist saknas" }, () => {
+  const kallrader = new Set();
+  for (const s of sidor.filter((x) => P.platser.some((p) => x.url === `/${p.slug}/`) || /^\/lan\/[^/]+\/$/.test(x.url))) {
+    const rader = [...s.html.matchAll(/<p class="sd-kalla">([\s\S]*?)<\/p>/g)].map((m) => m[1]);
+    assert.equal(rader.length, 1, `${s.url}: ${rader.length} källrader`);
+    assert.match(rader[0], /^Källa för /, `${s.url}: källraden saknar "Källa för"`);
+    assert.ok(!kallrader.has(rader[0]), `${s.url}: samma källrad som en annan sida`);
+    kallrader.add(rader[0]);
+  }
+});
+
+test("byggd sajt: inga mallsträngar med \${…} i inline-skript", { skip: !byggd && "dist saknas" }, () => {
+  for (const s of sidor) for (const m of s.html.matchAll(/<script(?![^>]*ld\+json)[^>]*>([\s\S]*?)<\/script>/g)) assert.doesNotMatch(m[1], /href="\$\{/, `${s.url}: href med mallsträng`);
 });
 
 test("byggd sajt: kontaktadressen på om-sidan använder punycode i mailto", { skip: !byggd && "dist saknas" }, () => {

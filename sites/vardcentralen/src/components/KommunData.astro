@@ -8,6 +8,7 @@ import { KAT } from "../site.js";
 import { stat, RIKET, lanStat, info, tillRang, kommunExtra, NPE_PERIOD, forstaOppning, minText } from "../lib/kommun.js";
 import { jourNara, kommunMitt, JOUR_HAMTAD, etjanst, bokaText } from "../lib/unik.js";
 import { dropinKlass, raderText, oppetKommentarer } from "../lib/dropin.js";
+import { valj } from "../lib/rubrik.js";
 
 const { kommun: k } = Astro.props;
 const S = stat(k.enheter);
@@ -50,6 +51,15 @@ const egnaJour = X.jour.filter((j) => !jour.some((x) => x.namn === j.namn));
 // sidan – tidigaste öppning, bemötande, mottagningar för provtagning och vilka kommuner i länet som har jour.
 const tidig = k.enheter.map((e) => ({ e, m: forstaOppning(e) })).filter((r) => r.m != null).sort((a, b) => a.m - b.m)[0] ?? null;
 const jourLan = !X.jour.length && lan ? [...new Set(KAT.kommuner.filter((kk) => kk.lanSlug === k.lanSlug && kommunExtra(kk).jour.length).map((kk) => kk.namn))] : [];
+// Rubriker efter kommunens egna uppgifter eller med kommunens namn (2026-12-10): "E-tjänster på 1177", "Jour och närakut"
+// och "BVC, MVC och ungdomsmottagning" stod ordagrant på 190–290 sidor.
+const fr = k.href;
+const forstaJour = jour[0] ?? null;
+const rub = {
+  etj: `Direktbokning i ${k.namn}: ${bokaDirekt === etj.length ? `alla ${etj.length}` : bokaDirekt === 0 ? "ingen" : `${bokaDirekt} av ${etj.length}`}`,
+  barn: valj(fr, [`Barn och unga i ${k.namn}`, `BVC och barnmorska i ${k.namn}`, `Mottagningar för familjer i ${k.namn}`]),
+  jour: X.jour.length ? `Jour i ${k.namn}: ${X.jour[0].namn}` : forstaJour ? `Närmaste jour från ${k.namn}: ${forstaJour.namn}` : `Jour för ${k.namn}`,
+};
 const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") === true || oppetHelg(e, "sun") === true));
 ---
 <h2 id="siffror">{k.namn} i siffror</h2>
@@ -67,7 +77,7 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
   {X.prov > 0 && <><dt>Mottagningar för provtagning</dt><dd>{X.prov} enligt 1177:s register</dd></>}
   {rangK && <><dt>Plats för tillgänglighet</dt><dd>{rangK.plats} av {rangK.av}</dd></>}
 </dl>
-{rangK && <p class="kalla">Källa: Nationell patientenkät {NPE_PERIOD}; platsen gäller bland de {rangK.av} kommuner som har minst tre vårdcentraler i enkäten.</p>}
+{rangK && <p class="kalla">Källa: Nationell patientenkät {NPE_PERIOD} · plats bland {rangK.av} kommuner med minst tre vårdcentraler i enkäten</p>}
 
 {givare.length > 1 && <>
   <h2 id="huvudman">Vårdgivare i {k.namn}</h2>
@@ -83,7 +93,7 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
     <thead><tr><th>Vårdcentral</th><th class="num">Tillgänglighet</th><th class="num">Bemötande</th><th class="num">Kontinuitet</th><th class="num">Svar</th></tr></thead>
     <tbody>{npeRader.map(({ e, x }) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td class="num">{komma(x.till)}</td><td class="num">{komma(x.bem)}</td><td class="num">{komma(x.kont)}</td><td class="num">{x.svar}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Källa: Nationell patientenkät {NPE_PERIOD} via Vårdbetyg (CC BY 4.0), skala 0–100. Riket: tillgänglighet {komma(RIKET.till)}, bemötande {komma(RIKET.bem)}. <a href="/vardcentral-betyg/">Om betygen</a>.</p>
+  <p class="kalla">Källa: Nationell patientenkät {NPE_PERIOD} via Vårdbetyg (CC BY 4.0), skala 0–100 · riket: tillgänglighet {komma(RIKET.till)}, bemötande {komma(RIKET.bem)} · <a href="/vardcentral-betyg/">Om betygen</a></p>
 </>}
 
 {drop.length > 0 && <>
@@ -96,25 +106,25 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
 </>}
 
 {etj.length > 1 && etj.length <= MAX && <>
-  <h2 id="e-tjanster">E-tjänster på 1177</h2>
+  <h2 id="e-tjanster">{rub.etj}</h2>
   <div class="tabell"><table>
     <thead><tr><th>Vårdcentral</th><th>Boka tid</th><th>Förnya recept</th><th>Sök vård digitalt</th></tr></thead>
     <tbody>{etj.map(({ e, i }) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td>{bokaText(i.boka)}</td><td>{i.recept ? "Ja" : "Nej"}</td><td>{i.digital ? "Ja" : "Nej"}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Källa: e-tjänsterna i varje mottagnings kontaktkort på 1177.</p>
+  <p class="kalla">Källa: kontaktkorten på 1177</p>
   <p><a href="/fornya-recept/">Förnya recept</a> · <a href="/byta-vardcentral/">Byta vårdcentral</a></p>
 </>}
 
 {[["BVC", bvc, "/bvc/"], ["Barnmorskemottagningar", mvc, "/barnmorskemottagning/"], ["Ungdomsmottagningar", umo, "/ungdomsmottagning/"]].some(([, l]) => l.length) && <>
-  <h2 id="barn">BVC, MVC och ungdomsmottagning</h2>
+  <h2 id="barn">{rub.barn}</h2>
   {[["BVC", bvc, "/bvc/"], ["Barnmorskemottagningar", mvc, "/barnmorskemottagning/"], ["Ungdomsmottagningar", umo, "/ungdomsmottagning/"]].filter(([, l]) => l.length).map(([rub, l, guide]) => <>
-    <h3>{rub} ({l.length}) <small>(<a href={guide}>guide</a>)</small></h3>
+    <h3>{rub} i {k.namn}: {l.length} <small>(<a href={guide}>guide</a>)</small></h3>
     <ul class="kolumner">{l.slice(0, MAX).map((m) => <li>{m.url ? <a {...ext(m.url)}>{m.namn}</a> : m.namn}{m.adress && <small> – {m.adress}</small>}</li>)}</ul>
   </>)}
-  <p class="kalla">Källa: 1177:s register över mottagningar.</p>
+  <p class="kalla">Källa: 1177:s register över mottagningar</p>
 </>}
 
-<h2 id="jour">Jour och närakut</h2>
+<h2 id="jour">{rub.jour}</h2>
 {(jour.length > 0 || egnaJour.length > 0) && <div class="tabell"><table>
   <thead><tr><th>Mottagning</th><th class="num">Avstånd</th></tr></thead>
   <tbody>
@@ -124,5 +134,5 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
 </table></div>}
 {jourLan.length > 0 && <dl class="fakta"><dt>Jour i länet</dt><dd>{jourLan.length === 1 ? jourLan[0] : `${jourLan.slice(0, -1).join(", ")} och ${jourLan.at(-1)}`}</dd></dl>}
 {jour.length === 0 && egnaJour.length === 0 && <p>1177:s register har ingen jourmottagning eller närakut inom 12 mil från {k.namn}s vårdcentraler.</p>}
-{jour.length > 0 && <p class="kalla">Källa: 1177:s register över jourmottagningar och närakuter ({JOUR_HAMTAD}), avstånd fågelvägen från kommunens vårdcentraler.</p>}
+{jour.length > 0 && <p class="kalla">Källa: 1177:s jourregister ({JOUR_HAMTAD}) · avstånd fågelvägen från kommunens vårdcentraler</p>}
 <p>Livshotande: ring 112. Rådgivning: 1177. <a href="/akut-narakut-jourcentral/">Akut eller jour?</a></p>

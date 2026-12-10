@@ -306,6 +306,56 @@ const ENHET_MENINGAR = (() => {
 })();
 export const enhetMeningar = (e) => (ENHET_MENINGAR.get(e) ?? []).slice(0, 3).map((x) => x.m);
 
+// ---------- lekplatsen jämförd med kommunen och landet (2026-12-10) ----------
+// Antal andra lekplatser inom 1 km (dubbletter räknas inte), räknat i rutnätet.
+const inom1 = new Map();
+export function inomEnKm(e) {
+  if (e.lat == null) return null;
+  if (inom1.has(e)) return inom1.get(e);
+  const [a, b] = ruta(e.lat, e.lon).split(":").map(Number);
+  let n = 0;
+  for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) for (const q of LEKG.get(`${i}:${j}`) ?? []) {
+    if (q === e) continue;
+    const d = avstandKm(e, q);
+    if (d <= 1 && !dubblett(e, q, d)) n++;
+  }
+  inom1.set(e, n);
+  return n;
+}
+const medianer = new Map();
+const medianFor = (nyckel, lista, f) => { if (!medianer.has(nyckel)) medianer.set(nyckel, median(lista.map(f))); return medianer.get(nyckel); };
+const redM = (e) => INFO.get(e).red || null;
+const hallM = (e) => INFO.get(e).hall?.km ?? null;
+/** Rader för tabellen "X jämfört med kommunen och landet": [mått, här, kommunens median, landets median]. */
+export function jamforFor(e) {
+  const i = INFO.get(e), k = KAT.kommuner.find((x) => x.slug === e.kommunSlug);
+  if (!i || !k) return [];
+  const geo = k.enheter.filter((x) => x.lat != null);
+  const rader = [];
+  if (i.red && k.enheter.filter(redM).length >= 3) rader.push(["Redskapstyper", String(i.red), dec(medianFor(`r|${k.slug}`, k.enheter, redM), 0), dec(medianFor("r", E, redM), 0)]);
+  if (i.nn && geo.length >= 3) rader.push(["Avstånd till närmaste andra lekplats", km1(i.nn.km), km1(aggKommun(k).nn ?? i.nn.km), km1(RIKET.nn)]);
+  const n1 = inomEnKm(e);
+  if (n1 != null && geo.length >= 3) rader.push(["Andra lekplatser inom 1 km", String(n1), dec(medianFor(`n|${k.slug}`, geo, inomEnKm), 0), dec(medianFor("n", E.filter((x) => x.lat != null), inomEnKm), 0)]);
+  if (i.hall && geo.filter(hallM).length >= 3) rader.push(["Avstånd till närmaste hållplats", km1(i.hall.km), km1(medianFor(`h|${k.slug}`, geo, hallM)), km1(medianFor("h", E, hallM))]);
+  return rader;
+}
+
+// Lekplatser per redskap (även namnlösa: de heter efter gatan, "Lekplats vid …"), för "närmaste lekplats med X" på lekplatssidorna.
+const MED_REDSKAP = new Map();
+for (const e of E) if (e.lat != null) for (const u of utrustning(e)) { if (!MED_REDSKAP.has(u)) MED_REDSKAP.set(u, []); MED_REDSKAP.get(u).push(e); }
+/** Närmaste lekplats med redskapet u inom maxKm (inte samma lekplats eller en dubblett av den): { enhet, km }. */
+export function narmastMed(e, u, maxKm = 15) {
+  if (e.lat == null) return null;
+  const dLat = maxKm / 111, dLon = maxKm / (111 * Math.cos((e.lat * Math.PI) / 180));
+  let best = null;
+  for (const q of MED_REDSKAP.get(u) ?? []) {
+    if (q === e || Math.abs(q.lat - e.lat) > dLat || Math.abs(q.lon - e.lon) > dLon) continue;
+    const d = avstandKm(e, q);
+    if (d <= maxKm && !dubblett(e, q, d) && (!best || d < best.km)) best = { enhet: q, km: d };
+  }
+  return best;
+}
+
 /** Närmaste tema-/naturlekplats och lekland från en lekplats. */
 export function omgivning(e) {
   const i = INFO.get(e);

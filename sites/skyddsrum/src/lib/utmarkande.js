@@ -5,7 +5,7 @@
 import {
   KOMMUNER, KOMMUNSIDOR, ORTER, LAN, ALLA, RIKET, TOTALT, TACKNING_SVERIGE, grannar,
   tal, pct, procent, lista, plats, iOrt, datumText, median,
-  iHela, kmText,
+  iHela, kmText, periodAndelar,
 } from "../site.js";
 
 const ANTAL_SIDOR = KOMMUNSIDOR.length + ORTER.length + LAN.length + 12;
@@ -164,6 +164,50 @@ function fordela(objekt, kand, nyckel, maxPerSida) {
 const K_OK = fordela(KOMMUNSIDOR, kommunKandidater, (k) => k.kommunkod, 4);
 const O_OK = fordela(ORTER, ortKandidater, (o) => `${o.kommun.kommunkod}/${o.slug}`, 3);
 const L_OK = fordela(LAN, lanKandidater, (l) => l.slug, 3);
+
+// ---------- Kommunerna på länssidan ----------
+// En mening per kommun och högst en per meningstyp och länssida, bara där kommunen avviker tydligt från riket.
+// Varje typ används på högst L_MAX_TYP av de 21 länssidorna (under 1 % av sajtens sidor), de mest avvikande först.
+const L_MAX_TYP = 3, L_MAX_SIDA = 6;
+function lanKommunKandidater(k) {
+  const sr = k.skyddsrum, n = sr.length, K = k.namn, c = [];
+  if (!n) return c;
+  const TS = TACKNING_SVERIGE, per = periodAndelar(sr), R = RIKET.perioder;
+  if (k.tackning >= 1.5 * TS) c.push({ typ: "lk-tack-hog", v: k.tackning / TS, m: `${K} har skyddsrumsplatser för ${pct(k.tackning)} av invånarna, mer än en och en halv gång rikets ${pct(TS)}.` });
+  if (k.tackning <= TS / 4) c.push({ typ: "lk-tack-lag", v: TS / Math.max(k.tackning, 0.005) / 4, m: `I ${K} räcker platserna till ${pct(k.tackning)} av de ${tal(k.folkmangd)} invånarna, högst en fjärdedel av rikets nivå.` });
+  if (n >= 5 && per[0] >= R[0] + 0.3) c.push({ typ: "lk-gammal", v: (per[0] - R[0]) * 5, m: `${procent(per[0])} av skyddsrummen i ${K} byggdes efter regler som gällde före 1961, mot ${procent(R[0])} i riket.` });
+  if (n >= 5 && per[1] >= R[1] + 0.3) c.push({ typ: "lk-mellan", v: (per[1] - R[1]) * 5, m: `Nästan hela beståndet i ${K} är från åren 1961–1992 (NSKR till TB78): ${procent(per[1])} av ${tal(n)} skyddsrum.` });
+  const nya = sr.filter((s) => s.grupp === "sr").length;
+  if (n >= 3 && nya / n >= R[2] + 0.15) c.push({ typ: "lk-ny", v: (nya / n - R[2]) * 8, m: `I ${K} är ${tal(nya)} av ${tal(n)} skyddsrum byggda efter dagens regelverk SR (från 1992), mot ${procent(R[2])} i riket.` });
+  if (k.sr15.length >= 2) c.push({ typ: "lk-sr15", v: 1 + k.sr15.length / 2, m: `${K} har ${tal(k.sr15.length)} av landets 140 skyddsrumstätorter: ${lista(k.sr15)}.` });
+  const egna = k.tatorter.filter((t) => t.kommunkod === k.kommunkod);
+  const storT = egna[0];
+  if (storT && storT.bef >= 10000 && !storT.sr15.length && !k.sr15.length) c.push({ typ: "lk-ej-sr15", v: storT.bef / 10000, m: `${storT.namn} har ${tal(storT.bef)} invånare men finns inte bland skyddsrumstätorterna i SR 15.` });
+  const tom = egna.find((t) => !t.antal && t.bef >= 2000);
+  if (tom) c.push({ typ: "lk-tatort-utan", v: tom.bef / 2000, m: `${tom.namn} i ${K} (${tal(tom.bef)} invånare) har inget skyddsrum innanför tätortsgränsen.` });
+  if (n === 1) c.push({ typ: "lk-ensam", v: 2, m: `Hela ${K} har ett enda skyddsrum: ${plats(sr[0])} med ${tal(sr[0].platser)} platser.` });
+  if (n >= 5 && k.median >= 2 * TOTALT.median) c.push({ typ: "lk-median-stor", v: k.median / TOTALT.median, m: `Skyddsrummen i ${K} är stora: hälften har ${tal(k.median)} platser eller fler, mot ${tal(TOTALT.median)} i riket.` });
+  if (n >= 5 && k.median <= 0.5 * TOTALT.median) c.push({ typ: "lk-median-liten", v: TOTALT.median / k.median, m: `I ${K} har hälften av skyddsrummen högst ${tal(k.median)} platser, inte ens hälften av rikets median (${tal(TOTALT.median)}).` });
+  const sand = andel(sr, (s) => s.luft === "Sandfilter");
+  if (n >= 5 && sand >= RIKET.sand + 0.3) c.push({ typ: "lk-sand", v: (sand - RIKET.sand) * 5, m: `I ${K} har ${procent(sand)} av skyddsrummen sandfilter, som enligt handboken SK 16 ska bytas (riket ${procent(RIKET.sand)}).` });
+  return c;
+}
+const LK_OK = (() => {
+  const alla = LAN.flatMap((l) => l.kommuner.flatMap((k) => lanKommunKandidater(k).map((c) => ({ ...c, k, l: l.slug }))))
+    .sort((a, b) => b.v - a.v || a.k.kommunkod.localeCompare(b.k.kommunkod) || a.typ.localeCompare(b.typ));
+  const ok = new Map(), perTyp = new Map(), tagenKommun = new Set();
+  for (const c of alla) {
+    const sida = ok.get(c.l) ?? [];
+    if (tagenKommun.has(c.k.kommunkod) || sida.length >= L_MAX_SIDA || sida.some((x) => x.typ === c.typ)) continue;
+    const typSidor = perTyp.get(c.typ) ?? new Set();
+    if (typSidor.size >= L_MAX_TYP) continue;
+    typSidor.add(c.l); perTyp.set(c.typ, typSidor);
+    tagenKommun.add(c.k.kommunkod); ok.set(c.l, [...sida, c]);
+  }
+  return ok;
+})();
+/** Länssidan: utvalda meningar om enskilda kommuner, [{ k, m }]. */
+export const utmarkandeLanKommuner = (l) => (LK_OK.get(l.slug) ?? []).map((c) => ({ k: c.k, m: c.m }));
 
 /** Utvalda meningar, starkast först. */
 export const utmarkandeKommun = (k) => (K_OK.get(k.kommunkod) ?? []).map((c) => c.m);

@@ -49,6 +49,8 @@ export const SITE = {
   sidfot: [
     { namn: "Om närmasteskyddsrum.se, källor och metod", href: "/om/" },
     { namn: "Skyddsrum i Sverige i siffror", href: "/skyddsrum-i-sverige/" },
+    { namn: "Kommuner utan skyddsrum", href: "/kommuner-utan-skyddsrum/" },
+    { namn: "Nya skyddsrumslagen", href: "/skyddsrum-ny-lag-fastighetsagare/" },
     { namn: "Integritet", href: "/integritet/" },
   ],
   sidfotText: "Oberoende tjänst, inte en myndighet. Vi visar var skyddsrummen finns enligt registret – inte om de är iordningställda eller öppna. Officiell information vid kris: krisinformation.se, Sveriges Radio P4 och din kommun. Vid fara för liv: ring 112.",
@@ -92,6 +94,13 @@ export const regelText = (r) => (!r ? "Uppgift saknas" : REGEL_AR[r] ? `${r} (${
 /** Luftrenarens status enligt handboken SK 16 (FAG enda godkända typen för normalskyddsrum; sandfilter ska bytas;
  * gas- och dimfilter godtas inte längre). LRA och "saknas" kommenteras inte (ej belagt, seo/fakta-kallor.md). */
 export const LUFT_STATUS = { FAG: "Godkänd typ (SK 16)", Sandfilter: "Ska bytas (SK 16)", "Gas- och dimfilter": "Godtas inte längre (SK 16)" };
+/** Byggperioder enligt byggregeln. Registret har inget byggår, bara regeln; årtalen är reglernas giltighet enligt SK 16. */
+export const PERIODER = [
+  { namn: "1938–1961", regler: ["A6", "S3", "S7", "ASKR"], text: "A6–ASKR (1938–1961)" },
+  { namn: "1961–1992", regler: ["NSKR", "TB74", "TB78", "TB78 i bef byggnad"], text: "NSKR–TB78 (1961–1992)" },
+  { namn: "1992–", regler: ["SR", "SR ombyggnad"], text: "SR (1992–)" },
+];
+export const periodAndelar = (a) => PERIODER.map((p) => (a.length ? a.filter((s) => p.regler.includes(s.regel)).length / a.length : 0));
 const regelGrupp = (r) => (!r ? null : /^(S3|S7|A6)$/.test(r) ? "aldst" : /^(ASKR|NSKR)$/.test(r) ? "mellan" : /^TB/.test(r) ? "tb" : /^SR/.test(r) ? "sr" : null);
 
 // ---------- Skyddsrum ----------
@@ -109,6 +118,7 @@ export const RIKET = {
   sr: andel(ALLA, (s) => s.grupp === "sr"), aldst: andel(ALLA, (s) => s.grupp === "aldst"),
   sand: andel(ALLA, (s) => s.luft === "Sandfilter"), stora: andel(ALLA, (s) => s.platser >= 500),
   sma: andel(ALLA, (s) => s.platser < 60),
+  perioder: periodAndelar(ALLA),
 };
 
 // ---------- Kommuner ----------
@@ -229,6 +239,9 @@ export const TATORTER = TRAW.tatorter.map((t) => {
     sr15: delnamn(t.namn).filter((x) => sr15Namn.has(x)),
   };
 });
+// Ett namn i bilaga A gäller bara den största tätorten som bär namnet: "Mora" i "Enbacka, Mora och Naglarby"
+// (Säters kommun) är inte skyddsrumstätorten Mora.
+for (const t of TATORTER) t.sr15 = t.sr15.filter((n) => TATORTER.filter((x) => delnamn(x.namn).includes(n)).sort((a, b) => b.bef - a.bef)[0] === t);
 // Varje namn i bilaga A kopplas till en kommun: kommunnamnet, annars SCB-tätorten med flest invånare, annars handkopplat.
 export const SR15_KOMMUN = new Map(SR15RAW.orter.map((n) => {
   const k = KOMMUNER.find((x) => x.namn === n);

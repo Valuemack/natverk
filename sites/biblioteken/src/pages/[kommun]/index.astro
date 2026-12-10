@@ -7,15 +7,22 @@ import { fordjupning } from "../../lib/fordjupning.js";
 import { STADSBIBLIOTEK, BESK_UNDANTAG } from "../../rost.js";
 import GemensamWebb from "../../components/GemensamWebb.astro";
 import KommunDjup from "../../components/KommunDjup.astro";
+import { kommunFragor } from "../../lib/fragor.js";
+import { huvudbiblioteket } from "../../lib/djup.js";
 
 export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
 const { kommun } = Astro.props;
 const fd = fordjupning(kommun.href);
 // Våg 2: kommunsidan pekar ut stadsbibliotekets egen sida, så att sökningar på stadsbiblioteket samlas där.
 const sb = STADSBIBLIOTEK[kommun.href];
+// 2026-12-10: i övriga kommuner med flera bibliotek pekar en rad högst upp ut huvudbibliotekets egen sida, med
+// bibliotekets namn som länktext (kommunsidan och huvudbibliotekets sida konkurrerade om samma sökningar).
+const hb = !sb && kommun.enheter.length > 1 ? huvudbiblioteket(kommun) : null;
+const hbRad = hb?.egenSida ? hb : null;
 ---
-<KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD}>
+<KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} extraFragor={kommunFragor(kommun)}>
   {sb && <p slot="ingress">Huvudbiblioteket har en egen sida: <a href={sb.href}>Stadsbiblioteket i {sb.stad}</a> {sb.not}.</p>}
+  {hbRad && <p slot="ingress" class="bib-hb">Huvudbibliotek: <a href={hbRad.href}><strong>{hbRad.namn}</strong></a>{hbRad.gatuadress && `, ${hbRad.gatuadress}`}{hbRad.ort && hbRad.ort !== kommun.namn && `, ${hbRad.ort}`}</p>}
   {fd && <Fordjupning href={kommun.href} namn={`biblioteken i ${kommun.namn}`} />}
   <KbKommun kommun={kommun} />
   <KommunDjup kommun={kommun} />

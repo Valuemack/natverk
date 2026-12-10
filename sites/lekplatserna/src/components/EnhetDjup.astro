@@ -4,7 +4,7 @@
 // Siffrorna räknas i src/lib/fordjupning.js. Inga nya stilar, så att testsidorna byggs byte för byte som förut.
 import { KAT, UTRUSTNING, utrustning } from "../site.js";
 import { friLank } from "../lib/testsidor.js";
-import { omgivning, rangFor, enhetMeningar, ANDEL_RIKET, ANTAL_MED_RED, km1, procent } from "../lib/fordjupning.js";
+import { omgivning, rangFor, enhetMeningar, jamforFor, ANDEL_RIKET, ANTAL_MED_RED, km1, procent } from "../lib/fordjupning.js";
 import { talText } from "@natverk/core/katalog.js";
 
 const { e, utesluten = [] } = Astro.props;
@@ -13,6 +13,8 @@ const o = omgivning(e);
 const u = utrustning(e);
 const r = rangFor(e);
 const meningar = enhetMeningar(e);
+// Lekplatsen mot kommunens och landets median (2026-12-10).
+const jamfor = jamforFor(e);
 const lank = (x) => (x.egenSida ? friLank(x.href) : null);
 // SCB:s tätort hör till en annan kommun (kommunkoden i ortkoden) än lekplatsen: tätorten sträcker sig över kommungränsen.
 const overGrans = !!o?.tatort && !!e.extra?.kommunkod && o.tatort.kommunkod !== e.extra.kommunkod;
@@ -36,7 +38,8 @@ const jmf = u.map((v) => ({ v, riket: ANDEL_RIKET[v], kommun: kommunMed(v) })).f
 
 // Fler lekplatser i samma tätort, närmast först (utom dem som redan står i listan över lekplatser i närheten).
 const ute = new Set(utesluten);
-const fler = (o?.iSammaTatort ?? []).filter((x) => !ute.has(x.e) && x.e.egenSida).slice(0, 10);
+// 2026-12-10: även lekplatser utan egen sida (namnet utan länk), så att listan finns i fler tätorter.
+const fler = (o?.iSammaTatort ?? []).filter((x) => !ute.has(x.e)).slice(0, 10);
 ---
 {rader.length <= 1 && meningar.map((m) => <p>{m}</p>)}
 
@@ -46,6 +49,15 @@ const fler = (o?.iSammaTatort ?? []).filter((x) => !ute.has(x.e) && x.e.egenSida
   <div class="tabell"><table>
     <tbody>{rader.map((x) => <tr><th scope="row">{x.namn}</th><td>{x.e ? <>{lank(x.e) ? <a href={lank(x.e)}>{x.e.namn}</a> : x.e.namn}{x.efter}</> : x.text}</td></tr>)}</tbody>
   </table></div>
+</>}
+
+{jamfor.length >= 2 && <>
+  <h2 id="jamfort">{e.namn} jämfört med andra lekplatser</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Mått</th><th class="num">{e.namn}</th><th class="num">Median i {e.kommun}</th><th class="num">Median i landet</th></tr></thead>
+    <tbody>{jamfor.map(([namn, x, km, r]) => <tr><th scope="row">{namn}</th><td class="num">{x}</td><td class="num">{km}</td><td class="num">{r}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: lekplatsdatan och öppna kartdata · <a href="/om/#jamforelser">så räknas medianerna</a></p>
 </>}
 
 {jmf.length >= 2 && <>

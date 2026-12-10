@@ -1,17 +1,40 @@
 ---
+// Guider: hubb för det man behöver veta när apoteket har stängt. 2026-12-10: utbyggd från en länklista (69 ord) till en
+// hubb med kärnan ur varje guide och siffror ur samma apoteksdata som resten av sajten. Titel, H1 och meta orörda
+// (skyddad sida). Fakta om lagar och fullmakter är desamma som i guiderna, med samma källor.
 import { cta } from "../../lib/cta.js";
 import Layout from "@natverk/core/Layout.astro";
-import { SITE, UPPDATERAD } from "../../site.js";
+import { SITE, UPPDATERAD, MED_TIDER, APOTEK, KOMMUNER, senastVardag, oppetDag, st, lista } from "../../site.js";
+
 const guider = [
   { href: "/guider/apoteket-har-stangt/", namn: "Apoteket har stängt – vad gör jag?", text: "1177, 112, receptfria läkemedel i butik och apotek med öppet sent." },
   { href: "/guider/receptfria-lakemedel-i-butik/", namn: "Apoteket har stängt – köp receptfritt i butik", text: "Matbutik, kiosk och mack när apoteket har stängt: vad som finns och 18-årsgräns." },
   { href: "/guider/hamta-ut-recept/", namn: "Hämta ut recept", text: "På vilket apotek som helst, åt någon annan och åt ditt barn." },
 ];
+const n = (h) => MED_TIDER.filter((a) => senastVardag(a) >= h * 60).length;
+const dygnet = MED_TIDER.filter((a) => a.dygnet);
+const son = MED_TIDER.filter((a) => oppetDag(a, "sun")).length;
+const utanSon = KOMMUNER.filter((k) => k.medTider.length && !k.medTider.some((a) => oppetDag(a, "sun"))).length;
+const maxi = MED_TIDER.filter((a) => /\bICA Maxi\b/i.test(a.namn));
 ---
 <Layout site={SITE} cta={cta()} titel="Guider – när apoteket har stängt, recept och receptfritt"
   beskrivning="Guider om apotek utanför ordinarie öppettider: vad du gör när apoteket har stängt, receptfria läkemedel i butik och hur du hämtar ut recept."
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Guider", href: "/guider/" }]} uppdaterad={UPPDATERAD}>
   <h1>Guider</h1>
   <ul>{guider.map((g) => <li><a href={g.href}><strong>{g.namn}</strong></a><br />{g.text}</li>)}</ul>
-  <p class="akut"><strong>Behöver du vård?</strong> Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112.</p>
+
+  <h2 id="stangt">När apoteket har stängt</h2>
+  <p>Av landets {APOTEK.length.toLocaleString("sv-SE")} apotek har {MED_TIDER.length.toLocaleString("sv-SE")} publicerade öppettider. {st(n(21), "apotek", "apotek")} har öppet till 21 eller senare på vardagar och {n(22)} till 22{dygnet.length > 0 && <>, och {lista(dygnet.map((a) => `${a.namn} i ${a.kommun}`))} har öppet dygnet runt</>}. På söndagar har {son} apotek öppet, men {utanSon} kommuner saknar ett söndagsöppet apotek helt. Guiden <a href="/guider/apoteket-har-stangt/">Apoteket har stängt – vad gör jag?</a> går igenom stegen: ring 1177 för råd dygnet runt, 112 vid akut fara, leta upp ett apotek med öppet sent och köp receptfritt i butik om det räcker.</p>
+
+  <h2 id="receptfritt">Receptfria läkemedel utanför apoteket</h2>
+  <p>Sedan den 1 november 2009 får butiker, kiosker och bensinstationer sälja vissa receptfria läkemedel, om de har anmält försäljningen till Läkemedelsverket. Det är Läkemedelsverket som bestämmer vilka läkemedel det gäller, och kommunen kontrollerar butikerna. Den som köper måste ha fyllt 18 år. Allt receptfritt finns inte i butik: vissa läkemedel och större förpackningar säljs bara på apotek. Mer i guiden <a href="/guider/receptfria-lakemedel-i-butik/">köp receptfritt i butik</a>.</p>
+
+  <h2 id="recept">Hämta ut recept – var och åt vem</h2>
+  <p>E-recept sparas centralt hos E-hälsomyndigheten och kan hämtas ut på vilket öppenvårdsapotek som helst i Sverige, även på kvällar och helger på apotek som har öppet. Ta med giltig legitimation. Åt någon annan hämtar du med en fullmakt för apoteksärenden eller med både din och den andra personens legitimation. Vårdnadshavare behöver ingen skriftlig fullmakt för minderåriga barn, men sedan 2019 har de inte längre automatiskt tillgång till tonåringars recept. Mer i guiden <a href="/guider/hamta-ut-recept/">hämta ut recept</a>.</p>
+
+  <h2 id="i-butik">Apotek i matbutiker</h2>
+  <p>{maxi.length} apotek ligger i ICA Maxi-butiker, och {maxi.filter((a) => senastVardag(a) >= 22 * 60).length} av dem har öppet till 22 på vardagar. Se <a href="/apotek-ica-maxi/">apoteken på ICA Maxi</a> med tider per butik.</p>
+
+  <p class="kalla">Källor: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas öppettider (uppdaterade varje natt), lag (2009:730) om handel med vissa receptfria läkemedel, E-hälsomyndigheten (fullmakter för apoteksärenden) och 1177. Sajten ger inga medicinska råd. <a href="/om/#kallor">Källor och metod</a></p>
+  <p class="akut"><strong>1177</strong> – vårdråd<br /><strong>112</strong> – akut</p>
 </Layout>

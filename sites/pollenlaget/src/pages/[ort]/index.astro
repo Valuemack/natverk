@@ -5,16 +5,18 @@ import Annons from "@natverk/core/Annons.astro";
 import Prognos from "../../components/Prognos.astro";
 import OrtAr from "../../components/OrtAr.astro";
 import OrtDjup from "../../components/OrtDjup.astro";
+import OrtVar from "../../components/OrtVar.astro";
 import { ortAr } from "../../lib/fakta.js";
 import { CTA } from "../../lib/cta.js";
-import { SITE, TUNN_SUMMA, LICENS_SA, LICENS_ND, UPPDATERAD, KALLA, KALLA_HTML, KALLA_NRM, REGIONER, TYPER, prognosFor, aktuell, MATNINGAR, MATT_FRAN, MATT_TILL, kalenderFor, KALENDER_AR, MIN_AR_SUMMA, nogAr, startText, datumKort, mmdd, datumText, kornText, nivaText, kommunerNara } from "../../site.js";
+import { SITE, TUNN_SUMMA, LICENS_SA, LICENS_ND, UPPDATERAD, KALLA, KALLA_HTML, KALLA_NRM, REGIONER, TYPER, prognosFor, aktuell, MATNINGAR, MATT_FRAN, MATT_TILL, kalenderFor, KALENDER_AR, MIN_AR_SUMMA, nogAr, startText, datumKort, mmdd, datumText, kornText, nivaText, kommunerNara, nyligenSlut } from "../../site.js";
 
 export const getStaticPaths = () => REGIONER.map((r) => ({ params: { ort: r.slug }, props: { region: r } }));
 const { region: r } = Astro.props;
 const p = prognosFor(r);
 const pagar = aktuell(p);
-// Utanför säsongen visas den gamla slutprognosen bara den första månaden efter att den slutade gälla.
-const nyligen = !!p && p.slut && (new Date(`${UPPDATERAD}T12:00:00Z`) - new Date(`${p.slut}T12:00:00Z`)) / 864e5 <= 30;
+// En prognos som slutat gälla visas bara i PROGNOS_MAX_DAGAR (3) dagar, med datum. Äldre prognoser är historik: datumet
+// står i ortens mättabell och NRM:s text om vinteruppehållet på EN sida, /pollenkalender/#vinteruppehall (2026-12-10).
+const nyligen = nyligenSlut(p);
 const idag = pagar ? (p.dagar.find((d) => d.datum === UPPDATERAD) ?? p.dagar[0]) : null;
 const hogst = idag ? [...idag.nivaer].filter((n) => n.niva > 0).sort((a, b) => b.niva - a.niva).slice(0, 3) : [];
 const matt = MATNINGAR.filter((m) => m.region_id === r.id);
@@ -71,6 +73,8 @@ const titel = pagar ? `Pollenprognos ${r.namn} idag – björk, gräs och fler` 
       <tbody>{kal.map(({ t, k }) => <tr><td><a href={`/pollen/${t.slug}/`}>{t.namn}</a></td><td>{k.tunn ? "–" : datumKort(k, "start")}</td><td>{k.tunn ? "–" : datumKort(k, "topp")}</td><td>{k.tunn ? "–" : datumKort(k, "slut")}</td><td class="num">{k.dagar_over_mattlig_snitt}</td><td class="num">{kornText(k.hogsta_dygnsvarde)}</td></tr>)}</tbody>
     </table></div>
   </>}
+
+  <OrtVar region={r} />
 
   <OrtAr region={r} />
 

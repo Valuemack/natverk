@@ -208,6 +208,24 @@ export function enhetFaktaRader(e) {
   return rader;
 }
 
+// Antal tillfrågade i Nationell patientenkät (Vårdbetygs öppna data, samma fil som betygen kommer från via
+// scripts/08). Används bara när antalet svar i filen är detsamma som i kommundata.json, så att siffrorna stämmer.
+let _inb;
+function inbjudna(hsa, svar) {
+  if (!_inb) {
+    _inb = new Map();
+    const f = join(process.cwd(), "data", "raw", "vardbetyg-vardcentraler.csv");
+    if (existsSync(f)) {
+      const [h, ...r] = readFileSync(f, "utf8").split(/\r?\n/).filter(Boolean).map((x) => x.split(","));
+      const i = { hsa: h.indexOf("hsa_id"), inv: h.indexOf("invited"), ans: h.indexOf("answered") };
+      // Raden delas på komma; namn med komma förskjuter kolumnerna, så bara rader med rätt antal fält används.
+      for (const x of r) if (x.length === h.length) _inb.set(x[i.hsa], { inv: +x[i.inv], ans: +x[i.ans] });
+    }
+  }
+  const v = _inb.get(hsa);
+  return v && v.ans === svar && v.inv > 0 && v.inv >= v.ans ? v.inv : null;
+}
+
 /** Patientenkäten för mottagningen jämförd med kommunen och riket (tabellrader). */
 export function enhetNpe(e, kommun) {
   const n = npe(e);
@@ -218,7 +236,7 @@ export function enhetNpe(e, kommun) {
   const med = (xs, f) => { const v = xs.map((x) => npe(x)?.[f]).filter((x) => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   const DIM = [["till", "Tillgänglighet"], ["bem", "Bemötande"], ["kont", "Kontinuitet"], ["del", "Delaktighet"], ["inf", "Information"], ["beh", "Vård och behandling"]];
   return {
-    svar: n.svar, period: D.npePeriod, ci: n.tillCi ?? null, nKommun: K.length,
+    svar: n.svar, inbjudna: inbjudna(e.extra?.hsa_id, n.svar), period: D.npePeriod, ci: n.tillCi ?? null, nKommun: K.length,
     // Placeringen visas bara i ytterlägena och när felmarginalen inte når rikssnittet.
     ytter: (() => { const p = R.rang.get(e), av = R.npeE.length, t = Math.ceil(av * 0.03); if (n.tillCi == null) return null; if (p <= t && n.till - n.tillCi > R.till) return "bland de 3 procent högsta i landet"; if (p > av - t && n.till + n.tillCi < R.till) return "bland de 3 procent lägsta i landet"; return null; })(),
     rader: DIM.filter(([f]) => n[f] != null).map(([f, namn]) => ({ namn, har: n[f], kommun: K.length >= 2 ? med(K, f) : null, lan: med(L, f), riket: med(R.npeE, f) })),

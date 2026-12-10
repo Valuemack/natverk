@@ -43,6 +43,8 @@ for (let y = AR; y <= AR + 6; y++) {
   const val = riksdagsval(y);
   if (val) lagg(val, "Dag för val till riksdagen", "flaggdag");
 }
+/** Alla helgdagar, helgaftnar och flaggdagar AR–AR+6 i datumordning: [{ iso, namn, typ }] (typ: röd dag/helgafton/flaggdag). */
+export const HANDELSE_LISTA = [...HANDELSER].flatMap(([k, xs]) => xs.map((x) => ({ iso: k, ...x }))).sort((a, b) => a.iso.localeCompare(b.iso));
 /** Vad som infaller ett visst datum ett visst år: { rod, afton, flagg: [namn] } */
 export function handelser(dt) {
   const h = HANDELSER.get(iso(dt)) ?? [];

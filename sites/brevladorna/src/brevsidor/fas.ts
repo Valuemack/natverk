@@ -55,7 +55,9 @@ export const SAMMANSLAGNA: Record<string, string> = {
  */
 export const SOM_AVSNITT = new Set(["/brevlada/tierp", "/brevlada/solleftea", "/brevlada/torsby", "/brevlada/vetlanda", "/brevlada/ystad", "/postombud/vasteras",
   // 2026-12-09, omgång 2: passerade gränsen när tätortsavsnittet fick faktarader (Landskrona: 1 visning på länssidan).
-  "/brevlada/harryda", "/brevlada/landskrona", "/brevlada/leksand", "/brevlada/lidkoping", "/brevlada/strangnas", "/brevlada/tjorn", "/brevlada/trelleborg"]);
+  "/brevlada/harryda", "/brevlada/landskrona", "/brevlada/leksand", "/brevlada/lidkoping", "/brevlada/strangnas", "/brevlada/tjorn", "/brevlada/trelleborg",
+  // 2026-12-10: passerade gränsen när källraderna slogs ihop till en källruta (ingen fråga om orterna i GSC 90 dagar).
+  "/brevlada/katrineholm", "/brevlada/varnamo"]);
 
 export const UNDER_GRANS = new Set((process.env.BL_UNDER_GRANS ?? "").split(",").filter(Boolean));
 

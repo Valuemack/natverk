@@ -394,3 +394,58 @@ export const ORT_DJUP = (() => {
   return per;
 })();
 export const ortDjup = (r, avsnitt) => ORT_DJUP.get(r.slug)?.[avsnitt] ?? [];
+
+// ---------------------------------------------------------------------------------------------
+// Vårens första pollen (2026-12-10): hassel och al per år, ur src/data/pollenfakta.json (varStart, skapad av
+// scripts/pollenfakta.mjs). Inför prognosfrågorna i februari. Första pollen räknas som osäkert ("censurerat") när
+// det uppmättes redan första mätdagen: då kan pollen ha funnits i luften innan fällan startade.
+
+/** Per år: mätstart och för hassel och al första dagen med pollen, om den var första mätdagen, och dagar med minst måttliga halter jan–mars. */
+export const varStart = (r) => {
+  const f = fakta(r); if (!f?.varStart) return [];
+  return Object.keys(f.ar).sort().map((ar) => {
+    const start = f.matperiod?.[ar]?.forsta ?? null, v = f.varStart[ar] ?? {};
+    const slag = (s) => { const x = v[s]; return x ? { ...x, censur: !!x.forsta && x.forsta === start } : null; };
+    return { ar, start, hassel: slag("hassel"), al: slag("al") };
+  });
+};
+
+/**
+ * Utvalda meningar för avsnittet om vårens första pollen. Varje sorts mening står på EN ort (den där fakta sticker ut
+ * mest i hela mätnätet), så ingen meningstyp står på fler än en av ortsidorna.
+ */
+export const ORT_VAR = (() => {
+  const per = new Map(REGIONER.map((r) => [r.slug, []]));
+  const rader = REGIONER.map((r) => ({ r, v: varStart(r) })).filter((x) => x.v.length);
+  const anvand = new Set();
+  const satt = (r, m) => { per.get(r.slug).push(m); anvand.add(r.slug); };
+  const arDagar = (x, s, m) => x.v.filter((a) => a[s]).map((a) => ({ ar: a.ar, n: a[s][m] }));
+  // 1–2. Flest februaridagar med minst måttliga halter av al respektive hassel (snitt per år med mätningar), en ort per slag.
+  for (const [s, namn] of [["al", "al"], ["hassel", "hassel"]]) {
+    const l = rader.map((x) => { const d = arDagar(x, s, "feb"); return d.length >= 2 ? { ...x, d, snitt: d.reduce((n, y) => n + y.n, 0) / d.length } : null; })
+      .filter(Boolean).sort((a, b) => b.snitt - a.snitt);
+    const x = l.find((y) => !anvand.has(y.r.slug));
+    if (x && x.snitt >= 3) {
+      const tva = l.find((y) => y !== x), avr1 = (v) => Math.round(v * 10) / 10;
+      const tvaAlla = tva ? l.filter((y) => y !== x && avr1(y.snitt) === avr1(tva.snitt)).map((y) => y.r.namn) : [];
+      satt(x.r, `Räknat i snitt per år hade ingen mätort fler februaridagar med minst måttliga halter av ${namn} än ${x.r.namn}: ${lista(x.d.map((y) => `${y.n} ${y.n === 1 ? "dag" : "dagar"} ${y.ar}`))}.${tva ? ` Därefter kom ${lista(tvaAlla)} med ${tal(avr1(tva.snitt))} dagar per år.` : ""}`);
+    }
+  }
+  // 3. Tidigaste säkra fynd av hasselpollen (inte första mätdagen), räknat som dag på året.
+  const tidig = rader.flatMap((x) => x.v.filter((a) => a.hassel?.forsta && !a.hassel.censur).map((a) => ({ ...x, a })))
+    .sort((p, q) => dagNr(p.a.hassel.forsta) - dagNr(q.a.hassel.forsta));
+  const t0 = tidig.find((y) => !anvand.has(y.r.slug));
+  if (t0 && dagNr(t0.a.hassel.forsta) < 31) {
+    const dgr = Math.round((Date.parse(t0.a.hassel.forsta) - Date.parse(t0.a.start)) / 864e5);
+    satt(t0.r, `Tidigast på året i hela underlaget ${FAKTA_AR_TEXT} uppmättes hasselpollen i ${t0.r.namn}, redan den ${datumText(t0.a.hassel.forsta)}, ${dgr} ${dgr === 1 ? "dag" : "dagar"} efter att mätningarna där kom i gång det året.`);
+  }
+  // 4. Orten där hassel eller al fanns i luften redan första mätdagen flest år (fällan startade efter att pollen kommit).
+  const cens = rader.map((x) => ({ ...x, n: x.v.filter((a) => a.hassel?.censur || a.al?.censur).length, ar: x.v.filter((a) => a.hassel?.censur || a.al?.censur).map((a) => a.ar) }))
+    .filter((x) => x.n >= 2 && !anvand.has(x.r.slug)).sort((a, b) => b.n - a.n || dagNr(a.v[0].start) - dagNr(b.v[0].start));
+  if (cens[0]) satt(cens[0].r, `I ${cens[0].r.namn} fanns hassel- eller alpollen i luften redan första mätdagen ${lista(cens[0].ar)}. De åren kan säsongen alltså ha börjat innan fällan startade, och datumen i tabellen är den senaste möjliga starten.`);
+  // 5. Ingen hassel alls under åren (bara orter där al uppmätts, så att mätningarna pågick under våren).
+  const ingen = rader.filter((x) => x.v.every((a) => !a.hassel?.forsta) && x.v.some((a) => a.al?.forsta) && !anvand.has(x.r.slug));
+  if (ingen.length === 1) satt(ingen[0].r, `Inget hasselpollen alls uppmättes i ${ingen[0].r.namn} ${ortAr(ingen[0].r)}. Här är det alen som först ger pollen i luften, de här åren den ${lista(ingen[0].v.filter((a) => a.al?.forsta).map((a) => `${mmdd(a.al.forsta.slice(5))} ${a.ar}`))}.`);
+  return per;
+})();
+export const ortVar = (r) => ORT_VAR.get(r.slug) ?? [];

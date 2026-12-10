@@ -19,6 +19,7 @@ export function GET() {
     "## Viktiga sidor",
     `- [Apotek öppet nu](${SITE.url}/oppet-nu/)`,
     `- [Apotek med öppet sent](${SITE.url}/oppet-sent/)`,
+    `- [Apotek på ICA Maxi – öppettider per butik](${SITE.url}/apotek-ica-maxi/)`,
     `- [Söndagsöppna apotek](${SITE.url}/sondagsoppet/)`,
     `- [Apotek på helgdagar](${SITE.url}/helgdagar/)`,
     `- [Apotek öppet dygnet runt](${SITE.url}/dygnet-runt/)`,

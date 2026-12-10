@@ -2,7 +2,7 @@
 // Fördjupning på ortsidan, bara ur ortens egna uppmätta dygnsvärden (pollenkalendern och src/data/pollenfakta.json)
 // och NRM:s uppgifter om mätnätet. Meningarna väljs i lib/fakta.js (ORT_DJUP): varje sorts mening står på en enda ort.
 // Avsnitt: pollenslagen år för år, vecka för vecka, mögelsporer, mätningarna och de närmaste mätorterna.
-import { TYPER, KALLA_NRM, LICENS_SA, TUNN_SUMMA, MIN_AR_SUMMA, kalenderFor, kalenderFullFor, mmdd, datumText } from "../site.js";
+import { TYPER, KALLA_NRM, LICENS_SA, TUNN_SUMMA, MIN_AR_SUMMA, kalenderFor, kalenderFullFor, mmdd, datumText, prognosFor, prognosHistorik } from "../site.js";
 import { fakta, ortDjup, matperiod, grannar, sporer, slagTopp, hogaPerAr, veckaManad, klass, KLASSFARG, KLASSNAMN, LAB, LAB_KALLA, UNDERLAG_SLUT, MANADER, tal } from "../lib/fakta.js";
 
 const { region: r } = Astro.props;
@@ -27,6 +27,9 @@ const GRANS_SP = { alternaria: 100, epicoccum: 100, cladosporium: 4000 };
 // 4. Mätningarna och grannorterna.
 const mp = Object.entries(matperiod(r)).sort();
 const lab = LAB[r.slug];
+// Den senaste prognosen när den är för gammal för att visas som prognos (se site.js, PROGNOS_MAX_DAGAR): bara datumet här.
+const gammal = prognosFor(r);
+const visaGammal = prognosHistorik(gammal);
 const bj = TYPER.find((t) => t.slug === "bjork"), gr = TYPER.find((t) => t.slug === "gras");
 const nara = grannar(r, 3).map((x) => ({ ...x, bj: kalenderFullFor(x.r, bj)?.typisk_start, gr: kalenderFullFor(x.r, gr)?.typisk_start, hoga: hogaPerAr(x.r) }));
 const egen = { bj: kalenderFullFor(r, bj)?.typisk_start, gr: kalenderFullFor(r, gr)?.typisk_start, hoga: hogaPerAr(r) };
@@ -67,6 +70,7 @@ const egen = { bj: kalenderFullFor(r, bj)?.typisk_start, gr: kalenderFullFor(r, 
   <div class="tabell"><table>
     <tbody>
       {lab && <tr><th>Proverna analyseras</th><td>{lab}</td></tr>}
+      {visaGammal && <tr><th>Senaste prognosen</th><td><a href="/pollenkalender/#vinteruppehall">{datumText(gammal.start)}</a>{gammal.sasongsslut && " (säsongens sista)"}</td></tr>}
       {mp.map(([a, p]) => <tr><th>Mätperiod {a}</th><td>{datumText(p.forsta)} – {p.sista.slice(5) === UNDERLAG_SLUT ? "minst 31 oktober" : datumText(p.sista)} ({f.ar[a]?.matdagar ?? 0} mätdagar)</td></tr>)}
     </tbody>
   </table></div>

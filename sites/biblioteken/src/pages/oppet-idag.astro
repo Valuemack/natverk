@@ -1,0 +1,132 @@
+---
+// Öppet idag och sena kvällar (2026-12-10). Svar på de allmänna frågorna "när stänger biblioteket (idag)", "när
+// öppnar biblioteket" och "vilka bibliotek har öppet idag" (cirka 470 visningar på 90 dagar utan klick, spridda över
+// kommunsidorna). Allt räknas ur sajtens egen tiddata: ordinarie veckotider för de bibliotek där hela veckan är känd.
+// Dagens rad och "öppet nu" sätts i webbläsaren (OppetNuSkript), så att HTML:en bara ändras när datan ändras.
+// Inga FAQPage-data; frågorna är vanliga rubriker.
+import Layout from "@natverk/core/Layout.astro";
+import OppetNuSkript from "@natverk/core/katalog/OppetNuSkript.astro";
+import { besk } from "@natverk/core/seo.js";
+import { DAGAR, tolkaIntervall, talText, oppetHelg } from "@natverk/core/katalog.js";
+import { SITE, KAT, UPPDATERAD } from "../site.js";
+import { fullVecka, senast, tidigast, klock, veckoTimmar, timText, RIKET_TIDER } from "../lib/djup.js";
+
+const DAGNAMN = { mon: "Måndag", tue: "Tisdag", wed: "Onsdag", thu: "Torsdag", fri: "Fredag", sat: "Lördag", sun: "Söndag" };
+const PLUR = { mon: "måndagar", tue: "tisdagar", wed: "onsdagar", thu: "torsdagar", fri: "fredagar", sat: "lördagar", sun: "söndagar" };
+const iv = (e, d) => tolkaIntervall(e.oppettider?.[d]) ?? [];
+const stangerDag = (e, d) => Math.max(0, ...iv(e, d).map(([, b]) => b));
+const oppnarDag = (e, d) => Math.min(24 * 60, ...iv(e, d).map(([a]) => a));
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
+const procent = (x, n) => Math.round((100 * x) / n);
+
+// Bara bibliotek med hela veckan känd och utan pågående stängning.
+const B = KAT.enheter.filter((e) => e.egenSida && fullVecka(e) && !e.extra?.status);
+const N = B.length;
+const perDag = DAGAR.map((d) => {
+  const oppna = B.filter((e) => iv(e, d).length);
+  const st = oppna.map((e) => stangerDag(e, d));
+  return {
+    d, oppna: oppna.length,
+    efter18: oppna.filter((e) => stangerDag(e, d) > 18 * 60).length,
+    efter19: oppna.filter((e) => stangerDag(e, d) > 19 * 60).length,
+    fore10: oppna.filter((e) => oppnarDag(e, d) < 10 * 60).length,
+    medianStang: median(st), medianOppna: median(oppna.map((e) => oppnarDag(e, d))),
+    senast: Math.max(0, ...st),
+  };
+});
+const vardag = perDag.slice(0, 5);
+const helgLor = perDag[5], helgSon = perDag[6];
+// Senast öppet: bibliotek som har öppet efter 20 någon dag, sorterade på sin senaste stängning.
+const sena = B.filter((e) => senast(e) >= 20 * 60).sort((a, b) => senast(b) - senast(a) || veckoTimmar(b) - veckoTimmar(a));
+// Varifrån tiderna kommer. OpenStreetMap-tider kan i enstaka fall omfatta meröppet, så källan visas i listan.
+const kalla = (e) => (JSON.stringify(e.oppettider) !== JSON.stringify(e._ra?.oppettider) ? "bibliotekets webbplats"
+  : e.extra?.oppettider_kalla === "osm" ? "OpenStreetMap" : e.extra?.oppettider_kalla === "bibdb" ? "KB" : "");
+const senaDagar = (e) => DAGAR.filter((d) => stangerDag(e, d) === senast(e));
+const kortDag = { mon: "mån", tue: "tis", wed: "ons", thu: "tors", fri: "fre", sat: "lör", sun: "sön" };
+const dagLista = (ds) => (ds.length === 7 ? "alla dagar" : ds.map((d) => kortDag[d]).join(", "));
+// Tidigast öppet.
+const tidiga = B.filter((e) => tidigast(e) <= 9 * 60).sort((a, b) => tidigast(a) - tidigast(b)).slice(0, 15);
+// Söndagsöppet per län.
+const sonPerLan = KAT.lan.map((l) => {
+  const iLan = B.filter((e) => l.kommuner.some((k) => k.slug === e.kommunSlug));
+  return { l, antal: iLan.length, son: iLan.filter((e) => iv(e, "sun").length).sort((a, b) => stangerDag(b, "sun") - stangerDag(a, "sun")) };
+}).filter((x) => x.antal > 0).sort((a, b) => b.son.length - a.son.length || a.l.namn.localeCompare(b.l.namn, "sv"));
+// De största kommunerna: vilket bibliotek som stänger senast på vardagar, lördag och söndag.
+const stora = [...KAT.kommuner].filter((k) => k.folk).sort((a, b) => b.folk - a.folk).slice(0, 20).map((k) => {
+  const egna = B.filter((e) => e.kommunSlug === k.slug);
+  const sist = (dagar) => {
+    let best = null;
+    for (const e of egna) for (const d of dagar) { const s = stangerDag(e, d); if (s && (!best || s > best.s)) best = { e, s }; }
+    return best;
+  };
+  return { k, antal: egna.length, vardag: sist(DAGAR.slice(0, 5)), lor: sist(["sat"]), son: sist(["sun"]) };
+}).filter((x) => x.antal > 0);
+const antalSon = helgSon.oppna, antalLor = helgLor.oppna;
+const merAntal = B.filter((e) => e.extra?.meroppet === true).length;
+const bastaVardag = [...vardag].sort((a, b) => b.efter19 - a.efter19)[0];
+const svagastVardag = [...vardag].sort((a, b) => a.efter19 - b.efter19)[0];
+
+const titel = "Bibliotek öppet idag – när stänger biblioteket?";
+const beskrivning = besk(`När stänger biblioteket idag? Av ${N} bibliotek med kända tider stänger hälften en vanlig vardag senast ${klock(vardag[0].medianStang)}. ${antalSon} har öppet på söndagar.`, "Se vilka som har öppet nu och sena kvällar.");
+---
+<Layout site={SITE} titel={titel} beskrivning={beskrivning} uppdaterad={UPPDATERAD}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Öppet idag", href: "/oppet-idag/" }]}
+  cta={{ huvud: { text: "Närmaste bibliotek", geo: true }, sekundar: { text: "Stadsbibliotek", href: "/stadsbibliotek/" }, status: `${N} bibliotek med veckotider` }}>
+  <h1>Vilka bibliotek har öppet idag?</h1>
+  <p class="svar">Av de <strong>{talText(N)} folkbibliotek</strong> vars ordinarie tider vi känner för hela veckan har {procent(vardag[0].oppna, N)} procent öppet en vanlig måndag och hälften av dem stänger senast <strong>{klock(vardag[0].medianStang)}</strong>. Efter klockan 19 har bara {bastaVardag.efter19} bibliotek öppet även den bästa vardagen ({PLUR[bastaVardag.d]}). På lördagar har {antalLor} öppet och på <strong>söndagar {antalSon}</strong>. Dagens rad är markerad i tabellen nedan, och listorna visar vilka som har öppet just nu.</p>
+
+  <h2 id="per-dag">Så många bibliotek har öppet – dag för dag</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Dag</th><th>Har öppet</th><th>Öppnar före 10</th><th>Öppet efter 18</th><th>Öppet efter 19</th><th>Hälften stänger senast</th><th>Senast i landet</th></tr></thead>
+    <tbody>{perDag.map((x) => (
+      <tr data-dag={x.d}><th scope="row">{DAGNAMN[x.d]}</th><td>{talText(x.oppna)} ({procent(x.oppna, N)} %)</td><td>{x.fore10}</td><td>{x.efter18}</td><td>{x.efter19}</td>
+        <td>{x.medianStang != null ? klock(x.medianStang) : ""}</td><td>{x.senast ? klock(x.senast) : ""}</td></tr>
+    ))}</tbody>
+  </table></div>
+  <p>{DAGNAMN[bastaVardag.d]} är den vardag då flest bibliotek har kvällsöppet efter 19 ({bastaVardag.efter19} stycken) och {PLUR[svagastVardag.d]} den då färst har det ({svagastVardag.efter19}). På fredagar stänger hälften senast {klock(perDag[4].medianStang)}, och en vanlig lördag stänger hälften av de öppna biblioteken senast {klock(helgLor.medianStang)}. Ett bibliotek i mitten av landet har {timText(RIKET_TIDER.median)} ordinarie öppettimmar i veckan.</p>
+  <p class="kalla">Källa: ordinarie veckotider för {talText(N)} bibliotek i vår katalog (KB:s biblioteksdatabas, OpenStreetMap och bibliotekens egna sidor), uppdaterade {UPPDATERAD}. Helgdagar, lov och sommartider kan avvika – se varje biblioteks sida.</p>
+
+  <h2 id="sent">Bibliotek med öppet efter klockan 20</h2>
+  <p>{sena.length} bibliotek har ordinarie öppet efter 20 minst en dag i veckan. Uppgifter ur OpenStreetMap kan i enstaka fall räkna in meröppet utan personal, så kontrollera tiderna på bibliotekets sida. Meröppet i övrigt räknas inte här; det har {merAntal} av biblioteken i den här sammanställningen enligt våra uppgifter (se <a href="/guider/meroppet-bibliotek/">meröppet bibliotek</a>).</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Bibliotek</th><th>Kommun</th><th>Stänger senast</th><th>Vilka dagar</th><th>Källa för tiderna</th><th>Just nu</th></tr></thead>
+    <tbody>{sena.map((e) => (
+      <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.kommun}</td><td>{klock(senast(e))}</td><td>{dagLista(senaDagar(e))}</td><td>{kalla(e)}</td>
+        <td><span class="oppet-nu" data-tider={JSON.stringify(e.oppettider)} hidden></span></td></tr>
+    ))}</tbody>
+  </table></div>
+
+  <h2 id="stader">När stänger biblioteket i de största kommunerna?</h2>
+  <p>Biblioteket i varje kommun som har öppet längst, för de {stora.length} folkrikaste kommunerna med kända tider:</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th>Vardagar</th><th>Lördag</th><th>Söndag</th></tr></thead>
+    <tbody>{stora.map((x) => (
+      <tr><th scope="row"><a href={x.k.href}>{x.k.namn}</a></th>
+        <td>{x.vardag ? <><a href={x.vardag.e.href}>{x.vardag.e.namn}</a>, till {klock(x.vardag.s)}</> : "Stängt"}</td>
+        <td>{x.lor ? <><a href={x.lor.e.href}>{x.lor.e.namn}</a>, till {klock(x.lor.s)}</> : "Stängt"}</td>
+        <td>{x.son ? <><a href={x.son.e.href}>{x.son.e.namn}</a>, till {klock(x.son.s)}</> : "Stängt"}</td></tr>
+    ))}</tbody>
+  </table></div>
+
+  <h2 id="sondag">Bibliotek med söndagsöppet, län för län</h2>
+  <p>{antalSon} av {talText(N)} bibliotek har ordinarie öppet på söndagar. Flest finns i {sonPerLan[0].l.namn} ({sonPerLan[0].son.length}){sonPerLan.filter((x) => x.son.length === 0).length > 0 && <>, medan {sonPerLan.filter((x) => x.son.length === 0).map((x) => x.l.namn).join(", ")} saknar söndagsöppna bibliotek i våra uppgifter</>}.</p>
+  {sonPerLan.filter((x) => x.son.length > 0).map((x) => <>
+    <h3>{x.l.namn}: {x.son.length} av {x.antal}</h3>
+    <ul class="bib-oi-lista">{x.son.map((e) => <li><a href={e.href}>{e.namn}</a> <small>{e.kommun}, sön {klock(oppnarDag(e, "sun"))}–{klock(stangerDag(e, "sun"))}</small> <span class="oppet-nu" data-tider={JSON.stringify(e.oppettider)} hidden></span></li>)}</ul>
+  </>)}
+
+  <h2 id="tidigt">När öppnar biblioteket?</h2>
+  <p>En vanlig vardag öppnar hälften av biblioteken klockan {klock(vardag[0].medianOppna)} eller tidigare. {perDag[0].fore10} bibliotek öppnar före 10 på måndagar. Tidigast öppnar de här, med bemannade ordinarie tider:</p>
+  <ul class="bib-oi-lista">{tidiga.map((e) => <li><a href={e.href}>{e.namn}</a> <small>{e.kommun}, från {klock(tidigast(e))} ({dagLista(DAGAR.filter((d) => iv(e, d).length && oppnarDag(e, d) === tidigast(e)))})</small></li>)}</ul>
+
+  <h2 id="hitta">Hitta ditt bibliotek</h2>
+  <p>Varje bibliotek har en egen sida med veckans tider, om det har öppet just nu, närmaste bibliotek med kvälls- och helgöppet och hur man tar sig dit. Börja med <a href="/stadsbibliotek/">stadsbiblioteken i alla kommuner</a> eller välj län på <a href="/#lan">startsidan</a>.</p>
+  <OppetNuSkript slot="skript" />
+</Layout>
+
+<style>
+  .bib-oi-lista { columns: 2 18rem; padding-left: 1.1rem; }
+  .bib-oi-lista li { break-inside: avoid; margin: 0.2rem 0; }
+  .bib-oi-lista small { opacity: 0.75; }
+  :global(tr.markerad) { font-weight: 600; }
+</style>

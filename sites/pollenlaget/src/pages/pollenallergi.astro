@@ -5,23 +5,33 @@
 // Egen nytta: verktyget "Vilket pollen är i luften?" och tabellen per landsdel, ur pollenkalendern (NRM:s uppmätta dygnsvärden).
 import Guide from "@natverk/core/Guide.astro";
 import { SITE, KALLA, KALLA_HTML, kalenderFullFor as kalenderFor, periodKort } from "../site.js";
-import { PUBLICERAD, AR_TEXT, SODER_NORR, typ, doy, mmdd } from "../lib/guide.js";
+import { PUBLICERAD, ALLERGI_ANDRAD, ALLERGI_GRANSKAD, AR_TEXT, SODER_NORR, typ, doy, mmdd } from "../lib/guide.js";
+import { hogaPerAr, hogaPerSlag, varstaManad, fakta, ortSnittAr, FAKTA_AR_TEXT, lista, tal } from "../lib/fakta.js";
+import { datumText, KALLA_NRM, LICENS_SA } from "../site.js";
 
 // De allergiframkallande pollenslagen: 1177:s fem (hassel, al, björk, gräs, gråbo) plus malörtsambrosia (NRM).
 const SLAG = ["hassel", "al", "bjork", "gras", "grabo", "malortsambrosia"].map(typ).filter(Boolean);
 const NAMN = { hassel: "Hassel", al: "Al", bjork: "Björk", gras: "Gräs", grabo: "Gråbo", malortsambrosia: "Ambrosia" };
 const data = SODER_NORR.map((r) => ({
   o: r.namn, s: r.slug,
-  p: SLAG.map((t) => { const k = kalenderFor(r, t); return k && { n: NAMN[t.slug], u: t.slug, a: doy(k.typisk_start), t: doy(k.typisk_topp), b: doy(k.typiskt_slut), as: mmdd(k.typisk_start), ts: mmdd(k.typisk_topp), bs: mmdd(k.typiskt_slut), h: k.dagar_over_mattlig_snitt }; }).filter(Boolean),
+  p: SLAG.map((t) => { const k = kalenderFor(r, t); return k && { n: NAMN[t.slug], h: `/pollen/${t.slug}/`, a: doy(k.typisk_start), t: doy(k.typisk_topp), b: doy(k.typiskt_slut), as: mmdd(k.typisk_start), ts: mmdd(k.typisk_topp), bs: mmdd(k.typiskt_slut), h: k.dagar_over_mattlig_snitt }; }).filter(Boolean),
 }));
 const ambOrter = SODER_NORR.filter((r) => SLAG.find((t) => t.slug === "malortsambrosia") && kalenderFor(r, SLAG.find((t) => t.slug === "malortsambrosia"))).map((r) => r.namn);
 const VISA = ["malmo", "stockholm", "umea", "kiruna"].map((s) => SODER_NORR.find((r) => r.slug === s)).filter(Boolean);
 
+// Var halterna är högst (2026-12-10): per ort dagar med höga halter, slaget som gav flest, värsta månaden och värsta dagen.
+const hogRader = SODER_NORR.map((r) => ({ r, hoga: hogaPerAr(r), slag: hogaPerSlag(r)[0] ?? null, vm: varstaManad(r), vd: fakta(r)?.varstaDag ?? null, ar: ortSnittAr(r) }))
+  .filter((x) => x.hoga != null);
+const bjGr = hogRader.filter((x) => x.slag && ["bjork", "gras"].includes(x.slag.t.slug));
+const annat = hogRader.filter((x) => x.slag && !["bjork", "gras"].includes(x.slag.t.slug));
+const grasFlest = hogRader.filter((x) => x.slag?.t.slug === "gras").length, bjFlest = hogRader.filter((x) => x.slag?.t.slug === "bjork").length;
+const hogstKvot = [...hogRader].filter((x) => x.vd).sort((a, b) => b.vd.ggrHog - a.vd.ggrHog)[0];
 const avsnitt = [
   { id: "symtom", rubrik: "Symtom på pollenallergi" },
   { id: "forkylning", rubrik: "Pollenallergi eller förkylning?" },
   { id: "soka-vard", rubrik: "När ska du söka vård?" },
   { id: "vilket-pollen", rubrik: "Vilket pollen reagerar du på?" },
+  { id: "orter", rubrik: "Var blir halterna höga?" },
   { id: "barn", rubrik: "Pollenallergi hos barn" },
   { id: "astma", rubrik: "Pollenallergi och astma" },
   { id: "utredning", rubrik: "Allergitest och allergivaccination" },
@@ -46,7 +56,7 @@ import { CTA } from "../lib/cta.js";
   h1="Pollenallergi – symtom och när du ska söka vård"
   svar="Pollenallergi ger <strong>rinnsnuva, nästäppa, nysningar, klåda i näsan och röda, kliande ögon</strong>, ofta också trötthet. Ungefär var fjärde person i Sverige får besvär, oftast av björk eller gräs. Kontakta en vårdcentral om receptfria läkemedel inte hjälper. Har du svårt att andas ska du genast söka vård, och vid akuta besvär ringa 112."
   smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Pollenallergi", href: "/pollenallergi/" }]}
-  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
+  publicerad={PUBLICERAD} uppdaterad={ALLERGI_ANDRAD} granskad={null} avsnitt={avsnitt} fragor={fragor}
   relaterat={[
     { namn: "Allergimedicin utan recept", href: "/allergimedicin/", text: "Antihistamin, kortisonnässpray och ögondroppar" },
     { namn: "Korsallergi", href: "/korsallergi/", text: "När frukt och nötter kliar i munnen" },
@@ -66,6 +76,7 @@ import { CTA } from "../lib/cta.js";
     { namn: "Wikipedia – Allergisk rinit", url: "https://sv.wikipedia.org/wiki/Allergisk_rinit", text: "hösnuva som namn på säsongsbunden allergisk snuva", datum: "2026-11-25" },
     { namn: `Pollenkalendern på pollenläget.se (${AR_TEXT})`, url: "/pollenkalender/" },
   ]} cta={CTA}>
+  <p slot="fore" class="kalla">Underlag: symtom, vård och behandling enligt 1177 och Astma- och Allergiförbundet, kontrollerat mot källorna {datumText(ALLERGI_GRANSKAD)}; tabellerna med pollendata bygger på Naturhistoriska riksmuseets mätningar {FAKTA_AR_TEXT} och byggdes ut {datumText(ALLERGI_ANDRAD)}. Sidan ger information, inte personliga medicinska råd.</p>
 
   <h2 id="symtom">Symtom på pollenallergi</h2>
   <p>Pollenallergi innebär att kroppens immunförsvar reagerar överkänsligt på pollen från träd, gräs eller örter. Besvären kommer när växten blommar och pollenet finns i luften. Det vanliga namnet hösnuva syftar på samma sak: säsongsbunden allergisk snuva. Enligt 1177 är det här de vanligaste symtomen:</p>
@@ -121,6 +132,14 @@ import { CTA } from "../lib/cta.js";
     <output id="pv-svar" for="pv-ort pv-datum" aria-live="polite"><noscript>Verktyget kräver JavaScript. Se tabellen ovan eller <a href="/pollenkalender/">pollenkalendern</a>.</noscript></output>
   </form>
 
+  <h2 id="orter">Var blir halterna höga?</h2>
+  <p>Hur mycket besvär säsongen ger beror på hur många dagar halterna blir höga där du bor. Under {FAKTA_AR_TEXT} var det gräset som gav flest dagar med höga halter på {grasFlest} av {hogRader.length} mätorter och björken på {bjFlest}.{annat.length > 0 && <> På {lista(annat.map((x) => `${x.r.namn} (${x.slag.t.namn.toLowerCase()})`))} var det ett annat pollenslag.</>}{hogstKvot && <> Den enskilt kraftigaste dagen i förhållande till gränsen kom i {hogstKvot.r.namn} den {datumText(hogstKvot.vd.datum)}, då {tal(hogstKvot.vd.varde)} pollenkorn av {hogstKvot.vd.pollen.toLowerCase()} per kubikmeter luft uppmättes, {tal(hogstKvot.vd.ggrHog)} gånger gränsen för höga halter.</>} Den som känner till sitt pollenslag kan alltså se ungefär hur lång den besvärliga perioden brukar vara på orten, och planera behandlingen efter det.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Ort</th><th class="num">Dagar med höga halter/år</th><th>Flest av dem</th><th>Värsta månaden</th><th>Kraftigaste dagen</th></tr></thead>
+    <tbody>{hogRader.map((x) => <tr><td><a href={`/${x.r.slug}/#pollenaret`}>{x.r.namn}</a>{x.ar !== FAKTA_AR_TEXT && <small> ({x.ar})</small>}</td><td class="num">{x.hoga}</td><td>{x.slag ? `${x.slag.t.namn.toLowerCase()}, ${x.slag.dagar} dagar` : "–"}</td><td>{x.vm?.namn ?? "–"}</td><td>{x.vd ? `${datumText(x.vd.datum)}, ${x.vd.pollen.toLowerCase()} ${tal(x.vd.varde)} korn/m³` : "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: egen räkning på uppmätta dygnsvärden från {KALLA_NRM}, {FAKTA_AR_TEXT} (<Fragment set:html={LICENS_SA} />); höga halter = över 100 pollenkorn per kubikmeter luft och dygn för träd och över 30 för gräs, gråbo och ambrosia, gran och tall oräknade; orterna står från söder till norr, och alla pollenslag månad för månad finns i vår <a href="/pollenkalender/">pollenkalender</a>.</p>
+
   <h2 id="barn">Pollenallergi hos barn</h2>
   <p>Enligt 1177 börjar pollenbesvären ofta vid fem till sex års ålder, men de kan också komma senare. Ett litet barn med pollenbesvär är ett skäl att kontakta vårdcentralen. Det gäller också om ett äldre barns besvär inte blir bättre av receptfria läkemedel.</p>
   <p>Det finns receptfria allergiläkemedel för barn. 1177 skriver att de vanligaste antihistaminerna finns i flytande form och kan användas även för yngre barn. Från vilken ålder ett läkemedel kan användas står på förpackningen. Fråga en läkare eller på apoteket om du är osäker. Vid en allergiutredning får en förälder eller annan närstående följa med.</p>
@@ -157,25 +176,27 @@ import { CTA } from "../lib/cta.js";
   <p class="kalla" set:html={KALLA_HTML} />
 <script is:inline slot="skript" type="application/json" id="pv-data" set:html={JSON.stringify(data)}></script>
 <script is:inline slot="skript">
+// Länkarna (p.h) kommer färdiga ur datan och texten byggs med strängkonkatenering, så att inga halvfärdiga URL:er syns i HTML-koden.
 (() => {
   const D = JSON.parse(document.getElementById("pv-data").textContent);
   const ort = document.getElementById("pv-ort"), dat = document.getElementById("pv-datum"), ut = document.getElementById("pv-svar");
   const M = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334];
   const idag = new Date(); const pad = (n) => String(n).padStart(2, "0");
-  dat.value = `${idag.getFullYear()}-${pad(idag.getMonth() + 1)}-${pad(idag.getDate())}`;
+  dat.value = idag.getFullYear() + "-" + pad(idag.getMonth() + 1) + "-" + pad(idag.getDate());
+  const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  const lank = (p, text) => "<a href=\"" + p.h + "\">" + esc(text) + "</a>";
   const visa = () => {
     const o = D.find((x) => x.s === ort.value); if (!o || !dat.value) return;
     const [, m, d] = dat.value.split("-").map(Number); const dag = M[m - 1] + d;
     const nu = o.p.filter((p) => dag >= p.a && dag <= p.b);
-    const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
     if (!nu.length) {
       const nasta = [...o.p].sort((a, b) => ((a.a - dag + 365) % 365) - ((b.a - dag + 365) % 365))[0];
-      ut.innerHTML = `Inga av de vanligaste allergipollenen brukar finnas i luften i ${esc(o.o)} den dagen.` + (nasta ? ` Nästa som brukar komma är <a href="/pollen/${nasta.u}/">${esc(nasta.n.toLowerCase())}</a>, runt ${esc(nasta.as)}.` : "");
+      ut.innerHTML = "Inga av de vanligaste allergipollenen brukar finnas i luften i " + esc(o.o) + " den dagen." + (nasta ? " Nästa som brukar komma är " + lank(nasta, nasta.n.toLowerCase()) + ", runt " + esc(nasta.as) + "." : "");
       return;
     }
-    ut.innerHTML = `I ${esc(o.o)} brukar det här finnas i luften:<ul>` + nu.map((p) => {
+    ut.innerHTML = "I " + esc(o.o) + " brukar det här finnas i luften:<ul>" + nu.map((p) => {
       const lage = Math.abs(dag - p.t) <= 7 ? "<strong>nära toppen</strong>" : dag < p.t ? "säsongen har börjat" : "säsongen är på väg att ta slut";
-      return `<li><a href="/pollen/${p.u}/">${esc(p.n)}</a> – ${lage} (säsong ${esc(p.as)}–${esc(p.bs)}, topp runt ${esc(p.ts)})</li>`;
+      return "<li>" + lank(p, p.n) + " – " + lage + " (säsong " + esc(p.as) + "–" + esc(p.bs) + ", topp runt " + esc(p.ts) + ")</li>";
     }).join("") + "</ul>";
   };
   ort.addEventListener("change", visa); dat.addEventListener("change", visa); visa();

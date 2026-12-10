@@ -6,7 +6,7 @@ import Kort from "./Kort.astro";
 import Karta from "./Karta.astro";
 import Delar from "./Delar.astro";
 import { framhav } from "../text.js";
-import { iOmrade, statistik, tal, ha, versal, syftesGrupper, kommunAv, kommunUrl, harKommunsida, lanAv, lanUrl, lanRubrik, harLansida, KALLA_NVR, KALLA_OSM, itemListLd, konturKommun, RESERVAT, omradeSidaAv, avstand, mText } from "../site.js";
+import { iOmrade, statistik, tal, ha, versal, syftesGrupper, kommunAv, kommunUrl, harKommunsida, lanAv, lanUrl, lanRubrik, harLansida, kallrad, itemListLd, konturKommun, RESERVAT, omradeSidaAv, avstand, mText } from "../site.js";
 const { x } = Astro.props;
 const r = x.r;
 const alla = iOmrade(r);
@@ -25,7 +25,7 @@ const enKommun = r.kommuner.length === 1 && kommunAv(r.kommuner[0]) && harKommun
 const lanObj = !enKommun && r.lan?.length === 1 ? lanAv(r.lan[0]) : null;
 const smulor = [{ namn: "Start", href: "/" }, ...(enKommun ? [{ namn: enKommun.namn, href: kommunUrl(enKommun) }] : lanObj && harLansida(lanObj) ? [{ namn: lanRubrik(lanObj), href: lanUrl(lanObj) }] : []), { namn: r.namn, href: x.href }];
 ---
-<Sida titel={titel} beskrivning={besk} smulor={smulor} jsonld={[itemListLd(`Vindskydd i ${r.namn}`, vs), { "@context": "https://schema.org", "@type": "Park", name: r.namn, ...(r.lat != null ? { geo: { "@type": "GeoCoordinates", latitude: r.lat, longitude: r.lon } } : {}), ...(r.webb ? { sameAs: [r.webb] } : {}) }]}>
+<Sida titel={titel} beskrivning={besk} smulor={smulor} kalla={kallrad(r.namn, alla, { nvr: `gräns, areal, beslutsår, förvaltare och syften enligt beslutet för ${typOrd}` })} jsonld={[itemListLd(`Vindskydd i ${r.namn}`, vs), { "@context": "https://schema.org", "@type": "Park", name: r.namn, ...(r.lat != null ? { geo: { "@type": "GeoCoordinates", latitude: r.lat, longitude: r.lon } } : {}), ...(r.webb ? { sameAs: [r.webb] } : {}) }]}>
   <h1>Vindskydd i {r.namn}</h1>
   <Delar del="snabbfakta" lista={alla} />
   {val.length > 0 && <p class="ingress">{val.map((v) => v.text).join(" ")}</p>}
@@ -47,19 +47,16 @@ const smulor = [{ namn: "Start", href: "/" }, ...(enKommun ? [{ namn: enKommun.n
     {r.forvaltare && <><dt>Förvaltare</dt><dd>{r.forvaltare}</dd></>}
     <dt>Föreskrifter och karta</dt><dd>{r.webb ? <a href={r.webb} rel="nofollow noopener" target="_blank">{r.webb.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]}</a> : <><a href="https://skyddadnatur.naturvardsverket.se/" rel="nofollow noopener" target="_blank">Skyddad natur</a> (Naturvårdsverket), sök på {r.namn}</>}</dd>
   </dl></div>
-  <p class="kalla">{KALLA_NVR}</p>
 
   {syften.length > 0 && <>
     <h2 id="syfte">Varför området är skyddat</h2>
     <ul>{syften.map((g) => <li><strong>{g.huvud}</strong>{g.detaljer.length > 0 && <>: {g.detaljer.join(", ").toLowerCase()}</>}</li>)}</ul>
-    <p class="kalla">Syftena enligt beslutet, ur Naturvårdsregistret.</p>
   </>}
 
   <Karta linjer={linjer} platser={[...vs, ...st]} rubrik={`Karta över vindskydd i ${r.namn}`} />
 
   <h2 id="vindskydd">Vindskydden i {r.namn}</h2>
   <div class="kortlista">{vs.map((o, i) => <Kort o={o} nr={i + 1} />)}</div>
-  <p class="kalla">{KALLA_OSM}</p>
 
   {st.length > 0 && <>
     <h2 id="stugor">Raststugor och kåtor i {typOrd}</h2>
@@ -78,5 +75,5 @@ const smulor = [{ namn: "Start", href: "/" }, ...(enKommun ? [{ namn: enKommun.n
     <h2>Fler skyddade områden med vindskydd i närheten</h2>
     <ul class="rutnat">{grannar.map(({ y, m }) => { const s = omradeSidaAv(y.id); return <li>{s ? <a href={s.href}>{y.namn}<small>{iOmrade(y, "vindskydd").length} vindskydd · {mText(m)}</small></a> : <span class="ruta">{y.namn} <small>{iOmrade(y, "vindskydd").length} vindskydd · {mText(m)}</small></span>}</li>; })}</ul>
   </>}
-  <p><a href="/elda-vid-vindskydd/">Eldning i naturreservat</a> · <a href="/sova-i-vindskydd/">Sova i vindskydd</a></p>
+  <p><a href="/elda-vid-vindskydd/">Eldning i naturreservat</a> · <a href="/sova-i-vindskydd/">Sova i vindskydd</a> · <a href="/vindskydd-vid-sjo/">Vindskydd vid sjö</a></p>
 </Sida>

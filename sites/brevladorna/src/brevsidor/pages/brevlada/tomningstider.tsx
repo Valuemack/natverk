@@ -1,6 +1,8 @@
 // /brevlada/tomningstider – reglerna och vad datan visar.
 import type { Route } from "../../routes";
 import { articleLd, breadcrumbLd } from "../../lib/seo";
+import { KOMMUNER, harSida } from "../../components/brevlada/data";
+import { nytt } from "../../frys";
 import { ALLA, DATALAGE, LAN, NATIONELL, SEN_KOMMUNER, SEN_MIN_ANTAL, kommunPerKod, ladorI, lanUrl, senastTommda, sistaVardag, statistik } from "../../components/brevlada/data";
 import { BK } from "../../components/brevlada/kallor";
 import { Attribution, BREVLADA, Fakta, Fragor, Kallor, Kl, MerOmBrevlador, Ram, START, SenastLista, Sidhuvud, Siffror, Staplar, Svar, lador, procent, tal } from "../../components/brevlada/ui";
@@ -156,6 +158,24 @@ function Sida() {
         <h3 id="senast">De {tal(topp.length)} sista tömningarna i Sverige</h3>
         <SenastLista lador={topp} kommunLank={kommunLank} />
       </section>
+
+      {/* Kommunerna med egen sida (granskningen 2026-12-10: flera kommunsidor har få interna länkar). Siffrorna räknas ur PostNords lista. */}
+      {nytt() && (() => {
+        const ks = KOMMUNER.filter(harSida).map((k) => ({ k, x: statistik(ladorI(k.kommunkod)) })).filter((r) => r.x.antal).sort((a, b) => a.k.namn.localeCompare(b.k.namn, "sv"));
+        return (
+          <section aria-labelledby="kommuner">
+            <h2 id="kommuner">Tömningstider i {tal(ks.length)} kommuner</h2>
+            <Ram rubrik="Sista och vanligaste tömning per kommun, vardag">
+              <thead><tr><th scope="col">Kommun</th><th scope="col" className="text-right">Lådor</th><th scope="col" className="text-right">Varje vardag</th><th scope="col" className="text-right">Vanligast</th><th scope="col" className="text-right">Sist</th></tr></thead>
+              <tbody>
+                {ks.map(({ k, x }) => (
+                  <tr key={k.slug}><td><a className="underline underline-offset-2" href={kommunHref(k)}>{k.namn}</a></td><td className="text-right tabular-nums">{tal(x.antal)}</td><td className="text-right tabular-nums">{tal(x.dagliga)}</td><td className="text-right tabular-nums">{x.vanligaste[0]?.tid ?? "ingen känd tid"}</td><td className="text-right tabular-nums">{x.senaste ?? "ingen känd tid"}</td></tr>
+                ))}
+              </tbody>
+            </Ram>
+          </section>
+        );
+      })()}
 
       <Fragor rubrik="Frågor om tömningstider" fragor={[
         { f: "Vilken tid töms brevlådan?", s: <>Tiderna skiljer sig mellan lådorna och står på luckan. Vanligast på kartan är kl. {vanl[0]?.tid}. Före lunch töms {procent(s.fore12, s.medVardag)} procent, och sist ut är en låda som töms kl. {s.senaste}. Din kommun hittar du på <a href="/brevlada">startsidan</a>.</> },

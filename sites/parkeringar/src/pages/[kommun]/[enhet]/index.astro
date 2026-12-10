@@ -85,6 +85,8 @@ const kallor = [
 const taxaRader = v?.taxa?.length ? v.taxa : (x.taxa ? x.taxa.split(/\s*[|;]\s*/).map((y) => y.replace(/:\s*$/, "").trim()).filter((y) => y.length > 2) : []);
 const taxa = taxaRader.map((r) => r.split(/:\s+|\s+[—–]\s+|\s+-\s+/).map((c) => c.trim()).filter(Boolean));
 const bredd = Math.max(1, ...taxa.map((r) => r.length));
+// Taxor där ingen rad går att dela i när/pris blir en lista i stället för en tabell utan dataceller (granskning 2026-12-10).
+const taxaLista = bredd === 1 && !x.periodtaxa;
 const status = [prisText(e), oppetDygn ? "dygnet runt" : null].filter(Boolean).join(" · ") || typ;
 ---
 <Layout site={SITE} titel={titel}
@@ -107,7 +109,11 @@ const status = [prisText(e), oppetDygn ? "dygnet runt" : null].filter(Boolean).j
     {e.kedja && <><dt>Drivs av</dt><dd>{e.kedja}</dd></>}
     {fakta.filter((f) => f.namn !== "Taxa").map((f) => <><dt>{f.namn}</dt>{f.varde?.__html ? <dd set:html={f.varde.__html} /> : <dd>{f.varde}</dd>}</>)}
   </dl>
-  {taxa.length > 0 && <>
+  {taxa.length > 0 && taxaLista && <>
+    <h2>Taxa för {e.namn}</h2>
+    <ul class="taxa">{taxaRader.map((r) => <li>{r}</li>)}</ul>
+  </>}
+  {taxa.length > 0 && !taxaLista && <>
     <h2>Taxa för {e.namn}</h2>
     <div class="tabell"><table>
       <tbody>{taxa.map((r) => <tr>{r.map((c, i) => (i === 0 ? <th scope="row">{c}</th> : <td>{c}</td>))}{r.length < bredd && <td colspan={bredd - r.length} />}</tr>)}{x.periodtaxa && <tr><th scope="row">En hel timme</th><td colspan={bredd}>{tal(x.periodtaxa.timme)} kr, eftersom en timme är två påbörjade perioder à {tal(x.periodtaxa.kr)} kr</td></tr>}</tbody>

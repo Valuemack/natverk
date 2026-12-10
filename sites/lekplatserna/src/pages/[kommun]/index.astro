@@ -39,6 +39,8 @@ const resten = alla.filter((e) => !visa.includes(e));
 const utanNamn = resten.filter((e) => /^(Lekplats|Temalekplats|Naturlekplats) i /.test(e.namn));
 const medNamn = resten.filter((e) => !utanNamn.includes(e));
 const restOrter = rakna(medNamn, (e) => e.ort ?? k.namn).map(([ort]) => [ort, medNamn.filter((e) => (e.ort ?? k.namn) === ort).map((e) => e.namn)]).map(([ort, l]) => [ort, rakna(l, (x) => x).sort((a, b) => a[0].localeCompare(b[0], "sv")).map(([x, c]) => (c > 1 ? `${x} (${c} st)` : x))]);
+// 2026-12-10: lekplatser med egen sida som inte ryms bland de 100 i listan ovan länkas från namnlistan, så att ingen sida blir föräldralös.
+const egenHref = new Map(medNamn.filter((e) => e.egenSida).map((e) => [e.namn, e.href]));
 
 const texter = { tathet: tathetText(k, f), orter: orterText(k, f), avstand: avstandText(k, f), redskap: redskapText(k, f), miljo: miljoText(k, f), lekland: leklandText(k, f) };
 const grannRader = [{ k, n, per: f.per, jag: true }, ...f.grannar].filter((x) => x.per).sort((a, b) => b.per - a.per);
@@ -118,8 +120,9 @@ const utflykt = test ? f.utflykt : f.utflykt.filter((x) => { const n = `${x.e.na
 
   {(texter.orter || f.ortLista.length > 3) && <>
     <h2>Orter och stadsdelar i {k.namn}</h2>
-    {texter.orter && <p>{texter.orter}</p>}
+    {texter.orter && f.ortLista.length <= 3 && <p>{texter.orter}</p>}
     {f.ortLista.length > 3 && <div class="tabell"><table>
+      {texter.orter && <caption>{texter.orter.replace(/\.$/, "")}</caption>}
       <thead><tr><th>Ort</th><th class="num">Lekplatser</th><th class="num">Andel</th></tr></thead>
       <tbody>{f.ortLista.slice(0, 12).map(([o, c]) => <tr><td>{o}</td><td class="num">{c}</td><td class="num">{pct(c, n)} %</td></tr>)}</tbody>
     </table></div>}
@@ -139,7 +142,7 @@ const utflykt = test ? f.utflykt : f.utflykt.filter((x) => { const n = `${x.e.na
       <thead><tr><th>Redskap</th><th class="num">Lekplatser</th><th class="num">Andel här</th><th class="num">Andel i landet</th></tr></thead>
       <tbody>{f.redskap.slice(0, 15).map((x) => <tr><td>{UTRUSTNING[x.u]}</td><td class="num">{x.n}</td><td class="num">{Math.round(x.andel * 100)} %</td><td class="num">{Math.round(x.riket * 100)} %</td></tr>)}</tbody>
     </table></div>}
-    <p class="kalla">Källa och metod: andelarna räknas på lekplatser med kända redskap: {f.red} här och {talText(KAT.enheter.filter((e) => utrustning(e).length).length)} i hela landet.</p>
+    <p class="kalla">Källa och metod: andelarna räknas på lekplatser med kända redskap · {f.red} här och {talText(KAT.enheter.filter((e) => utrustning(e).length).length)} i hela landet</p>
   </>}
 
   {texter.miljo && <>
@@ -161,15 +164,15 @@ const utflykt = test ? f.utflykt : f.utflykt.filter((x) => { const n = `${x.e.na
 
   {utflykt.length >= 2 && <>
     <h2>Utflyktslekplatser strax utanför {k.namn}</h2>
-    <p>Närmast av grannkommunernas tema- och speciallekplatser är {utflykt[0].e.namn} i {utflykt[0].e.kommun}, {meter(utflykt[0].km)} bort fågelvägen.</p>
     <div class="tabell"><table>
+      <caption>Närmast av grannkommunernas tema- och speciallekplatser: {utflykt[0].e.namn} i {utflykt[0].e.kommun}, {meter(utflykt[0].km)} bort fågelvägen</caption>
       <thead><tr><th>Lekplats</th><th>Kommun</th><th>Det speciella</th><th class="num">Km</th></tr></thead>
       <tbody>{utflykt.map((x) => <tr><td>{x.e.egenSida ? <a href={x.e.href}>{x.e.namn}</a> : x.e.namn}</td><td>{x.e.kommun}</td><td>{x.vad.join(", ")}</td><td class="num">{dec(x.km)}</td></tr>)}</tbody>
     </table></div>
   </>}
 
   {!test && (egnaLek.length + naraLek.length) > 0 && <>
-    <h2 id="lekland">{egnaLek.length ? `Lekland i ${k.namn}` : `Lekland nära ${k.namn}`}</h2>
+    <h2 id="lekland">{egnaLek.length ? `Lekland i ${k.namn}${egnaLek.length <= 2 ? `: ${[...new Set(egnaLek.map((x) => x.namn))].join(" och ")}` : ""}` : `Lekland nära ${k.namn}${naraLek.length === 1 ? `: ${naraLek[0].namn}` : ""}`}</h2>
     {egnaLek.length === 0 ? null : egnaLek.length === 1
       ? <p>I öppna kartdata finns ett inomhusställe i {k.namn}: {lekNamn(egnaLek[0])}{adress(egnaLek[0]) && <>, {adress(egnaLek[0])}</>}{egnaLek[0].webb && <> (<a href={egnaLek[0].webb} rel="noopener nofollow">{webbText(egnaLek[0].webb)}</a>)</>}.</p>
       : <>
@@ -180,7 +183,7 @@ const utflykt = test ? f.utflykt : f.utflykt.filter((x) => { const n = `${x.e.na
         </table></div>
       </>}
     {naraLek.length > 0 && <p>{naraLek.every((x) => x.gransavstand_m < 2000) ? `Nära ${k.namn}` : `Utanför kommunens yta, men närmast ${k.namn}`}: {naraLek.map((x, i) => <>{i > 0 && ", "}{x.webb ? <a href={x.webb} rel="noopener nofollow">{lekNamn(x)}</a> : lekNamn(x)}{adress(x) && ` (${adress(x)})`}</>)}.</p>}
-    <p class="kalla">Källa: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL), hämtade {LEKLAND_DATA.hamtad}.</p>
+    <p class="kalla">Källa: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL), hämtade {LEKLAND_DATA.hamtad}</p>
   </>}
   {test && texter.lekland && <>
     <h2><a href="/lekland/">Lekland</a> och inomhuslek</h2>
@@ -203,7 +206,7 @@ const utflykt = test ? f.utflykt : f.utflykt.filter((x) => { const n = `${x.e.na
     <h2>{visa.length ? "Fler lekplatser" : `Alla lekplatser i ${k.namn}`}</h2>
     {restOrter.map(([ort, namn]) => <>
       {restOrter.length > 1 && <h3>{ort}</h3>}
-      <ul class="kolumner">{namn.map((x) => <li>{x.replace(/^Lekplats vid /, "")}</li>)}</ul>
+      <ul class="kolumner">{namn.map((x) => <li>{egenHref.has(x) ? <a href={egenHref.get(x)}>{x.replace(/^Lekplats vid /, "")}</a> : x.replace(/^Lekplats vid /, "")}</li>)}</ul>
     </>)}
     {utanNamn.length > 0 && <p class="kalla">Namnlösa utan adress: {utanNamn.length} st.</p>}
   </>}
@@ -216,5 +219,5 @@ const utflykt = test ? f.utflykt : f.utflykt.filter((x) => { const n = `${x.e.na
 
   <Annons plats="kommun-2" />
   {visaFaq && <Faq fragor={fragor} />}
-  <p class="kalla">{KALLA} Folkmängd från SCB. Lekland från öppna kartdata.</p>
+  <p class="kalla">Källor: kommunernas öppna data och öppna kartdata · folkmängd: SCB · lekland: öppna kartdata · <a href="/om/#kallor">mer om källorna och metoden</a></p>
 </Layout>

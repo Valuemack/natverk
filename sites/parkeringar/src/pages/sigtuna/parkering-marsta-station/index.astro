@@ -22,6 +22,15 @@ const dygn = nara.map(({ e }) => dygnspris(e)).filter((x) => x > 0);
 const medDygn = median(dygn);
 const hitta = (slug) => s.enheter.find(({ e }) => e.slug === slug);
 const xpo = ["scandinavian-xpo-arlanda", "scandinavian-xpo-kallgarage-arlanda", "scandinavian-xpo-varmgarage-arlanda"].map(hitta).filter(Boolean);
+// Långtidsparkering (2026-12-10, sökfrågan "långtidsparkering märsta"): dygnspris och flerdygnstaxor ur operatörens
+// taxetext i datan ("24 h - 65 kr", "7 dygn - 300 kr", "Max p-tid 3 dygn"). Inget räknas fram utöver det som står där.
+const flerDygn = (e) => [...(e.extra?.taxa ?? "").matchAll(/(\d+)\s*dygn\s*-\s*(\d[\d\s]*)\s*kr/gi)].map((m) => ({ dygn: Number(m[1]), kr: Number(m[2].replace(/\s/g, "")) })).filter((x) => x.dygn > 1);
+const maxDygn = (e) => { const m = (e.extra?.taxa ?? "").match(/max p-tid\s*(\d+)\s*dygn/i); return m ? Number(m[1]) : null; };
+const langtid = s.enheter.filter(({ e }) => dygnspris(e) > 0);
+const dygnMin = langtid.length ? Math.min(...langtid.map(({ e }) => dygnspris(e))) : null;
+const dygnMax = langtid.length ? Math.max(...langtid.map(({ e }) => dygnspris(e))) : null;
+const langtidRader = [...langtid.filter(({ e }) => flerDygn(e).length || maxDygn(e)), ...langtid.filter(({ e, km }) => km <= 1.5 && dygnspris(e) === dygnMin)]
+  .filter((r, i, a) => a.indexOf(r) === i).slice(0, 10);
 const punkter = s.enheter.filter(({ e }) => e.lat != null).map(({ e }) => ({ namn: e.namn, lat: e.lat, lon: e.lon, href: e.egenSida ? e.href : `#${e.slug}`, rad: prisText(e) ?? TYP[e.typ] }));
 const vag = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`;
 
@@ -56,7 +65,7 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
   cta={{ huvud: { text: "Hitta parkering nära stationen", href: "#lista" }, sekundar: { text: "Vägbeskrivning", href: vag }, status: "Infartsparkering 20 kr/dygn · gratis helg" }}>
   <h1>{seo.h1 ?? "Parkering vid Märsta station"}</h1>
   <p class="svar" set:html={svar} />
-  <nav class="lank-rad" aria-label="Hoppa till"><a href="#infart">Infartsparkering</a><a href="#centrum">Centrum</a><a href="#elbil">Elbil</a><a href="#arlanda">Till Arlanda</a><a href="#lista">Alla parkeringar</a></nav>
+  <nav class="lank-rad" aria-label="Hoppa till"><a href="#infart">Infartsparkering</a><a href="#centrum">Centrum</a><a href="#elbil">Elbil</a><a href="#langtid">Långtid</a><a href="#arlanda">Till Arlanda</a><a href="#lista">Alla parkeringar</a></nav>
 
   <h2 id="infart">Infartsparkeringarna vid Märsta station</h2>
   <p>Sigtuna kommun har tre infartsparkeringar för dig som ställer bilen och reser vidare med pendeltåg eller buss.</p>
@@ -95,6 +104,17 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
   </ul>
   <p>Swedavias långtidsparkeringar P2 Beta och P3 Alfa kostar 899 kr per vecka utan förbokning, och bussen till Terminal 2 och 4 tar 8–9 minuter. Express utomhus kostar 299 kr per dag. Infartsparkeringen i Märsta kostar 20 kr per dygn, men den är byggd för pendling och har nattförbud vissa timmar. Kontrollera skylten innan du lämnar bilen över en resa. Alla Swedavias och de privata parkeringarna jämförs på <a href="/sigtuna/parkering-arlanda/">parkering Arlanda</a>.</p>
   {xpo.length > 0 && <p>Inom 3 km från stationen, i Arlandastad, ligger även {xpo.map(({ e }, i) => <>{i > 0 && (i === xpo.length - 1 ? " och " : ", ")}<a href={e.href}>{e.namn}</a> ({prisText(e)})</>)}.</p>}
+
+  {langtid.length > 0 && <>
+    <h2 id="langtid">Långtidsparkering i Märsta</h2>
+    <p>Ska bilen stå mer än en dag finns tre slags platser nära stationen. Kommunens infartsparkeringar vid Brobyvägen och Västra Bangatan kostar 20 kr per dygn, men nattförbudet enligt skylten gör dem till dagparkering. Fältvägen är avgiftsfri i högst 24 eller 48 timmar. Bland de avgiftsbelagda ytorna, de flesta Aimo Parks, har {langtid.length} av {s.enheter.length} parkeringar inom 3 km från stationen ett dygnspris i taxan, från {tal(dygnMin)} till {tal(dygnMax)} kr per dygn.</p>
+    {langtidRader.length > 0 && <div class="tabell"><table>
+      <thead><tr><th>Parkering</th><th class="num">Dygn</th><th>Längre taxa eller tidsgräns</th><th class="num">Till stationen</th></tr></thead>
+      <tbody>{langtidRader.map(({ e, km }) => <tr><td><a href={e.egenSida ? e.href : `#${e.slug}`}>{e.namn}</a></td><td class="num">{tal(dygnspris(e))} kr</td><td>{[...flerDygn(e).map((x) => `${x.dygn} dygn ${tal(x.kr)} kr`), maxDygn(e) && `högst ${maxDygn(e)} dygn`].filter(Boolean).join(", ") || "–"}</td><td class="num">{kmText(km)}</td></tr>)}</tbody>
+    </table></div>}
+    <p class="kalla">Taxor ur operatörens prislista i vår data, {UPPDATERAD}. – = taxan anger bara timme och dygn. Avstånd fågelvägen.</p>
+    <p>För en resa på en vecka eller mer är flygplatsens långtidsparkeringar och de privata vid Arlanda byggda för det, med transferbuss till terminalerna. Priserna jämförs i avsnittet om <a href="/sigtuna/parkering-arlanda/#privat">privata långtidsparkeringar nära Arlanda</a>.</p>
+  </>}
 
   <h2>Pendeltåg från Märsta</h2>
   <p>Linje 41 går Märsta – Stockholm City – Södertälje centrum. Linje 40 går Uppsala – Arlanda – Stockholm City – Södertälje centrum. Tågen går från mellan 4 och 5 på morgonen till cirka halv två på natten, minst var 30:e minut, enligt SL.</p>

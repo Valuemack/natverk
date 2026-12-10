@@ -3,7 +3,8 @@
 import Layout from "@natverk/core/Layout.astro";
 import Stil from "../../components/Stil.astro";
 import Raknare from "../../components/Raknare.astro";
-import { SITE, UPPDATERAD, KALLA, ST, DC, KAT, VAGAR, laddtidMin, tidText, tal, procent } from "../../site.js";
+import { OSM } from "../../kallrad.js";
+import { SITE, UPPDATERAD, DATA_DATUM, ST, DC, KAT, VAGAR, laddtidMin, tidText, tal, procent } from "../../site.js";
 const batterier = [40, 64, 82, 100];
 const laddare = [[2.3, "Vanligt uttag, 2,3 kW"], [3.7, "Laddbox 1-fas, 3,7 kW"], [11, "Laddbox/stolpe, 11 kW"], [50, "Snabbladdare 50 kW"], [150, "Snabbladdare 150 kW"], [300, "Snabbladdare 300 kW"]];
 const tid = (bat, kw, fran, till) => tidText(laddtidMin(bat, kw, fran, till, 150));
@@ -44,7 +45,6 @@ const perVag = VAGAR.map((v) => ({ v, med: median(v.stopp.map((s) => s.maxKw)), 
   <h2 id="bilen">Bilen och laddaren – det lägsta värdet gäller</h2>
   <p>Laddtiden bestäms av det lägsta av tre tak: laddarens effekt, bilens största laddeffekt och hur fullt batteriet redan är. En bil som tar emot högst 100 kW laddar inte snabbare på en 300 kW-laddare än på en 150 kW-laddare. Vid växelström är det bilens inbyggda laddare som begränsar, så en publik Typ 2-stolpe på 22 kW ger ofta samma tid som en laddbox på 11 kW.</p>
   <p>Av laddstationerna i Sverige är {tal(ac11)} registrerade för upp till 11 kW och {tal(ac22)} för 12–22 kW. Bland snabbladdarna har {tal(dc50)} en effekt på 40–99 kW och {tal(dc150)} minst 150 kW ({procent(dc150, DC.length)} % av snabbladdarna). Se <a href="/snabbladdare/">alla snabbladdare</a>.</p>
-  <p class="kalla">{KALLA}</p>
 
   <h2 id="lan">Laddtid vid snabbladdarna i ditt län</h2>
   <p>Hur lång tid ett snabbladdningsstopp tar beror på vilka laddare som finns där du är. Tabellen visar den mediana registrerade effekten bland länets snabbladdare och hur lång tid det skulle ta att ladda en bil med 64 kWh batteri från 10 till 80 procent på en sådan laddare, räknat med samma modell som tabellerna ovan.</p>
@@ -58,7 +58,7 @@ const perVag = VAGAR.map((v) => ({ v, med: median(v.stopp.map((s) => s.maxKw)), 
     <thead><tr><th>Väg</th><th class="num">Laddstopp</th><th class="num">med 150 kW+</th><th class="num">Median kW per stopp</th><th class="num">Tid 10–80 %, 64 kWh</th></tr></thead>
     <tbody>{perVag.map(({ v, med, hpc }) => <tr><td><a href={v.href}>{v.namn}</a></td><td class="num">{v.stopp.length}</td><td class="num">{hpc}</td><td class="num">{med ?? "–"}</td><td class="num">{med ? tidText(laddtidMin(64, med, 10, 80, 150)) : "–"}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">{KALLA} Egen beräkning med modellen ovan. Median per stopp avser den kraftigaste laddaren vid varje stopp.</p>
+  <p class="kalla ls-kallrad">Källa för laddarnas effekt: {OSM}, uttag {DATA_DATUM}, där {tal(ST.filter((e) => e.extra.maxKw).length)} av {tal(ST.length)} stationer och {tal(DC.filter((e) => e.extra.maxKw).length)} av {tal(DC.length)} snabbladdare har en angiven effekt. Tiderna är egen beräkning med modellen ovan, median per län räknas på länets snabbladdare med angiven effekt, och median per stopp avser den kraftigaste laddaren vid varje stopp.</p>
 
   <h2 id="hemma">Ladda hemma i vanligt eluttag?</h2>
   <p>I ett vanligt vägguttag (Schuko) går det långsamt: runt 2,3 kW ger ungefär 23 kWh på tio timmar, vilket räcker till cirka 13 mil med en förbrukning på 1,8 kWh per mil. Elsäkerhetsverket avråder från att ladda elbilen regelbundet i ett vanligt vägguttag, eftersom uttaget inte är gjort för lång tids hög belastning och det över tid kan ge brandrisk. Verket rekommenderar en korrekt installerad laddbox.</p>

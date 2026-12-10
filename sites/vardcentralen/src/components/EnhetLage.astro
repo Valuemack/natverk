@@ -9,6 +9,8 @@ import { kort as kortet } from "../lib/vag1.js";
 import { etjFrekvens, etjNamn, etjLanAndel } from "../lib/lage.js";
 import { tatortFor, vcITatort, apotekNara, apotekInom, timmarVecka, oppnarTidigast, stangerSenast, tidMedian, klText, timText, kmText, talText, TATORT_AR, APOTEK_HAMTAD } from "../lib/lage.js";
 import { harOppettider } from "@natverk/core/katalog.js";
+import { last } from "../lib/unik.js";
+import { valj } from "../lib/rubrik.js";
 
 const { enhet: e, fordjup = false } = Astro.props;
 const kommun = KAT.kommuner.find((k) => k.slug === e.kommunSlug);
@@ -60,10 +62,17 @@ const visaRang = !!plats && lika === 0 && kTider.length >= 4 && (plats === 1 || 
 const skiljer = (a, b, d) => a != null && b != null && Math.abs(a - b) >= d;
 const avviker = (m) => skiljer(h, m.timmar, 2.5) || skiljer(oppnarTidigast(e), m.oppnar, 30) || skiljer(stangerSenast(e), m.stanger, 30);
 const visaTider = tider && h > 0 && ((avviker(mR) && avviker(mL)) || visaRang);
+// Rubriker (2026-12-10): skyddade och frysta sidor behåller sina, övriga får rubriker efter sidans egna uppgifter.
+// Bara testsidorna med EnhetFordjup behåller rubrikerna; skyddade sidor får nya (titel, H1, meta och svar orörda).
+const gammal = fordjup;
+const fr = e.href;
+const rubTider = gammal ? "Öppettiderna jämförda" : visaRang ? `${namn} har ${plats === 1 ? "flest" : "minst"} öppettimmar i ${kommun.namn}`
+  : h != null && mL.timmar != null && Math.abs(h - mL.timmar) >= 2.5 ? `${namn}: ${timText(h)} öppet per vecka`
+  : valj(fr, [`Tiderna hos ${namn} jämförda`, `Tiderna jämförda: ${namn}`]);
 const visaLage = t || apo.length > 0 || tdUrl || sammaHus.length > 0 || sammaVc.length > 0;
 ---
 {visaTider && <>
-  <h2 id="tider-jamfort">Öppettiderna jämförda</h2>
+  <h2 id="tider-jamfort">{rubTider}</h2>
   <div class="tabell"><table>
     <thead><tr><th></th><th class="num">{namn.length > 22 ? "Här" : namn}</th>{kommun.enheter.length >= 2 && <th class="num">{kommun.namn} (median)</th>}<th class="num">Länet (median)</th><th class="num">Riket (median)</th></tr></thead>
     <tbody>
@@ -73,11 +82,11 @@ const visaLage = t || apo.length > 0 || tdUrl || sammaHus.length > 0 || sammaVc.
       {visaRang && <tr><td>Rang i kommunen (timmar)</td><td class="num" colspan={kommun.enheter.length >= 2 ? 4 : 3}><strong>{plats} av {kTider.length}</strong></td></tr>}
     </tbody>
   </table></div>
-  <p class="kalla">Källa: 1177. <a href="/om/#kallor">Så jämför vi</a>.</p>
+  <p class="kalla">Källa: 1177 · <a href="/om/#kallor">Så jämför vi</a></p>
 </>}
 
 {visaLage && <>
-  <h2 id="lage">Läget runt {namn}</h2>
+  <h2 id="lage">{gammal ? `Läget runt ${namn}` : t && iTat.length === 1 ? `${namn} är ensam i ${t.namn}` : t ? valj(fr, [`${namn} i ${t.namn}`, `${t.namn} runt ${namn}`, `Läget runt ${namn} i ${t.namn}`]) : apo[0] ? `Närmaste apotek från ${namn}: ${apo[0].a.namn}` : `Läget runt ${namn}`}</h2>
   <dl class="fakta">
     {t && <><dt>Tätort</dt><dd>{t.namn}</dd><dt>Invånare i tätorten</dt><dd>{talText(t.folk)}</dd></>}
     {t && <><dt>Vårdcentraler i tätorten</dt><dd>{iTat.length === 1 ? "Bara den här" : iTat.length}</dd></>}
@@ -90,11 +99,11 @@ const visaLage = t || apo.length > 0 || tdUrl || sammaHus.length > 0 || sammaVc.
     {sammaHus.map((m) => <><dt>{m.typ} på samma adress</dt><dd>{m.url ? <a {...ext(m.url)}>{m.namn}</a> : m.namn}</dd></>)}
     {tdUrl && <><dt>Tillgänglighet</dt><dd><a {...ext(tdUrl)}>Mottagningen i Tillgänglighetsdatabasen</a></dd></>}
   </dl>
-  <p class="kalla">Källor: {t && "SCB, "}{apo[0] && "Läkemedelsverket (läge delvis © OpenStreetMap-bidragsgivare), "}1177. <a href="/om/#kallor">Om källorna</a>.</p>
+  <p class="kalla">Källor: {t && `SCB (tätorter ${TATORT_AR}), `}{apo[0] && "Läkemedelsverket (läge delvis © OpenStreetMap-bidragsgivare), "}1177 · <a href="/om/#kallor">Om källorna</a></p>
 </>}
 
 {etj.length > 0 && <>
-  <h2 id="e-tjanster">Sällsynta e-tjänster ({etj.length} av {etjAlla.length})</h2>
+  <h2 id="e-tjanster">{gammal ? `Sällsynta e-tjänster (${etj.length} av ${etjAlla.length})` : etj.length === 1 ? `${etj[0]}: en ovanlig e-tjänst hos ${namn}` : valj(fr, [`Ovanliga e-tjänster hos ${namn}`, `Sällsynta e-tjänster hos ${namn}`, `${namn} på 1177`])}</h2>
   <ul class="kolumner">{etj.map((s) => <li>{s}</li>)}</ul>
-  <p class="kalla">Källa: kontaktkortet på 1177. <a href="/om/#kallor">Om urvalet</a>.</p>
+  <p class="kalla">Källa: {etj.length} av {etjAlla.length} e-tjänster i kontaktkortet på 1177 · <a href="/om/#kallor">Om urvalet</a></p>
 </>}

@@ -223,7 +223,8 @@ export const ROST = {
   },
   ordning: {
     enhet: ["tider", "slot", "kontakt", "nara", "fler"],
-    kommun: ["lista", "tathet", "tidtabell", "slot"],
+    // 2026-12-10: grannkommunerna med antal bibliotek längst ned (länkar till kommunsidor som Google inte hittat).
+    kommun: ["lista", "tathet", "tidtabell", "slot", "grannar"],
     lan: ["tathet", "tabell"],
   },
   // Tätheten (bibliotek per invånare) står i siffertabellen. Som löptext bara när kommunen ligger i landets ytterkant.
@@ -236,13 +237,11 @@ export const ROST = {
   lanTathet: ({ l, perLan, perRiket, tatast, glesast, talText: tt }) => `Ett folkbibliotek per ${tt(perLan)} invånare i ${l.namn}, jämfört med ${tt(perRiket)} i riket.${tatast && glesast ? ` ${tatast.k.namn} har tätast nät och ${glesast.k.namn} glesast.` : ""}`,
   // Frågorna upprepade förut det som redan står i tabellerna ovanför (öppettider, närmaste bibliotek, övriga i
   // kommunen) på hundratals sidor. Kvar är bara det som är unikt per sida.
+  // 2026-12-10: "Vilken adress har X?" (43 % av sidorna) och "Hur många bibliotek har X?" (32 %) är ersatta av
+  // kandidatfrågor med trösklar i src/lib/fragor.js, som sidorna skickar in som extraFragor.
   faq: {
-    enhet: ({ e }) => [
-      e.gatuadress && { fraga: `Vilken adress har ${e.namn}?`, svar: `${e.gatuadress}${e.ort ? `, ${e.ort}` : ""}.` },
-    ],
-    kommun: ({ k, n, orter }) => [
-      { fraga: `Hur många bibliotek har ${k.namn}?`, svar: `${n === 1 ? "Ett" : n} folkbibliotek${orter.length > 1 ? ` på ${orter.length} orter` : ""}.` },
-    ],
+    enhet: () => [],
+    kommun: () => [],
   },
   lage: ({ e, iKommunen, kommun, perInv }) => `${e.namn} är ${iKommunen === 1 ? "kommunens enda bibliotek" : `ett av ${iKommunen} bibliotek i ${kommun.namn}`}${perInv ? `, som har ett bibliotek per ${tt2(perInv)} invånare` : ""}.`,
 };

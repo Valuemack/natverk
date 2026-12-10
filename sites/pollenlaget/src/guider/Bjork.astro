@@ -5,7 +5,7 @@
 import Guide from "@natverk/core/Guide.astro";
 import Annons from "@natverk/core/Annons.astro";
 import TypBlock from "../components/TypBlock.astro";
-import { SITE, KALLA, KALLA_HTML, KALENDER_AR, TUNN_SUMMA, MIN_AR_SUMMA } from "../site.js";
+import { SITE, KALLA, KALLA_HTML, KALENDER_AR, TUNN_SUMMA, MIN_AR_SUMMA, nogAr, startText } from "../site.js";
 import { PUBLICERAD, TYP_UPPDATERAD, AR_TEXT, rader, raderDatum, arJmf, ytterlagen, medianDag, mmdd, tal, dagarMellan, arSumma } from "../lib/guide.js";
 
 const { typ: t } = Astro.props;
@@ -31,6 +31,11 @@ const marsOrter = [...new Set(mars.map((x) => x.r))].map((r) => ({ r, ar: mars.f
 const perDag = Object.entries(Object.groupBy(mars, (x) => x.a.start)).map(([d, l]) => ({ d, orter: l.map((x) => x.r.namn) }));
 const sammaDag = perDag.filter((x) => x.orter.length > 1).sort((a, b) => b.orter.length - a.orter.length)[0];
 const variation = rad.map((x) => { const s = x.k.ar.map((a) => a.summa); return { ...x, kvot: s.length === KALENDER_AR.length && Math.min(...s) >= MIN_BJORK ? Math.max(...s) / Math.min(...s) : null }; }).filter((x) => x.kvot);
+// Orter som inte ingår i jämförelsen mellan åren, med skälet (2026-12-10: tidigare stod "summan 2024 bara var –" för Malmö).
+const utanJmf = rad.filter((x) => !variation.some((y) => y.r === x.r)).map((x) => {
+  const b = (x.k.arAlla ?? x.k.ar).find((a) => a.bortfall), l = x.k.ar.find((a) => a.summa < MIN_BJORK), saknas = KALENDER_AR.filter((a) => !(x.k.arAlla ?? x.k.ar).some((y) => y.ar === a));
+  return { ...x, skal: b ? `mätuppehåll under säsongen ${b.ar}` : l ? `bara ${tal(l.summa)} pollenkorn ${l.ar}` : saknas.length ? `inga mätningar ${saknas.join(" och ")}` : "ofullständiga år" };
+});
 const stabilast = [...variation].sort((a, b) => a.kvot - b.kvot)[0], ostabilast = [...variation].sort((a, b) => b.kvot - a.kvot)[0];
 const STAD = ["stockholm", "goteborg", "malmo", "uppsala", "umea", "jonkoping"].map((s) => rad.find((x) => x.r.slug === s)).filter(Boolean);
 
@@ -48,7 +53,7 @@ const avsnitt = [
 const fragor = [
   { fraga: "När börjar björkpollensäsongen?", svar: `I södra Sverige brukar björkpollensäsongen börja i mitten av april och i norra Sverige i maj. Under ${AR_TEXT} låg den typiska starten mellan ${mmdd(sodraFast.k.typisk_start)} i ${sodraFast.r.namn} och ${mmdd(sist.k.typisk_start)} i ${sistNamn}.` },
   { fraga: "När slutar björkpollen?", svar: `Säsongen är kort. På de flesta orter är den över efter ungefär ${+medLangd} dagar, i mitten av landet runt ${mmdd(slut)}. Längst norrut, som i Kiruna och Storuman, brukar säsongen pågå in i juni.` },
-  STAD.length && { fraga: "När kommer björkpollen i Stockholm, Göteborg och Malmö?", svar: `Typisk start (median ${AR_TEXT}): ${STAD.map((x) => `${x.r.namn} ${mmdd(x.k.typisk_start)}`).join(", ")}. Typisk topp: ${STAD.map((x) => `${x.r.namn} ${mmdd(x.k.typisk_topp)}`).join(", ")}.` },
+  STAD.length && { fraga: "När kommer björkpollen i Stockholm, Göteborg och Malmö?", svar: `Typisk start (median ${AR_TEXT}, med färre än tre giltiga år varje år för sig): ${STAD.map((x) => `${x.r.namn} ${nogAr(x.k) ? mmdd(x.k.typisk_start) : startText(x.k, "start", "kort")}`).join(", ")}. Typisk topp: ${STAD.map((x) => `${x.r.namn} ${nogAr(x.k) ? mmdd(x.k.typisk_topp) : startText(x.k, "topp", "kort")}`).join(", ")}.` },
   { fraga: "Vad räknas som höga halter av björkpollen?", svar: `Naturhistoriska riksmuseet räknar ${g.lag + 1}–${g.mattlig} pollenkorn per kubikmeter luft som måttliga halter, ${g.mattlig + 1}–${g.hog} som höga och över ${g.hog} som mycket höga.` },
   { fraga: "Varför är det mer björkpollen vissa år?", svar: `Björken anlägger sina hängen året innan, och många träd blommar olika mycket från år till år. Vädret under blomningen spelar också in. ${storst.ar} gav ${tal(ggr)} gånger så mycket björkpollen som ${minst.ar}, räknat på de ${jmf.n} mätorter som mätt alla år.` },
   { fraga: "Finns det björkar som inte ger pollen?", svar: "Naturhistoriska riksmuseet nämner ornäsbjörk som allergivänlig, eftersom den saknar hanblommor och därför inte sprider pollen." },
@@ -60,7 +65,7 @@ import { CTA } from "../lib/cta.js";
   h1="Björkpollen"
   svar={`<strong>Björkpollen</strong> är det pollen som ger flest besvär i Sverige. Säsongen börjar i <strong>mitten av april i söder</strong> och i <strong>maj i norr</strong>, och den är kort men intensiv: ofta bara ${+medLangd} dagar på en ort. Över ${g.mattlig} pollenkorn per kubikmeter luft räknas som höga halter. Mängden kan skilja mer än dubbelt mellan åren.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Björkpollen", href: "/pollen/bjork/" }]}
-  publicerad={PUBLICERAD} uppdaterad={TYP_UPPDATERAD} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
+  publicerad={PUBLICERAD} uppdaterad={TYP_UPPDATERAD} granskad={null} avsnitt={avsnitt} fragor={fragor}
   relaterat={[
     { namn: "Hasselpollen och alpollen", href: "/pollen/hassel/", text: "Vårens första pollen, före björken" },
     { namn: "Korsallergi", href: "/korsallergi/", text: "Äpple, nötter och stenfrukter" },
@@ -98,7 +103,7 @@ import { CTA } from "../lib/cta.js";
 
   <h2 id="ar">Stora och små björkår</h2>
   <p>Björken ger inte lika mycket pollen varje år. Naturhistoriska riksmuseet skriver att många träd har ett cykliskt beteende och sällan anlägger samma mängd blommor varje år. Hanhängena bildas redan året innan, och mängden hängen ger en första fingervisning om nästa säsong. Ett bakslag med kyla, regn eller snö under blomningen kan också förstöra blommorna.</p>
-  <p>Summan av alla dygnsvärden på de {jmf.n} mätorter som mätt alla år var {perAr.map((x, i) => <>{i > 0 && (i === perAr.length - 1 ? " och " : ", ")}{tal(x.summa)} år {x.ar}</>)}. Det största året gav alltså {tal(ggr)} gånger så mycket björkpollen som det minsta. Variationen var störst i {ostabilast.r.namn}, där det största året gav {Math.round(ostabilast.kvot)} gånger mer än det minsta, och minst i {stabilast.r.namn} ({tal(Math.round(stabilast.kvot * 10) / 10)} gånger). Jämförelsen gäller orter med mätningar alla tre åren och minst {MIN_BJORK} pollenkorn varje år. Därför är {rad[0].r.namn} undantaget, där summan {KALENDER_AR[0]} bara var {tal(arSumma(rad[0].k, KALENDER_AR[0]))}.</p>
+  <p>Summan av alla dygnsvärden på de {jmf.n} mätorter som mätt alla år var {perAr.map((x, i) => <>{i > 0 && (i === perAr.length - 1 ? " och " : ", ")}{tal(x.summa)} år {x.ar}</>)}. Det största året gav alltså {tal(ggr)} gånger så mycket björkpollen som det minsta. Variationen var störst i {ostabilast.r.namn}, där det största året gav {Math.round(ostabilast.kvot)} gånger mer än det minsta, och minst i {stabilast.r.namn} ({tal(Math.round(stabilast.kvot * 10) / 10)} gånger). Jämförelsen gäller orter med mätningar alla tre åren och minst {MIN_BJORK} pollenkorn varje år. {utanJmf.length > 0 && <>Därför ingår inte {utanJmf.map((x, i) => <>{i > 0 && (i === utanJmf.length - 1 ? " och " : ", ")}{x.r.namn} ({x.skal})</>)}.</>}</p>
   <div class="tabell"><table>
     <thead><tr><th>Ort</th>{KALENDER_AR.map((a) => <th class="num">{a}</th>)}</tr></thead>
     <tbody>{rad.map(({ r, k }) => <tr><td><a href={`/${r.slug}/`}>{r.namn}</a></td>{KALENDER_AR.map((a) => <td class="num">{tal(arSumma(k, a))}</td>)}</tr>)}</tbody>
@@ -130,5 +135,6 @@ import { CTA } from "../lib/cta.js";
   <TypBlock typ={t} visa="orter" id="orter" ord="Björkpollen" />
   <TypBlock typ={t} visa="veckor" id="veckor" ord="Björkpollen" />
   <TypBlock typ={t} visa="rekord" id="rekord" ord="björkpollen" />
+  <p>Björkfakta och allergiuppgifter är hämtade från Naturhistoriska riksmuseet och 1177 och lästes mot källorna 25 november 2026; när björken kommer i förhållande till hassel, al och gräs på varje ort visar vår <a href="/pollenkalender/#orter">pollenkalender</a>.</p>
   <p class="kalla" set:html={KALLA_HTML} />
 </Guide>

@@ -80,9 +80,39 @@ for (const op of ["aimo", "apcoa", "stockholmparkering"]) {
   }
 }
 
+// Rena dubbletter (2026-12-10): samma anläggning finns två gånger i källdatan (samma namn, samma läge, samma taxa eller
+// adress). data/dubbletter.json anger per kommun vilken variant som behålls (den med flest visningar i Search Console)
+// och vilka som slopas. Regeln används bara om båda posterna finns, har samma namn och ligger inom 150 m från varandra;
+// annars gör den ingenting. Tomma fält i den behållna posten fylls från den slopade (t.ex. antal platser), så inget
+// faktum försvinner. Den slopade adressen får 301 till den behållna sidan (scripts/omdirigeringar.mjs).
+const RA = lasJson("../parkering-lek/data/parkeringar.json", []);
+const normNamn = (s) => String(s ?? "").toLowerCase().replace(/[^a-zåäö0-9]/g, "");
+const SLOPADE = new Set();
+const PATCH = new Map();
+export const DUBBLETTREGLER = [];
+for (const r of lasJson("data/dubbletter.json", { regler: [] }).regler ?? []) {
+  const hitta = (slug) => RA.find((e) => e.kommun === r.kommun && e.slug === slug);
+  const behall = hitta(r.behall);
+  const slopa = r.slopa.map(hitta);
+  if (!behall || slopa.some((s) => !s || normNamn(s.namn) !== normNamn(behall.namn) || (s.lat != null && behall.lat != null && avstandKm(s, behall) > 0.15))) {
+    console.warn(`[dubbletter] Regeln för ${r.kommun}/${r.behall} gäller inte längre – inget slopas.`);
+    continue;
+  }
+  const extra = {};
+  for (const s of slopa) {
+    SLOPADE.add(s.id);
+    for (const [nyckel, varde] of Object.entries(s.extra ?? {})) if (behall.extra?.[nyckel] == null && extra[nyckel] == null && varde != null) extra[nyckel] = varde;
+  }
+  PATCH.set(behall.id, { extra, gatuadress: behall.gatuadress ?? slopa.find((s) => s.gatuadress)?.gatuadress ?? null });
+  DUBBLETTREGLER.push({ ...r, behallId: behall.id });
+}
+
 export const KAT = laddaKatalog("../parkering-lek/data/parkeringar.json", {
   harEgenSida,
-  forbered: (e0) => {
+  filter: (e) => !SLOPADE.has(e.id),
+  forbered: (e00) => {
+    const p = PATCH.get(e00.id);
+    const e0 = p ? { ...e00, gatuadress: p.gatuadress, extra: { ...(e00.extra ?? {}), ...p.extra } } : e00;
     const v = VERIFIERADE.get(e0.id) ?? null;
     const e = { ...e0, verifierad: v };
     const x1 = { ...(e.extra ?? {}), op: (e.webb && OP.get(e.webb)) || null };
@@ -131,6 +161,11 @@ for (const k of KAT.kommuner) {
   for (const e of k.enheter) { e.egenSida = false; e.ankare = `${k.slug}-${e.slug}`; e.href = `${lan.href}#${e.ankare}`; }
 }
 export const MED_SIDA = KAT.kommuner.filter((k) => k.harSida);
+/** Slopade dubbletters gamla adresser → den behållna parkeringens sida (används av scripts/omdirigeringar.mjs). */
+export const DUBBLETT_MAL = new Map(DUBBLETTREGLER.flatMap((r) => {
+  const e = KAT.enheter.find((x) => x.id === r.behallId);
+  return e?.egenSida ? r.slopa.map((s) => [`/${e.kommunSlug}/${s}/`, e.href]) : [];
+}));
 export { maxTid, platser };
 
 /** Handskrivna titlar, H1, svar och beskrivningar för sidor i SEO-testet (våg 1), nyckel = sidans sökväg. */

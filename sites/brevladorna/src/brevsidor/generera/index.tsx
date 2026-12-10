@@ -16,6 +16,7 @@ import { kommunPerSlug, kommunPerKod, kommunUrl, ALLA as BL_ALLA, NATIONELL, KOM
 import { RAKNING_ALLA, DATALAGE as PO_DATALAGE, ALLA as PO_ALLA, BRING_DATUM } from "../components/postombud/data";
 import { TATORTER } from "../components/brevlada/tatorter";
 import { PTS } from "../components/postombud/ui";
+import { sattAktuell } from "../frys";
 
 export type Brevsida = {
   /** Sökväg på brevladorna.se, t.ex. "/stockholm". */
@@ -92,6 +93,7 @@ function utanDodaLd(o: object, finns: Set<string>): object {
 }
 
 function rendera(r: Route): Brevsida {
+  sattAktuell(r.path);
   let html = renderToStaticMarkup(r.render());
   const h1 = (/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(html)?.[1] ?? "").replace(/<[^>]+>/g, "");
   const antalH1 = (html.match(/<h1[\s>]/g) ?? []).length;

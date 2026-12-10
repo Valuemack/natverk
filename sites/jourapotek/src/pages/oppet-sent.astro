@@ -8,11 +8,19 @@ import { faqLd } from "@natverk/core/seo.js";
 import LanGrupper from "../components/LanGrupper.astro";
 import OppetNuJour from "../components/OppetNuJour.astro";
 import { SITE, UPPDATERAD, MED_TIDER, KOMMUNER, senastVardag, klSlut, st, lista } from "../site.js";
+import { fryst } from "../lib/frys.js";
 
 const sent = MED_TIDER.filter((a) => senastVardag(a) >= 20 * 60).sort((x, y) => senastVardag(y) - senastVardag(x) || x.namn.localeCompare(y.namn, "sv"));
 const grans = [20, 21, 22, 23].map((h) => ({ h, n: MED_TIDER.filter((a) => senastVardag(a) >= h * 60).length }));
 const storst = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Västerås", "Örebro", "Linköping", "Helsingborg"].map((n) => KOMMUNER.find((k) => k.namn === n)).filter(Boolean)
   .map((k) => ({ k, a: [...k.medTider].sort((x, y) => senastVardag(y) - senastVardag(x))[0] })).filter((x) => x.a);
+// 2026-12-10: "kvällsöppet apotek" (78 visningar) och "apotek kvällsöppet" (56) – ordet fanns inte på sidan. Nytt avsnitt
+// med antal öppna efter 20, 21 och 22 per storstad. Titel, H1, meta och svaret överst orörda. Visas efter mätperioden.
+const kvall = !fryst("/oppet-sent/");
+const kvallStader = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Västerås", "Örebro", "Linköping", "Helsingborg", "Jönköping", "Norrköping", "Umeå", "Lund"]
+  .map((n) => KOMMUNER.find((k) => k.namn === n)).filter(Boolean)
+  .map((k) => ({ k, n: k.medTider.length, h: [20, 21, 22].map((h) => k.medTider.filter((a) => senastVardag(a) >= h * 60).length) }));
+const utanKvall = KOMMUNER.filter((k) => k.medTider.length && !k.medTider.some((a) => senastVardag(a) >= 20 * 60));
 const fragor = [
   { fraga: "Vilka apotek har öppet sent?", svar: `${st(grans[0].n, "apotek", "apotek")} i Sverige har öppet till klockan 20 eller senare på vardagar, ${grans[1].n} till 21, ${grans[2].n} till 22 och ${grans[3].n} till 23 eller senare. De flesta ligger i stormarknader, köpcentrum och vid stora stationer.` },
   { fraga: "Hur sent har apoteket öppet?", svar: "De flesta apotek stänger mellan 18 och 20 på vardagar. Apotek i stormarknader har ofta öppet till 21 eller 22, och i Stockholm finns apotek med öppet dygnet runt." },
@@ -31,6 +39,14 @@ const fragor = [
     <tbody>{storst.map(({ k, a }) => <tr><td><a href={`/${k.slug}/`}>{k.namn}</a></td><td>{a.namn}</td><td class="num">{klSlut(senastVardag(a))}</td></tr>)}</tbody>
   </table></div>
   <Annons plats="sent-1" />
+  {kvall && <>
+    <h2 id="kvallsoppet">Kvällsöppet apotek i de största städerna</h2>
+    <p>Kvällsöppet räknar vi som öppet till klockan 20 eller senare en vardag. I {utanKvall.length} av {KOMMUNER.length} kommuner finns inget kvällsöppet apotek alls. Av de {sent.length} kvällsöppna ligger {sent.filter((a) => /ICA Maxi/i.test(a.namn)).length} på <a href="/apotek-ica-maxi/">ICA Maxi</a>.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Stad</th><th class="num">Apotek med tider</th><th class="num">Öppet till 20+</th><th class="num">21+</th><th class="num">22+</th></tr></thead>
+      <tbody>{kvallStader.map((x) => <tr><td><a href={`/${x.k.slug}/`}>{x.k.namn}</a></td><td class="num">{x.n}</td>{x.h.map((v) => <td class="num">{v}</td>)}</tr>)}</tbody>
+    </table></div>
+  </>}
   <p>Alla apotek med öppet till minst 20 på vardagar, sorterade efter län och kommun:</p>
   <LanGrupper rader={sent.map((a) => ({ a, info: `vardagar till ${klSlut(senastVardag(a))}` }))} />
   <Faq fragor={fragor} />

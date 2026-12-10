@@ -3,6 +3,8 @@ import KatalogEnhet from "@natverk/core/katalog/KatalogEnhet.astro";
 import EnhetFordjup from "../../../components/EnhetFordjup.astro";
 import EnhetFakta from "../../../components/EnhetFakta.astro";
 import EnhetLage from "../../../components/EnhetLage.astro";
+import EnhetKort from "../../../components/EnhetKort.astro";
+import EnhetLankar from "../../../components/EnhetLankar.astro";
 import { SITE, KAT, ORD, SCHEMA_TYP, UPPDATERAD, KALLA, TITEL_ORD } from "../../../site.js";
 import { arTest } from "../../../lib/vag1.js";
 import { last, enhetFaktaRader } from "../../../lib/unik.js";
@@ -16,9 +18,15 @@ const { enhet } = Astro.props;
 // redan har EnhetFordjup, och EnhetLage (öppettider jämförda, tätort, apotek, samma adress, e-tjänster).
 const ny = !last(enhet) && !arTest(enhet);
 if (ny && !enhet._unik) { enhet.fakta = [...(enhet.fakta ?? []), ...enhetFaktaRader(enhet)]; enhet._unik = true; }
+// 2026-12-10 (granskning): alla sidor utom de med EnhetFordjup får mottagningens egna texter på 1177 (EnhetKort),
+// och sidor med visningar länkar till närliggande mottagningar utan visningar (EnhetLankar).
+// Bäckby: H1 med sökordet ("bäckby vårdcentral öppettider", 68 visningar, plats 11), granskare 2. Titeln är oförändrad.
+const H1 = { "/vasteras/backby-raby-narvarden-vasteras/": "Bäckby vårdcentral – Bäckby-Råby Närvården" };
 ---
-<KatalogEnhet helgdagar site={SITE} kat={KAT} enhet={enhet} ord={ORD} schemaTyp={SCHEMA_TYP} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD}>
+<KatalogEnhet h1={H1[enhet.href] ?? null} helgdagar site={SITE} kat={KAT} enhet={enhet} ord={ORD} schemaTyp={SCHEMA_TYP} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD}>
   {arTest(enhet) && <EnhetFordjup enhet={enhet} />}
   {!arTest(enhet) && <EnhetFakta enhet={enhet} />}
   <EnhetLage enhet={enhet} fordjup={arTest(enhet)} />
+  {!arTest(enhet) && <EnhetKort enhet={enhet} />}
+  <EnhetLankar enhet={enhet} />
 </KatalogEnhet>

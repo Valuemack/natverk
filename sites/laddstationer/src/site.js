@@ -39,19 +39,21 @@ export const SITE = {
   ],
   sidfot: [
     { namn: "Om laddstationerna.se", href: "/om/" },
-    { namn: "Källor och metod", href: "/om/#kallor" },
+    { namn: "Hur mycket täcker kartan?", href: "/om/#tackning" },
+    { namn: "Rätta en station i OpenStreetMap", href: "/om/#fel" },
     { namn: "Kontakter: CCS, Typ 2, CHAdeMO", href: "/kontakter/" },
-    { namn: "Integritet och cookies", href: "/integritet/" },
+    { namn: "Kontakt", href: "/om/#kontakt" },
+    { namn: "Integritet", href: "/integritet/" },
   ],
   kallor: ["© OpenStreetMap-bidragsgivare (ODbL)", "Trafikanalys", "SCB"],
-  sidfotText: "Oberoende tjänst. Laddstationerna kommer från OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL), antalet elbilar från Trafikanalys och folkmängden från SCB. Status och pris kan ändras – kontrollera i operatörens app innan du åker.",
+  sidfotText: "Laddstationerna är de som finns registrerade i OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL); elbilarna räknas av Trafikanalys och invånarna av SCB. Om en laddare är ledig, trasig eller har bytt pris syns bara i operatörens app.",
+  ansvar: "Ingen laddoperatör betalar för att synas här.",
   natverk: [],
 };
-export const KALLA = `Källa: OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL), uttag ${DATA_DATUM}, som har ungefär en tredjedel av landets publika laddstationer enligt Energimyndighetens antal.`;
+// Källraderna skrivs per sida i kallrad.js (en rad med sidans eget dataläge); täckningen förklaras på /om/#tackning.
 
 // ------------------------------------------------------------------ elbilar (Trafikanalys)
 export const ELBILAR = las("data/elbilar.json", { kommuner: {}, riket: {} });
-export const KALLA_BILAR = `Källa: ${ELBILAR.kalla ?? "Trafikanalys"}, personbilar i trafik vid årets slut räknade i ägarens hemkommun.`;
 
 // ------------------------------------------------------------------ kontakter och effekt
 export const KONTAKT = {
@@ -152,8 +154,8 @@ export function orterI(enheter) {
   for (const e of enheter) { const o = ortFor(e); if (!m.has(o)) m.set(o, []); m.get(o).push(e); }
   return [...m].map(([namn, st]) => ({ namn, slug: slug(namn), st: sorteraStationer(st) })).sort((a, b) => b.st.length - a.st.length || a.namn.localeCompare(b.namn, "sv"));
 }
-// "Linköpings kommun", "Västerås kommun", "Upplands Väsby kommun".
-export const kommunNamn = (n) => `${/[sxz]$/i.test(n) || /^Upplands/.test(n) ? n : `${n}s`} kommun`;
+// "Linköpings kommun", "Västerås kommun", "Upplands Väsby kommun", "Uppsala kommun", "Umeå kommun" (inget s efter vokal).
+export const kommunNamn = (n) => n === "Gotland" ? "Region Gotland" : `${/[sxzaeiouyåäö]$/i.test(n) || /^Upplands/.test(n) ? n : `${n}s`} kommun`;
 export const sorteraStationer = (lista) => [...lista].sort((a, b) => (b.extra.dc - a.extra.dc) || ((b.extra.maxKw ?? 0) - (a.extra.maxKw ?? 0)) || a.namn.localeCompare(b.namn, "sv"));
 
 // ------------------------------------------------------------------ laddplatser (stationer inom 250 m = en plats)

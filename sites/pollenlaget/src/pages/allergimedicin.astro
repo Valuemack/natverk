@@ -5,8 +5,9 @@
 // Egen data: hur länge allergipollen finns i luften per ort (pollenkalendern, NRM:s uppmätta dygnsvärden).
 import Guide from "@natverk/core/Guide.astro";
 import { SITE, KALLA, KALLA_HTML } from "../site.js";
-import { PUBLICERAD, AR_TEXT, SODER_NORR, typ, doy, mmdd, median } from "../lib/guide.js";
-import { kalenderFor, kalenderFullFor, startKort } from "../site.js";
+import { PUBLICERAD, ALLERGI_ANDRAD, ALLERGI_GRANSKAD, AR_TEXT, SODER_NORR, typ, doy, mmdd, median } from "../lib/guide.js";
+import { kalenderFor, kalenderFullFor, startKort, nogAr, datumText, KALLA_NRM, LICENS_SA } from "../site.js";
+import { lista } from "../lib/fakta.js";
 
 // De fem pollenslag som 1177 tar upp som allergiframkallande: hassel, al, björk, gräs och gråbo.
 const ALLERGI = ["hassel", "al", "bjork", "gras", "grabo"].map(typ).filter(Boolean);
@@ -25,6 +26,17 @@ const langst = [...perOrt].sort((a, b) => b.veckor - a.veckor)[0], kortast = [..
 const medVeckor = median(perOrt.map((x) => x.veckor));
 const flestHoga = [...perOrt].sort((a, b) => b.hoga - a.hoga)[0];
 
+// När 1177:s råd om att börja en till två veckor före säsongen infaller på varje ort (2026-12-10). Bara orter och slag med
+// minst tre giltiga år räknas om till datum; övriga står år för år på ortsidan.
+const MAN = ["jan", "feb", "mars", "april", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec"];
+const fore = (md, dagar) => { const d = new Date(Date.UTC(2025, +md.slice(0, 2) - 1, +md.slice(3, 5)) - dagar * 864e5); return `${d.getUTCDate()} ${MAN[d.getUTCMonth()]}`; };
+const tidig = (r) => ["hassel", "al"].map(typ).filter(Boolean).map((t) => ({ t, k: kalenderFullFor(r, t) })).filter((x) => x.k && nogAr(x.k))
+  .sort((a, b) => a.k.typisk_start.localeCompare(b.k.typisk_start))[0] ?? null;
+const borja = SODER_NORR.map((r) => ({ r, v: tidig(r), b: kalenderFullFor(r, bjork), g: kalenderFullFor(r, gras) }))
+  .map((x) => ({ ...x, b: x.b && nogAr(x.b) ? x.b : null, g: x.g && nogAr(x.g) ? x.g : null })).filter((x) => x.v || x.b || x.g);
+const borjaV = borja.filter((x) => x.v).sort((a, b) => a.v.k.typisk_start.localeCompare(b.v.k.typisk_start));
+const borjaB = borja.filter((x) => x.b).sort((a, b) => a.b.typisk_start.localeCompare(b.b.typisk_start));
+const saknas = SODER_NORR.filter((r) => !borja.some((x) => x.r === r && x.b));
 const avsnitt = [
   { id: "typer", rubrik: "Vilka typer av receptfri allergimedicin finns?" },
   { id: "antihistamin", rubrik: "Antihistamin: allergitabletter, flytande och nässpray" },
@@ -33,6 +45,7 @@ const avsnitt = [
   { id: "avsvallande", rubrik: "Avsvällande nässpray och koksaltlösning" },
   { id: "kopa", rubrik: "Var säljs receptfri allergimedicin?" },
   { id: "barn-gravid", rubrik: "Barn, graviditet och amning" },
+  { id: "borja", rubrik: "När brukar det vara dags att börja?" },
   { id: "sasong", rubrik: "Hur länge varar pollensäsongen där du bor?" },
   { id: "racker-inte", rubrik: "När receptfria läkemedel inte räcker" },
 ];
@@ -54,7 +67,7 @@ import { CTA } from "../lib/cta.js";
   h1="Allergimedicin utan recept"
   svar="Receptfri allergimedicin mot pollen finns i tre huvudtyper: <strong>antihistamin</strong> (tabletter, flytande, nässpray och ögondroppar), <strong>nässpray med kortison</strong> och <strong>ögondroppar med kromoner</strong>. Enligt 1177 hjälper antihistamin mot klåda och rinnsnuva, medan kortison brukar hjälpa bättre mot nästäppa. Apoteket kan hjälpa dig att välja."
   smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Allergimedicin", href: "/allergimedicin/" }]}
-  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
+  publicerad={PUBLICERAD} uppdaterad={ALLERGI_ANDRAD} granskad={null} avsnitt={avsnitt} fragor={fragor}
   relaterat={[
     { namn: "Pollenallergi", href: "/pollenallergi/", text: "Symtom och när du ska söka vård" },
     { namn: "Pollenkalender", href: "/pollenkalender/", text: "När säsongen börjar på 23 orter" },
@@ -72,6 +85,7 @@ import { CTA } from "../lib/cta.js";
     { namn: "Läkemedelsverket – Rapportera misstänkta biverkningar", url: "https://www.lakemedelsverket.se/sv/rapportera-biverkningar", datum: "2026-11-25" },
     { namn: `Pollenkalendern på pollenläget.se (${AR_TEXT})`, url: "/pollenkalender/" },
   ]} cta={CTA}>
+  <p slot="fore" class="kalla">Underlag: läkemedelstyper, biverkningar och råd om vård från 1177 och Läkemedelsverket, senast jämförda med källorna {datumText(ALLERGI_GRANSKAD)}; datumen per ort räknas ur Naturhistoriska riksmuseets mätningar {AR_TEXT} (tillagda {datumText(ALLERGI_ANDRAD)}). Inga doser och inga personliga råd: fråga på apoteket eller i vården.</p>
 
   <div class="akut"><p><strong>Den här sidan beskriver vilka typer av läkemedel som finns. Den ersätter inte råd från vården eller apoteket.</strong> Läs alltid bipacksedeln. Ring <strong>1177</strong> för sjukvårdsrådgivning. Vid svåra andningsbesvär eller tecken på en allvarlig allergisk reaktion, ring <strong>112</strong>.</p></div>
 
@@ -125,6 +139,14 @@ import { CTA } from "../lib/cta.js";
   <h3>Graviditet och amning</h3>
   <p>Under graviditet blir många täppta i näsan utan att det beror på allergi, eftersom slemhinnorna svullnar. 1177 rekommenderar att den som inte haft allergi tidigare pratar med barnmorskan eller en läkare. 1177 har också en genomgång av vilka verksamma ämnen i receptfria nässprejer, ögondroppar och tabletter som kan användas av gravida och ammande, trots att bipacksedeln ofta avråder. Läs den på <a href="https://www.1177.se/undersokning-behandling/behandling-med-lakemedel/lakemedel-utifran-diagnos/lakemedel-vid-allergiska-besvar-i-nasan-och-ogonen/" rel="noopener">1177.se</a> och rådgör med barnmorska, läkare eller apotek.</p>
 
+  <h2 id="borja">När brukar det vara dags att börja?</h2>
+  <p>Enligt 1177 kan man börja med läkemedlen en till två veckor innan säsongen, eftersom det kan ta upp till två veckor innan de fungerar fullt ut. Vilket datum det blir beror på orten och på vilket pollen du reagerar på. Tabellen räknar två veckor bakåt från den dag då säsongen brukar börja, enligt mätningarna {AR_TEXT}.{borjaV.length > 1 && <> För den som reagerar på hassel eller al infaller det tidigast i {borjaV[0].r.namn}, runt {fore(borjaV[0].v.k.typisk_start, 14)}, och senast i {borjaV.at(-1).r.namn}, runt {fore(borjaV.at(-1).v.k.typisk_start, 14)}.</>}{borjaB.length > 1 && <> För björkallergiker skiljer det {Math.round((Date.parse("2025-" + borjaB.at(-1).b.typisk_start) - Date.parse("2025-" + borjaB[0].b.typisk_start)) / 864e5)} dagar mellan {borjaB[0].r.namn} och {borjaB.at(-1).r.namn}.</>} Ett enskilt år kan säsongen komma flera veckor tidigare eller senare, så prognosen för orten är det säkraste beskedet när säsongen närmar sig.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Ort</th><th>Hassel eller al börjar</th><th>Två veckor före</th><th>Björk börjar</th><th>Två veckor före</th><th>Gräs börjar</th><th>Två veckor före</th></tr></thead>
+    <tbody>{borja.map((x) => <tr><td><a href={`/${x.r.slug}/#varen`}>{x.r.namn}</a></td><td>{x.v ? `${x.v.t.namn.toLowerCase()}, ${mmdd(x.v.k.typisk_start, false)}` : "–"}</td><td>{x.v ? fore(x.v.k.typisk_start, 14) : "–"}</td><td>{x.b ? mmdd(x.b.typisk_start, false) : "–"}</td><td>{x.b ? fore(x.b.typisk_start, 14) : "–"}</td><td>{x.g ? mmdd(x.g.typisk_start, false) : "–"}</td><td>{x.g ? fore(x.g.typisk_start, 14) : "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: rådet om en till två veckor från 1177 (Pollenallergi); säsongsstart = median {AR_TEXT} för dagen då 5 procent av årets pollenmängd uppmätts, ur dygnsvärden från {KALLA_NRM} (<Fragment set:html={LICENS_SA} />); bara orter och slag med minst tre giltiga år räknas om till datum{saknas.length > 0 && <>, och {lista(saknas.map((r) => r.namn))} saknas för björk av det skälet (åren står på ortsidan)</>}.</p>
+
   <h2 id="sasong">Hur länge varar pollensäsongen där du bor?</h2>
   <p>1177 skriver att man kan behöva ta läkemedel förebyggande inför pollensäsongen. På sidan om pollenallergi skriver 1177 att man kan börja en till två veckor innan säsongen och fortsätta hela säsongen. Hur lång säsongen är skiljer sig mycket mellan orterna. Tabellen visar, för varje mätort, när de fem allergiframkallande pollenslagen som 1177 nämner (hassel, al, björk, gräs och gråbo) brukar börja och sluta.</p>
   <p>Medianorten har något av de fem pollenslagen i luften under ungefär {medVeckor} veckor per år. Längst säsong har {langst.r.namn} med {langst.veckor} veckor, kortast {kortast.r.namn} med {kortast.veckor} veckor. Flest dagar med höga halter av björk eller gräs hade {flestHoga.r.namn}, i snitt {Math.round(flestHoga.hoga)} dagar per år.</p>
@@ -133,7 +155,7 @@ import { CTA } from "../lib/cta.js";
     <tbody>{perOrt.map((x) => <tr><td><a href={`/${x.r.slug}/#kalender`}>{x.r.namn}</a></td><td>{startKort(x.forstK)}</td><td>{mmdd(x.sist, false)}</td><td class="num">{x.veckor}</td><td class="num">{Math.round(x.hoga)}</td></tr>)}</tbody>
   </table></div>
   <p class="kalla">Typisk säsong (median {AR_TEXT}) för hassel, al, björk, gräs och gråbo, räknad från uppmätta halter; där färre än tre år går att använda står startdatumet för varje år. "Veckor med allergipollen" är antalet veckor då minst ett av de fem pollenslagen är inne i sin säsong.</p>
-  <p>Den som bara reagerar på björk har en betydligt kortare säsong än tabellen visar. Varje pollenslag finns i <a href="/pollenkalender/">pollenkalendern</a>.</p>
+  <p>Den som bara reagerar på björk har en betydligt kortare säsong än tabellen visar. Varje pollenslag, ort för ort och månad för månad, finns i vår <a href="/pollenkalender/">pollenkalender</a>.</p>
 
   <h2 id="racker-inte">När receptfria läkemedel inte räcker</h2>
   <p>Enligt 1177 kan besvären bero på en förkylning i stället för allergi, läkemedlet kan användas fel, eller så behövs ett annat eller ytterligare läkemedel.</p>

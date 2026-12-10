@@ -10,10 +10,12 @@ import Tatorter from "../../components/Tatorter.astro";
 import Storlek from "../../components/Storlek.astro";
 import AllaSkyddsrum from "../../components/AllaSkyddsrum.astro";
 import Karta from "../../components/Karta.astro";
-import { utmarkandeKommun } from "../../lib/utmarkande.js";
+import Kallrad from "../../components/Kallrad.astro";
+import { utmarkandeKommun, gata } from "../../lib/utmarkande.js";
 import {
   KOMMUNSIDOR, TOTALT, FOLK_SVERIGE, REGISTERDATUM, FOLKMANGD_AR, TACKNING_SVERIGE, REGEL_AR, MCF_KARTA,
   tal, pct, datumText, iOrt, kmText, grannar, plats, ortHref, kommunHref, vagLank, regelText, regelOrdning, ALLA, SR15, lista, LUFT_STATUS,
+  PERIODER, periodAndelar, median, SK16, SCB_TATORT, RIKET, narmast,
 } from "../../site.js";
 
 export function getStaticPaths() {
@@ -39,6 +41,28 @@ const begr = sr.filter((s) => s.begransad);
 const s1 = sr[0];
 // Skyddsrumstätorter i kommunen som inte är egna tätorter hos SCB (t.ex. Solna inom Stockholms tätort).
 const sr15Utan = k.sr15.filter((n) => !k.tatorter.some((t) => t.sr15.includes(n)));
+// Faktarutan: det som inte står i tabellerna nedan, räknat ur kommunens egna skyddsrum.
+const andelI = (a, f) => (a.length ? a.filter(f).length / a.length : 0);
+const lanMedian = median(l.skyddsrum.map((s) => s.platser));
+const per = periodAndelar(sr), perL = periodAndelar(l.skyddsrum);
+const minsta = sr.length > 1 ? [...sr].sort((a, b) => a.platser - b.platser || a.nr.localeCompare(b.nr))[0] : null;
+const aldsta = regler.find(([r]) => REGEL_AR[r]);
+const medAdress = sr.filter((s) => s.adress).length;
+const medRegel = sr.filter((s) => s.regel).length;
+const medLuft = sr.filter((s) => s.luft).length;
+const special = sr.filter((s) => s.special).length;
+const egnaT = k.tatorter.filter((t) => t.kommunkod === k.kommunkod);
+const andraT = k.tatorter.filter((t) => t.kommunkod !== k.kommunkod);
+const tMed = egnaT.filter((t) => t.antal).length;
+const befUtan = egnaT.filter((t) => !t.antal).reduce((a, t) => a + t.bef, 0);
+const namnOrter = k.orter.filter((o) => o.namn !== "Övriga").length;
+// Gator med minst två skyddsrum (bara när det finns minst tre sådana gator).
+const gator = [...sr.reduce((m, s) => { const g = gata(s.adress); if (g && g.length > 2) { const x = m.get(g) ?? { n: 0, p: 0 }; x.n++; x.p += s.platser; m.set(g, x); } return m; }, new Map())]
+  .filter(([, x]) => x.n >= 2).sort((a, b) => b[1].n - a[1].n || b[1].p - a[1].p || a[0].localeCompare(b[0], "sv")).slice(0, 10);
+// Små kommuner: de närmaste skyddsrummen i andra kommuner, fågelvägen från den största egna tätortens mitt.
+const franT = egnaT[0];
+const utanfor = k.antal <= 10 && franT ? narmast(franT, 5, (s) => s.kommunkod !== k.kommunkod) : [];
+// Högst upp: antalet och den mening som sticker ut mest (lib/utmarkande.js) – ingen mall som upprepas på alla kommunsidor.
 const titel = `Skyddsrum ${k.namn} – ${tal(k.antal)} st med adress och karta`.length <= 60
   ? `Skyddsrum ${k.namn} – ${tal(k.antal)} st med adress och karta`
   : `Skyddsrum ${k.namn} – ${tal(k.antal)} st med adress`;
@@ -53,7 +77,7 @@ const itemList = {
   jsonld={[itemList]} cta={{ huvud: { text: "Närmaste skyddsrum", href: "#narmaste" } }}>
   <h1>Skyddsrum {iOrt(k.namn)}</h1>
   <div class="svar">
-    <p><strong>{k.namn}: {tal(k.antal)} skyddsrum med plats för {tal(k.platser)} personer.</strong></p>
+    <p><strong>{tal(k.antal)} skyddsrum {iOrt(k.namn)}</strong></p>
     {meningar.length > 0 && <p>{meningar[0]}</p>}
   </div>
 
@@ -64,6 +88,20 @@ const itemList = {
     [`${k.rank} av 290`, "kommuner, platser/invånare"],
   ]} />
 
+  <h2>{k.namn} i korthet</h2>
+  <dl class="nr-fakta">
+    <dt>Placering i länet (platser/invånare)</dt><dd>{k.lanRank} av {k.lanAntal} · länet {pct(l.tackning)}</dd>
+    <dt>Medianskyddsrum</dt><dd>{tal(k.median)} platser · länet {tal(lanMedian)} · riket {tal(TOTALT.median)}</dd>
+    {minsta && <dt>Minsta skyddsrummet</dt>}{minsta && <dd>{plats(minsta)}, {tal(minsta.platser)} platser</dd>}
+    {aldsta && <dt>Äldsta byggregel här</dt>}{aldsta && <dd>{regelText(aldsta[0])}, {tal(aldsta[1])} skyddsrum</dd>}
+    <dt>Gatuadress i registret</dt><dd>{tal(medAdress)} av {tal(k.antal)} skyddsrum{medAdress < k.antal && " (övriga visas med fastighetsbeteckning)"}</dd>
+    {special > 0 && <dt>Specialskyddsrum</dt>}{special > 0 && <dd>{tal(special)}</dd>}
+    {begr.length > 0 && <dt>Tillfällig begränsning</dt>}{begr.length > 0 && <dd>{tal(begr.length)} av {tal(k.antal)} skyddsrum (riket {pct(RIKET.begr, 1)})</dd>}
+    <dt>Skyddsrumstätort enligt SR 15</dt><dd>{k.sr15.length ? lista(k.sr15) : "ingen (av 140 i landet)"}</dd>
+    {egnaT.length > 0 && <dt>Tätorter med skyddsrum</dt>}{egnaT.length > 0 && <dd>{tal(tMed)} av {tal(egnaT.length)}</dd>}
+    {befUtan > 0 && <dt>Bor i tätort utan skyddsrum</dt>}{befUtan > 0 && <dd>{tal(befUtan)} invånare</dd>}
+  </dl>
+
   <h2>Karta: skyddsrum {iOrt(k.namn)}</h2>
   <Karta skyddsrum={sr} tatorter={k.tatorter.filter((t) => t.kommunkod === k.kommunkod && t.bef < 150000)} namn={k.namn}
     orter={k.antal > 400 ? k.orter.filter((o) => o.namn !== "Övriga" && o.namn !== k.namn && o.antal >= 30).slice(0, 12) : []} />
@@ -71,10 +109,17 @@ const itemList = {
   <Narmaste rubrik={`Närmaste skyddsrum ${iOrt(k.namn)}`} start={{ namn: k.namn, lat: +k.lat.toFixed(5), lon: +k.lon.toFixed(5) }} />
 
   {k.antal <= 10 && <AllaSkyddsrum k={k} reg={reg} />}
+  {utanfor.length > 0 && <>
+    <h2>Närmaste skyddsrum i grannkommunerna</h2>
+    <p class="nr-liten">Fågelvägen från mitten av {franT.namn}</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Adress</th><th>Kommun</th><th class="num">Platser</th><th class="num">Avstånd</th><th>Väg</th></tr></thead>
+      <tbody>{utanfor.map(({ s, km }) => { const g = KOMMUNSIDOR.find((x) => x.kommunkod === s.kommunkod); return <tr><td>{plats(s)}{s.ort && s.ort !== "Övriga" && s.ort !== s.kommun && <><br /><span class="nr-liten">{s.ort}</span></>}</td><td>{g ? <a href={`/${g.slug}/`}>{s.kommun}</a> : s.kommun}</td><td class="num">{tal(s.platser)}</td><td class="num">{kmText(km)}</td><td><a class="nr-vag" href={vagLank(s)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a></td></tr>; })}</tbody>
+    </table></div>
+  </>}
   {k.antal > 10 && <>
     <h2>Största skyddsrummen {iOrt(k.namn)}</h2>
     <Lista skyddsrum={topp} visaOrt={flerOrter} />
-    <p class="kalla">Källa: Myndigheten för civilt försvar, skyddsrumsregistret {reg}. Stadsdel enligt OpenStreetMap.</p>
   </>}
 
   {meningar.length > 1 && <>
@@ -84,7 +129,7 @@ const itemList = {
 
   <h2>{k.namn} jämfört med länet och landet</h2>
   <div class="tabell"><table>
-    <thead><tr><th></th><th class="num">Skyddsrum</th><th class="num">Platser</th><th class="num">Invånare</th><th class="num">Får plats</th></tr></thead>
+    <thead><tr><th></th><th class="num">Skyddsrum</th><th class="num">Platser</th><th class="num">Invånare</th><th class="num">Får plats (platser per invånare)</th></tr></thead>
     <tbody>
       <tr><td><strong>{k.namn}</strong></td><td class="num">{tal(k.antal)}</td><td class="num">{tal(k.platser)}</td><td class="num">{tal(k.folkmangd)}</td><td class="num">{pct(k.tackning)}</td></tr>
       <tr><td><a href={`/lan/${l.slug}/`}>{l.namn}</a></td><td class="num">{tal(l.antal)}</td><td class="num">{tal(l.platser)}</td><td class="num">{tal(l.folk)}</td><td class="num">{pct(l.tackning)}</td></tr>
@@ -92,33 +137,43 @@ const itemList = {
       {granne.map(({ k: g, km }) => <tr><td><a href={kommunHref(g)}>{g.namn}</a> <span class="nr-liten">{kmText(km)}</span></td><td class="num">{tal(g.antal)}</td><td class="num">{tal(g.platser)}</td><td class="num">{tal(g.folkmangd)}</td><td class="num">{pct(g.tackning)}</td></tr>)}
     </tbody>
   </table></div>
-  <p class="kalla">Källa: MCF:s skyddsrumsregister och SCB:s folkmängd 31 december {FOLKMANGD_AR}; "får plats" är platser delat med invånare.</p>
 
   {k.tatorter.length > 0 && <>
     <h2>Skyddsrum per tätort {iOrt(k.namn)}</h2>
-    <Tatorter tatorter={k.tatorter} kommunkod={k.kommunkod} />
+    <Tatorter tatorter={k.tatorter} kommunkod={k.kommunkod} kalla={false} />
     {sr15Utan.length > 0 && <p class="nr-liten">SR 15, bilaga A: {lista(sr15Utan)}.</p>}
   </>}
 
   <h2>Byggregler och luftrening</h2>
   <div class="tabell"><table>
-    <thead><tr><th>Byggregel (gällde)</th><th class="num">Skyddsrum</th><th class="num">Andel</th></tr></thead>
-    <tbody>{regler.map(([r, n]) => <tr><td>{regelText(r === "Uppgift saknas" ? null : r)}</td><td class="num">{tal(n)}</td><td class="num">{pct(n / k.antal)}</td></tr>)}</tbody>
+    <thead><tr><th>Byggregel (gällde)</th><th class="num">Skyddsrum</th><th class="num">Andel</th><th class="num">Andel {l.kortnamn}</th><th class="num">Andel Sverige</th></tr></thead>
+    <tbody>{regler.map(([r, n]) => { const f = (s) => (s.regel ?? "Uppgift saknas") === r; return <tr><td>{regelText(r === "Uppgift saknas" ? null : r)}</td><td class="num">{tal(n)}</td><td class="num">{pct(n / k.antal)}</td><td class="num">{pct(andelI(l.skyddsrum, f))}</td><td class="num">{pct(andelI(ALLA, f))}</td></tr>; })}</tbody>
+  </table></div>
+  <div class="tabell"><table>
+    <thead><tr><th>Byggperiod</th><th class="num">Andel</th><th class="num">Andel {l.kortnamn}</th><th class="num">Andel Sverige</th></tr></thead>
+    <tbody>{PERIODER.map((p, i) => <tr><td>{p.text}</td><td class="num">{pct(per[i])}</td><td class="num">{pct(perL[i])}</td><td class="num">{pct(RIKET.perioder[i])}</td></tr>)}</tbody>
   </table></div>
   {luft.length > 0 && <div class="tabell"><table>
-    <thead><tr><th>Luftrenare</th><th class="num">Skyddsrum</th><th class="num">Andel</th><th class="num">Andel Sverige</th><th>Status</th></tr></thead>
-    <tbody>{luft.map(([n, c]) => <tr><td>{n}</td><td class="num">{tal(c)}</td><td class="num">{pct(c / k.antal)}</td><td class="num">{pct(ALLA.filter((s) => s.luft === n).length / ALLA.length)}</td><td>{LUFT_STATUS[n] ?? "–"}</td></tr>)}</tbody>
+    <thead><tr><th>Luftrenare</th><th class="num">Skyddsrum</th><th class="num">Andel</th><th class="num">Andel {l.kortnamn}</th><th class="num">Andel Sverige</th><th>Status</th></tr></thead>
+    <tbody>{luft.map(([n, c]) => <tr><td>{n}</td><td class="num">{tal(c)}</td><td class="num">{pct(c / k.antal)}</td><td class="num">{pct(andelI(l.skyddsrum, (s) => s.luft === n))}</td><td class="num">{pct(ALLA.filter((s) => s.luft === n).length / ALLA.length)}</td><td>{LUFT_STATUS[n] ?? "–"}</td></tr>)}</tbody>
   </table></div>}
-  <p class="kalla">Källa: MCF:s skyddsrumskarta (teknisk regel, luftrenare) och handboken Skyddsrumskontroll SK 16 för årtalen. <a href="/sa-fungerar-ett-skyddsrum/#byggregler">Vad reglerna betyder</a>.</p>
+  <p class="nr-liten"><a href="/sa-fungerar-ett-skyddsrum/#byggregler">Vad byggreglerna och filtren betyder</a></p>
 
   <h2>Skyddsrummens storlek {iOrt(k.namn)}</h2>
   <Storlek skyddsrum={sr} jamfor={[[`Andel ${l.kortnamn}`, l.skyddsrum], ["Andel Sverige", ALLA]]} />
-  <p class="kalla">Källa: MCF:s skyddsrumsregister {reg}; ett nytt skyddsrum får rymma 30–120 platser enligt SR 15, avsnitt 5:21 (<a href="/sa-fungerar-ett-skyddsrum/#storlek">om storlekarna</a>).</p>
+  <p class="nr-liten"><a href="/sa-fungerar-ett-skyddsrum/#storlek">Storleksregler i SR 15</a></p>
+
+  {gator.length >= 3 && <>
+    <h2>Gator med flera skyddsrum</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Gata</th><th class="num">Skyddsrum</th><th class="num">Platser</th></tr></thead>
+      <tbody>{gator.map(([g, x]) => <tr><td>{g}</td><td class="num">{tal(x.n)}</td><td class="num">{tal(x.p)}</td></tr>)}</tbody>
+    </table></div>
+  </>}
 
   {begr.length > 0 && <>
     <h2>Tillfällig begränsning</h2>
     <Lista skyddsrum={begr} visaOrt={flerOrter} />
-    <p class="kalla">Källa: status i MCF:s register {reg}.</p>
   </>}
 
   {flerOrter && <>
@@ -127,8 +182,17 @@ const itemList = {
       <thead><tr><th>Stadsdel/ort</th><th class="num">Skyddsrum</th><th class="num">Platser</th><th class="num">Andel</th></tr></thead>
       <tbody>{k.orter.map((o) => <tr><td><a href={ortHref(o)}>{o.namn}</a></td><td class="num">{tal(o.antal)}</td><td class="num">{tal(o.platser)}</td><td class="num">{pct(o.platser / k.platser)}</td></tr>)}</tbody>
     </table></div>
-    <p class="kalla">Källa: stadsdel enligt OpenStreetMap, <a href="/om/#metod">vår koppling</a>.</p>
   </>}
 
   {k.antal > 10 && <AllaSkyddsrum k={k} reg={reg} perOrt={PER_ORT} />}
+
+  <Kallrad namn={k.namn} delar={[
+    `skyddsrumsregistret hos Myndigheten för civilt försvar ${reg}: ${tal(k.antal)} skyddsrum och ${tal(k.platser)} platser${begr.length ? `, varav ${tal(begr.length)} med tillfällig begränsning` : ""}`,
+    [`skyddsrumskartan: gatuadress för ${tal(medAdress)}, byggregel för ${tal(medRegel)}${medLuft ? ` och luftrenare för ${tal(medLuft)}` : ""} av dem`, MCF_KARTA],
+    [`byggreglernas årtal: handboken SK 16`, SK16],
+    `folkmängd ${tal(k.folkmangd)}: SCB 31 december ${FOLKMANGD_AR}`,
+    egnaT.length ? `${tal(egnaT.length)} ${egnaT.length === 1 ? "tätort" : "tätorter"}${andraT.length ? ` och del av ${lista(andraT.map((t) => t.namn))}` : ""}: SCB:s tätorter ${SCB_TATORT.ar}` : null,
+    k.sr15.length ? [`${lista(k.sr15)} som skyddsrumstätort: SR 15, bilaga A`, SR15.url] : null,
+    namnOrter > 1 ? `${tal(namnOrter)} stadsdels- och ortnamn: OpenStreetMap` : null,
+  ]} />
 </Sida>

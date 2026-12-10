@@ -6,8 +6,8 @@ import { faqLd, websiteLd } from "@natverk/core/seo.js";
 import Prognos from "../components/Prognos.astro";
 import { GUIDER } from "../lib/guider-lista.js";
 import { CTA } from "../lib/cta.js";
-import { RANKING, FAKTA_AR_TEXT } from "../lib/fakta.js";
-import { SITE, UPPDATERAD, KALLA, KALLA_HTML, REGIONER, TYPER, SVERIGE, prognosFor, aktuell, SASONG_PAGAR, kalenderFor, kalenderFullFor, nogAr, startText, startKort, mmdd, nivaText, datumText } from "../site.js";
+import { RANKING, FAKTA_AR_TEXT, hogaPerAr, varStart, lista } from "../lib/fakta.js";
+import { SITE, UPPDATERAD, KALLA, KALLA_HTML, REGIONER, TYPER, SVERIGE, prognosFor, aktuell, SASONG_PAGAR, kalenderFor, kalenderFullFor, nogAr, startText, startKort, mmdd, nivaText, datumText, MATNINGAR, MATT_FRAN, MATT_TILL, KALLA_NRM, LICENS_SA } from "../site.js";
 
 // Skyddad sida (plats 1–5 i Search Console): titel utanför säsong och beskrivning är desamma som live 2026-12-09.
 const riks = SVERIGE ? prognosFor(SVERIGE) : null;
@@ -23,6 +23,29 @@ const hK = hassel && sodra ? kalenderFullFor(sodra, hassel) : null;
 const hStart = hK?.typisk_start ?? null;
 // Med färre än tre giltiga år skrivs datumen ut år för år i stället för "oftast runt".
 const hText = hK ? (nogAr(hK) ? `oftast runt ${mmdd(hStart)}` : startText(hK)) : null;
+// Utbyggnad nedanför svaret (2026-12-10): fler kolumner i orttabellen utanför säsong, de senaste uppmätta halterna och vårens
+// första pollen per år. Allt ur samma källor som ortsidorna (pollenkalendern och src/data/pollenfakta.json).
+const al = TYPER.find((t) => t.slug === "al"), gras = TYPER.find((t) => t.slug === "gras");
+// Vårens första slag på orten: hassel eller al, det som brukar börja först.
+const forstVar = (r) => [hassel, al].filter(Boolean).map((t) => ({ t, k: kalenderFullFor(r, t) })).filter((x) => x.k)
+  .sort((a, b) => a.k.typisk_start.localeCompare(b.k.typisk_start))[0] ?? null;
+// Bara pollenslag (mätningarna innehåller också mögelsporer).
+const POLLENNAMN = new Set(TYPER.map((t) => t.namn));
+// Senaste uppmätta halter: orter med mätvärden under perioden i pollen-matningar.json.
+const mattOrter = REGIONER.map((r) => {
+  const l = MATNINGAR.filter((m) => m.region_id === r.id);
+  if (!l.length) return null;
+  const dagar = [...new Set(l.map((m) => m.datum))].sort();
+  const med = l.filter((m) => m.dygnsvarde > 0 && !m.tekniskt_fel && POLLENNAMN.has(m.pollen)).sort((a, b) => b.dygnsvarde - a.dygnsvarde);
+  return { r, dagar, fel: l.filter((m) => m.tekniskt_fel).length, hogst: med[0] ?? null, slag: [...new Set(med.map((m) => m.pollen.toLowerCase()))] };
+}).filter(Boolean);
+// Vårens första pollen per år: första dagen med minst ett hassel- eller alpollen, tidigaste säkra fyndet (inte första mätdagen).
+const varAr = [...new Set(REGIONER.flatMap((r) => varStart(r).map((a) => a.ar)))].sort().map((ar) => {
+  const l = REGIONER.flatMap((r) => varStart(r).filter((a) => a.ar === ar).flatMap((a) => ["hassel", "al"].map((s) => ({ r, s, x: a[s] }))))
+    .filter((y) => y.x?.forsta && !y.x.censur).sort((p, q) => p.x.forsta.localeCompare(q.x.forsta));
+  const feb = new Set(REGIONER.filter((r) => varStart(r).some((a) => a.ar === ar && ((a.hassel?.feb ?? 0) + (a.al?.feb ?? 0)) > 0)).map((r) => r.slug)).size;
+  return { ar, forst: l[0] ?? null, feb };
+}).filter((x) => x.forst);
 const fragor = [
   { fraga: "Var kommer pollenprognoserna ifrån?", svar: "Prognoserna görs av Palynologiska laboratoriet vid Naturhistoriska riksmuseet utifrån pollenmätningar på 23 orter i Sverige. Vi visar prognoserna oförändrade och uppdaterar sajten varje dag." },
   !SASONG_PAGAR && { fraga: "När kommer nästa pollenprognos?", svar: `Prognoserna börjar när hassel och al börjar blomma.${hText ? ` I ${sodra.namn} skedde det ${hText}.` : ""} Säsongens sista prognos kom ${riks ? datumText(riks.start) : "i september"}.` },
@@ -41,18 +64,38 @@ const fragor = [
 
   <h2 id="orter">Pollenprognos per ort</h2>
   <div class="tabell"><table>
-    <thead><tr><th>Ort</th><th>{SASONG_PAGAR ? "Högst halt idag" : "Björk brukar börja"}</th></tr></thead>
-    <tbody>{rader.map(({ r, hogst }) => <tr><td><a href={`/${r.slug}/`}>{r.namn}</a></td><td>{SASONG_PAGAR
+    <thead><tr><th>Ort</th>{!SASONG_PAGAR && <th>Hassel eller al börjar</th>}<th>{SASONG_PAGAR ? "Högst halt idag" : "Björk brukar börja"}</th>{!SASONG_PAGAR && <><th>Gräs brukar börja</th><th class="num">Dagar med höga halter/år</th></>}</tr></thead>
+    <tbody>{rader.map(({ r, hogst }) => <tr><td><a href={`/${r.slug}/`}>{r.namn}</a></td>{!SASONG_PAGAR && <td>{(() => { const x = forstVar(r); return x ? <>{x.t.namn.toLowerCase()}, {startKort(x.k)}</> : "–"; })()}</td>}<td>{SASONG_PAGAR
       ? (hogst && hogst.niva > 0 ? <><span class={`niva niva-${hogst.niva}`}>{nivaText(hogst.niva)}</span> {hogst.pollen.toLowerCase()}</> : "Inga halter")
-      : (bjork ? startKort(kalenderFullFor(r, bjork)) : "–")}</td></tr>)}</tbody>
+      : (bjork ? startKort(kalenderFullFor(r, bjork)) : "–")}</td>{!SASONG_PAGAR && <><td>{gras ? startKort(kalenderFullFor(r, gras)) : "–"}</td><td class="num">{hogaPerAr(r) ?? "–"}</td></>}</tr>)}</tbody>
   </table></div>
-  <p class="kalla">Orterna står från norr till söder.</p>
+  <p class="kalla">Orterna står från norr till söder.{!SASONG_PAGAR && <> Källa: median {FAKTA_AR_TEXT} ur uppmätta dygnsvärden från {KALLA_NRM} (<Fragment set:html={LICENS_SA} />); med färre än tre giltiga år står varje år för sig; höga halter = över NRM:s gräns för måttliga halter för pollenslaget, gran och tall oräknade.</>}</p>
   {RANKING.length > 0 && <p>Flest dagar med höga pollenhalter hade {RANKING[0].r.namn}, {RANKING[1].r.namn} och {RANKING[2].r.namn}, och färst {RANKING.at(-1).r.namn} ({FAKTA_AR_TEXT}). Jämförelsen för alla orter finns i <a href="/pollenkalender/#flest">pollenkalendern</a>.</p>}
 
   <Annons plats="start-1" />
 
+  {mattOrter.length > 0 && <>
+    <h2 id="matningar">Uppmätta halter {MATT_FRAN && MATT_TILL ? <>{+MATT_FRAN.slice(8, 10)}/{+MATT_FRAN.slice(5, 7)}–{+MATT_TILL.slice(8, 10)}/{+MATT_TILL.slice(5, 7)}</> : "den senaste veckan"}</h2>
+    <p>{SASONG_PAGAR ? <>Mätvärdena kommer i efterhand och visar vad som faktiskt fanns i luften.</> : <>Även utanför prognossäsongen kommer mätvärden från {mattOrter.length === 1 ? "en ort" : `${mattOrter.length} orter`}: {lista(mattOrter.map((x) => x.r.namn))}.</>}{(() => { const h = mattOrter.filter((x) => x.hogst).sort((a, b) => b.hogst.dygnsvarde - a.hogst.dygnsvarde)[0]; return h ? <> Högst var {h.hogst.pollen.toLowerCase()} i {h.r.namn} den {datumText(h.hogst.datum)}, {h.hogst.dygnsvarde} pollenkorn per kubikmeter luft.</> : <> Inga pollen uppmättes under perioden.</>; })()}</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Ort</th><th class="num">Dagar med mätvärden</th><th>Pollen i luften</th><th class="num">Högsta dygnsvärde</th></tr></thead>
+      <tbody>{mattOrter.map((x) => <tr><td><a href={`/${x.r.slug}/`}>{x.r.namn}</a></td><td class="num">{x.dagar.length}</td><td>{x.slag.length ? x.slag.join(", ") : "inga"}</td><td class="num">{x.hogst ? `${x.hogst.dygnsvarde} korn/m³` : "0"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: uppmätta dygnsmedelvärden från {KALLA_NRM} (<Fragment set:html={LICENS_SA} />), hämtade vid senaste bygget.</p>
+  </>}
+
+  {!SASONG_PAGAR && varAr.length > 0 && <>
+    <h2 id="varen">När kom vårens första pollen?</h2>
+    <p>Nästa säsong börjar med hassel och al. Tabellen visar den första dagen med pollen från något av dem på någon mätort, de år som finns i underlaget. Fynd från fällans första mätdag räknas inte, eftersom pollen då kan ha kommit tidigare. När säsongen brukar börja på din ort, månad för månad, visar vår <a href="/pollenkalender/">pollenkalender</a>.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>År</th><th>Första pollen</th><th>Ort</th><th class="num">Orter med minst måttliga halter i februari</th></tr></thead>
+      <tbody>{varAr.map((x) => <tr><td>{x.ar}</td><td>{datumText(x.forst.x.forsta)}</td><td><a href={`/${x.forst.r.slug}/#varen`}>{x.forst.r.namn}</a> ({x.forst.s})</td><td class="num">{x.feb}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: uppmätta dygnsvärden {FAKTA_AR_TEXT} från {KALLA_NRM} (<Fragment set:html={LICENS_SA} />); måttliga halter = över 10 pollenkorn per kubikmeter luft och dygn.</p>
+  </>}
+
   {riks?.text && <>
-    <h2>Riskprognos för hela landet</h2>
+    <h2>{aktuell(riks) ? "Riskprognos för hela landet" : "Senaste riskprognosen för hela landet"}</h2>
     <Prognos prognos={riks} visaNivaer={false} />
   </>}
 

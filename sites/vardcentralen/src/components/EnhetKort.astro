@@ -1,0 +1,39 @@
+---
+// Mottagningens egna texter på 1177 (lib/kortet.js, 2026-12-10): tillfällig information med giltighetstid,
+// vaccination, vägbeskrivning och praktisk information. Bara rader som högst ett fåtal kontaktkort i landet har.
+// Avsnitt utan text visas inte. Rubrikerna bär mottagningens namn och varierar (lib/rubrik.js).
+import { UPPDATERAD } from "../site.js";
+import { kortTexter } from "../lib/kortet.js";
+import { kortDatum } from "../lib/unik.js";
+import { kortNamn, valj } from "../lib/rubrik.js";
+
+const { enhet: e } = Astro.props;
+const T = kortTexter(e, UPPDATERAD);
+const k = kortNamn(e);
+const datum = kortDatum(e);
+const url = e.extra?.url_1177 ?? null;
+const ext = (u) => ({ href: u, rel: "nofollow noopener", target: "_blank" });
+const giltig = T?.till && T.till < "2030" ? `${T.fran ?? ""}–${T.till}` : T?.fran ? `från ${T.fran}` : null;
+const f = e.href;
+---
+{T && <>
+  {T.tillf.length > 0 && <>
+    <h2 id="aktuellt">{valj(f, [`Aktuellt från ${k}`, `${k} meddelar på 1177`, `Just nu hos ${k}`])}</h2>
+    {giltig && <p class="kalla">Gäller enligt 1177: {giltig}</p>}
+    <blockquote>{T.tillf.map((s) => <p>{s}</p>)}</blockquote>
+  </>}
+  {T.vaccin.length > 0 && <>
+    <h2 id="vaccination">{valj(f, [`Vaccination hos ${k}`, `Vaccinera dig hos ${k}`, `${k} och vaccination`])}</h2>
+    <blockquote>{T.vaccin.map((s) => <p>{s}</p>)}</blockquote>
+    <p><a href="/influensavaccin/">Influensavaccin</a> · <a href="/tbe-vaccin/">TBE-vaccin</a></p>
+  </>}
+  {T.hitta.length > 0 && <>
+    <h2 id="hitta-hit">{valj(f, [`Hitta till ${k}`, `Vägen till ${k}`, `Hitta hit: ${k}`, `Hitta in till ${k}`])}</h2>
+    <blockquote>{T.hitta.map((s) => <p>{s}</p>)}</blockquote>
+  </>}
+  {T.bra.length > 0 && <>
+    <h2 id="bra-att-veta">{valj(f, [`Bra att veta: ${k}`, `${k} informerar`, `Innan du besöker ${k}`, `Praktiskt hos ${k}`])}</h2>
+    <blockquote>{T.bra.map((s) => <p>{s}</p>)}</blockquote>
+  </>}
+  <p class="kalla">Källa: mottagningens egna uppgifter i {url ? <a {...ext(url)}>kontaktkortet på 1177</a> : "kontaktkortet på 1177"}{datum && `, hämtat ${datum}`}</p>
+</>}

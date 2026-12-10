@@ -5,9 +5,9 @@ import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
-import { SITE, UPPDATERAD, KALLA, KALLA_HTML, KALLA_NRM, LICENS_SA, HOG_GRANS_TEXT, TUNN_SUMMA, REGIONER, TYPER, kalenderFor, kalenderFullFor, KALENDER_AR, mmdd, datumText, faAr } from "../site.js";
+import { SITE, UPPDATERAD, KALLA, KALLA_HTML, KALLA_NRM, LICENS_SA, HOG_GRANS_TEXT, TUNN_SUMMA, REGIONER, TYPER, kalenderFor, kalenderFullFor, KALENDER_AR, mmdd, datumText, faAr, PROGNOSER, SVERIGE, SASONG_PAGAR, aktuell, LICENS_ND } from "../site.js";
 import { CTA } from "../lib/cta.js";
-import { fakta, fullaAr, RANKING, platsText, ortSnittAr, DELAR as LANDSDELAR, varstaManad, MANADER, manadsniva, KLASSNAMN, KLASSFARG, perArNationellt, forstaMattlig, dagNr, FAKTA_AR_TEXT, tal, lista } from "../lib/fakta.js";
+import { fakta, fullaAr, RANKING, platsText, ortSnittAr, DELAR as LANDSDELAR, varstaManad, MANADER, manadsniva, KLASSNAMN, KLASSFARG, perArNationellt, forstaMattlig, dagNr, FAKTA_AR_TEXT, tal, lista, matperiod } from "../lib/fakta.js";
 
 const arText = KALENDER_AR.length ? `${KALENDER_AR[0]}–${KALENDER_AR.at(-1)}` : "";
 // Pollenslag i den ordning de brukar börja (median över orterna).
@@ -60,6 +60,21 @@ const rank = RANKING.map((x) => ({ ...x, vm: varstaManad(x.r) }));
 const forstaR = rank[0], sistaR = rank.at(-1);
 const norrAlla = rank.filter((x) => x.r.lat >= 61), norrMaj = norrAlla.filter((x) => x.vm?.i === 4).length;
 
+// Vinteruppehållet (2026-12-10): NRM:s senaste prognoser per ort när de slutat gälla. Texten är oftast densamma för alla
+// orter, så den står bara här (en gång per olika text, oförändrad enligt CC BY-ND 4.0) och ortsidorna visar bara datumet.
+const gamla = PROGNOSER.filter((p) => p.region_id !== SVERIGE?.id && !aktuell(p) && p.text);
+const texter = [...new Set(gamla.map((p) => p.text.trim()))].map((text) => ({ text, p: gamla.filter((p) => p.text.trim() === text) }))
+  .sort((a, b) => b.p.length - a.p.length);
+const stycken = (t) => t.split(/\r?\n\s*\r?\n/).map((x) => x.split(/\r?\n/).map((y) => y.trim()).filter(Boolean)).filter((x) => x.length);
+const ortAvId = new Map(REGIONER.map((r) => [r.id, r]));
+// Datumspann för en grupp prognoser: "18 september 2026" eller "mellan 2 och 18 september 2026" (sorterat på datum).
+const spann = (l) => { const d = [...new Set(l.map((p) => p.start))].sort(); return d.length === 1 ? datumText(d[0]) : `mellan ${datumText(d[0]).replace(d[0].slice(0, 4) === d.at(-1).slice(0, 4) ? / \d{4}$/ : /$^/, "")} och ${datumText(d.at(-1))}`; };
+// Mätstarten per ort och år (första dagen med mätvärden), söder till norr.
+const startAr = [...new Set(REGIONER.flatMap((r) => Object.keys(matperiod(r))))].sort();
+const startRader = [...REGIONER].reverse().map((r) => ({ r, mp: matperiod(r), p: PROGNOSER.find((p) => p.region_id === r.id) }));
+const tidigStart = startRader.flatMap((x) => Object.values(x.mp).map((m) => ({ r: x.r, d: m.forsta }))).filter((x) => x.d.slice(5) !== "01-01")
+  .sort((a, b) => dagNr(a.d) - dagNr(b.d))[0];
+const helaAret = startRader.filter((x) => Object.values(x.mp).some((m) => m.forsta.slice(5) === "01-01")).map((x) => x.r.namn);
 const fragor = [
   { fraga: "När börjar pollensäsongen i Sverige?", svar: `Säsongen börjar med ${lag(typer[0])} och al i södra Sverige, oftast i februari eller början av mars. Under ${FAKTA_AR_TEXT} uppmättes de första måttliga halterna ${forstaPerAr.map((x) => `${datumText(x.forst.d)} i ${x.forst.r.namn}`).join(", ")}. I Norrland börjar säsongen flera veckor senare.` },
   { fraga: "Vilka månader är värst för pollenallergiker?", svar: `På de flesta orter är maj och juni värst: maj för björken och juni för gräset. Ambrosia och gråbo kan ge höga halter i augusti och september. Mellan oktober och januari uppmättes inga höga halter på någon ort ${FAKTA_AR_TEXT}.` },
@@ -107,6 +122,22 @@ const fragor = [
     <tbody>{forstaPerAr.map((x) => <tr><td>{x.ar}</td><td>{datumText(x.forst.d)}</td><td><a href={`/${x.forst.r.slug}/`}>{x.forst.r.namn}</a> ({x.forst.s === "al" ? "al" : "hassel"})</td><td class="num">{x.antalFeb}</td><td>{x.norrForst ? <>{datumText(x.norrForst.d)}, {x.norrForst.r.namn}</> : "–"}</td></tr>)}</tbody>
   </table></div>
   <p>Måttliga halter betyder för hassel och al fler än 10 pollenkorn per kubikmeter luft och dygn. Den som är känslig kan få besvär redan då. Under säsongen 2026 kom den första prognosen från Naturhistoriska riksmuseet den 21 januari.</p>
+
+  <h2 id="vinteruppehall">{SASONG_PAGAR ? "När mätningarna startar på varje ort" : "Vinteruppehållet och nästa säsong"}</h2>
+  {texter.length > 0 && <>
+    <p>Naturhistoriska riksmuseets prognoser per ort har slutat gälla för den här säsongen. De senaste prognoserna gällde {spann(gamla)}, och ingen av dem är längre aktuell. Riksmuseets besked {texter.length === 1 ? "var detsamma för alla orter" : "skilde sig mellan orterna"} och återges här oförändrat, en gång per text:</p>
+    {texter.map((x) => <>
+      <p class="kalla"><strong>{x.p.length === gamla.length ? "Alla orter" : lista(x.p.map((p) => ortAvId.get(p.region_id)?.namn ?? p.region))}</strong>, prognos som gällde {spann(x.p)}:</p>
+      <div class="prognostext">{stycken(x.text).map((rader) => <p>{rader.map((y, i) => <>{i > 0 && <br />}{y}</>)}</p>)}</div>
+    </>)}
+    <p class="kalla">Källa för prognostexten: {KALLA_NRM}, återgiven oförändrad (<Fragment set:html={LICENS_ND} />).</p>
+  </>}
+  <p>Tabellen visar första dagen med mätvärden på varje ort de senaste åren.{helaAret.length > 0 && <> I {lista(helaAret)} finns mätvärden redan från den 1 januari något år.</>}{tidigStart && <> Bortsett från starter den 1 januari kom mätningarna tidigast i gång den {datumText(tidigStart.d)} i {tidigStart.r.namn}.</>}</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Ort</th>{startAr.map((a) => <th>{a}</th>)}{gamla.length > 0 && <th>Senaste prognosen</th>}</tr></thead>
+    <tbody>{startRader.map((x) => <tr><td><a href={`/${x.r.slug}/#varen`}>{x.r.namn}</a></td>{startAr.map((a) => <td>{x.mp[a] ? mmdd(x.mp[a].forsta.slice(5), false) : "–"}</td>)}{gamla.length > 0 && <td>{x.p && !aktuell(x.p) ? mmdd(x.p.start.slice(5), false) + " " + x.p.start.slice(0, 4) : "–"}</td>}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: första dagen med uppmätta dygnsvärden per ort och år från {KALLA_NRM} (<Fragment set:html={LICENS_SA} />); ortsidorna visar när de första hassel- och alpollen kom varje år.</p>
 
   <h2 id="aren">Så skilde sig åren {AREN.join(", ").replace(/, (?=[^,]*$)/, " och ")}</h2>
   {storstaSkift.length > 0 && <p>{storstaSkift.map((s, i) => <>{i > 0 && " "}{stor(lag(s.x))} började {Math.abs(s.d)} dagar {s.d < 0 ? "tidigare" : "senare"} {s.till.ar} än {s.fran.ar} (median över orterna).</>)} Vädret under våren avgör mycket, så ett enskilt år kan avvika med flera veckor från tabellen per ort.</p>}

@@ -3,7 +3,8 @@
 import Layout from "@natverk/core/Layout.astro";
 import Stil from "../../components/Stil.astro";
 import Siffror from "../../components/Siffror.astro";
-import { SITE, UPPDATERAD, KALLA, KAT, ST, DC, OPERATORER, EFFEKTKLASSER, kontaktAntal, tal, procent } from "../../site.js";
+import { OSM } from "../../kallrad.js";
+import { SITE, UPPDATERAD, DATA_DATUM, KAT, ST, DC, OPERATORER, EFFEKTKLASSER, kontaktAntal, tal, procent } from "../../site.js";
 const k = (typ) => kontaktAntal(ST, typ);
 const kDc = (typ) => kontaktAntal(DC, typ);
 const lan = [...KAT.lan].sort((a, b) => b.enheter.length - a.enheter.length);
@@ -59,7 +60,7 @@ const utanKontakt = ST.filter((e) => Object.keys(e.extra.kontakter).length === 0
     <thead><tr><th>Operatör</th><th class="num">Snabbladdare</th><th class="num">med CCS</th><th class="num">med CHAdeMO</th><th class="num">med Teslas kontakt</th></tr></thead>
     <tbody>{opDc.map((o) => <tr><td>{o.href ? <a href={o.href}>{o.namn}</a> : o.namn}</td><td class="num">{o.dc.length}</td><td class="num">{kontaktAntal(o.dc, "ccs")}</td><td class="num">{kontaktAntal(o.dc, "chademo")}</td><td class="num">{kontaktAntal(o.dc, "tesla")}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">{KALLA} Snabbladdare utan angivna kontakter räknas som stationer men inte i kolumnerna för kontakter.</p>
+  <p>Snabbladdare utan angivna kontakter räknas som snabbladdare i tabellen men inte i kolumnerna för kontakter; hos operatörerna ovan gäller det {tal(opDc.reduce((s, o) => s + o.dc.filter((e) => !Object.keys(e.extra.kontakter).length).length, 0))} snabbladdare.</p>
 
   {chaTopp.length > 0 && <>
     <h2 id="chademo-kommuner">Kommuner med flest snabbladdare med CHAdeMO</h2>
@@ -74,5 +75,5 @@ const utanKontakt = ST.filter((e) => Object.keys(e.extra.kontakter).length === 0
     <thead><tr><th>Län</th><th class="num">CCS</th><th class="num">Typ 2</th><th class="num">CHAdeMO</th><th class="num">Tesla</th><th class="num">Schuko</th></tr></thead>
     <tbody>{lan.map((l) => <tr><td><a href={l.href}>{l.namn}</a></td>{["ccs", "typ2", "chademo", "tesla", "schuko"].map((t) => <td class="num">{kontaktAntal(l.enheter, t)}</td>)}</tr>)}</tbody>
   </table></div>
-  <p class="kalla">{KALLA} {tal(utanKontakt)} stationer saknar uppgift om kontakter och ingår inte i tabellen.</p>
+  <p class="kalla ls-kallrad">Källa för kontakterna: {OSM}, uttag {DATA_DATUM}, där {tal(ST.length - utanKontakt)} av {tal(ST.length)} stationer har minst en kontakt angiven per typ; de {tal(utanKontakt)} som saknar uppgiften ingår inte i tabellerna över kontakter, och {tal(DC.filter((e) => !Object.keys(e.extra.kontakter).length).length)} av dem är snabbladdare som räknas in genom sin angivna effekt. <a href="/om/#metod">Metod</a>.</p>
 </Layout>

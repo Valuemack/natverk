@@ -10,6 +10,7 @@ import { BK } from "../../components/brevlada/kallor";
 import { sidLista } from "../../components/brevlada/ld";
 import { Attribution, BREVLADA, Fragor, Ram, Staplar, Kallor, Kl, START, SenastLista, Sidhuvud, Siffror, Svar, procent, tal } from "../../components/brevlada/ui";
 import { KartaRuta } from "../../components/KartaRuta";
+import { nytt } from "../../frys";
 import { kommunHref } from "./kommun";
 import { lanPath } from "./lan";
 
@@ -49,7 +50,7 @@ function Sida() {
         <h2 id="hitta" className="sr-only">Sök med position eller adress</h2>
         <O namn="BrevladaNaraMig" props={{ utan }} />
         <p className="mt-3 text-sm text-muted-foreground">
-          Positionen används bara i din webbläsare för att räkna avståndet, och avståndet mäts fågelvägen. Säger du postlåda menar vi samma sak: den gula lådan för frankerade brev.
+          Positionen används bara i din webbläsare för att räkna avståndet, och avståndet mäts fågelvägen. Säger du postlåda menar vi samma sak: den gula lådan för frankerade brev.{nytt() ? " Postlåda nära mig och brevlåda nära mig ger alltså samma tio lådor." : ""}
         </p>
       </section>
 

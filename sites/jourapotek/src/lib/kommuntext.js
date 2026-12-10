@@ -126,3 +126,108 @@ export function fragorFor(k, { ap, vardagSist, vSen, son, dygnet, altSent, altSo
   else if (tidig) { const t = Math.min(...DAGAR.slice(0, 5).map((d) => tidig.oppnar[d] ?? 9999)); if (t <= 8 * 60) f.push({ fraga: `Kan jag handla på apotek före jobbet i ${k.namn}?`, svar: `Ja, ${tidig.namn} öppnar redan ${kl(t)}.` }); }
   return f;
 }
+
+// ---------- 2026-12-10: varierad ingress på oskyddade sidor ----------
+// Granskning 2026-12-10: ingressens meningstyper stod på 12–15 % av sidorna. Skyddade sidor (klick eller plats 1–5)
+// och test-/kontrollsidor behåller svaret som det är. Övriga kommunsidor får en av flera likvärdiga formuleringar med
+// exakt samma uppgifter, vald efter kommunens namn så att samma sida alltid får samma text.
+const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const valj = (k, alt) => alt[hash(k.slug) % alt.length];
+
+export function ingressVarierad(k, { ap, vardagSist, vSen, son, dygnet, altSent }) {
+  if (!ap.length || dygnet.length) return ingress(k, { ap, vardagSist, vSen, son, dygnet, altSent });
+  const X = vardagSist.namn, T = klSlut(vSen);
+  let a;
+  if (vSen >= 22 * 60) a = valj(k, [
+    `Behöver du ett apotek sent i ${k.namn} är ${X} rätt adress: det har öppet till ${T} på vardagskvällar.`,
+    `Kvällsöppet till ${T} på vardagar har ${X}, och senare än så går det inte att handla på apotek i ${k.namn}.`,
+    `I ${k.namn} går det att hämta ut läkemedel ända till ${T} på vardagskvällarna, hos ${X}.`,
+    `Sist av apoteken i ${k.namn} stänger ${X}, klockan ${T} måndag till fredag.`,
+  ]);
+  else if (vSen >= 21 * 60) a = valj(k, [
+    `${X} är det som ligger närmast ett jourapotek i ${k.namn}, med öppet till ${T} på vardagar.`,
+    `Längst kvällsöppet i ${k.namn} har ${X}, till ${T} måndag till fredag.`,
+    `Till ${T} på vardagskvällarna håller ${X} öppet, senast av apoteken i ${k.namn}.`,
+  ]);
+  else if (vSen >= 20 * 60) a = valj(k, [
+    `Klockan ${T} stänger det sista apoteket i ${k.namn} på vardagarna, ${X}.`,
+    `${X} är sist att stänga i ${k.namn} på vardagar, klockan ${T}.`,
+    `Vardagskvällar finns ett öppet apotek i ${k.namn} fram till ${T}, ${X}.`,
+  ]);
+  else {
+    const alt = altSent?.[0], km = alt ? alt.km : Infinity;
+    if (ap.length === 1 && km <= 30) a = valj(k, [
+      `Kommunens enda apotek, ${X}, stänger ${T}. Kvällstid är ${alt.a.namn} i ${alt.a.kommun} närmast, ungefär ${kmText(km)} bort.`,
+      `${X} är det enda apoteket i ${k.namn} och stänger ${T} på vardagar. Efter det är ${alt.a.namn} i ${alt.a.kommun} närmast, cirka ${kmText(km)} bort.`,
+    ]);
+    else if (ap.length === 1) a = alt ? valj(k, [
+      `${X} är ensamt i ${k.namn} och har öppet till ${T} på vardagar – efter det är det ${kmText(km)} till ${alt.a.kommun} för den som behöver ett apotek.`,
+      `I ${k.namn} finns bara ${X}, öppet till ${T} på vardagar. Närmaste apotek med öppet till 21 eller senare ligger i ${alt.a.kommun}, ${kmText(km)} bort.`,
+    ]) : `${X} är ensamt i ${k.namn} och har öppet till ${T} på vardagar. Inget apotek med öppet till 21 finns inom 150 km.`;
+    else if (km <= 30) a = valj(k, [
+      `Inget av apoteken i ${k.namn} har kvällsöppet; sist stänger ${X} ${T}. Grannkommunen ${alt.a.kommun} har ett som stänger ${klSlut(senastVardag(alt.a))}, cirka ${kmText(km)} härifrån.`,
+      `${X} stänger sist av apoteken i ${k.namn}, ${T}. För kvällsöppet får man åka till ${alt.a.kommun}, där ${alt.a.namn} har öppet till ${klSlut(senastVardag(alt.a))}, cirka ${kmText(km)} bort.`,
+    ]);
+    else a = valj(k, [
+      `Klockan ${T} slår det sista apoteket i ${k.namn} igen (${X}). Närmaste kvällsöppna ligger ${alt ? `${kmText(km)} bort, i ${alt.a.kommun}` : "mer än 150 km bort"}.`,
+      `Efter ${T} har inget apotek i ${k.namn} öppet; ${X} stänger sist. Kvällsöppet finns först ${alt ? `i ${alt.a.kommun}, ${kmText(km)} bort` : "mer än 150 km bort"}.`,
+    ]);
+  }
+  let b;
+  if (!son.length) b = ap.length === 1 ? valj(k, [" På söndagar är apoteket stängt.", " Söndagar håller apoteket stängt."])
+    : ap.length === 2 ? ` Båda apoteken i ${k.namn} har stängt på söndagar.` : valj(k, [` På söndagar är alla ${nApotek(ap.length)} stängda.`, ` Inget av de ${nApotek(ap.length)} har öppet på söndagar.`]);
+  else if (son.length === ap.length && ap.length > 1) b = valj(k, [` Alla har söndagsöppet, längst ${son[0].namn} som stänger ${klSlut(son[0].stanger.sun)}.`, ` Söndagsöppet har samtliga, och ${son[0].namn} stänger sist, ${klSlut(son[0].stanger.sun)}.`]);
+  else if (son.length === 1) b = valj(k, [
+    ` En söndag är det bara ${son[0].namn} som håller öppet (${kl(son[0].oppnar.sun)}–${klSlut(son[0].stanger.sun)}).`,
+    ` ${son[0].namn} är ensamt om söndagsöppet, ${kl(son[0].oppnar.sun)}–${klSlut(son[0].stanger.sun)}.`,
+    ` På söndagar får man vända sig till ${son[0].namn}, som har öppet ${kl(son[0].oppnar.sun)}–${klSlut(son[0].stanger.sun)}.`,
+  ]);
+  else b = valj(k, [
+    ` ${Stor(nApotek(son.length))} av ${ap.length} har öppet på söndagar, och ${son[0].namn} är sist att stänga där, ${klSlut(son[0].stanger.sun)}.`,
+    ` Söndagsöppet har ${nApotek(son.length)} av ${ap.length}, längst ${son[0].namn} till ${klSlut(son[0].stanger.sun)}.`,
+  ]);
+  return a + b;
+}
+
+// ---------- 2026-12-10: helgdagsmeningar efter vad som sticker ut ----------
+// Ersätter helgSammanfattning på sidor utanför testerna ("Planera hämtningen …" och "Flest öppna apotek har julafton (1)"
+// stod på 8–15 % av sidorna). Varje kandidat får ett värde för hur mycket den sticker ut; en meningstyp används bara på
+// de kommuner där den säger mest (högst HELG_TAK sidor per typ). Övriga sidor har bara tabellen.
+const HELG_TAK = 10;
+const vanligStang = (a, datumIso) => { const d = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(datumIso + "T12:00:00Z").getUTCDay()]; return a.stanger[d] ?? 0; };
+const HELG_KAND = {
+  allaStangda(k, helger) {
+    const st = helger.filter((h) => h.kanda >= 2 && !h.oppna.length); if (!st.length) return null;
+    return { v: st.length + Math.min(3, st[0].kanda / 3), m: `${Stor(lista(st.map((h) => h.h.namn.toLowerCase())))} har alla ${st[0].kanda} apotek i ${k.namn} som publicerat tider stängt.` };
+  },
+  ensamOppen(k, helger) {
+    const h = helger.find((x) => x.kanda >= 3 && x.oppna.length === 1); if (!h) return null;
+    const o = h.oppna[0];
+    return { v: 1 + h.kanda / 2, m: `${h.h.namn} är ${o.a.namn} det enda av ${h.kanda} apotek i ${k.namn} med publicerat öppet (${o.tid.toLowerCase()}).` };
+  },
+  kortare(k, helger) {
+    const x = helger.flatMap((h) => h.oppna.map((o) => ({ h, o, d: vanligStang(o.a, h.h.nasta) - o.stanger }))).filter((y) => y.d >= 180).sort((p, q) => q.d - p.d)[0];
+    if (!x) return null;
+    return { v: x.d / 60, m: `${x.h.h.namn} stänger ${x.o.a.namn} redan ${klSlut(x.o.stanger)}, ${Math.round(x.d / 60)} timmar tidigare än en vanlig ${["söndag", "måndag", "tisdag", "onsdag", "torsdag", "fredag", "lördag"][new Date(x.h.h.nasta + "T12:00:00Z").getUTCDay()]}.` };
+  },
+  mangaOppna(k, helger) {
+    const h = [...helger].filter((x) => x.kanda >= 4).sort((p, q) => q.oppna.length / q.kanda - p.oppna.length / p.kanda)[0];
+    if (!h || h.oppna.length / h.kanda < 0.75) return null;
+    return { v: h.kanda / 3, m: `${h.oppna.length} av ${h.kanda} apotek i ${k.namn} som publicerat tider håller öppet ${fras2(h.h.namn)}, längst ${h.oppna[0].a.namn} (${h.oppna[0].tid.toLowerCase()}).` };
+  },
+};
+const fras2 = (s) => (/^(Kristi|Sveriges)/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1));
+let HELG_VAL = null;
+/** helgerFor(k) ger samma { h, kanda, oppna } som tabellen. urval = kommuner som får meningar (utanför testerna). */
+export function helgMeningar(k, helgerFor, urval, forst = () => true) {
+  if (!HELG_VAL) {
+    HELG_VAL = new Map();
+    for (const [, f] of Object.entries(HELG_KAND)) {
+      // Sidor utanför testerna väljs först, så att urvalet inte flyttas när test- och kontrollsidorna tillkommer.
+      const rang = (xs) => xs.map((x) => ({ x, r: f(x, helgerFor(x)) })).filter((y) => y.r).sort((p, q) => q.r.v - p.r.v);
+      const bast = [...rang(urval.filter(forst)), ...rang(urval.filter((x) => !forst(x)))].slice(0, HELG_TAK);
+      for (const { x, r } of bast) (HELG_VAL.get(x.slug) ?? HELG_VAL.set(x.slug, []).get(x.slug)).push(r);
+    }
+  }
+  return (HELG_VAL.get(k.slug) ?? []).sort((p, q) => q.v - p.v).slice(0, 2).map((r) => r.m);
+}

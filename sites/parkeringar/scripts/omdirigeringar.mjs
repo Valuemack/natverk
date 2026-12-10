@@ -24,10 +24,14 @@ const ROT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROT, "dist");
 const MAX_STATISKA = 2000, MAX_DYNAMISKA = 100, MAX_ROUTES = 100, MARGINAL = 100;
 process.chdir(ROT); // site.js läser data relativt sajtmappen
-const { KAT, SAMLINGAR } = await import(pathToFileURL(path.join(ROT, "src/site.js")).href);
+const { KAT, SAMLINGAR, DUBBLETT_MAL } = await import(pathToFileURL(path.join(ROT, "src/site.js")).href);
 
 const finns = (u) => fs.existsSync(path.join(DIST, decodeURIComponent(u), "index.html"));
-const gamla = fs.readFileSync(path.join(ROT, "data/gamla-url.txt"), "utf8").split(/\r?\n/).filter(Boolean);
+const lasLista = (fil) => (fs.existsSync(path.join(ROT, fil)) ? fs.readFileSync(path.join(ROT, fil), "utf8").split(/\r?\n/).map((r) => r.trim()).filter((r) => r && !r.startsWith("#")) : []);
+const gamla = lasLista("data/gamla-url.txt");
+// Adresser med visningar i Search Console som inte fanns i den frysta listan och gav 404 (granskning 2026-12-10).
+// De är mest "-2"-varianter som försvann när källdatan ändrades. Målet väljs i malForNy nedan.
+const gscUrl = lasLista("data/url-fran-search-console.txt");
 const lanFor = new Map(KAT.kommuner.map((k) => [k.slug, `/lan/${k.lanSlug}/`]));
 // Parkeringar som hör till en samlingssida: den gamla adressen pekar dit i stället för till kommunsidan.
 const samlingFor = new Map(SAMLINGAR.flatMap((s) => s.enheter.map(({ e }) => [e.href, s.href])));
@@ -44,7 +48,34 @@ export function malFor(u) {
   return "/";
 }
 
-const regler = gamla.filter((u) => !finns(u)).map((u) => ({ fran: u, till: malFor(u) }));
+// Slopade dubbletter (src/site.js, data/dubbletter.json) och Search Console-adresserna: först en sida för samma
+// anläggning (dubblettens behållna variant, eller samma namn utan löpnummer i samma kommun), annars malFor.
+// De 1 322 tidigare reglerna i gamla-url.txt får samma mål som förut (malFor), utom slopade dubbletter.
+const utanNummer = (u) => u.replace(/-\d+\/$/, "/");
+export function malForNy(u) {
+  if (DUBBLETT_MAL.has(u) && finns(DUBBLETT_MAL.get(u))) return DUBBLETT_MAL.get(u);
+  const bas = utanNummer(u);
+  if (bas !== u) {
+    if (DUBBLETT_MAL.has(bas) && finns(DUBBLETT_MAL.get(bas))) return DUBBLETT_MAL.get(bas);
+    if (finns(bas)) return bas;
+    // Bara en levande variant med samma namn och annat löpnummer (juneparkeringen-6 → juneparkeringen-5).
+    const [kommun, slug] = bas.split("/").filter(Boolean);
+    const dir = path.join(DIST, kommun);
+    const syskon = fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => new RegExp(`^${slug}-\\d+$`).test(n)).map((n) => `/${kommun}/${n}/`).filter(finns) : [];
+    if (syskon.length === 1) return syskon[0];
+  }
+  // Samma parkering som källdatan nu lägger i en annan kommun (Ekbacksgränd 4-6: Sundbyberg → Stockholm): dess sida,
+  // annars kommunsidan där den står som rad.
+  const slugBas = utanNummer(u).split("/").filter(Boolean).at(-1);
+  const annan = KAT.enheter.filter((e) => e.slug === slugBas && !u.startsWith(`/${e.kommunSlug}/`));
+  if (annan.length === 1) {
+    const e = annan[0], m = e.egenSida ? e.href : `/${e.kommunSlug}/`;
+    if (finns(m)) return m;
+  }
+  return malFor(u);
+}
+const nya = new Set([...gscUrl, ...DUBBLETT_MAL.keys()]);
+const regler = [...new Set([...gamla, ...nya])].filter((u) => !finns(u)).map((u) => ({ fran: u, till: nya.has(u) ? malForNy(u) : malFor(u) }));
 for (const r of regler) {
   if (!finns(r.till)) throw new Error(`Målet finns inte: ${r.fran} → ${r.till}`);
   if (finns(r.fran)) throw new Error(`Källan finns som sida: ${r.fran}`);

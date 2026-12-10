@@ -5,7 +5,9 @@
 // Egen data: när björk- och gråbosäsongen pågår per ort (pollenkalendern, NRM:s uppmätta dygnsvärden).
 import Guide from "@natverk/core/Guide.astro";
 import { SITE, KALLA, KALLA_HTML, kalenderFor, periodKort, datumKort } from "../site.js";
-import { PUBLICERAD, AR_TEXT, SODER_NORR, typ, mmdd, dagarMellan } from "../lib/guide.js";
+import { PUBLICERAD, ALLERGI_ANDRAD, ALLERGI_GRANSKAD, AR_TEXT, SODER_NORR, typ, mmdd, dagarMellan } from "../lib/guide.js";
+import { datumText, KALLA_NRM, LICENS_SA } from "../site.js";
+import { slagTopp, lista, tal } from "../lib/fakta.js";
 
 const bjork = typ("bjork"), grabo = typ("grabo"), hassel = typ("hassel"), al = typ("al");
 const rader = SODER_NORR.map((r) => ({ r, b: kalenderFor(r, bjork), g: kalenderFor(r, grabo), h: kalenderFor(r, hassel), a: kalenderFor(r, al) })).filter((x) => x.b);
@@ -17,6 +19,13 @@ const tradDagar = (x) => {
 };
 const langst = [...rader].sort((a, b) => tradDagar(b) - tradDagar(a))[0], kortast = [...rader].sort((a, b) => tradDagar(a) - tradDagar(b))[0];
 
+// Pollenslagen bakom korsallergin per ort (2026-12-10): dagar med höga halter per år av hassel, al, björk och gråbo
+// (pollenkalendern) och björkens högsta dygnsvärde (src/data/pollenfakta.json).
+const kors = rader.map((x) => ({ ...x, d: { h: x.h?.dagar_over_mattlig_snitt ?? 0, a: x.a?.dagar_over_mattlig_snitt ?? 0, b: x.b?.dagar_over_mattlig_snitt ?? 0, g: x.g?.dagar_over_mattlig_snitt ?? 0 }, top: slagTopp(x.r, bjork) }));
+const alMer = kors.filter((x) => x.d.a > x.d.b);
+const hasselHog = kors.filter((x) => x.d.h > 0);
+const graboHog = kors.filter((x) => x.d.g > 0);
+const flestTrad = [...kors].sort((p, q) => (q.d.h + q.d.a + q.d.b) - (p.d.h + p.d.a + p.d.b))[0];
 const avsnitt = [
   { id: "vad", rubrik: "Vad är korsallergi?" },
   { id: "bjork", rubrik: "Korsallergi vid björkpollenallergi" },
@@ -25,6 +34,7 @@ const avsnitt = [
   { id: "pollen", rubrik: "När pollen korsreagerar med andra pollen" },
   { id: "symtom", rubrik: "Symtom: när det kliar i munnen" },
   { id: "sasong", rubrik: "Därför blir besvären tydligare under pollensäsongen" },
+  { id: "hoga", rubrik: "Dagar med höga halter av pollen bakom korsallergin" },
   { id: "allvarligt", rubrik: "När är korsallergi allvarligt?" },
   { id: "utredning", rubrik: "Utredning av korsallergi" },
 ];
@@ -46,7 +56,7 @@ import { CTA } from "../lib/cta.js";
   h1="Korsallergi mellan pollen och mat"
   svar="<strong>Korsallergi</strong> betyder att kroppen reagerar på ämnen i mat som liknar dem i pollen. Vid <strong>björkpollenallergi</strong> gäller det oftast äpplen, päron, stenfrukter, nötter och råa morötter. Vid gråboallergi gäller det främst kryddor och selleri. Besvären är ofta klåda i munnen och blir tydligare under pollensäsongen. Ring 112 om det blir svårt att andas."
   smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Korsallergi", href: "/korsallergi/" }]}
-  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
+  publicerad={PUBLICERAD} uppdaterad={ALLERGI_ANDRAD} granskad={null} avsnitt={avsnitt} fragor={fragor}
   relaterat={[
     { namn: "Björkpollen", href: "/pollen/bjork/", text: "När björksäsongen börjar på din ort" },
     { namn: "Gråbo", href: "/pollen/grabo/", text: "Växten och pollensäsongen" },
@@ -63,6 +73,7 @@ import { CTA } from "../lib/cta.js";
     { namn: "Naturhistoriska riksmuseet – Allergiframkallande pollen", url: "https://www.nrm.se/natur--och-miljoovervakning/pollenovervakning/pollenrapporten/allergiframkallande-pollen", text: "hassel, al och björk; gräsarterna; gråbo och ambrosia", datum: "2026-11-25" },
     { namn: `Pollenkalendern på pollenläget.se (${AR_TEXT})`, url: "/pollenkalender/" },
   ]} cta={CTA}>
+  <p slot="fore" class="kalla">Underlag: livsmedelslistorna och råden kommer från 1177 och Astma- och Allergiförbundet och sambanden mellan pollenslagen från Naturhistoriska riksmuseet, alla kontrollerade {datumText(ALLERGI_GRANSKAD)}; ortstabellerna räknas ur riksmuseets mätningar {AR_TEXT} och tillkom {datumText(ALLERGI_ANDRAD)}. Rådgör med vården innan du tar bort ett livsmedel ur kosten.</p>
 
   <h2 id="vad">Vad är korsallergi?</h2>
   <p>Den som har pollenallergi reagerar på vissa proteiner i pollenet. Liknande proteiner finns också i en del frukter, grönsaker, nötter och kryddor. När kroppen inte skiljer dem åt reagerar den även på maten. Det kallas korsallergi. 1177 förklarar det som att kroppen reagerar på ämnen som liknar det du är allergisk mot i pollen.</p>
@@ -121,6 +132,14 @@ import { CTA } from "../lib/cta.js";
   </table></div>
   <p class="kalla">* Från att hassel, al eller björk börjar till att björksäsongen slutar. Typiska datum (median {AR_TEXT}), dagarna mellan 5 och 95 procent av årets pollenmängd.</p>
   <p>Längst trädpollensäsong har {langst.r.namn} med {tradDagar(langst)} dagar, kortast {kortast.r.namn} med {tradDagar(kortast)} dagar. Säsongen för fler pollenslag finns i <a href="/pollenkalender/">pollenkalendern</a>.</p>
+
+  <h2 id="hoga">Dagar med höga halter av pollen bakom korsallergin</h2>
+  <p>Eftersom korsallergin enligt 1177 blir tydligare när kroppen är extra känslig, spelar det roll hur många dagar pollenhalterna faktiskt blir höga. Tabellen visar det i snitt per år {AR_TEXT} för björk och gråbo, som står bakom korsreaktionerna mot mat ovan, och för hassel och al, som många björkallergiker enligt Naturhistoriska riksmuseet också reagerar på.{flestTrad && <> Flest dagar med höga halter av hassel, al och björk sammanlagt hade {flestTrad.r.namn}, {flestTrad.d.h + flestTrad.d.a + flestTrad.d.b} per år.</>}{alMer.length > 0 && <> I {lista(alMer.map((x) => x.r.namn))} gav alen fler sådana dagar än björken, så där kan vårens besvär börja på allvar redan innan björken blommar.</>}{hasselHog.length > 0 ? <> Hassel nådde höga halter i snitt minst en dag per år bara i {lista(hasselHog.map((x) => x.r.namn))}.</> : <> Hassel nådde i snitt inte en enda dag med höga halter per år på någon mätort.</>}{graboHog.length > 0 ? <> Gråbon gav höga halter minst en dag per år i {lista(graboHog.map((x) => x.r.namn))}.</> : <> Gråbon gav i snitt inte en hel dag per år med höga halter på någon mätort, men även låga halter kan ge besvär hos den som är känslig.</>}</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Ort</th><th class="num">Hassel</th><th class="num">Al</th><th class="num">Björk</th><th class="num">Gråbo</th><th>Björkens högsta dygnsvärde</th></tr></thead>
+    <tbody>{kors.map((x) => <tr><td><a href={`/${x.r.slug}/#kalender`}>{x.r.namn}</a></td><td class="num">{x.d.h}</td><td class="num">{x.d.a}</td><td class="num">{x.d.b}</td><td class="num">{x.d.g}</td><td>{x.top ? `${tal(x.top.varde)} korn/m³, ${datumText(x.top.datum)}` : "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: dagar per år med dygnsvärden över NRM:s gräns för måttliga halter (100 pollenkorn per kubikmeter luft för hassel, al och björk, 30 för gråbo), medel över åren {AR_TEXT} utan mätuppehåll, ur uppmätta halter från {KALLA_NRM} (<Fragment set:html={LICENS_SA} />); när varje slag blommar på din ort står i vår <a href="/pollenkalender/">pollenkalender</a>.</p>
 
   <h2 id="allvarligt">När är korsallergi allvarligt?</h2>
   <p>Korsallergi mellan pollen och mat ger sällan allvarliga allergiska reaktioner, enligt 1177. Förklaringen är att ämnena ofta bryts ned snabbt i magen och tarmarna. Allvarliga reaktioner kan ändå förekomma vid matallergi. 1177 skriver att jordnötter och hasselnötter hör till de livsmedel som oftast orsakar anafylaxi, en allvarlig reaktion som kommer snabbt och kan vara livshotande.</p>

@@ -8,6 +8,8 @@ import { telefoner } from "../lib/vag1.js";
 import { dropinSchema, enhetNpe, jourNara, kortDatum, JOUR_HAMTAD, oppetText } from "../lib/unik.js";
 import { oppetKommentarer, telefonFlera } from "../lib/dropin.js";
 import { schemaTillTider, kort as kortet } from "../lib/vag1.js";
+import { last } from "../lib/unik.js";
+import { valj } from "../lib/rubrik.js";
 
 const { enhet: e } = Astro.props;
 const kommun = KAT.kommuner.find((k) => k.slug === e.kommunSlug);
@@ -25,10 +27,29 @@ const jour = jourNara(e, 3, 120, e);
 const omTider = oppetKommentarer(e);
 const TYP = { vard: "Läkare/sjuksköterska", okand: "Ej angivet", prov: "Provtagning", blodtryck: "Blodtryckskontroll", stangd: "Stängt", annat: "Annat" };
 const ext = (u) => ({ href: u, rel: "nofollow noopener", target: "_blank" });
+// Rubrikerna (2026-12-10): skyddade och frysta sidor behåller sina; övriga får rubriker som bygger på sidans egna
+// uppgifter eller bär mottagningens namn, så att samma rubrik inte står ordagrant på hundratals sidor (lib/rubrik.js).
+// Rubrikerna bär inga sökord; de varieras också på skyddade sidor och kontrollsidor (titel, H1, meta och svar orörda).
+const gammal = false;
+const f = e.href;
+const narmastJour = jour.find((j) => j.marke !== "den här mottagningen");
+const egenJour = jour.some((j) => j.marke === "den här mottagningen");
+const tillRad = N?.rader.find((r) => r.namn === "Tillgänglighet");
+const R = gammal ? {
+  tel: "Telefon och telefontider", om: "1177 om öppettiderna", betyg: "Patienternas betyg", jour: "Jour och närakut i närheten",
+} : {
+  tel: tel.length > 2 ? `${tel.length} telefonlinjer till ${namn}` : valj(f, [`Telefontider hos ${namn}`, `Telefonen hos ${namn}`, `Ring ${namn}`, `Telefon till ${namn}`]),
+  om: valj(f, [`Om öppettiderna hos ${namn}`, `${namn}: undantag i öppettiderna`, `Undantag hos ${namn}`]),
+  betyg: tillRad && tillRad.lan != null && Math.abs(tillRad.har - tillRad.lan) >= 5
+    ? `Patientbetyg: ${namn} ${tillRad.har > tillRad.lan ? "över" : "under"} länet`
+    : valj(f, [`${namn} i Nationell patientenkät`, `Patienternas betyg för ${namn}`, `Så betygsätter patienterna ${namn}`, `Patientenkäten om ${namn}`]),
+  jour: egenJour ? `${namn} har själv jour eller närakut` : narmastJour ? valj(f, [`Närmaste jour: ${narmastJour.namn}`, `Jour nära ${namn}`, `Kvällar och helger: ${narmastJour.namn}`, `Stängt hos ${namn}? ${narmastJour.namn}`, `Jourmottagningar runt ${e.ort ?? e.kommun}`]) : null,
+};
+const procent = (x) => (x == null ? null : `${Math.round(x)} %`);
 const telHref = (n) => `tel:${n.replace(/[^\d+]/g, "").replace(/^0/, "+46")}`;
 ---
 {visaTel && <>
-  <h2 id="telefon">Telefon och telefontider</h2>
+  <h2 id="telefon">{R.tel}</h2>
   <div class="tabell"><table>
     <thead><tr><th>Linje</th><th>Nummer</th><th>Svarar</th></tr></thead>
     <tbody>{tel.map((p) => <tr><td>{p.titel}</td><td><a href={telHref(p.nummer)}>{p.nummer}</a></td><td>{p.tid ?? "Ej angivet på 1177"}</td></tr>)}</tbody>
@@ -36,7 +57,7 @@ const telHref = (n) => `tel:${n.replace(/[^\d+]/g, "").replace(/^0/, "+46")}`;
 </>}
 
 {omTider.length > 0 && <>
-  <h2 id="kommentarer">1177 om öppettiderna</h2>
+  <h2 id="kommentarer">{R.om}</h2>
   <div class="tabell"><table>
     <thead><tr><th>Dagar</th><th>Tid</th><th>Kommentar</th></tr></thead>
     <tbody>{omTider.map((g) => <tr><td>{g.dagar}</td><td>{g.tid}</td><td>{g.om}</td></tr>)}</tbody>
@@ -52,16 +73,21 @@ const telHref = (n) => `tel:${n.replace(/[^\d+]/g, "").replace(/^0/, "+46")}`;
 </>}
 
 {N && <>
-  <h2 id="betyg">Patienternas betyg</h2>
+  <h2 id="betyg">{R.betyg}</h2>
   <div class="tabell"><table>
     <thead><tr><th>Område</th><th class="num">{namn.length > 22 ? "Här" : namn}</th>{N.nKommun >= 2 && <th class="num">{kommun.namn}</th>}<th class="num">Länet</th><th class="num">Riket</th></tr></thead>
     <tbody>{N.rader.map((r) => <tr><td>{r.namn}</td><td class="num"><strong>{komma(r.har)}</strong>{r.namn === "Tillgänglighet" && N.ci != null && ` (±${komma(N.ci)})`}</td>{N.nKommun >= 2 && <td class="num">{komma(r.kommun)}</td>}<td class="num">{komma(r.lan)}</td><td class="num">{komma(r.riket)}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Källa: Nationell patientenkät {N.period} via Vårdbetyg (CC BY 4.0), skala 0–100, {N.svar} svar{N.ci != null && `, felmarginal för tillgänglighet ±${komma(N.ci)}`}.{N.ytter && ` Tillgängligheten är ${N.ytter}, även med felmarginalen.`} <a href="/vardcentral-betyg/">Om betygen</a>.</p>
+  <dl class="fakta">
+    <dt>Svar i enkäten</dt><dd>{N.svar}{N.inbjudna && ` av ${N.inbjudna} tillfrågade (${procent(100 * N.svar / N.inbjudna)})`}</dd>
+    {N.ci != null && <><dt>Felmarginal, tillgänglighet</dt><dd>±{komma(N.ci)}</dd></>}
+    {N.ytter && <><dt>Placering i landet</dt><dd>Tillgängligheten är {N.ytter}, även med felmarginalen</dd></>}
+  </dl>
+  <p class="kalla">Källa: Nationell patientenkät {N.period} via Vårdbetyg (CC BY 4.0), skala 0–100 · <a href="/vardcentral-betyg/">Om betygen</a></p>
 </>}
 
 {jour.length > 0 && <>
-  <h2 id="jour">Jour och närakut i närheten</h2>
+  <h2 id="jour">{R.jour}</h2>
   <div class="tabell"><table>
     <thead><tr><th>Mottagning</th><th class="num">Avstånd</th></tr></thead>
     <tbody>{jour.map((j) => <tr><td>{j.marke === "den här mottagningen" ? <>{j.namn} <small>(den här mottagningen)</small></> : <><a {...ext(j.url)}>{j.namn}</a>{j.marke && <small> ({j.marke})</small>}</>}</td><td class="num">{j.marke === "den här mottagningen" ? "Här" : j.km}</td></tr>)}</tbody>
@@ -69,4 +95,4 @@ const telHref = (n) => `tel:${n.replace(/[^\d+]/g, "").replace(/^0/, "+46")}`;
   <p><a href="/akut-narakut-jourcentral/">Akut, närakut eller jourcentral?</a></p>
 </>}
 
-{(visaTel || dr.length > 0 || jour.length > 0 || omTider.length > 0) && <p class="kalla">Källa: kontaktkortet för {namn} på 1177{datum && ` (hämtat ${datum})`}{jour.length > 0 && JOUR_HAMTAD && `; jourmottagningar och närakuter ur 1177:s register (${JOUR_HAMTAD}), avstånd fågelvägen`}.</p>}
+{(visaTel || dr.length > 0 || jour.length > 0 || omTider.length > 0) && <p class="kalla">Källor: kontaktkortet för {namn} på 1177{datum && ` (${datum})`}{jour.length > 0 && JOUR_HAMTAD && `, 1177:s jourregister (${JOUR_HAMTAD}), avstånd fågelvägen`}</p>}

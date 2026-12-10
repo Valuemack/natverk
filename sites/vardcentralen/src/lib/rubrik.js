@@ -1,0 +1,9 @@
+// Rubriker som skiljer sig mellan sidorna (granskning 2026-12-10: "Hitta dit och kontakta mottagningen",
+// "Telefon och telefontider", "Jour och närakut i närheten" m.fl. stod ordagrant på 65–80 % av sidorna).
+// En rubrik bygger på sidans egen uppgift när det finns en som säger något (närmaste jour, antal telefonlinjer,
+// betyget mot länet); annars väljs en av flera formuleringar med mottagningens eget namn, fast per sida (hash av
+// adressen), så att samma rubrik inte står på hundratals sidor.
+export const kortNamn = (e) => e.namn.replace(/,.*$/, "");
+const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+/** Väljer bland formuleringarna (null/false hoppas över) med sidans adress som frö. */
+export const valj = (fro, alt) => { const a = alt.filter(Boolean); return a.length ? a[hash(fro) % a.length] : null; };

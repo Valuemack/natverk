@@ -12,6 +12,8 @@ import { SITE, KAT, UPPDATERAD, UTRUSTNING, utrustning, underlag, PARKERINGAR, c
 import { ENHET } from "../../../lib/vag1.js";
 import { iTest } from "../../../lib/testsidor.js";
 import EnhetDjup from "../../../components/EnhetDjup.astro";
+import { narmastMed } from "../../../lib/fordjupning.js";
+import SKYDDADE from "../../../lib/skyddade.json";
 
 // Kommunbeskrivningar som står likadant på många lekplatser säger inget om just den här och visas inte.
 const BESK_ANTAL = new Map();
@@ -28,16 +30,22 @@ const kommun = KAT.kommuner.find((k) => k.slug === e.kommunSlug);
 const lan = KAT.lan.find((l) => l.slug === kommun.lanSlug);
 const u = utrustning(e);
 const nara = narmaste(e, KAT.enheter, 5, (y) => y.egenSida || utrustning(y).length > 0, 10);
+// Utanför testerna (2026-12-09): fördjupning (EnhetDjup). Sedan 2026-12-10 är lekplatssidorna utanför testerna.
+const test = iTest(e.href);
 // Parkering inom 700 m och närmaste lekplats med populära redskap som den här saknar.
 const parkNara = narmaste(e, PARKERINGAR, 3, () => true, 0.7);
-const SOKT = ["linbana", "vattenlek", "studsmatta", "kompisgunga", "klättervägg", "hinderbana"];
+// 2026-12-10: fler redskapstyper (de som föräldrar oftast letar efter och de vanliga grundredskapen som saknas här).
+// Utanför de pågående testerna söks också lekplatser utan egen sida (namnet skrivs då utan länk).
+const SOKT = ["linbana", "vattenlek", "studsmatta", "kompisgunga", "klättervägg", "hinderbana",
+  ...(test ? [] : ["skatepark", "parkour", "motorikbana", "karusell", "snurrgunga", "gungor", "rutschkana", "sandlåda", "klätterställning", "bollplan", "basketkorg", "utegym"])];
 const annat = SOKT.filter((v) => !u.includes(v))
-  .map((v) => ({ v, n: narmaste(e, KAT.enheter, 1, (y) => y.egenSida && utrustning(y).includes(v), 15)[0] }))
+  .map((v) => ({ v, n: test ? narmaste(e, KAT.enheter, 1, (y) => y.egenSida && utrustning(y).includes(v), 15)[0] : narmastMed(e, v, 15) }))
   .filter((x) => x.n);
 const temaIKommun = kommun.enheter.filter((y) => y.typ !== "lekplats").length;
 const plats = e.ort && e.ort !== e.kommun ? `${e.ort} i ${e.kommun}` : e.kommun;
 const typ = e.typ === "lekplats" ? "lekplatsen" : e.typ === "temalekplats" ? "temalekplatsen" : "naturlekplatsen";
 const Typ = e.typ[0].toUpperCase() + e.typ.slice(1);
+const OSM_RULLSTOL = { yes: "Framkomlig", limited: "Delvis framkomlig", no: "Inte framkomlig" };
 const tillg = { "tillgänglighetsanpassad": "Tillgänglighetsanpassad", "delvis tillgänglighetsanpassad": "Delvis tillgänglighetsanpassad", "ej tillgänglighetsanpassad": "Inte tillgänglighetsanpassad" }[x.tillganglighet];
 const fakta = [
   { namn: "Typ", varde: Typ },
@@ -52,6 +60,16 @@ const fakta = [
   x.belysning === false && { namn: "Belysning", varde: "Nej" },
   (x.inhagnad === true || x.fenced === "yes") && { namn: "Inhägnad", varde: "Ja" },
   x.alder && { namn: "Ålder", varde: String(x.alder) },
+  !x.alder && (x.min_age != null || x.max_age != null) && { namn: "Ålder (öppna kartdata)", varde: x.min_age != null && x.max_age != null ? `${x.min_age}–${x.max_age} år` : x.min_age != null ? `från ${x.min_age} år` : `upp till ${x.max_age} år` },
+  x.dricksvatten === true && { namn: "Dricksvatten", varde: "Ja" },
+  x.dricksvatten === false && { namn: "Dricksvatten", varde: "Nej" },
+  !tillg && OSM_RULLSTOL[x.wheelchair] && { namn: "Rullstol (öppna kartdata)", varde: OSM_RULLSTOL[x.wheelchair] },
+  x.belysning == null && x.lit === "yes" && { namn: "Belysning", varde: "Ja (öppna kartdata)" },
+  x.opening_hours_osm && { namn: "Öppet", varde: x.opening_hours_osm === "24/7" ? "Dygnet runt" : x.opening_hours_osm },
+  x.indoor === "yes" && { namn: "Inomhus", varde: "Ja" },
+  !e.kedja && x.operator && { namn: "Förvaltare", varde: x.operator },
+  { namn: `Lekplatser i ${e.kommun}`, varde: String(kommun.enheter.length) },
+  temaIKommun > 0 && { namn: "Tema- och naturlekplatser där", varde: String(temaIKommun) },
   x.senast_renoverad && { namn: "Senast renoverad", varde: String(x.senast_renoverad) },
   e.kedja && { namn: "Ansvarig", varde: e.kedja },
 ].filter(Boolean);
@@ -60,10 +78,13 @@ const tn = e.skilj ? `${e.namn}, ${e.skilj}` : e.namn;
 const titel = T?.titel ?? [`${tn}, ${plats} – ${typ} och redskap`, `${tn} i ${e.kommun} – redskap och läge`, `${tn}, ${e.kommun} – redskap`, `${tn} – ${e.typ} i ${e.kommun}`].find((t) => t.length <= 60) ?? tn;
 const h1 = T?.h1 ?? ((NAMN_ANTAL.get(e.namn) ?? 0) > 1 ? `${tn}, ${e.kommun}` : e.namn);
 const visaBesk = x.beskrivning && (BESK_ANTAL.get(x.beskrivning) ?? 0) < 5;
+// 2026-12-10: på sidor som inte är skyddade (src/lib/skyddade.json) blir svaret en mening där lekplatsens egna redskap
+// ingår, i stället för två meningar där den första ("X är en lekplats i Y.") stod likadant på var tredje sida.
+const skyddad = SKYDDADE.sidor.includes(e.href);
+const redLista = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
+const enMening = !T && !skyddad && u.length > 0;
 const redskapText = u.length > 0 ? `Här finns ${u.slice(0, 6).map((v) => UTRUSTNING[v].toLowerCase()).join(", ")}${u.length > 6 ? ` och ${u.length - 6} sorters redskap till` : ""}.` : "";
 const ld = { "@context": "https://schema.org", "@type": "Playground", name: e.namn, address: { "@type": "PostalAddress", streetAddress: e.gatuadress ?? undefined, addressLocality: e.ort ?? e.kommun, addressRegion: e.lan, addressCountry: "SE" }, geo: { "@type": "GeoCoordinates", latitude: e.lat, longitude: e.lon }, isAccessibleForFree: true };
-// Utanför testerna (2026-12-09): fördjupning (EnhetDjup) och mellanslag mellan svarets två meningar.
-const test = iTest(e.href);
 const kallRad = x.officiell_kalla ? `${e.kommun} kommuns lekplatsregister (${x.officiell_licens && x.officiell_licens !== "ej angiven" ? x.officiell_licens : "öppna data"})${(e.kallor ?? []).includes("OpenStreetMap") ? " och öppna kartdata" : ""}` : "öppna kartdata, där redskap ibland saknas";
 ---
 <Layout site={SITE} titel={titel}
@@ -71,9 +92,10 @@ const kallRad = x.officiell_kalla ? `${e.kommun} kommuns lekplatsregister (${x.o
   smulor={[{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: kommun.namn, href: kommun.href }, { namn: e.namn, href: e.href }]}
   jsonld={[ld]} uppdaterad={UPPDATERAD} cta={ctaEnhet(e, T?.status)}>
   <h1>{h1}</h1>
-  {T ? <p class="svar">{T.ingress}{!T.redskapFranKommun && <> {redskapText}</>}</p> : <p class="svar">
-    {e.namn} är en {e.typ} i <strong>{plats}</strong>{x.tema && <> med temat <strong>{x.tema.toLowerCase()}</strong></>}.{!test && redskapText && " "}
-    {redskapText}
+  {enMening ? <p class="svar">
+    {e.namn} är en {e.typ} i <strong>{plats}</strong>{x.tema && <> med temat <strong>{x.tema.toLowerCase()}</strong>,</>} med {redLista([...u.slice(0, 6).map((v) => UTRUSTNING[v].toLowerCase()), ...(u.length > 6 ? [`${u.length - 6} sorters redskap till`] : [])])}.
+  </p> : T ? <p class="svar">{T.ingress}{!T.redskapFranKommun && <> {redskapText}</>}</p> : <p class="svar">
+    {e.namn} är en {e.typ} i <strong>{plats}</strong>{x.tema && <> med temat <strong>{x.tema.toLowerCase()}</strong></>}.{redskapText && " "}{redskapText}
   </p>}
   <div class="knappar"><a class="knapp" href={kartLank(e)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a>{e.webb && <a class="knapp sekundar" href={e.webb} rel="nofollow noopener" target="_blank">Kommunens sida</a>}</div>
 
@@ -88,7 +110,6 @@ const kallRad = x.officiell_kalla ? `${e.kommun} kommuns lekplatsregister (${x.o
 
   <h2>Fakta</h2>
   <dl class="fakta">{fakta.map((f) => <><dt>{f.namn}</dt><dd>{f.varde}</dd></>)}</dl>
-  <p>{e.namn} är {kommun.enheter.length === 1 ? "den enda lekplatsen" : `en av ${kommun.enheter.length} lekplatser`} i {kommun.namn} kommun{temaIKommun > 0 && `, där ${temaIKommun === 1 ? "en är tema- eller naturlekplats" : `${temaIKommun} är tema- eller naturlekplatser`}`}.</p>
 
   <Annons plats="enhet-1" />
 
@@ -101,7 +122,7 @@ const kallRad = x.officiell_kalla ? `${e.kommun} kommuns lekplatsregister (${x.o
     <h2>Fler redskap i närheten</h2>
     <div class="tabell"><table>
       <thead><tr><th>Redskap som saknas här</th><th>Närmaste lekplats med det</th><th class="num">Avstånd</th></tr></thead>
-      <tbody>{annat.map(({ v, n }) => <tr><td>{UTRUSTNING[v]}</td><td><a href={n.enhet.href}>{n.enhet.namn}</a></td><td class="num">{kmText(n.km)}</td></tr>)}</tbody>
+      <tbody>{annat.map(({ v, n }) => <tr><td>{UTRUSTNING[v]}</td><td>{n.enhet.egenSida ? <a href={n.enhet.href}>{n.enhet.namn}</a> : n.enhet.namn}{n.enhet.kommun !== e.kommun && ` (${n.enhet.kommun})`}</td><td class="num">{kmText(n.km)}</td></tr>)}</tbody>
     </table></div>
   </>}
 
@@ -109,10 +130,13 @@ const kallRad = x.officiell_kalla ? `${e.kommun} kommuns lekplatsregister (${x.o
 
   {parkNara.length > 0 && <>
     <h2>Parkering nära {e.namn}</h2>
-    <ul>{parkNara.map(({ enhet: p, km }) => <li><strong>{p.namn ?? "Parkering"}</strong> – {kmText(km)} bort{p.gratis ? ", avgiftsfri" : p.timpris ? `, ${String(p.timpris).replace(".", ",")} kr/tim` : ""}{p.platser ? `, cirka ${p.platser} platser` : ""}</li>)}</ul>
-    <p class="kalla">Källa för avgift och tidsgräns: kommunernas uppgifter och öppna kartdata, avstånd fågelvägen, och skyltningen på plats gäller före allt annat.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Parkering</th><th class="num">Avstånd</th><th>Avgift</th><th class="num">Platser</th></tr></thead>
+      <tbody>{parkNara.map(({ enhet: p, km }) => <tr><td><strong>{p.namn ?? "Parkering"}</strong></td><td class="num">{kmText(km)}</td><td>{p.gratis ? "Avgiftsfri" : p.timpris ? `${String(p.timpris).replace(".", ",")} kr/tim` : "Okänd"}</td><td class="num">{p.platser ? `cirka ${p.platser}` : "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa för avgift: kommunens uppgifter och öppna kartdata · avstånd fågelvägen · skyltningen på plats gäller</p>
   </>}
   <p><a href={kommun.href}>Alla {kommun.enheter.length} lekplatser i {kommun.namn} →</a></p>
 
-  <p class="kalla">Källa för uppgifterna om {e.namn}: {kallRad}{e.uppdaterad && `, hämtade ${e.uppdaterad}`}{!test && "; tätorter: SCB 2025; grillplatser och lekland: öppna kartdata"}.</p>
+  <p class="kalla">Källa: {kallRad}{e.uppdaterad && `, hämtade ${e.uppdaterad}`}{!test && " · tätorter: SCB 2025 · grillplatser, hållplatser och lekland: öppna kartdata"} · <a href="/om/#kallor">om källorna</a></p>
 </Layout>

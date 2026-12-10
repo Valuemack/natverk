@@ -4,7 +4,7 @@
 import Guide from "@natverk/core/Guide.astro";
 import { SITE, KAT } from "../../site.js";
 import { PUBLICERAD, GRANSKAD } from "../../lib/guider.js";
-import { KB, AR, RIKET, topplista, komma, heltal } from "../../lib/kb.js";
+import { KB, AR, RIKET, topplista, komma, heltal, kbRad } from "../../lib/kb.js";
 
 const alla = Object.values(KB.kommuner);
 const mer = (r) => (r.meroppet_huvud ?? 0) + (r.meroppet_ovriga ?? 0);
@@ -19,12 +19,23 @@ const medianMed = varden[Math.floor(varden.length / 2)];
 const HREF = new Map(KAT.kommuner.map((k) => [k.namn, k.href]));
 const topp = topplista("meroppet", 12);
 const iKatalog = KAT.enheter.filter((e) => e.extra?.meroppet === true).sort((a, b) => a.kommun.localeCompare(b.kommun, "sv"));
+// 2026-12-10: "Gäller meröppet på alla bibliotek?" (söks i Search Console). Svaret ur KB per län: hur många kommuner
+// som har meröppet alls, och hur många av dem som bara har det på huvudbiblioteket eller bara på filialer.
+const perLan = KAT.lan.map((l) => {
+  const rader = l.kommuner.map((k) => kbRad(k.namn)).filter(Boolean);
+  const med = rader.filter((r) => mer(r) > 0);
+  return { l, antal: rader.length, med: med.length, baraHuvud: med.filter((r) => r.meroppet_huvud > 0 && !(r.meroppet_ovriga > 0)).length,
+    baraFilial: med.filter((r) => !(r.meroppet_huvud > 0) && r.meroppet_ovriga > 0).length, timmar: med.reduce((s, r) => s + mer(r), 0) };
+}).filter((x) => x.antal > 0).sort((a, b) => b.med / b.antal - a.med / a.antal);
+const baraHuvudTot = perLan.reduce((s, x) => s + x.baraHuvud, 0), baraFilialTot = perLan.reduce((s, x) => s + x.baraFilial, 0);
+const egnaSidor = KAT.enheter.filter((e) => e.egenSida).length;
 
 const avsnitt = [
   { id: "vad", rubrik: "Vad är meröppet?" },
   { id: "tillgang", rubrik: "Så får du tillgång" },
   { id: "gora", rubrik: "Det här kan du göra – och inte göra" },
   { id: "utbredning", rubrik: "Hur vanligt är meröppet?" },
+  { id: "alla-bibliotek", rubrik: "Gäller meröppet på alla bibliotek?" },
   { id: "kommuner", rubrik: "Kommunerna med flest meröppna timmar" },
   { id: "bibliotek", rubrik: "Meröppna bibliotek i vår katalog" },
   { id: "tips", rubrik: "Tänk på det här" },
@@ -80,6 +91,15 @@ const beskrivning = `Meröppet betyder att du går in i biblioteket med lånekor
   <h2 id="utbredning">Hur vanligt är meröppet?</h2>
   <p>KB:s statistik för {AR} visar att <strong>{RIKET.medMeroppet} av {RIKET.antal} kommuner</strong> hade meröppet på minst ett serviceställe. {medHuvud} kommuner hade det på huvudbiblioteket – det bibliotek som har längst öppettid – och {medFilial} på filialer och andra serviceställen. Sammanlagt redovisade kommunerna <strong>{heltal(merTimmar)} meröppna timmar i veckan</strong>, vilket är {komma((100 * merTimmar) / allaTimmar, 0)} procent av alla folkbibliotekens öppettimmar. I en kommun med meröppet ligger mitten på {heltal(medianMed)} timmar i veckan räknat över alla bibliotek.</p>
   <p>Meröppet finns i både stora och små kommuner: {storaMed} av de {storaK.length} kommunerna med minst 100 000 invånare har det, och {smaMed} av de {smaK.length} kommunerna med färre än 15 000 invånare.</p>
+
+  <h2 id="alla-bibliotek">Gäller meröppet på alla bibliotek?</h2>
+  <p>Nej. Meröppet är något varje kommun bestämmer om för varje bibliotek, och många har det bara på några av sina bibliotek. Av de {RIKET.medMeroppet} kommuner som enligt KB hade meröppet under {AR} hade {baraHuvudTot} det bara på huvudbiblioteket och {baraFilialTot} bara på filialer eller andra serviceställen. Resten hade meröppet på både huvudbiblioteket och minst ett annat bibliotek. I vår katalog är meröppet angivet för {iKatalog.length} av {heltal(egnaSidor)} bibliotek med egen sida.</p>
+  <p>Även inom samma kommun skiljer sig de meröppna tiderna mellan biblioteken. I Malmö har till exempel Limhamnsbiblioteket meröppet på kvällar och söndagar men inte på tisdagar, och den som vill använda det måste först registrera sig på plats under bemannad tid (<a href="/malmo/limhamnsbiblioteket/">Limhamnsbiblioteket</a>, uppgifter från Malmö stad 10 december 2026).</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th>Kommuner med meröppet</th><th>Bara huvudbiblioteket</th><th>Bara filialer</th><th>Meröppna timmar per vecka</th></tr></thead>
+    <tbody>{perLan.map((x) => <tr><td><a href={x.l.href}>{x.l.namn}</a></td><td>{x.med} av {x.antal}</td><td>{x.baraHuvud}</td><td>{x.baraFilial}</td><td>{heltal(x.timmar)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: KB, Bibliotek {AR} (meröppna timmar per vecka på huvudbibliotek och övriga serviceställen, per kommun). Åldersgränsen bestämmer kommunen; i Malmö är den 18 år.</p>
 
   <h2 id="kommuner">Kommunerna med flest meröppna timmar</h2>
   <p>Räknat i timmar per vecka över alla bibliotek i kommunen, enligt KB:</p>

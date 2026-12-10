@@ -2,10 +2,10 @@
 // Ägarens regel 2026-12-09: samma meningstyp på högst cirka 3 % av sidorna. Varje kandidat har en typ och ett värde
 // (hur mycket den säger om området, jämfört med riket). Bland alla kommun- och länssidor får bara de MAX_PER_TYP
 // sidor där typen säger mest använda den. Ingen mening skrivs utan belagd siffra från OSM, Trafikanalys eller SCB.
-import { ST, KOMMUNER_MED_SIDA, KAT, RIKET, VAGAR, DC, PLATSER, orterI, lanFor, narmasteDc, avstandKm, rakna, sumUttag, tal, procent, lista, st, kommunNamn, ortFor } from "./site.js";
+import { ST, KOMMUNER_MED_SIDA, KAT, RIKET, VAGAR, DC, HPC, PLATSER, OPERATORER, orterI, lanFor, narmasteDc, avstandKm, rakna, sumUttag, tal, procent, lista, st, kommunNamn, ortFor } from "./site.js";
 
 const MAX_PER_TYP = 3;
-const MAX_PER_SIDA = 4;
+const MAX_PER_SIDA = 7;
 const r = RIKET;
 const andel = (a, b) => (b ? a / b : 0);
 const dcAndelRiket = andel(r.dc, r.n), hpcAndelRiket = andel(r.hpc, r.n);
@@ -16,6 +16,25 @@ const per10kRiket = andel(r.n * 1e4, r.folk);
 const nyregRiket = andel(r.bilar.elNyreg, r.bilar.allaNyreg);
 const p = (x) => `${tal(x * 100)} %`;
 const ARTAL = 2025;
+// Riksnivåer för kandidaterna som lades till 2026-12-10 (operatörsandelar, betalsätt, uttag, effekt, uppgiftsläge).
+const KORT_RE = /^(cards|credit_cards|debit_cards|visa|visa_debit|mastercard|contactless|apple_pay|google_pay)$/;
+const harKort = (e) => (e.extra.betalning ?? []).some((b) => KORT_RE.test(b));
+const harApp = (e) => (e.extra.betalning ?? []).includes("app") || (e.extra.app ?? []).includes("app");
+const andelRiket = (f) => andel(ST.filter(f).length, r.n);
+const kortRiket = andelRiket(harKort), appRiket = andelRiket(harApp), avgiftRiket = andelRiket((e) => e.extra.avgift === true);
+const utanOpRiket = andelRiket((e) => !e.kedja), utanKwRiket = andelRiket((e) => !e.extra.maxKw);
+const ac11 = (e) => !e.extra.dc && e.extra.maxKw != null && e.extra.maxKw <= 11;
+const ac11Riket = andelRiket(ac11);
+const medUttag = ST.filter((e) => e.extra.uttag);
+const uttagRiket = andel(sumUttag(medUttag), medUttag.length);
+const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
+const dcKwRiket = median(DC.filter((e) => e.extra.maxKw).map((e) => e.extra.maxKw));
+const medOpRiket = ST.filter((e) => e.kedja).length;
+// Kommuner där Trafikanalys siffror troligen styrs av leasing- och företagsbilar (hög elbilsandel eller krympande
+// elbilspark) används inte i jämförelserna mellan länets kommuner.
+const palitlig = (b) => b?.alla && b.el / b.alla < 0.22 && (!b.elForra || b.el >= b.elForra);
+// Bara operatörer med minst 20 stationer i landet; lokala bolag har egna typer (lokalt-energibolag, op-dominant).
+const opAndelRiket = new Map(OPERATORER.filter((o) => o.antal >= 20).map((o) => [o.namn, andel(o.antal, medOpRiket)]));
 
 /** Ett område: kommun (med egen sida) eller län. */
 function omrade(x, slag) {
@@ -112,7 +131,7 @@ function kandidater(o) {
   // Kontakter
   const cha = x.enheter.filter((e) => e.extra.kontakter.chademo).length;
   if (dc.length >= 6 && cha === 0) add("chademo-ingen", 1.5, `Ingen snabbladdare ${o.i} har CHAdeMO registrerad. Den som kör en äldre bil med den kontakten, som många Nissan Leaf, behöver planera laddningen.`);
-  if (dc.length >= 5 && andel(cha, dc.length) > 0.6) add("chademo-manga", andel(cha, dc.length) * 1.5, `${cha} av de ${dc.length} snabbladdarna ${o.i} har även CHAdeMO, vilket passar äldre Nissan Leaf och andra bilar med den kontakten.`);
+  if (dc.length >= 5 && andel(cha, dc.length) > 0.6) add("chademo-manga", andel(cha, dc.length) * 1.5, `${cha === dc.length ? `Alla ${cha}` : `${cha} av de ${dc.length}`} snabbladdarna ${o.i} har även CHAdeMO, vilket passar äldre Nissan Leaf och andra bilar med den kontakten.`);
   const schuko = x.enheter.filter((e) => e.extra.kontakter.schuko).length;
   if (schuko >= 4) add("schuko", schuko / 4, `${schuko} platser ${o.i} har vanliga eluttag (Schuko). De ger långsam laddning och är mest till för laddhybrider eller laddning över natten.`);
 
@@ -170,14 +189,187 @@ function kandidater(o) {
     }
     const rangDc = 1 + KAT.kommuner.filter((kk) => kk.dc.length > dc.length).length;
     if (rangDc === 1) add("rang-dc-1", 3, `Ingen annan kommun i Sverige har lika många registrerade snabbladdare som ${x.namn}, som har ${dc.length}.`);
-    else if (rangDc <= 6) add("rang-dc", 2 - rangDc / 6, `Bara ${rangDc - 1} kommuner i Sverige har fler registrerade snabbladdare än ${x.namn}.`);
+    else if (rangDc <= 6) add("rang-dc", 2 - rangDc / 6, `Bara ${rangDc - 1 === 1 ? "en kommun" : `${rangDc - 1} kommuner`} i Sverige har fler registrerade snabbladdare än ${x.namn}.`);
   } else {
     // Avstängd efter granskning: OSM saknar ungefär två tredjedelar av stationerna, så "få stationer" säger mer om kartan än om orten.
     // if (x.utanStation?.length) add("utan-station", 1 + x.utanStation.length / 2, `I ${x.utanStation.length === 1 ? "en" : x.utanStation.length} av länets ${x.allaKommuner.length} kommuner finns ingen laddstation registrerad i OpenStreetMap: ${lista(x.utanStation.map((u) => u.namn))}.`);
     const topp = [...x.kommuner].sort((a, b) => b.enheter.length - a.enheter.length)[0];
-    if (topp && andel(topp.enheter.length, n) >= 0.35) add("lan-topp", andel(topp.enheter.length, n) * 2, `${p(andel(topp.enheter.length, n))} av länets laddstationer ligger i ${kommunNamn(topp.namn)}.`);
+    if (topp && x.kommuner.length >= 2 && andel(topp.enheter.length, n) >= 0.35) add("lan-topp", andel(topp.enheter.length, n) * 2, `${p(andel(topp.enheter.length, n))} av länets laddstationer ligger i ${kommunNamn(topp.namn)}.`);
     const utanDc = x.kommuner.filter((kk) => kk.dc.length === 0);
     if (utanDc.length >= 2) add("lan-utan-dc", utanDc.length / 3, `${utanDc.length} av länets kommuner med laddstationer saknar registrerad snabbladdare: ${lista(utanDc.map((kk) => kk.namn))}.`);
+  }
+  // ---- Kandidater tillagda 2026-12-10 (granskning: skelettlikhet 67–75 %). Varje typ väljs bara där området
+  // avviker tydligt från riket eller länet, och som alla andra typer på högst MAX_PER_TYP sidor.
+  // Operatör som är överrepresenterad jämfört med sin andel i hela landet (inte den största, den har op-dominant).
+  const over = ops.slice(1).filter(([namn, c]) => c >= 5 && medOp >= 15).map(([namn, c]) => ({ namn, c, a: andel(c, medOp), ar: opAndelRiket.get(namn) ?? 0 }))
+    .filter((y) => y.ar > 0 && y.a >= y.ar * 3).sort((a, b) => b.a / b.ar - a.a / a.ar)[0];
+  if (over) add("op-overrep", Math.log2(over.a / over.ar), `${over.namn} är vanligare ${o.i} än i landet i stort: ${over.c} av ${medOp} stationer med angiven operatör (${p(over.a)}), mot ${tal(Math.round(over.ar * medOpRiket))} av ${tal(medOpRiket)} i hela Sverige.`);
+  const utanOp = n - medOp;
+  if (n >= 20 && andel(utanOp, n) > utanOpRiket + 0.2) add("op-utan", (andel(utanOp, n) - utanOpRiket) * 4, `För ${utanOp} av de ${n} laddstationerna ${o.i} saknas operatör i OpenStreetMap, ${p(andel(utanOp, n))} mot ${p(utanOpRiket)} i riket, så operatörstabellen nedan visar bara en del av utbudet.`);
+  const utanKw = x.enheter.filter((e) => !e.extra.maxKw).length;
+  if (n >= 20 && andel(utanKw, n) > utanKwRiket + 0.2) add("kw-utan", (andel(utanKw, n) - utanKwRiket) * 4, `Effekten är okänd för ovanligt många stationer ${o.i}: ${utanKw} av ${n} saknar angiven effekt, mot ${p(utanKwRiket)} av stationerna i landet. De står som ”effekt ej angiven” i tabellerna.`);
+  const kortN = x.enheter.filter(harKort).length;
+  if (kortN >= 4 && andel(kortN, n) > kortRiket * 3) add("kort", andel(kortN, n) / kortRiket / 3, `Betalkort eller kontaktlös betalning är angivet för ${kortN} av laddstationerna ${o.i}, ${p(andel(kortN, n))} mot ${p(kortRiket)} i landet. Andelen är låg överallt eftersom uppgiften är frivillig i kartan.`);
+  const appN = x.enheter.filter(harApp).length;
+  if (appN >= 5 && andel(appN, n) > appRiket * 3) add("app", andel(appN, n) / appRiket / 3, `Hos ${appN} av stationerna ${o.i} är det angivet att laddningen startas med en app, ${p(andel(appN, n))} mot ${p(appRiket)} i hela landet.`);
+  const avg = x.enheter.filter((e) => e.extra.avgift === true).length;
+  if (avg >= 8 && andel(avg, n) > avgiftRiket * 2) add("avgift", (andel(avg, n) / avgiftRiket - 1), `${avg} av ${n} laddstationer ${o.i} är uttryckligen märkta med avgift för laddningen, ${p(andel(avg, n))} mot ${p(avgiftRiket)} i riket.`);
+  const a11 = x.enheter.filter(ac11).length;
+  if (n >= 20 && andel(a11, n) > ac11Riket + 0.2) add("ac11", (andel(a11, n) - ac11Riket) * 4, `Många av laddarna ${o.i} är långsamma: ${a11} av ${n} är registrerade för högst 11 kW växelström, ${p(andel(a11, n))} mot ${p(ac11Riket)} i landet. På en sådan laddare tar en full laddning flera timmar.`);
+  const xu = x.enheter.filter((e) => e.extra.uttag);
+  const uSnitt = andel(sumUttag(xu), xu.length);
+  if (xu.length >= 10 && uSnitt > uttagRiket * 1.5) add("uttag-snitt", uSnitt / uttagRiket - 1, `Stationerna ${o.i} är större än genomsnittet: ${tal(uSnitt, 1)} angivna uttag per station mot ${tal(uttagRiket, 1)} i riket, räknat på de ${xu.length} stationer som har antalet kontakter angivet.`);
+  const storAc = [...x.enheter].filter((e) => !e.extra.dc && e.extra.uttag >= 20).sort((a, b) => b.extra.uttag - a.extra.uttag)[0];
+  if (storAc) add("storsta-ac", storAc.extra.uttag / 20, `Flest uttag för normalladdning på en och samma station ${o.i} har ${storAc.namn}${storAc.ort && !storAc.namn.includes(storAc.ort) ? ` i ${storAc.ort}` : ""}, med ${storAc.extra.uttag} registrerade uttag.`);
+  const dcKw = median(dc.filter((e) => e.extra.maxKw).map((e) => e.extra.maxKw));
+  if (dc.filter((e) => e.extra.maxKw).length >= 5 && dcKw && (dcKw >= dcKwRiket * 1.5 || dcKw <= dcKwRiket * 0.6))
+    add(dcKw > dcKwRiket ? "dc-median-hog" : "dc-median-lag", Math.abs(Math.log2(dcKw / dcKwRiket)) * 2, `Medianen för snabbladdarnas registrerade effekt ${o.i} är ${dcKw} kW, mot ${dcKwRiket} kW i hela landet. Minst hälften av snabbladdarna här har alltså ${dcKw > dcKwRiket ? "minst" : "högst"} den effekten.`);
+  if (dc.length >= 5) {
+    const ccsA = andel(dc.filter((e) => e.extra.kontakter.ccs).length, dc.length), ccsR = andel(DC.filter((e) => e.extra.kontakter.ccs).length, DC.length);
+    if (ccsA < ccsR - 0.2) add("ccs-lag", (ccsR - ccsA) * 4, `Bara ${dc.filter((e) => e.extra.kontakter.ccs).length} av de ${dc.length} snabbladdarna ${o.i} har CCS angivet, ${p(ccsA)} mot ${p(ccsR)} i riket. Kontrollera kontakten innan du åker om bilen laddar med CCS.`);
+  }
+  // Vägar: det längsta avståndet till nästa snabbladdare från ett laddstopp i området.
+  {
+    let langst = null;
+    for (const v of VAGAR) for (const s of v.stopp) {
+      if (s.tillNasta == null || s.tillNasta <= 60) continue;
+      if (!s.st.some((rr) => (o.slag === "kommun" ? rr.e.kommun === x.namn : rr.e.lan === x.namn))) continue;
+      if (!langst || s.tillNasta > langst.s.tillNasta) langst = { v, s };
+    }
+    if (langst) {
+      const { v, s } = langst; const e0 = s.st[0].e; const nasta = v.stopp[v.stopp.indexOf(s) + 1]; const e1 = nasta.st[0].e;
+      add("vag-glapp", s.tillNasta / 60, `Från laddstoppet vid ${e0.ort ?? e0.kommun} på ${v.namn} (km ${tal(s.km)}) är det ${tal(s.tillNasta)} km längs vägen till nästa snabbladdare, vid ${e1.ort ?? e1.kommun}, i riktning mot ${v.strack.split(" – ").at(-1)}.`);
+    }
+  }
+  if (o.slag === "kommun") {
+    // Ingen laddare på 150 kW eller mer i kommunen: hur långt till närmaste?
+    if (hpc.length === 0 && dc.length > 0) {
+      const nh = HPC.filter((e) => e.kommun !== x.namn).map((e) => ({ e, km: avstandKm(x, e) })).sort((a, b) => a.km - b.km)[0];
+      if (nh && nh.km >= 25) add("hpc-narmast", nh.km / 25, `${x.namn} saknar registrerad laddare på 150 kW eller mer. Närmaste finns hos ${nh.e.namn} i ${nh.e.ort ?? nh.e.kommun}, cirka ${tal(nh.km)} km fågelvägen från kommunens laddstationer.`);
+    }
+    const ort = orterI(x.enheter);
+    // Näst största laddorten utan snabbladdare.
+    const utanDcOrt = ort.slice(1).find((y) => y.st.length >= 5 && !y.st.some((e) => e.extra.dc));
+    if (utanDcOrt) {
+      const nd = narmasteDc(utanDcOrt.st[0], 1)[0];
+      if (nd && nd.km >= 3) add("ort-utan-dc", (utanDcOrt.st.length / 5) * (nd.km / 3), `I ${utanDcOrt.namn}, med ${utanDcOrt.st.length} registrerade laddstationer, finns ingen snabbladdare. Närmaste är ${nd.e.namn} i ${nd.e.ort ?? nd.e.kommun}, cirka ${tal(nd.km)} km bort.`);
+    }
+    // Orten med flest snabbladdare är inte orten med flest stationer.
+    const dcOrt = [...ort].sort((a, b) => b.st.filter((e) => e.extra.dc).length - a.st.filter((e) => e.extra.dc).length)[0];
+    if (ort[0] && dcOrt && dcOrt !== ort[0] && dcOrt.st.filter((e) => e.extra.dc).length > ort[0].st.filter((e) => e.extra.dc).length)
+      add("ort-dc", 1.5, `Flest snabbladdare finns i ${dcOrt.namn} (${dcOrt.st.filter((e) => e.extra.dc).length}), fast ${ort[0].namn} har flest laddstationer totalt (${ort[0].st.length}, varav ${ort[0].st.filter((e) => e.extra.dc).length} snabbladdare).`);
+    const l = lanFor(x);
+    if (l) {
+      // Fler stationer än länets folkrikaste kommun.
+      const folkrik = [...l.kommuner].filter((kk) => kk.folk).sort((a, b) => b.folk - a.folk)[0];
+      if (folkrik && folkrik !== x && n > folkrik.enheter.length && x.folk) add("fler-an-storst", 2 + Math.log2(folkrik.folk / x.folk) / 4, `${x.namn} har fler registrerade laddstationer (${n}) än ${folkrik.namn} (${folkrik.enheter.length}), länets folkrikaste kommun, trots ${tal(folkrik.folk)} invånare där mot ${tal(x.folk)} här.`);
+      if (x.folk && l.folk) {
+        const pk = (n * 1e4) / x.folk, pl = (l.enheter.length * 1e4) / l.folk;
+        if (pk > pl * 2 && pk <= per10kRiket * 3) add("per10k-lan", Math.log2(pk / pl), `Räknat per invånare har ${x.namn} mer än dubbelt så många registrerade laddstationer som ${l.namn} i stort: ${tal(pk, 1)} per 10 000 invånare mot ${tal(pl, 1)} i länet.`);
+      }
+    }
+  } else {
+    // Länet: var de kraftigaste laddarna står, och skillnader mellan kommunerna i elbilar.
+    if (hpc.length >= 5) {
+      const hk = rakna(hpc, (e) => e.kommun)[0];
+      if (hk && andel(hk[1], hpc.length) >= 0.5) add("lan-hpc-kommun", andel(hk[1], hpc.length) * 2, `${hk[1]} av länets ${hpc.length} laddare på 150 kW eller mer står i ${kommunNamn(hk[0])}.`);
+    }
+    const kb = (x.allaKommuner ?? []).filter((y) => y.bilar?.alla >= 2000 && palitlig(y.bilar)).map((y) => ({ namn: y.namn, a: y.bilar.el / y.bilar.alla, t: y.bilar.elForra ? y.bilar.el / y.bilar.elForra - 1 : null }));
+    if (kb.length >= 3) {
+      const s2 = [...kb].sort((a, b) => b.a - a.a);
+      const hi = s2[0], lo = s2.at(-1);
+      if (hi.a - lo.a > elAndelRiket * 0.8) add("lan-elandel-spann", (hi.a - lo.a) / elAndelRiket * 2, `Andelen elbilar skiljer sig mycket mellan kommunerna i länet: från ${p(hi.a)} av personbilarna i ${hi.namn} till ${p(lo.a)} i ${lo.namn} vid slutet av ${ARTAL}.`);
+      const t2 = kb.filter((y) => y.t != null).sort((a, b) => b.t - a.t)[0];
+      if (t2 && t2.t > tillvaxtRiket + 0.15) add("lan-tillvaxt-kommun", (t2.t - tillvaxtRiket) * 6, `Snabbast ökade elbilarna i ${t2.namn}, med ${p(t2.t)} under ${ARTAL} mot ${p(tillvaxtRiket)} i hela landet.`);
+    }
+    // Störst andel elbilar bland de nya bilarna (kommuner med minst 200 nyregistreringar, utan leasingsäten).
+    const nyk = (x.allaKommuner ?? []).filter((y) => y.bilar?.allaNyreg >= 200 && palitlig(y.bilar)).map((y) => ({ namn: y.namn, a: y.bilar.elNyreg / y.bilar.allaNyreg }));
+    if (nyk.length >= 3) {
+      const t3 = [...nyk].sort((a, b) => b.a - a.a)[0];
+      if (t3.a > nyregRiket + 0.1) add("lan-nyreg-kommun", (t3.a - nyregRiket) * 6, `Bland länets kommuner var andelen elbilar bland de nya bilarna störst i ${t3.namn}: ${p(t3.a)} av nyregistreringarna under ${ARTAL}, mot ${p(nyregRiket)} i riket.`);
+    }
+    // Hur stor del av länets snabbladdare som står vid E-vägarna.
+    const vid = new Set(VAGAR.flatMap((v) => v.rader.map((rr) => rr.e)).filter((e) => e.lan === x.namn && e.extra.dc));
+    if (dc.length >= 10 && vid.size >= 5) {
+      const va = andel(vid.size, dc.length);
+      if (va >= 0.35) add("lan-vag-andel", va * 3, `${vid.size} av länets ${dc.length} snabbladdare ligger inom 2 km från ${lista(VAGAR.filter((v) => v.rader.some((rr) => rr.e.lan === x.namn && rr.e.extra.dc)).map((v) => v.namn))}, ${p(va)} av alla.`);
+      if (va <= 0.15) add("lan-vag-fa", (0.15 - va) * 10 + 0.5, `Bara ${vid.size} av länets ${dc.length} snabbladdare ligger inom 2 km från en av E-vägarna; de flesta står i tätorterna.`);
+    }
+    // Laddhybrider fler än elbilar i flera av länets kommuner.
+    const hyb = (x.allaKommuner ?? []).filter((y) => y.bilar?.el >= 100 && y.bilar.laddhybrid > y.bilar.el).map((y) => ({ namn: y.namn, h: y.bilar.laddhybrid, e: y.bilar.el }));
+    if (hyb.length >= 3) {
+      const mest = [...hyb].sort((a, b) => b.h / b.e - a.h / a.e)[0];
+      add("lan-hybrid-kommuner", hyb.length / 3, `I ${hyb.length === x.allaKommuner.length ? `alla länets ${hyb.length}` : `${hyb.length} av länets ${x.allaKommuner.length}`} kommuner fanns fler laddhybrider än elbilar vid slutet av ${ARTAL}, tydligast i ${mest.namn} med ${tal(mest.h)} laddhybrider mot ${tal(mest.e)} elbilar.`);
+    }
+    // Operatören som finns i flest av länets kommuner.
+    if (x.kommuner.length >= 4) {
+      const spridd = rakna(x.enheter.filter((e) => e.kedja), (e) => e.kedja).map(([namn]) => [namn, new Set(x.enheter.filter((e) => e.kedja === namn).map((e) => e.kommun)).size]).sort((a, b) => b[1] - a[1])[0];
+      if (spridd && spridd[1] >= 4 && andel(spridd[1], x.kommuner.length) >= 0.5) add("lan-op-spridd", andel(spridd[1], x.kommuner.length) * 2, `${spridd[0]} finns i ${spridd[1] === x.kommuner.length ? `alla de ${spridd[1]}` : `${spridd[1]} av de ${x.kommuner.length}`} kommuner i länet som har registrerade laddstationer, fler än någon annan operatör.`);
+    }
+    // Hur många av länets kommuner som har en laddare på 150 kW eller mer.
+    if (x.kommuner.length >= 4) {
+      const mh = x.kommuner.filter((kk) => kk.hpc.length > 0).length, ah = andel(mh, x.kommuner.length);
+      if (ah <= 0.3 || ah >= 0.85) add("lan-hpc-kommuner", Math.abs(ah - 0.55) * 4, `${mh === x.kommuner.length ? `Alla de ${mh}` : `${mh} av de ${x.kommuner.length}`} kommuner i länet som har registrerade laddstationer har ${mh === x.kommuner.length ? "" : "minst "}en laddare på 150 kW eller mer${ah <= 0.3 ? ", så i resten av länet är 50–149 kW det snabbaste som finns registrerat" : ""}.`);
+    }
+    // Längst till närmaste snabbladdare bland länets kommuner utan egen snabbladdare.
+    const glesast = x.kommuner.filter((kk) => kk.dc.length === 0).map((kk) => ({ kk, nd: narmasteDc(kk, 1, (e) => e.kommun === kk.namn)[0] })).filter((y) => y.nd).sort((a, b) => b.nd.km - a.nd.km)[0];
+    if (glesast && glesast.nd.km >= 20) add("lan-langst-dc", glesast.nd.km / 20, `Längst till en snabbladdare bland länets kommuner har ${glesast.kk.namn}, som saknar egen registrerad snabbladdare: närmaste är ${glesast.nd.e.namn} i ${glesast.nd.e.ort ?? glesast.nd.e.kommun}, cirka ${tal(glesast.nd.km)} km fågelvägen.`);
+    // Långsammast växande elbilspark bland länets kommuner.
+    {
+      const lv = (x.allaKommuner ?? []).filter((y) => y.bilar?.elForra >= 100 && palitlig(y.bilar)).map((y) => ({ namn: y.namn, t: y.bilar.el / y.bilar.elForra - 1 })).sort((a, b) => a.t - b.t)[0];
+      if (lv && lv.t < tillvaxtRiket - 0.08) add("lan-tillvaxt-lag-kommun", (tillvaxtRiket - lv.t) * 8, `Långsammast växte elbilsparken i ${lv.namn}, med ${p(lv.t)} under ${ARTAL}, mot ${p(tillvaxtRiket)} i landet.`);
+    }
+    // Operatören med flest snabbladdare är inte den med flest stationer.
+    {
+      const opDc = rakna(dc.filter((e) => e.kedja), (e) => e.kedja)[0];
+      if (ops[0] && opDc && opDc[0] !== ops[0][0] && opDc[1] >= 4) add("lan-op-dc", 1.4 + opDc[1] / 40, `Flest snabbladdare i länet har ${opDc[0]} (${opDc[1]}), medan ${ops[0][0]} har flest stationer totalt (${ops[0][1]}).`);
+    }
+    // Kommunen med störst andel snabbladdare.
+    {
+      const da = x.kommuner.filter((kk) => kk.enheter.length >= 10).map((kk) => ({ kk, a: andel(kk.dc.length, kk.enheter.length) })).sort((a, b) => b.a - a.a)[0];
+      if (da && da.a >= dcAndelRiket + 0.2) add("lan-dc-andel-kommun", (da.a - dcAndelRiket) * 4, `Störst andel snabbladdare i länet har ${da.kk.namn}, där ${da.kk.dc.length} av ${da.kk.enheter.length} registrerade stationer laddar med likström, mot ${p(dcAndelRiket)} i hela landet.`);
+    }
+    // Kommunen med flest elbilar per invånare.
+    {
+      const per1000Riket = (r.bilar.el * 1000) / r.folk;
+      const eb = x.kommuner.filter((kk) => kk.folk && kk.bilar?.el && palitlig(kk.bilar)).map((kk) => ({ kk, v: (kk.bilar.el * 1000) / kk.folk })).sort((a, b) => b.v - a.v)[0];
+      if (eb && eb.v > per1000Riket * 1.3) add("lan-per1000-kommun", eb.v / per1000Riket, `Flest elbilar per invånare i länet har ${eb.kk.namn}, med ${tal(eb.v)} elbilar per 1 000 invånare vid slutet av ${ARTAL}, mot ${tal(per1000Riket)} i riket.`);
+    }
+    // Flera lokala energibolag som laddoperatörer.
+    {
+      const lok = ops.filter(([namn, c]) => /(Energi|Kraft|energi|kraft|Elnät|elnät)/.test(namn) && !/Vattenfall|E\.ON|Fortum/.test(namn) && c >= 2);
+      if (lok.length >= 3) add("lan-energibolag", lok.length / 3, `${lok.length} lokala energibolag driver laddstationer i länet: ${lista(lok.slice(0, 5).map(([namn, c]) => `${namn} (${c})`))}.`);
+    }
+    // Snabbladdare vid snabbmatsrestauranger och rastplatser (efter stationens namn i kartan).
+    {
+      const MARKEN = [["McDonald's", /McDonald/], ["Max", /Max|MAX/], ["Burger King", /Burger King/], ["rastplatser", /[Rr]astplats|[Rr]astställe/]];
+      const traff = dc.filter((e) => MARKEN.some(([, re]) => re.test(e.namn)));
+      const marken = MARKEN.filter(([, re]) => traff.some((e) => re.test(e.namn))).map(([namn]) => namn);
+      if (traff.length >= 4) add("lan-rast", traff.length / 4, `${traff.length} av länets snabbladdare står enligt sina namn i kartan vid ${lista(marken)}, där det går att äta eller rasta medan bilen laddar.`);
+    }
+    // Länet domineras av en eller två kommuner: hur mycket finns utanför?
+    {
+      const sk = [...x.kommuner].sort((a, b) => b.enheter.length - a.enheter.length);
+      const a0 = sk[0] ? andel(sk[0].enheter.length, n) : 0;
+      if (sk.length >= 3 && a0 >= 0.5) {
+        const ut = x.enheter.filter((e) => e.kommun !== sk[0].namn);
+        add("lan-utanfor", a0 * 2, `Utanför ${kommunNamn(sk[0].namn)} finns ${ut.length} av länets ${n} registrerade laddstationer och ${ut.filter((e) => e.extra.dc).length} av dess ${dc.length} snabbladdare, fördelade på ${sk.length - 1} kommuner.`);
+      }
+      if (sk.length >= 4 && a0 < 0.5 && sk[1] && andel(sk[1].enheter.length, n) >= 0.2 && a0 + andel(sk[1].enheter.length, n) >= 0.55)
+        add("lan-tva-storsta", (a0 + andel(sk[1].enheter.length, n)) * 2, `${sk[0].namn} och ${sk[1].namn} har tillsammans ${p(a0 + andel(sk[1].enheter.length, n))} av länets laddstationer, ${sk[0].enheter.length} respektive ${sk[1].enheter.length} av ${n}.`);
+    }
+    // Orten med flest stationer i länet.
+    const lo = orterI(x.enheter)[0];
+    if (lo && n >= 40 && andel(lo.st.length, n) >= 0.2 && x.kommuner.length > 1) add("lan-ort-flest", andel(lo.st.length, n) * 3, `Ingen ort i länet har fler registrerade laddstationer än ${lo.namn} i ${kommunNamn(lo.st[0].kommun)}, med ${lo.st.length} av länets ${n}.`);
+    // Kommunen med flest stationer per invånare.
+    const pk = x.kommuner.filter((kk) => kk.folk && kk.enheter.length >= 5).map((kk) => ({ kk, per: (kk.enheter.length * 1e4) / kk.folk })).sort((a, b) => b.per - a.per)[0];
+    if (pk && x.folk) {
+      const pl = (n * 1e4) / x.folk;
+      if (pk.per > pl * 2.5) add("lan-per10k-kommun", Math.log2(pk.per / pl), `Flest registrerade laddstationer per invånare i länet har ${pk.kk.namn}: ${tal(pk.per, 1)} per 10 000 invånare mot ${tal(pl, 1)} i länet som helhet.`);
+    }
+    const flestDc = [...x.kommuner].sort((a, b) => b.dc.length - a.dc.length)[0];
+    const flestSt = [...x.kommuner].sort((a, b) => b.enheter.length - a.enheter.length)[0];
+    if (flestDc && flestSt && flestDc !== flestSt && flestDc.dc.length > flestSt.dc.length) add("lan-dc-kommun", 1.6, `${kommunNamn(flestDc.namn)} har flest snabbladdare i länet (${flestDc.dc.length}), fler än ${flestSt.namn} som har flest laddstationer totalt (${flestSt.enheter.length}).`);
   }
   return k;
 }
@@ -189,7 +381,8 @@ const VALDA = (() => {
   const ok = new Map(OMRADEN.map((o) => [o.id, []]));
   const perTyp = new Map();
   // Typen räknas utan prefix (kommun-/lan-): samma meningstyp får användas på högst MAX_PER_TYP sidor totalt.
-  const bas = (t) => t.replace(/^(kommun|lan)-/, "").replace(/^vag-.*/, "vag");
+  // Typer som ger samma mening med "över"/"under" räknas som en typ (nyreg, per1000, dc-median).
+  const bas = (t) => t.replace(/^(kommun|lan)-/, "").replace(/^vag-(?!glapp).*/, "vag").replace(/^(nyreg|per1000|dc-median)-(hog|lag)$/, "$1");
   for (let varv = 1; varv <= MAX_PER_SIDA; varv++) for (const c of alla) {
     const valda = ok.get(c.id);
     if (valda.length >= varv || valda.includes(c) || (perTyp.get(bas(c.typ)) ?? 0) >= MAX_PER_TYP) continue;
@@ -197,6 +390,35 @@ const VALDA = (() => {
     valda.push(c);
     perTyp.set(bas(c.typ), (perTyp.get(bas(c.typ)) ?? 0) + 1);
   }
+  // Utjämning: en sida med få valda meningar får en typ som är fullbelagd om en sida som har typen kan byta till en
+  // annan av sina egna kandidater med ledig plats. Taket per typ (MAX_PER_TYP) gäller fortfarande.
+  const kand = new Map(OMRADEN.map((o) => [o.id, alla.filter((c) => c.id === o.id)]));
+  const ledig = (t) => (perTyp.get(bas(t)) ?? 0) < MAX_PER_TYP;
+  const kanTa = (lista, c) => !lista.some((x) => x.typ === c.typ);
+  for (let varv = 0; varv < 3; varv++) {
+    const sidor = [...ok].filter(([, v]) => v.length < MAX_PER_SIDA).sort((a, b) => a[1].length - b[1].length || a[0].localeCompare(b[0]));
+    for (const [id, valda] of sidor) {
+      if (valda.length >= MAX_PER_SIDA) continue;
+      for (const c of kand.get(id)) {
+        if (valda.length >= MAX_PER_SIDA) break;
+        if (!kanTa(valda, c)) continue;
+        if (ledig(c.typ)) { valda.push(c); perTyp.set(bas(c.typ), (perTyp.get(bas(c.typ)) ?? 0) + 1); continue; }
+        let bytt = false;
+        for (const [qid, qv] of ok) {
+          if (qid === id || bytt) continue;
+          const i = qv.findIndex((x) => bas(x.typ) === bas(c.typ));
+          if (i < 0 || qv.length <= valda.length) continue;
+          const alt = kand.get(qid).find((y) => ledig(y.typ) && bas(y.typ) !== bas(c.typ) && kanTa(qv.filter((_, j) => j !== i), y) && !qv.includes(y));
+          if (!alt) continue;
+          qv.splice(i, 1, alt);
+          perTyp.set(bas(alt.typ), (perTyp.get(bas(alt.typ)) ?? 0) + 1);
+          valda.push(c);
+          bytt = true;
+        }
+      }
+    }
+  }
+  for (const v of ok.values()) v.sort((a, b) => b.v - a.v);
   return ok;
 })();
 
@@ -204,4 +426,6 @@ const VALDA = (() => {
 export const meningarFor = (x, slag) => (VALDA.get(`${slag}:${x.slug}`) ?? []).map((c) => c.m);
 /** För kontroll: hur många sidor varje typ används på. */
 export const typStatistik = () => { const m = {}; for (const v of VALDA.values()) for (const c of v) m[c.typ] = (m[c.typ] ?? 0) + 1; return m; };
+/** För kontroll: alla kandidater för ett område med typ och värde. */
+export const kandidaterFor = (id) => (KAND.get(id) ?? []).map((c) => `${c.typ} ${c.v.toFixed(2)}`);
 export const kandidatStatistik = () => Object.fromEntries([...VALDA].map(([id, v]) => [id, `${v.length}/${KAND.get(id).length}`]));

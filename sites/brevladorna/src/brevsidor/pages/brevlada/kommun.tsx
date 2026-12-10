@@ -13,7 +13,10 @@ import { placeLista } from "../../components/brevlada/ld";
 import { SEN_GRANS, lanUrl, lanArKommun, lanPerSlug } from "../../components/brevlada/data";
 import { SenTomningAvsnitt } from "./sen-tomning";
 import { BrevladaJamforelse } from "../../components/Jamforelse";
-import { Lokalt, officielltAntal } from "../../components/Lokalt";
+import { Lokalt, officielltAntal, lokalaFakta, arAdress } from "../../components/Lokalt";
+import { Kallruta } from "../../components/Kallruta";
+import { svarMening } from "../../components/brevlada/svarmening";
+import { fryst } from "../../frys";
 import { KartaRuta, ladPunkt } from "../../components/KartaRuta";
 import { sistaTid, tidLista, dagarText, FASTA_DAGAR } from "../../components/brevlada/tid";
 import { Attribution, Fakta, Knapp, LadTabell, MerOmBrevlador, Ram, START, SenastLista, Sidhuvud, Staplar, Svar, beskrivning, datumSv, forsta, ladNamn, lador, procent, tal } from "../../components/brevlada/ui";
@@ -93,7 +96,7 @@ function Sammanfattning({ k, l }: { k: Kommun; l: Brevlada[] }) {
   const vanl = s.vanligaste[0];
   return (
     <Svar datum={DATALAGE}>
-      <p>{k.namn}: {lador(s.antal)} i PostNords lista{orter.length > 1 ? `, på ${tal(orter.length)} orter` : ""}.</p>
+      <p>{svarMening(k) ?? <>{k.namn}: {lador(s.antal)} i PostNords lista{orter.length > 1 ? `, på ${tal(orter.length)} orter` : ""}.</>}</p>
       <Fakta rubrik={`Nyckeltal för ${k.namn}`} rader={[
         ["Varje vardag", s.dagliga ? `${tal(s.dagliga)} (${procent(s.dagliga, s.antal)} %${iLanet ? `, länet ${procent(L.s.dagliga, L.s.antal)} %` : ""})` : "ingen"],
         s.senaste && topp ? ["Sista tömning", antalSist > 1 ? `kl. ${s.senaste} (${tal(antalSist)} lådor)` : `kl. ${s.senaste}, ${varText(topp, k)}`] : null,
@@ -274,7 +277,7 @@ function OmbudIKommunen({ k, senaste }: { k: Kommun; senaste: string | null }) {
         </tbody>
       </Ram>
       <p className="mt-3"><a href={ombudKommunUrl(k)}>Ombudens adresser</a></p>
-      <p data-mall="gemensam" className="mt-2 text-sm text-muted-foreground">Källa: Brings lista över utlämningsställen{BRING_DATUM ? `, hämtad ${datumSv(BRING_DATUM)}` : ""}, och för övriga nätverk © OpenStreetMap-bidragsgivare (ODbL), hämtad {datumSv(OMBUD_DATALAGE)}.</p>
+      {fryst() && <p data-mall="gemensam" className="mt-2 text-sm text-muted-foreground">Källa: Brings lista över utlämningsställen{BRING_DATUM ? `, hämtad ${datumSv(BRING_DATUM)}` : ""}, och för övriga nätverk © OpenStreetMap-bidragsgivare (ODbL), hämtad {datumSv(OMBUD_DATALAGE)}.</p>}
     </section>
   );
 }
@@ -455,7 +458,7 @@ function Sida({ k }: { k: Kommun }) {
       )}
 
       <MerOmBrevlador />
-      <Attribution datum={DATALAGE} />
+      {fryst() ? <Attribution datum={DATALAGE} /> : <Kallruta ladDatum={DATALAGE} ombud={ombudI(k.kommunkod).length > 0} lokala={lokalaFakta(k.kommunkod, "brevlada").filter((f) => !arAdress(f)).map((f) => f.kalla.namn)} />}
     </div>
   );
 }

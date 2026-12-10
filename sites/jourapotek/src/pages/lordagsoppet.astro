@@ -5,7 +5,8 @@ import Layout from "@natverk/core/Layout.astro";
 import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
-import { SITE, UPPDATERAD, MED_TIDER, LAN, oppetDag, efterStangning, klSlut, st } from "../site.js";
+import { SITE, UPPDATERAD, MED_TIDER, LAN, KOMMUNER, oppetDag, efterStangning, klSlut, st } from "../site.js";
+import { fryst } from "../lib/frys.js";
 
 const lor = MED_TIDER.filter((a) => oppetDag(a, "sat"));
 const sent = lor.filter((a) => a.stanger.sat >= 18 * 60);
@@ -17,17 +18,32 @@ const perLan = LAN.map((l) => ({
     return { k, a: oppna[0], n: oppna.length };
   }),
 })).filter((x) => x.rader.length);
+// 2026-12-10 (granskning): sidan får blandade helgfrågor ("helgöppet apotek" 50 visningar). Titeln får "och helg",
+// svaret nämner helgöppna och ett nytt avsnitt visar lördag och söndag i de största städerna. Efter mätperioden.
+const helgNy = !fryst("/lordagsoppet/");
+const helgOppna = MED_TIDER.filter((a) => oppetDag(a, "sat") && oppetDag(a, "sun"));
+const helgStader = ["Stockholm", "Göteborg", "Malmö", "Uppsala", "Västerås", "Örebro", "Linköping", "Helsingborg", "Jönköping", "Norrköping", "Umeå", "Lund"]
+  .map((n) => KOMMUNER.find((k) => k.namn === n)).filter(Boolean).map((k) => ({
+    k, lor: k.medTider.filter((a) => oppetDag(a, "sat")).sort(efterStangning("sat")), son: k.medTider.filter((a) => oppetDag(a, "sun")).sort(efterStangning("sun")),
+  }));
 const fragor = [
   { fraga: "Har apoteken öppet på lördagar?", svar: `Ja, ${st(lor.length, "apotek", "apotek")} av ${MED_TIDER.length.toLocaleString("sv-SE")} har öppet på lördagar. Vanligast är 10–15 eller 10–16, men ${sent.length} har öppet till 18 eller senare.` },
   { fraga: "Vilket apotek har öppet längst på lördag?", svar: `${langst.namn} i ${langst.kommun} har öppet till ${klSlut(langst.stanger.sat)} på lördagar.` },
 ];
 ---
-<Layout site={SITE} cta={cta()} titel="Apotek öppet lördag – längst öppet i varje kommun"
+<Layout site={SITE} cta={cta()} titel={helgNy ? "Apotek öppet lördag och helg – längst öppet i varje kommun" : "Apotek öppet lördag – längst öppet i varje kommun"}
   beskrivning={`Apotek med öppet på lördagar: ${lor.length} apotek, ${sent.length} till 18 eller senare. ✓ Längst öppet per kommun ✓ Alla län.`}
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Lördag", href: "/lordagsoppet/" }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Apotek öppet på lördag</h1>
-  <p class="svar"><strong>{st(lor.length, "apotek", "apotek")}</strong> har öppet på lördagar, och <strong>{sent.length}</strong> av dem till 18 eller senare. Tabellerna visar vilket apotek som har öppet längst i varje kommun. Vilka som har öppet även på söndagen står på sidan <a href="/sondagsoppet/">helgöppet apotek</a>.</p>
+  <p class="svar"><strong>{st(lor.length, "apotek", "apotek")}</strong> har öppet på lördagar, och <strong>{sent.length}</strong> av dem till 18 eller senare. Tabellerna visar vilket apotek som har öppet längst i varje kommun. Vilka som har öppet även på söndagen står på sidan <a href="/sondagsoppet/">helgöppet apotek</a>.{helgNy && <> Helgöppet, alltså öppet både lördag och söndag, har {st(helgOppna.length, "apotek", "apotek")}.</>}</p>
   <div class="lank-rad">{perLan.map((x) => <a href={`#${x.l.slug}`}>{x.l.kortnamn}</a>)}</div>
+  {helgNy && <>
+    <h2 id="helgoppet">Helgöppet i de största städerna</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Stad</th><th class="num">Lördagsöppna</th><th>Lördag, sist</th><th class="num">Söndagsöppna</th><th>Söndag, sist</th></tr></thead>
+      <tbody>{helgStader.map((x) => <tr><td><a href={`/${x.k.slug}/`}>{x.k.namn}</a></td><td class="num">{x.lor.length}</td><td>{x.lor[0] ? `${klSlut(x.lor[0].stanger.sat)}, ${x.lor[0].namn}` : "stängt"}</td><td class="num">{x.son.length}</td><td>{x.son[0] ? `${klSlut(x.son[0].stanger.sun)}, ${x.son[0].namn}` : "stängt"}</td></tr>)}</tbody>
+    </table></div>
+  </>}
   <Annons plats="lordag-1" />
   {perLan.map(({ l, rader }) => (
     <>

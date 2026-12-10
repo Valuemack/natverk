@@ -38,7 +38,11 @@ const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.lengt
 
 const MED_TIDER = KAT.enheter.filter(fullVecka);
 const RIKS_TIMMAR = MED_TIDER.map(veckoTimmar);
-export const RIKET_TIDER = { antal: MED_TIDER.length, median: median(RIKS_TIMMAR), senast: median(MED_TIDER.map(senast)) };
+/** 2026-12-10: timmar på lördag + söndag och vardagstimmar efter kl. 17 (för den som jobbar dagtid). */
+export const helgTimmar = (e) => ["sat", "sun"].reduce((s, d) => s + (iv(e, d) ?? []).reduce((a, [x, y]) => a + Math.min(y - x, 24 * 60), 0), 0) / 60;
+export const kvallTimmar = (e) => DAGAR.slice(0, 5).reduce((s, d) => s + (iv(e, d) ?? []).reduce((a, [x, y]) => a + Math.max(0, Math.min(y, 24 * 60) - Math.max(x, 17 * 60)), 0), 0) / 60;
+export const RIKET_TIDER = { antal: MED_TIDER.length, median: median(RIKS_TIMMAR), senast: median(MED_TIDER.map(senast)),
+  helg: median(MED_TIDER.map(helgTimmar)), kvall: median(MED_TIDER.map(kvallTimmar)) };
 /** Hur många av biblioteken med veckotider som har färre timmar (andel 0–1). */
 export const andelUnder = (h) => RIKS_TIMMAR.filter((x) => x < h).length / RIKS_TIMMAR.length;
 export const platsTimmar = (h) => RIKS_TIMMAR.filter((x) => x > h).length + 1;
@@ -52,7 +56,9 @@ export const ALTERNATIV = [
   { id: "mer", namn: "Meröppet", test: (x) => x.extra?.meroppet === true },
 ];
 /** För varje behov som biblioteket självt inte uppfyller: närmaste bibliotek som gör det (högst 60 km). */
-export const alternativ = (e) => ALTERNATIV.filter((a) => !a.test(e)).map((a) => {
+// okandaTider: bibliotekets egna veckotider är inte kända; då hoppas bara de behov över som det bevisligen uppfyller.
+const uppfyller = (e, a) => (a.id === "lor" ? oppetHelg(e, "sat") === true : a.id === "son" ? oppetHelg(e, "sun") === true : a.id === "mer" ? e.extra?.meroppet === true : false);
+export const alternativ = (e, okandaTider = false) => ALTERNATIV.filter((a) => (okandaTider ? !uppfyller(e, a) : !a.test(e))).map((a) => {
   const n = narmaste(e, KAT.enheter, 1, (x) => a.test(x) && !x.extra?.tillfalligt_stangt && sammaLand(e, x), 60)[0];
   return n ? { ...a, enhet: n.enhet, km: n.km } : null;
 }).filter(Boolean);

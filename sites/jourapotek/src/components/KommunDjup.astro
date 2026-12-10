@@ -18,6 +18,9 @@ const vc = del === "mer" ? vardcentralerI(k) : [];
 const jour = del === "mer" ? jourNara(k) : { egna: [], andra: [] }, akut = del === "mer" ? akutNara(k) : { egna: [], andra: [] };
 const datum = (s) => (s ? s : "uppgift saknas");
 const tatMed = d.tatorter.filter((t) => t.nar);
+// 2026-12-10: en samlad källruta sist på sidan i stället för en källrad under varje avsnitt (granskning: källrader var
+// sajtens vanligaste upprepade meningar). Bara källor för avsnitt som faktiskt visas på sidan räknas upp.
+const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).length > 0 || ["egna", "andra"].some((x) => jourNara(k)[x].length || akutNara(k)[x].length) } : null;
 ---
 {del === "jamforelse" && <>
   <h2 id="lanet">{d.egetLan ? `${k.namn} jämfört med riket` : `${k.namn} jämfört med ${d.lanNamn} och riket`}</h2>
@@ -26,7 +29,6 @@ const tatMed = d.tatorter.filter((t) => t.nar);
     <thead><tr><th></th><th>{k.namn}</th>{!d.egetLan && <th>{d.lanNamn}</th>}<th>Riket</th></tr></thead>
     <tbody>{d.rader.map((r) => <tr><td>{r.etikett}</td><td>{r.kommun}</td>{!d.egetLan && <td>{r.lan}</td>}<td>{r.riket}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Källa: Läkemedelsverket, apotekskedjorna och SCB (folkmängd {FOLKMANGD_AR}). <a href="/om/#kommunsidor">Så räknar vi</a></p>
 </>}
 
 {del === "mer" && <>
@@ -42,9 +44,8 @@ const tatMed = d.tatorter.filter((t) => t.nar);
     <h2 id="registret">Apoteken i Läkemedelsverkets register</h2>
     <div class="tabell"><table>
       <thead><tr><th>Apotek</th><th>Tillståndshavare</th><th>Nuvarande tillstånd från</th><th class="num">Öppet per vecka</th></tr></thead>
-      <tbody>{d.register.map((r) => <tr><td>{r.a.namn}<br /><small>{r.a.adress}</small>{r.a.sjukhus && <><br /><small><a href="/sjukhusapotek/">Sjukhusapotek</a>, tar emot alla kunder</small></>}</td><td>{r.havare ?? "uppgift saknas"}</td><td>{datum(r.fran)}</td><td class="num">{r.timmar != null ? `${timText(r.timmar)} h` : "tider ej publicerade"}</td></tr>)}</tbody>
+      <tbody>{d.register.map((r) => <tr><td>{r.a.namn}<br /><small>{r.a.adress}</small>{r.a.sjukhus && <><br /><small><a href="/sjukhusapotek/">Sjukhusapotek</a>, tar emot alla kunder</small></>}{/ICA Maxi/i.test(r.a.namn) && <><br /><small><a href="/apotek-ica-maxi/">Apoteken på ICA Maxi</a></small></>}{/ICA (Kvantum|Supermarket)/i.test(r.a.namn) && <><br /><small><a href="/apotek-ica-maxi/#kvantum-supermarket">Apotek i ICA-butiker</a></small></>}</td><td>{r.havare ?? "uppgift saknas"}</td><td>{datum(r.fran)}</td><td class="num">{r.timmar != null ? `${timText(r.timmar)} h` : "tider ej publicerade"}</td></tr>)}</tbody>
     </table></div>
-    <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek.</p>
   </>}
 
   {tatMed.length > 0 && <>
@@ -57,7 +58,6 @@ const tatMed = d.tatorter.filter((t) => t.nar);
         <td>{t.kvall ? (t.kvall.a === t.nar.a ? `${kmText(t.kvall.km)}, samma apotek` : `${kmText(t.kvall.km)}, ${medOrt(t.kvall.a)}`) : "inget i data"}</td>
         <td>{t.son ? (t.son.a === t.nar.a ? `${kmText(t.son.km)}, samma apotek` : `${kmText(t.son.km)}, ${medOrt(t.son.a)}`) : "inget i data"}</td></tr>)}</tbody>
     </table></div>
-    <p class="kalla">Källa: SCB, tätorter 2025 (CC0).</p>
   </>}
 
   {stangt.length > 0 && <>
@@ -84,6 +84,7 @@ const tatMed = d.tatorter.filter((t) => t.nar);
         {akut.andra.map((g) => g.xs.map((x) => <tr><td>Akutmottagning</td><td>{x.namn}</td><td>{x.kommun}</td><td class="num">{kmText(g.km)}</td></tr>))}
       </tbody>
     </table></div>}
-    <p class="kalla">Källa: 1177 Hitta vård, {VARD_HAMTAT}.</p>
   </>}
 </>}
+
+{del === "kallor" && <p class="kalla">Källor: Läkemedelsverkets register över öppenvårdsapotek (apoteken, tillståndshavare och tillståndsdatum), apotekskedjornas öppettider och avvikande helgtider (uppdaterade varje natt), SCB (folkmängd {FOLKMANGD_AR}{kv.tat && <>, tätorter 2025, CC0</>}){kv.vard && <> och 1177 Hitta vård ({VARD_HAMTAT})</>}. Kartlägen delvis © OpenStreetMap-bidragsgivare (ODbL). <a href="/om/#kallor">Källor och metod</a> · <a href="/om/#kommunsidor">Så räknar vi</a></p>}

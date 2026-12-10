@@ -59,6 +59,21 @@ const renAdress = (e) => {
   return g === e.gatuadress ? e : { ...e, gatuadress: g };
 };
 
+// Rad för öppettider när veckans tider saknas: förklaringen om den finns, annars kontaktvägen (webbplats och telefon).
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const tiderRad = (e, x) => {
+  if (x.tider_not) return { namn: "Öppettider", varde: x.tider_not };
+  const webb = e.webb && /^https?:\/\//.test(e.webb) ? e.webb : null;
+  const tel = e.telefon ? e.telefon : null;
+  if (!webb && !tel) return null;
+  const doman = webb ? webb.replace(/^https?:\/\/(www\.)?/, "").replace(/[/?#].*$/, "") : null;
+  const delar = [
+    webb && `<a href="${esc(webb)}" rel="nofollow noopener" target="_blank">${esc(doman)}</a>`,
+    tel && `<a href="tel:${esc(tel.replace(/[^\d+]/g, ""))}">${esc(tel)}</a>`,
+  ].filter(Boolean);
+  return { namn: "Fråga biblioteket om öppettider", varde: { __html: delar.join(" · ") } };
+};
+
 export const KAT = laddaKatalog("data/bibliotek.json", {
   forbered: (ra) => {
     const e = renAdress(rattad(ra));
@@ -71,8 +86,10 @@ export const KAT = laddaKatalog("data/bibliotek.json", {
       fakta: [
         x.status && { namn: "Status", varde: x.status },
         x.tillfalligt_stangt && { namn: "Tillfälligt stängt", varde: x.tillfalligt_stangt },
-        // Saknade tider förklaras i stället för att sidan bara tiger (kort text: samma rad står på många sidor).
-        !x.status && !x.tillfalligt_stangt && !harOppettider(e) && { namn: "Öppettider", varde: x.tider_not ?? "Saknas i våra källor" },
+        // 2026-12-10: saknade tider visas inte längre som en tom rad ("Saknas i våra källor" stod på 130 sidor).
+        // Har vi en belagd förklaring (tider_not) står den kvar; annars visas vägen till tiderna – bibliotekets egen
+        // webbplats och/eller telefon – som data. Finns ingen kontaktväg visas ingen rad alls.
+        !x.status && !x.tillfalligt_stangt && !harOppettider(e) && tiderRad(e, x),
         x.notis && { namn: "Obs", varde: x.notis },
         x.tider_kalla && { namn: "Källa för öppettiderna", varde: x.tider_kalla },
         x.meroppet === true && { namn: "Meröppet", varde: x.meroppet_tider ? `Ja, ${typeof x.meroppet_tider === "string" ? x.meroppet_tider : veckoSammanfattning(x.meroppet_tider) ?? "med lånekort och PIN-kod"}` : "Ja, med lånekort och PIN-kod utanför ordinarie tider" },
@@ -101,7 +118,7 @@ export const SITE = {
   kontakt: "info@biblioteken.nu",
   ansvar: "Fristående tjänst utan koppling till Kungliga biblioteket, kommuner eller bibliotek.",
   farg: "#7a3e9d",
-  meny: [{"namn":"Stadsbibliotek","href":"/stadsbibliotek/"},{"namn":"Guider","href":"/guider/"},{"namn":"Alla län","href":"/#lan"},{"namn":"Om","href":"/om/"}],
+  meny: [{"namn":"Öppet idag","href":"/oppet-idag/"},{"namn":"Stadsbibliotek","href":"/stadsbibliotek/"},{"namn":"Guider","href":"/guider/"},{"namn":"Alla län","href":"/#lan"},{"namn":"Om","href":"/om/"}],
   sidfot: [
     { namn: "Om biblioteken.nu", href: "/om/" },
     { namn: "Källor", href: "/om/#kallor" },

@@ -14,6 +14,18 @@ const harPris = enhet.extra?.priser && Object.values(enhet.extra.priser).some((v
 // Sidor med fördjupning (SEO-plan våg 1): egen titel för klicket, svaret först (badtider + badets viktigaste fakta),
 // badtiderna överst och fakta med källa. Övriga sidor är oförändrade.
 const F = fordjupning(`/${enhet.kommunSlug}/${enhet.slug}/`);
+// 2026-12-10: tre sidor i sitemapen saknade interna länkar (dubblettsidor och Badhusgaraget). De länkas från badet de
+// handlar om, med en rad som säger vad sidan är.
+const ALIAS = {
+  "osm-way-121808105": { href: "/danderyd/badhus-och-bassangbad/", namn: "Badhus och bassängbad", not: "Danderyds kommuns rubrik för baden, med Mörbybadet och Kvarnparksbadet" },
+  "osm-way-983812871": { href: "/norrtalje/hallstaviks-badhus/", namn: "Hallstaviks badhus, Badhusvägen 3", not: "samma badhus, tidigare listat två gånger" },
+  "osm-node-715949812": { href: "/uppsala/badhusgaraget/", namn: "Badhusgaraget", not: "parkeringsgarage med laddplats för elbil, cirka 20 meter från badet" },
+};
+const alias = ALIAS[enhet.id];
+// 2026-12-10: bad med samma namn i en annan kommun (t.ex. Åbybadet i Mölndal och i Norrköping) – sökningar på namnet
+// hamnade på fel sida. Raden pekar ut det andra badet.
+const normNamn = (x) => x.toLowerCase().replace(/^(actic|medley)\s+/, "").trim();
+const namne = KAT.enheter.filter((x) => x !== enhet && x.egenSida && x.kommun !== enhet.kommun && normNamn(x.namn) === normNamn(enhet.namn));
 const site = F ? {
   ...SITE,
   rost: {
@@ -29,4 +41,6 @@ const site = F ? {
   <BadJamfor enhet={enhet} kommun={KAT.kommuner.find((k) => k.namn === enhet.kommun)} />
   {F && <Fordjupning f={F} namn={enhet.namn} />}
   <BadDjup enhet={enhet} f={F} />
+  {namne.length > 0 && <p>Samma namn, annan kommun: {namne.map((x, i) => <>{i > 0 && ", "}<a href={x.href}>{x.namn}, {x.kommun}</a></>)}.</p>}
+  {alias && <p class="kalla">Se även: <a href={alias.href}>{alias.namn}</a> – {alias.not}.</p>}
 </KatalogEnhet>

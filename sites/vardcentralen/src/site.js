@@ -12,7 +12,10 @@ export const ORD = {"sing":"vårdcentral","plur":"vårdcentraler","art":"en"};
 export const SCHEMA_TYP = "MedicalClinic";
 export const TITEL_ORD = "öppettider";
 // Källraden under varje katalogsida. Börjar med "Källor" så att den läses som källhänvisning, inte som brödtext.
-export const KALLA = "Källor: 1177 Hitta vård (Inera), regionernas öppna data, Vårdbetyg och SCB, kontrollerade varje natt. Akut: 112. Rådgivning: 1177.";
+// Hela meningen om källor och kontroll står bara på /om/ och i llms.txt (KALLA_LANG). Katalogsidorna har en kort
+// källrad utan brödtext (granskning 2026-12-10: meningen stod på 99 % av sidorna).
+export const KALLA_LANG = "Källor: 1177 Hitta vård (Inera), regionernas öppna data, Vårdbetyg och SCB, kontrollerade varje natt. Akut: 112. Rådgivning: 1177.";
+export const KALLA = "Källor: 1177 Hitta vård (Inera), regionernas öppna data, Vårdbetyg, SCB och Läkemedelsverket · akut 112, rådgivning 1177 ·";
 
 const lank = (href, text) => ({ __html: `<a href="${href}" rel="nofollow noopener" target="_blank">${text}</a>` });
 export const KAT = laddaKatalog("data/enheter.json", {

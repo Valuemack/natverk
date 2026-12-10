@@ -105,12 +105,25 @@ for (const reg of regioner) {
     }
     if (Object.keys(s.ar).length) sporer[slug] = s;
   }
+  // Vårens första pollen (2026-12-10): per år och slag (hassel, al) första dagen med minst ett pollenkorn (hela året), och antal dagar
+  // med minst måttliga halter (över gränsen för låga) i januari, februari och mars. Underlag för ortsidornas vintertabell.
+  const varStart = {};
+  for (const [datum, lista] of [...dagar].sort(([a], [b]) => a.localeCompare(b))) {
+    const m = +datum.slice(5, 7);
+    for (const x of lista) {
+      if (!["hassel", "al"].includes(x.typ.slug)) continue;
+      const s = ((varStart[datum.slice(0, 4)] ??= {})[x.typ.slug] ??= { forsta: null, jan: 0, feb: 0, mar: 0 });
+      if (x.v > 0 && !s.forsta) s.forsta = datum;
+      if (klass(x.typ, x.v) >= 2 && m <= 3) s[["jan", "feb", "mar"][m - 1]]++;
+    }
+  }
   // Mätdagar per år och månad: visar mätuppehåll (Malmö saknar nästan hela april och maj 2024).
   const tackning = {};
   for (const datum of dagar.keys()) (tackning[datum.slice(0, 4)] ??= Array(12).fill(0))[+datum.slice(5, 7) - 1]++;
   orter[reg.slug] = {
     matperiod,
     tackning,
+    varStart,
     slagTopp,
     sporer,
     namn: reg.namn,

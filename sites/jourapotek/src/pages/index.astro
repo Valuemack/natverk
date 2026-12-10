@@ -11,6 +11,7 @@ import {
   klSlut, st, lista, datumTextAr, veckodagIso, fras,
 } from "../site.js";
 import { cta } from "../lib/cta.js";
+import { fryst } from "../lib/frys.js";
 
 const n = (h) => MED_TIDER.filter((a) => senastVardag(a) >= h * 60).length;
 const son = MED_TIDER.filter((a) => oppetDag(a, "sun")).length;
@@ -35,6 +36,12 @@ const stader = storst.map((k) => ({
   son: k.medTider.filter((a) => oppetDag(a, "sun")).sort((x, y) => y.stanger.sun - x.stanger.sun)[0],
   sent: k.medTider.filter((a) => senastVardag(a) >= 21 * 60).length,
 }));
+// 2026-12-10: "jouröppet apotek" (105 visningar, plats 36) och "kvällsöppet"/"helgöppet" saknades i texten. Nytt avsnitt
+// längre ned; titel, H1, meta och svaret överst är orörda (skyddad sida). Visas när testets mätperiod är slut.
+const jourAvsnitt = !fryst("/");
+const helgOppna = MED_TIDER.filter((a) => oppetDag(a, "sat") && oppetDag(a, "sun"));
+const sen23 = MED_TIDER.filter((a) => !a.dygnet && senastVardag(a) >= 23 * 60);
+const maxi = MED_TIDER.filter((a) => /\bICA Maxi\b/i.test(a.namn));
 const fragor = [
   { fraga: "Vad är ett jourapotek?", svar: "Ett jourapotek är ett apotek med långa öppettider: sent på kvällen, på helger och ibland dygnet runt. Sverige har inget officiellt jourapotekssystem sedan apoteksmarknaden omreglerades 2009, så varje apotek bestämmer själv sina tider. Vi visar vilka som har öppet när." },
   { fraga: "Finns det apotek öppna dygnet runt?", svar: dygnet.length ? `Ja: ${lista(dygnet.map((a) => `${a.namn} i ${a.kommun}`))}.` : "Inget apotek har öppet dygnet runt enligt kedjornas öppettider just nu." },
@@ -94,6 +101,18 @@ const fragor = [
   </ul>
   <p>Sedan den 1 november 2009 får vissa receptfria läkemedel säljas utanför apoteken av butiker som har anmält handeln till Läkemedelsverket. Kommunen kontrollerar butikerna. Vanliga paracetamoltabletter säljs sedan den 1 november 2015 bara på apotek.</p>
   <p class="kalla">Källor: <a href="https://www.1177.se/om-1177/nar-du-ringer-1177/" rel="nofollow noopener">1177</a>, <a href="https://giftinformation.se/" rel="nofollow noopener">Giftinformationscentralen</a>, <a href="https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/lag-2009730-om-handel-med-vissa-receptfria_sfs-2009-730/" rel="nofollow noopener">lag (2009:730) om handel med vissa receptfria läkemedel</a> och Region Västerbotten, Mediacin 16-15.</p>
+
+  {jourAvsnitt && <>
+    <h2 id="jouroppet">Jouröppet apotek – vad gäller?</h2>
+    <p>Något officiellt jouröppet apotek finns inte i Sverige. När Apoteket AB hade monopol fanns ett fåtal utpekade jourapotek, men sedan omregleringen 2009 bestämmer varje apotek själv sina tider. Jouröppet betyder i dag i praktiken ett apotek med öppet sent eller dygnet runt.{dygnet.length > 0 && <> Dygnet runt har {lista(dygnet.map((a) => `${a.namn} (${a.adress})`))}.</>}{sen23.length > 0 && <> Ytterligare {sen23.length} har öppet till 23 eller senare på vardagar.</>}</p>
+    <ul>
+      <li><strong>Kvällsöppet:</strong> {n(20)} apotek har öppet till 20 eller senare minst en vardag, {n(21)} till 21 och {n(22)} till 22. <a href="/oppet-sent/">Alla kvällsöppna apotek</a></li>
+      <li><strong>Helgöppet:</strong> {helgOppna.length} apotek har öppet både lördag och söndag. <a href="/lordagsoppet/">Lördagsöppet</a> och <a href="/sondagsoppet/">söndagsöppet</a> per kommun</li>
+      <li><strong>Tidigt:</strong> {tidigt} apotek öppnar klockan 08 eller tidigare. <a href="/oppet-tidigt/">Apotek som öppnar tidigt</a></li>
+      <li><strong>I matbutik:</strong> {maxi.length} apotek ligger i ICA Maxi-butiker, och {maxi.filter((a) => senastVardag(a) >= 22 * 60).length} av dem har öppet till 22. <a href="/apotek-ica-maxi/">Apoteken på ICA Maxi</a></li>
+    </ul>
+    <p class="kalla">Källa: Läkemedelsverkets register och apotekskedjornas öppettider, uppdaterade varje natt. Om omregleringen: <a href="/om/#jourapotek">Vad är ett jourapotek?</a></p>
+  </>}
 
   <h2>Bra att veta</h2>
   <ul>

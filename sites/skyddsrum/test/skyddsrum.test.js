@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
+import { readdirSync, readFileSync, existsSync } from "node:fs";
 
 const SAJT = join(dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(SAJT);
@@ -54,4 +55,22 @@ test("kommuner: egen sida bara med minst MIN_KOMMUN skyddsrum, och siffrorna gå
 
 test("storleksklasserna täcker varje skyddsrum exakt en gång", () => {
   for (const s of m.ALLA) assert.equal(m.STORLEK.filter((k) => k.f(s)).length, 1, `${s.nr} (${s.platser})`);
+});
+
+// Byggda sidor: inga trasiga uträkningar eller saknade värden i synlig text, och inga mallsträngar i inline-skript
+// (Google läser "${…}" i skript som sökvägar och rapporterar dem som 404).
+const DIST = join(SAJT, "dist");
+const htmlFiler = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? htmlFiler(join(d, e.name)) : e.name.endsWith(".html") ? [join(d, e.name)] : []));
+const synlig = (h) => h.replace(/<(script|style|svg|noscript|template)[\s\S]*?<\/\1>/gi, " ").replace(/<[^>]+>/g, " ");
+test("byggda sidor: inget NaN eller undefined i synlig text, inga ${…} i skript", { skip: !existsSync(DIST) && "bygg först" }, () => {
+  const fel = [];
+  for (const f of htmlFiler(DIST)) {
+    const h = readFileSync(f, "utf8");
+    const t = synlig(h);
+    const m = t.match(/.{0,60}\b(NaN|undefined)\b.{0,30}/);
+    if (m) fel.push(`${f.slice(DIST.length)}: …${m[0].trim()}…`);
+    if (/href="undefined"|src="undefined"/.test(h)) fel.push(`${f.slice(DIST.length)}: attribut med undefined`);
+    if (/<script(?![^>]*application\/ld\+json)[^>]*>[^<]*\$\{/.test(h)) fel.push(`${f.slice(DIST.length)}: mallsträng i skript`);
+  }
+  assert.deepEqual(fel.slice(0, 10), []);
 });

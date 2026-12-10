@@ -5,7 +5,21 @@ import { talText, kmText, veckoSammanfattning, kmText as km2, talText as tt2 } f
 import { arTest, noter, telefoner, avgift, listningsUrl, listningsKo, TEST_KOMMUNER } from "./lib/vag1.js";
 import { kommunSvarVag1, kommunTitelVag1, kommunBeskVag1 } from "./lib/vag1-kommun.js";
 // Sidor utanför seo-test.json får text byggd av det som sticker ut för just dem (lib/unik.js, 2026-12-08).
-import * as U from "./lib/unik.js";
+import * as U from "./lib/unik.js";
+import { valj } from "./lib/rubrik.js";
+import VISN from "./data/visningar.json";
+// Granskare 2 (2026-12-10): oskyddade mottagningssidor som får visningar på frågor om drop-in och har drop-in enligt
+// 1177 får titeln "[Namn] – drop-in och öppettider" (Gilleberget har den redan). Bara när titeln ryms (60 tecken)
+// med orten kvar, så att inget sökord med visningar faller bort.
+const dropinTitel = (e, n, harOrt, plats) => (VISN.fragor.dropin[e.href] ?? 0) >= 2 && e.extra?.dropin === true ? `${n}${harOrt ? "" : `, ${plats}`} – drop-in och öppettider` : null;
+// Rubriker på sidor utanför testet och de skyddade sidorna (2026-12-10): med sidans eget namn och uppgifter, i flera
+// formuleringar, eftersom "Hitta dit och kontakta mottagningen" m.fl. stod ordagrant på 65–80 % av sidorna.
+const nyE = (e) => ny(e) && !arTest(e);
+// Kontakt- och närhetsrubrikerna saknar sökord och varieras även på skyddade sidor och kontrollsidor.
+const ejTest = (e) => !arTest(e);
+const nyK = (k) => ny(k) && !TEST_KOMMUNER.has(k.slug);
+const plats = (e) => e.ort ?? e.kommun;
+const ksn = (e) => kortNamn(e);
 const ny = (x) => !U.last(x);
 const sonText = (e) => veckoSammanfattning({ sun: e.oppettider.sun }).replace(/^sön /, "");
 
@@ -40,6 +54,7 @@ function svarVag1(e, adress, vs) {
 export const ROST = {
   enhetTitel: ({ e, titelNamn: n, plats, harOrt, vs }) => [
     arTest(e) && noter(e)?.titel,
+    ny(e) && !arTest(e) && dropinTitel(e, n, harOrt, plats),
     ...(ny(e) && !arTest(e) ? U.enhetTitlar({ e, titelNamn: n, plats, harOrt, vs }) : []),
     `${n}${harOrt ? "" : `, ${plats}`} | ${vs ? "öppet idag, adress, telefon" : "adress och telefon"}`,
     `${n}${harOrt ? "" : `, ${plats}`} | ${vs ? "öppet idag" : "kontakt"}`,
@@ -57,16 +72,16 @@ export const ROST = {
   lanSvar: ({ l, perLan, talText: tt }) => `${l.namn} har ${l.antal} vårdcentraler i ${l.kommuner.length} kommuner${perLan ? `, i snitt en per ${tt(perLan)} invånare` : ""}. Region och privata vårdgivare driver dem sida vid sida.`,
   lanBesk: () => ["Antal per kommun och invånare per vårdcentral.", "Jämför täckningen mellan kommunerna i länet.", "Regionens och de privata vårdgivarnas mottagningar."],
   rubrik: {
-    tider: (e) => (ny(e) && !arTest(e) ? "Öppettider" : `När har ${e.namn} öppet?`),
-    kontakt: () => "Hitta dit och kontakta mottagningen",
-    nara: () => "Andra vårdcentraler i närheten",
+    tider: (e) => (nyE(e) ? valj(e.href, [`Öppettider för ${ksn(e)}`, `${ksn(e)} har öppet`, `När ${ksn(e)} har öppet`, `Veckans tider hos ${ksn(e)}`, `Öppet hos ${ksn(e)} i ${plats(e)}`]) : `När har ${e.namn} öppet?`),
+    kontakt: (e) => (ejTest(e) ? valj(e.href, [e.gatuadress && `${ksn(e)}, ${e.gatuadress}`, `Adress till ${ksn(e)}`, `Kontaktuppgifter för ${ksn(e)}`, `Så når du ${ksn(e)}`, e.kedja && `${ksn(e)} drivs av ${e.kedja}`]) : "Hitta dit och kontakta mottagningen"),
+    nara: (e) => (ejTest(e) ? valj(e.href, [`Närmaste alternativ till ${ksn(e)}`, e.gatuadress && `Vårdcentraler nära ${e.gatuadress}`, `Andra mottagningar runt ${plats(e)}`, `Om ${ksn(e)} inte passar`]) : "Andra vårdcentraler i närheten"),
     fler: (k) => `Fler mottagningar i ${k.namn}`,
     alla: (k) => `Alla vårdcentraler i ${k.namn}`,
     ort: (ort) => `Vårdcentraler i ${ort}`,
-    tidtabell: (k) => `Mottagningstider i ${k.namn}`,
-    tathet: () => "Invånare per vårdcentral",
-    utanfor: () => "Närmaste vårdcentraler i grannkommunerna",
-    grannar: () => "Grannkommuner",
+    tidtabell: (k) => (nyK(k) ? valj(k.href, [`Mottagningstider i ${k.namn}`, `Öppettiderna i ${k.namn}`, `Tider per mottagning i ${k.namn}`, `${k.namn}: vardag och helg`]) : `Mottagningstider i ${k.namn}`),
+    tathet: (k) => (nyK(k) ? valj(k.href, [`Invånare per vårdcentral i ${k.namn}`, `Invånare per mottagning i ${k.namn}`, `${k.namn} mot riket`]) : "Invånare per vårdcentral"),
+    utanfor: (k) => (nyK(k) ? valj(k.href, [`Närmast utanför ${k.namn}`, `Vårdcentraler strax utanför ${k.namn}`, `Över kommungränsen från ${k.namn}`]) : "Närmaste vårdcentraler i grannkommunerna"),
+    grannar: (k) => (nyK(k) ? valj(k.href, [`Kommuner som gränsar till ${k.namn}`, `Grannkommunerna till ${k.namn}`, `Runt ${k.namn}`]) : "Grannkommuner"),
     lanTathet: (l) => `Vårdcentraler per invånare i ${l.kortnamn}`,
     lanStorst: () => "Flest vårdcentraler",
   },

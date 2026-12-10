@@ -113,7 +113,8 @@ test("bygget: specialist- och jourmottagningar visar inte Folktandvårdens allm�
   for (const [u, h] of sidor) {
     if (!u.startsWith("/lan/")) continue;
     for (const rad of h.match(/<tr id="k-[^"]+">[\s\S]*?<\/tr>/g) ?? []) {
-      if (/class="typ"/.test(rad) && /Folktandv|specialist/i.test(rad)) assert.doesNotMatch(rad, /<sup>f<\/sup>/, `${u}: ${rad.slice(0, 120)}`);
+      // Klassnamnen döps om i bygget (unika-klasser), så mottagningstypen känns igen på data-typ.
+      if (/data-typ="/.test(rad) && /Folktandv|specialist/i.test(rad)) assert.doesNotMatch(rad, /<sup>f<\/sup>/, `${u}: ${rad.slice(0, 120)}`);
     }
   }
 });

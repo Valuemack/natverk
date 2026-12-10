@@ -1,0 +1,24 @@
+---
+// Vårens första pollen på en mätort (2026-12-10): hassel och al år för år, ur ortens egna uppmätta dygnsvärden
+// (src/data/pollenfakta.json, varStart). Inför prognosfrågorna i februari. Meningarna väljs i lib/fakta.js (ORT_VAR):
+// varje sorts mening står på en enda ort. Orter utan något som sticker ut får bara tabellen.
+import { KALLA_NRM, LICENS_SA } from "../site.js";
+import { varStart, ortVar, ortAr, MANADER } from "../lib/fakta.js";
+
+const { region: r } = Astro.props;
+const v = varStart(r);
+const kort = (d) => (d ? `${+d.slice(8, 10)} ${MANADER[+d.slice(5, 7) - 1].slice(0, 3)}` : "–");
+const forsta = (x) => (x?.forsta ? `${kort(x.forsta)}${x.censur ? "*" : ""}` : "–");
+const par = (a, m) => `${a.hassel?.[m] ?? 0} / ${a.al?.[m] ?? 0}`;
+const harCensur = v.some((a) => a.hassel?.censur || a.al?.censur);
+const harJan = v.some((a) => (a.hassel?.jan ?? 0) + (a.al?.jan ?? 0) > 0);
+---
+{v.length > 0 && <>
+  <h2 id="varen">Vårens första pollen i {r.namn}</h2>
+  {ortVar(r).map((m) => <p>{m}</p>)}
+  <div class="tabell"><table>
+    <thead><tr><th>År</th><th>Mätningarna startade</th><th>Första hasselpollen</th><th>Första alpollen</th>{harJan && <th class="num">Januari, hassel / al</th>}<th class="num">Februari, hassel / al</th><th class="num">Mars, hassel / al</th></tr></thead>
+    <tbody>{v.map((a) => <tr><td>{a.ar}</td><td>{kort(a.start)}</td><td>{forsta(a.hassel)}</td><td>{forsta(a.al)}</td>{harJan && <td class="num">{par(a, "jan")}</td>}<td class="num">{par(a, "feb")}</td><td class="num">{par(a, "mar")}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: uppmätta dygnsvärden i {r.namn} {ortAr(r)} från {KALLA_NRM} (<Fragment set:html={LICENS_SA} />); månadskolumnerna räknar dagar med minst måttliga halter, över 10 pollenkorn per kubikmeter luft{harCensur && <>, och * betyder att pollen fanns redan första mätdagen, så säsongen kan ha börjat tidigare</>}; NRM:s besked om vinteruppehållet och mätstarten på alla orter står i vår <a href="/pollenkalender/#vinteruppehall">pollenkalender</a>.</p>
+</>}

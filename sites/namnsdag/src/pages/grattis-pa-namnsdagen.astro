@@ -4,7 +4,8 @@
 // Fakta om traditionen från Isof och Wikipedia, lästa 2026-11-25.
 import Guide from "../layouts/Guide.astro";
 import "../styles/sajt.css";
-import { SITE, AR, ALLA_NAMN, MANADER, dagText, dagHref, namnHref, barare, tal, giltigt, delMmdd, lista } from "../site.js";
+import { SITE, AR, IDAG, ALLA_NAMN, MANADER, dagText, dagHref, namnHref, barare, tal, giltigt, delMmdd, lista, namnPaDag, mmddAv, plusDagar, veckodag } from "../site.js";
+import { fryst } from "../lib/frys.js";
 
 const PUBLICERAD = "2026-11-25";
 const versal = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -40,8 +41,16 @@ const HALSNINGAR = [
   ] },
 ];
 const exempel = (t) => t.replaceAll("{namn}", "Anna");
+// 2026-12-10: veckans namnsdagar, byggs om varje natt. Sidan är kontrollsida i SEO-testet v3 och får avsnittet först
+// när mätperioden är slut (lib/frys.js).
+const veckan = fryst("/grattis-pa-namnsdagen/") ? [] : Array.from({ length: 7 }, (_, i) => {
+  const dt = plusDagar(IDAG, i), k = mmddAv(dt);
+  return { dt, k, namn: [...namnPaDag(k, dt.getUTCFullYear())].sort((a, b) => barare(b) - barare(a)) };
+});
+const veckansStorsta = veckan.flatMap((d) => d.namn.map((n) => ({ ...d, n }))).sort((a, b) => barare(b.n) - barare(a.n))[0];
 
 const avsnitt = [
+  ...(veckan.length ? [{ id: "veckan", rubrik: "Grattis på namnsdagen den här veckan" }] : []),
   { id: "skapa", rubrik: "Skapa en namnsdagshälsning" },
   { id: "halsningar", rubrik: "Grattis på namnsdagen – färdiga hälsningar" },
   { id: "skriva", rubrik: "Så skriver du en personlig hälsning" },
@@ -80,6 +89,19 @@ const beskrivning = "Grattis på namnsdagen! Färdiga hälsningar till kollegor,
     { namn: "Isof – Alla namn i almanackan", url: "https://www.isof.se/utforska/kunskapsbanker/lar-dig-mer-om-arets-namn-och-handelser/alla-namn-i-almanackan", text: "namnlängden", datum: "2026-11-22" },
     { namn: "SCB, Statistikdatabasen – Tilltalsnamn med minst 10 bärare (BE0001TNamn10)", url: "https://www.statistikdatabasen.scb.se/pxweb/sv/ssd/START__BE__BE0001__BE0001G/BE0001TNamn10/", text: "antal bärare 2020, CC0", datum: "2026-11-22" },
   ]}>
+
+  {veckan.length > 0 && <>
+    <h2 id="veckan">Grattis på namnsdagen den här veckan</h2>
+    {veckansStorsta && <p>Flest att gratulera de kommande sju dagarna har {veckansStorsta.n.namn}: {tal(barare(veckansStorsta.n))} personer i Sverige har namnet som tilltalsnamn (SCB 2020), och namnsdagen är {veckodag(veckansStorsta.dt)} den {dagText(veckansStorsta.k)}.</p>}
+    <div class="tabell"><table>
+      <thead><tr><th>Dag</th><th>Namnsdag</th><th class="num">Bärare 2020</th><th>Hälsning</th></tr></thead>
+      <tbody>{veckan.map((d, i) => <tr><td><a href={dagHref(d.k)}>{i === 0 ? "I dag" : i === 1 ? "I morgon" : `${veckodag(d.dt).charAt(0).toUpperCase()}${veckodag(d.dt).slice(1)}`} {dagText(d.k)}</a></td>
+        <td>{d.namn.length ? d.namn.map((n, j) => <>{j > 0 && ", "}<a href={namnHref(n.namn)}>{n.namn}</a></>) : <em>ingen namnsdag</em>}</td>
+        <td class="num">{d.namn.length ? tal(d.namn.reduce((s, n) => s + barare(n), 0)) : "–"}</td>
+        <td>{d.namn.length ? `Grattis på namnsdagen, ${lista(d.namn.map((n) => n.namn))}!` : "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Namnlängden enligt Isof, antal bärare (tilltalsnamn) från SCB 2020. Tabellen uppdateras varje natt.</p>
+  </>}
 
   <h2 id="skapa">Skapa en namnsdagshälsning</h2>
   <p>Skriv namnet på den du vill gratulera. Du får veta när namnsdagen är och hur många dagar det är kvar, och tre hälsningar med namnet ifyllt.</p>

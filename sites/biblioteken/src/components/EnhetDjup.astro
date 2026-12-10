@@ -6,7 +6,7 @@ import BibLank from "./BibLank.astro";
 import { KAT } from "../site.js";
 import { talText, avstandKm } from "@natverk/core/katalog.js";
 import {
-  fullVecka, veckoTimmar, oppnaDagar, senast, tidigast, kvallar, klock, timText, medianTimmar, RIKET_TIDER, platsTimmar,
+  fullVecka, veckoTimmar, oppnaDagar, helgTimmar, kvallTimmar, senast, tidigast, kvallar, klock, timText, medianTimmar, RIKET_TIDER, platsTimmar,
   alternativ, tatortFor, narhetFor, NARHET, huvudbiblioteket, narmasteAnnanKommun, hallTyp, enhetMeningar, avst, behovKommun, visaKommun, narmastText,
 } from "../lib/djup.js";
 
@@ -19,8 +19,10 @@ const mk = medianTimmar(k.enheter), ml = lan ? medianTimmar(lan.kommuner.flatMap
 const meningar = enhetMeningar(e);
 // Kommunkolumnen bara när kommunen har fler bibliotek med veckotider, länskolumnen bara när länet är större än kommunen.
 const visaK = mk && mk.antal > 1, visaL = ml && lan && lan.kommuner.length > 1;
-// Bara när bibliotekets egna tider är kända hela veckan; annars vet vi inte om det själv har öppet då.
-const alt = e.lat != null && fv ? alternativ(e) : [];
+// När bibliotekets egna tider är kända hela veckan: bara de behov det själv inte uppfyller. 2026-12-10: när tiderna
+// saknas visas i stället närmaste bibliotek med kända helg-, kvälls- och meröppettider (utom de behov som biblioteket
+// självt bevisligen uppfyller), så att sidan ändå svarar på var man kan gå när man inte vet om det här har öppet.
+const alt = e.lat != null ? (fv ? alternativ(e) : alternativ(e, true)) : [];
 const t = tatortFor(e);
 const iTatorten = t ? (NARHET.kommuner[t.kod.slice(0, 4)] ?? []).find((x) => x.kod === t.kod)?.bib ?? [] : [];
 const samma = iTatorten.map((id) => KAT.enheter.find((x) => x.id === id)).filter((x) => x && x !== e && x.lat != null && e.lat != null)
@@ -31,7 +33,7 @@ const tillHb = hb && hb !== e && e.lat != null && hb.lat != null ? avstandKm(e, 
 const annan = e.lat != null ? narmasteAnnanKommun(e) : null;
 const kb = n.kb ?? {};
 const visaTider = fv && h > 0;
-const visaLage = meningar.lage.length || t || n.hall?.length || tillHb != null || annan || kb.skol || kb.tidigare;
+const visaLage = meningar.lage.length || t || n.hall?.length || tillHb != null || annan || kb.skol || kb.tidigare || e.extra?.rullstol === "yes" || e.extra?.rullstol === "limited";
 ---
 {(visaTider || meningar.tider.length > 0) && (
   <section aria-labelledby="bib-tim">
@@ -47,6 +49,8 @@ const visaLage = meningar.lage.length || t || n.hall?.length || tillHb != null |
           <tr><th scope="row">Öppnar tidigast</th><td>{klock(tidigast(e))}</td>{visaK && <td></td>}{visaL && <td></td>}<td></td></tr>
           <tr><th scope="row">Stänger senast</th><td>{klock(senast(e))}</td>{visaK && <td></td>}{visaL && <td></td>}<td>{klock(RIKET_TIDER.senast)}</td></tr>
           <tr><th scope="row">Kvällsöppna vardagar</th><td>{kvallar(e)}</td>{visaK && <td></td>}{visaL && <td></td>}<td></td></tr>
+          <tr><th scope="row">Timmar efter kl. 17 på vardagar</th><td>{timText(kvallTimmar(e))}</td>{visaK && <td></td>}{visaL && <td></td>}<td>{timText(RIKET_TIDER.kvall)}</td></tr>
+          <tr><th scope="row">Timmar på lördag och söndag</th><td>{timText(helgTimmar(e))}</td>{visaK && <td></td>}{visaL && <td></td>}<td>{timText(RIKET_TIDER.helg)}</td></tr>
         </tbody>
       </table></div>
     </>}
@@ -55,7 +59,7 @@ const visaLage = meningar.lage.length || t || n.hall?.length || tillHb != null |
 
 {alt.length > 0 && (
   <section aria-labelledby="bib-alt">
-    <h2 id="bib-alt">När {e.namn} har stängt</h2>
+    <h2 id="bib-alt">{fv ? `När ${e.namn} har stängt` : "Helg- och kvällsöppet i närheten"}</h2>
     <div class="bib-dj-tabell"><table>
       <thead><tr><th>Behov</th><th>Närmaste bibliotek</th><th>Avstånd fågelvägen</th></tr></thead>
       <tbody>{alt.map((a) => <tr><th scope="row">{a.namn}</th><td><BibLank e={a.enhet} />{behovKommun(a.enhet, e.kommun) && `, ${a.enhet.kommun}`}</td><td>{avst(a.km)}</td></tr>)}</tbody>
@@ -77,6 +81,7 @@ const visaLage = meningar.lage.length || t || n.hall?.length || tillHb != null |
       {annan && <><dt>{narmastText(e) ?? "Närmaste i annan kommun"}</dt><dd><BibLank e={annan.enhet} />{visaKommun(annan.enhet) && `, ${annan.enhet.kommun}`}, {avst(annan.km)}</dd></>}
       {kb.skol && <><dt>Kombinerat bibliotek</dt><dd>Folk- och skolbibliotek{kb.skola ? `, ${kb.skola}` : ""}</dd></>}
       {kb.tidigare && <><dt>Tidigare namn</dt><dd>{kb.tidigare}</dd></>}
+      {(e.extra?.rullstol === "yes" || e.extra?.rullstol === "limited") && <><dt>Rullstol enligt OpenStreetMap</dt><dd>{e.extra.rullstol === "yes" ? "Tillgängligt" : "Delvis tillgängligt"}</dd></>}
     </dl>
   </section>
 )}

@@ -3,6 +3,10 @@
 import { REGIONER, TYPER, KALENDER_AR, kalenderFor, SASONG_PAGAR, UPPDATERAD, mmdd, nogAr } from "../site.js";
 
 export const PUBLICERAD = "2026-11-25";
+/** Allergiguiderna (pollenallergi, allergimedicin, korsallergi) fick egna ortstabeller ur mätningarna 2026-12-10. */
+export const ALLERGI_ANDRAD = "2026-12-10";
+/** Dagen då de medicinska uppgifterna i allergiguiderna senast kontrollerades mot 1177, Läkemedelsverket och Astma- och Allergiförbundet. */
+export const ALLERGI_GRANSKAD = "2026-11-25";
 /** Typsidorna visar dagens prognos i säsong (ändras dagligen); utanför säsong ändras inget förrän nästa vår. */
 /** Senaste dagen innehållet på typsidorna faktiskt ändrades (utbyggnad 2026-12-09). */
 export const INNEHALL_ANDRAT = "2026-12-09";

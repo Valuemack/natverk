@@ -13,6 +13,7 @@ import {
 } from "../site.js";
 import { TEST_KOMMUNER, KONTROLL } from "./vag1.js";
 import { medOrt } from "./lika.js";
+import { fryst } from "./frys.js";
 
 const las = (f, std) => { const p = resolve(process.cwd(), f); return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : std; };
 const TAT = las("data/tatorter.json", { tatorter: {} });
@@ -30,8 +31,10 @@ const tim = (min) => timText(min / 60);
 // Hela länsnamnet ("Stockholms län"), så att länet inte förväxlas med staden.
 const lanKort = (lan) => lan;
 
-/** Sidorna som får fördjupningen: alla kommunsidor utom test- och kontrollsidorna i våg 1 (de är frysta till utvärderingen). */
-export const harDjup = (k) => !TEST_KOMMUNER.has(k.slug) && !KONTROLL.includes(`/${k.slug}/`);
+/** Sidorna som får fördjupningen: alla kommunsidor utom test- och kontrollsidorna i våg 1 (de är frysta till utvärderingen).
+ * 2026-12-10: kontrollsidorna får fördjupningen av sig själva när mätperioden är slut (lib/frys.js); testsidorna behåller
+ * våg 1-mallen, som var det som testades. */
+export const harDjup = (k) => !TEST_KOMMUNER.has(k.slug) && !(KONTROLL.includes(`/${k.slug}/`) && fryst(`/${k.slug}/`));
 
 // ---------- Veckans timmar ----------
 const VECKA = 7 * 1440;
@@ -237,10 +240,14 @@ const TATORT = {
 };
 
 // Välj meningarna för alla sidor på en gång, så att taket per meningstyp kan hållas.
+// Stabilt urval: sidor som haft fördjupningen sedan 2026-12-09 väljs först, så att ingen av dem tappar en mening när
+// kontrollsidorna tillkommer efter mätperioden. Kontrollsidorna får bara det som ryms under taket.
+const harDjupBas = (k) => !TEST_KOMMUNER.has(k.slug) && !KONTROLL.includes(`/${k.slug}/`);
 function valjAlla(typer, arg, maxPerSida) {
   const kand = new Map();
   for (const [typ, f] of Object.entries(typer)) {
-    const r = KOMMUNER.filter(harDjup).map((k) => ({ k, x: f(k, ...arg(k)) })).filter((r) => r.x).sort((a, b) => b.x.v - a.x.v).slice(0, TAK);
+    const rang = (urval) => urval.map((k) => ({ k, x: f(k, ...arg(k)) })).filter((r) => r.x).sort((a, b) => b.x.v - a.x.v);
+    const r = [...rang(KOMMUNER.filter(harDjupBas)), ...rang(KOMMUNER.filter((k) => harDjup(k) && !harDjupBas(k)))].slice(0, TAK);
     for (const { k, x } of r) (kand.get(k) ?? kand.set(k, []).get(k)).push(x);
   }
   return new Map([...kand].map(([k, xs]) => [k, xs.sort((a, b) => b.v - a.v).slice(0, maxPerSida).map((x) => x.m)]));

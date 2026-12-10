@@ -1,0 +1,157 @@
+---
+// Apotek på ICA Maxi (och i ICA Kvantum och ICA Supermarket): öppettider per butik, kvällsöppet, söndag och helgdagar.
+// Efterfrågan (Search Console 2026-09-09–2026-12-09): "ica maxi apotek öppettider", "apoteket ica maxi",
+// "apotek hjärtat ica maxi öppettider", "när stänger apoteket på ica maxi" på jourapotek.se, och ~3 500 visningar på
+// "maxi" på det nedlagda apoteken.nu. Allt räknas ur samma apoteksdata som resten av sajten (site.js), ingen egen text
+// per butik: varje rad är butikens egna publicerade tider.
+import Layout from "@natverk/core/Layout.astro";
+import Annons from "@natverk/core/Annons.astro";
+import OppetNuJour from "../components/OppetNuJour.astro";
+import { cta } from "../lib/cta.js";
+import {
+  SITE, UPPDATERAD, APOTEK, MED_TIDER, KOMMUNER, LAN, HELGDAGAR, VARDAGAR, helgStatus, senastVardag, tidigastVardag, oppetDag,
+  efterStangning, klSlut, kl, st, lista, datumText, veckodagIso, dagText, kommunAv,
+} from "../site.js";
+import { timmarVecka, timText } from "../lib/kommundjup.js";
+import { veckoSammanfattning } from "@natverk/core/katalog.js";
+
+const MAXI = APOTEK.filter((a) => /\bICA Maxi\b/i.test(a.namn)).sort((x, y) => x.kommun.localeCompare(y.kommun, "sv") || x.namn.localeCompare(y.namn, "sv"));
+const ANDRA_ICA = APOTEK.filter((a) => /\bICA (Kvantum|Supermarket)\b/i.test(a.namn)).sort((x, y) => x.kommun.localeCompare(y.kommun, "sv") || x.namn.localeCompare(y.namn, "sv"));
+const mt = MAXI.filter((a) => a.harTider);
+const kedjor = [...new Set(MAXI.map((a) => a.kedja).filter(Boolean))];
+const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
+const median = (xs) => { const s = [...xs].sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : 0; };
+const till = (urval, h) => urval.filter((a) => senastVardag(a) >= h * 60).length;
+const kortNamn = (a) => a.namn.replace(/^Apotek Hjärtat\s+/i, "");
+
+// Nyckeltal: ICA Maxi mot ICA Kvantum/Supermarket och alla apotek.
+const grupp = (urval) => {
+  const m = urval.filter((a) => a.harTider);
+  return {
+    antal: urval.length, medTider: m.length,
+    t21: till(m, 21), t22: till(m, 22),
+    son: m.filter((a) => oppetDag(a, "sun")).length,
+    sonSen: m.filter((a) => (a.stanger.sun ?? 0) >= 20 * 60).length,
+    tidigt: m.filter((a) => tidigastVardag(a) <= 8 * 60).length,
+    timMedian: median(m.map(timmarVecka)),
+  };
+};
+const G = { maxi: grupp(MAXI), andra: grupp(ANDRA_ICA), alla: grupp(APOTEK) };
+// Samma tider alla sju dagar?
+const sammaAlla = mt.filter((a) => new Set(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => a.oppettider?.[d])).size === 1);
+const stangVanligast = (() => { const c = new Map(); for (const a of mt) { const t = klSlut(senastVardag(a)); c.set(t, (c.get(t) ?? 0) + 1); } return [...c].sort((x, y) => y[1] - x[1]); })();
+const oppnaVanligast = (() => { const c = new Map(); for (const a of mt) { const t = kl(tidigastVardag(a)); c.set(t, (c.get(t) ?? 0) + 1); } return [...c].sort((x, y) => y[1] - x[1]); })();
+
+// Kommuner där Maxi-apoteket är sist öppet på vardagar, och där det är ensamt om söndagsöppet.
+const perKommun = [...new Set(mt.map((a) => a.kommun))].map((namn) => KOMMUNER.find((k) => k.namn === namn)).filter(Boolean).map((k) => {
+  const egna = mt.filter((a) => a.kommun === k.namn);
+  const sist = Math.max(...k.medTider.map(senastVardag));
+  const maxiSist = Math.max(...egna.map(senastVardag));
+  const andraSon = k.medTider.filter((a) => oppetDag(a, "sun") && !egna.includes(a));
+  const andraSent = k.medTider.filter((a) => !egna.includes(a) && senastVardag(a) >= maxiSist);
+  return { k, egna, ensamSist: maxiSist >= sist && andraSent.length === 0, delarSist: maxiSist >= sist && andraSent.length > 0, ensamSon: andraSon.length === 0, antal: k.medTider.length };
+});
+const ensamSist = perKommun.filter((x) => x.ensamSist);
+const ensamSon = perKommun.filter((x) => x.ensamSon);
+const ensamAllt = perKommun.filter((x) => x.antal === x.egna.length);
+
+// Län för län.
+const perLan = LAN.map((l) => ({ l, rader: MAXI.filter((a) => a.lan === l.namn) })).filter((x) => x.rader.length);
+const flestLan = [...perLan].sort((x, y) => y.rader.length - x.rader.length)[0];
+const utanLan = LAN.filter((l) => !MAXI.some((a) => a.lan === l.namn));
+
+// Kommande helgdagar: hur många Maxi-apotek som har publicerat tider och vilka tider som är vanligast.
+const helger = HELGDAGAR.slice(0, 5).map((h) => {
+  const s = helgStatus(h.nasta, mt);
+  const oppna = s.filter((x) => x.oppet);
+  const vanl = (() => { const c = new Map(); for (const x of oppna) c.set(x.tid, (c.get(x.tid) ?? 0) + 1); return [...c].sort((p, q) => q[1] - p[1])[0]; })();
+  const sist = [...oppna].sort((p, q) => q.stanger - p.stanger)[0];
+  return { h, kanda: s.length, oppna: oppna.length, stangda: s.length - oppna.length, vanl, sist };
+});
+
+const vardagText = (a) => {
+  const v = VARDAGAR.map((d) => a.oppettider?.[d]);
+  return new Set(v).size === 1 ? dagText(v[0]) : veckoSammanfattning(Object.fromEntries(VARDAGAR.map((d) => [d, a.oppettider?.[d]])));
+};
+const sistaMaxi = [...mt].sort((x, y) => senastVardag(y) - senastVardag(x) || x.namn.localeCompare(y.namn, "sv"));
+const t22 = sistaMaxi.filter((a) => senastVardag(a) >= 22 * 60);
+const sonSen = mt.filter((a) => (a.stanger.sun ?? 0) >= 22 * 60);
+
+const titel = "ICA Maxi apotek – öppettider, kvällsöppet och söndag";
+const beskrivning = `Alla ${MAXI.length} apotek på ICA Maxi med öppettider: ${G.maxi.t22} har öppet till 22 på vardagar och ${G.maxi.son} har söndagsöppet. ✓ Per län ✓ Helgdagar ✓ ICA Kvantum och Supermarket.`;
+---
+<Layout site={SITE} titel={titel} beskrivning={beskrivning} cta={cta({ status: `${G.maxi.t22} Maxi-apotek öppna till 22` })}
+  smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Apotek på ICA Maxi", href: "/apotek-ica-maxi/" }]} uppdaterad={UPPDATERAD}>
+  <h1>Apotek på ICA Maxi – öppettider i hela Sverige</h1>
+  <p class="svar">Det finns <strong>{st(MAXI.length, "apotek", "apotek")}</strong> i ICA Maxi-butiker{kedjor.length === 1 && <>, och alla drivs av {kedjor[0]}</>}. <strong>{G.maxi.t22}</strong> av dem har öppet till 22.00 på vardagar och <strong>{G.maxi.son}</strong> har söndagsöppet. {sammaAlla.length} av {mt.length} har samma öppettider alla sju dagar i veckan.</p>
+
+  <ul class="tidsrutor">
+    <li><span class="tnamn">Apotek på ICA Maxi</span><span class="tal">{MAXI.length}</span><span class="tinfo">i {perLan.length} län</span></li>
+    <li><span class="tnamn">Öppet till 22 vardagar</span><span class="tal">{G.maxi.t22}</span><span class="tinfo">{pct(G.maxi.t22, mt.length)} %</span></li>
+    <li><span class="tnamn">Söndagsöppet</span><span class="tal">{G.maxi.son}</span><span class="tinfo">{sonSen.length} till 22</span></li>
+    <li><span class="tnamn">Öppnar senast 08</span><span class="tal">{G.maxi.tidigt}</span><span class="tinfo">vardagar</span></li>
+  </ul>
+
+  <h2 id="kvallsoppet">Kvällsöppet på ICA Maxi</h2>
+  <p>Mittenapoteket i Sverige stänger {klSlut(median(MED_TIDER.map(senastVardag).filter((m) => m > 0)))} på vardagar, men på ICA Maxi är kvällsöppet regel. {stangVanligast.slice(0, 3).map(([t, n], i) => <>{i > 0 && (i === Math.min(3, stangVanligast.length) - 1 ? " och " : ", ")}{n} stänger {t}</>)} på vardagar. Den vanligaste öppningstiden är {oppnaVanligast[0][0]} ({oppnaVanligast[0][1]} apotek). Bland alla landets apotek har {pct(G.alla.t21, G.alla.medTider)} procent öppet till 21 eller senare; på ICA Maxi är andelen {pct(G.maxi.t21, G.maxi.medTider)} procent.</p>
+  <p>I {ensamSist.length} av de {perKommun.length} kommuner som har ett Maxi-apotek är det ensamt om att ha öppet senast på vardagskvällen{ensamSist.length > 0 && <>, till exempel i {lista(ensamSist.slice(0, 6).map((x) => x.k.namn))}</>}. {ensamSon.length > 0 && <>I {ensamSon.length} kommuner är Maxi-apoteket det enda som har öppet på söndagar.</>} {ensamAllt.length > 0 && <>{lista(ensamAllt.map((x) => x.k.namn))} har inget annat apotek med publicerade tider än det på ICA Maxi.</>}</p>
+
+  <h2 id="jamforelse">ICA Maxi jämfört med andra apotek</h2>
+  <div class="tabell"><table>
+    <thead><tr><th></th><th>ICA Maxi</th><th>ICA Kvantum och Supermarket</th><th>Alla apotek</th></tr></thead>
+    <tbody>
+      <tr><td>Antal apotek</td><td>{G.maxi.antal}</td><td>{G.andra.antal}</td><td>{G.alla.antal.toLocaleString("sv-SE")}</td></tr>
+      <tr><td>Öppet till 21 eller senare (vardagar)</td><td>{pct(G.maxi.t21, G.maxi.medTider)} %</td><td>{pct(G.andra.t21, G.andra.medTider)} %</td><td>{pct(G.alla.t21, G.alla.medTider)} %</td></tr>
+      <tr><td>Öppet till 22 (vardagar)</td><td>{pct(G.maxi.t22, G.maxi.medTider)} %</td><td>{pct(G.andra.t22, G.andra.medTider)} %</td><td>{pct(G.alla.t22, G.alla.medTider)} %</td></tr>
+      <tr><td>Söndagsöppet</td><td>{pct(G.maxi.son, G.maxi.medTider)} %</td><td>{pct(G.andra.son, G.andra.medTider)} %</td><td>{pct(G.alla.son, G.alla.medTider)} %</td></tr>
+      <tr><td>Öppnar senast 08 (vardagar)</td><td>{pct(G.maxi.tidigt, G.maxi.medTider)} %</td><td>{pct(G.andra.tidigt, G.andra.medTider)} %</td><td>{pct(G.alla.tidigt, G.alla.medTider)} %</td></tr>
+      <tr><td>Öppettimmar per vecka (median)</td><td>{timText(G.maxi.timMedian)} h</td><td>{timText(G.andra.timMedian)} h</td><td>{timText(G.alla.timMedian)} h</td></tr>
+    </tbody>
+  </table></div>
+  <p>Procenten räknas på apotek med publicerade öppettider ({G.maxi.medTider} på ICA Maxi, {G.andra.medTider} i ICA Kvantum och Supermarket, {G.alla.medTider.toLocaleString("sv-SE")} totalt).</p>
+
+  <Annons plats="maxi-1" />
+
+  <h2 id="helgdagar">ICA Maxi-apoteken på helgdagarna</h2>
+  <p>På helgdagar gäller kedjans avvikande tider, som publiceras några dagar till veckor i förväg. Tabellen visar läget för de närmaste helgdagarna enligt de tider som är publicerade i dag.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Helgdag</th><th class="num">Publicerade</th><th class="num">Öppna</th><th>Vanligaste tid</th><th>Sist öppet</th></tr></thead>
+    <tbody>{helger.map((x) => <tr><td><a href={`/helgdagar/${x.h.slug}/`}>{x.h.namn}</a><br /><small>{veckodagIso(x.h.nasta)} {datumText(x.h.nasta)}</small></td>
+      <td class="num">{x.kanda} av {mt.length}</td><td class="num">{x.kanda ? x.oppna : "–"}</td>
+      <td>{x.vanl ? `${x.vanl[0].toLowerCase()} (${x.vanl[1]} st)` : x.kanda ? "stängt" : "ej publicerat"}</td>
+      <td>{x.sist ? `${kortNamn(x.sist.a)}, till ${klSlut(x.sist.stanger)}` : "–"}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="per-lan">Alla apotek på ICA Maxi, län för län</h2>
+  <p>{flestLan.l.namn} har flest, {flestLan.rader.length} stycken.{utanLan.length > 0 && <> {lista(utanLan.map((l) => l.namn))} {utanLan.length === 1 ? "har" : "har"} inget apotek på ICA Maxi.</>} Tiderna är apotekets egna publicerade tider. Klicka på kommunen för att se alla apotek där.</p>
+  <div class="lank-rad">{perLan.map((x) => <a href={`#lan-${x.l.slug}`}>{x.l.kortnamn}</a>)}</div>
+  {perLan.map(({ l, rader }) => (
+    <>
+      <h3 id={`lan-${l.slug}`}>{l.namn} ({rader.length})</h3>
+      <div class="tabell"><table>
+        <thead><tr><th>Apotek</th><th>Kommun</th><th>Vardagar</th><th>Lördag</th><th>Söndag</th></tr></thead>
+        <tbody>{rader.map((a) => <tr><td>{kortNamn(a)}<br /><small>{a.adress}</small></td><td><a href={`/${a.kommunSlug}/`}>{a.kommun}</a></td>
+          <td>{a.harTider ? vardagText(a) : "ej publicerat"}</td><td>{a.harTider ? dagText(a.oppettider?.sat) : "–"}</td><td>{a.harTider ? dagText(a.oppettider?.sun) : "–"}</td></tr>)}</tbody>
+      </table></div>
+    </>
+  ))}
+
+  <Annons plats="maxi-2" />
+
+  <h2 id="kvantum-supermarket">Apotek i ICA Kvantum och ICA Supermarket</h2>
+  <p>Utöver ICA Maxi finns {st(ANDRA_ICA.length, "apotek", "apotek")} i ICA Kvantum- och ICA Supermarket-butiker. {G.andra.medTider > 0 && <>{G.andra.t21} av dem har öppet till 21 eller senare på vardagar och {G.andra.son} har söndagsöppet.</>}</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Apotek</th><th>Kommun</th><th>Vardagar</th><th>Lördag</th><th>Söndag</th></tr></thead>
+    <tbody>{ANDRA_ICA.map((a) => <tr><td>{kortNamn(a)}<br /><small>{a.adress}</small></td><td><a href={`/${a.kommunSlug}/`}>{a.kommun}</a></td>
+      <td>{a.harTider ? vardagText(a) : "ej publicerat"}</td><td>{a.harTider ? dagText(a.oppettider?.sat) : "–"}</td><td>{a.harTider ? dagText(a.oppettider?.sun) : "–"}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="bra-att-veta">Bra att veta om apoteken i butik</h2>
+  <ul>
+    <li>Ett apotek i en matbutik är ett vanligt öppenvårdsapotek och står i Läkemedelsverkets register över öppenvårdsapotek. Där kan du hämta ut e-recept precis som på andra apotek.</li>
+    <li>Receptfria läkemedel som säljs i butikens vanliga hyllor, utanför apoteket, får bara säljas till den som har fyllt 18 år. Läs mer i guiden om <a href="/guider/receptfria-lakemedel-i-butik/">receptfria läkemedel i butik</a>.</li>
+  </ul>
+
+  <p class="kalla">Källor: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas publicerade öppettider och avvikande helgtider, uppdaterade varje natt (senast {UPPDATERAD}). Ett apotek räknas hit när butiksnamnet ICA Maxi, ICA Kvantum eller ICA Supermarket står i apotekets namn. <a href="/om/#kallor">Källor och metod</a></p>
+  <OppetNuJour slot="skript" />
+</Layout>

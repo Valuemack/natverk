@@ -1,0 +1,30 @@
+---
+// Huvudbibliotekets sida (2026-12-10): alla andra bibliotek i kommunen med avstånd från huvudbiblioteket, helgöppet
+// och meröppet ur sajtens egen data. Ger varje filial en länk från kommunens starkaste sida (förut visades bara de tio
+// första under "Övriga bibliotek") och svarar på var närmaste filial med helgöppet ligger. Bara data, inga mallmeningar.
+import BibLank from "./BibLank.astro";
+import { KAT } from "../site.js";
+import { oppetHelg, avstandKm } from "@natverk/core/katalog.js";
+import { avst, fullVecka, senast, klock } from "../lib/djup.js";
+
+const { enhet: hb } = Astro.props;
+const k = KAT.kommuner.find((x) => x.slug === hb.kommunSlug);
+const rader = k.enheter.filter((x) => x !== hb).map((x) => ({ x, km: x.lat != null && hb.lat != null ? avstandKm(hb, x) : null }))
+  .sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9));
+const ja = (v) => (v === true ? "Öppet" : v === false ? "Stängt" : "");
+const merAntal = rader.filter(({ x }) => x.extra?.meroppet === true).length;
+---
+{rader.length >= 2 && (
+  <section aria-labelledby="bib-fil">
+    <h2 id="bib-fil">Filialerna från {hb.namn}</h2>
+    <div class="bib-dj-tabell"><table>
+      <thead><tr><th>Bibliotek</th><th>Ort</th><th>Avstånd fågelvägen</th><th>Lördag</th><th>Söndag</th><th>Stänger senast</th>{merAntal > 0 && <th>Meröppet</th>}</tr></thead>
+      <tbody>{rader.map(({ x, km }) => (
+        <tr><th scope="row"><BibLank e={x} /></th><td>{x.ort ?? ""}</td><td>{km != null ? avst(km) : ""}</td>
+          <td>{ja(oppetHelg(x, "sat"))}</td><td>{ja(oppetHelg(x, "sun"))}</td><td>{fullVecka(x) ? klock(senast(x)) : ""}</td>
+          {merAntal > 0 && <td>{x.extra?.meroppet === true ? "Ja" : ""}</td>}</tr>
+      ))}</tbody>
+    </table></div>
+    <p class="bib-dj-not"><a href={k.href}>Bibliotek i {k.namn}: alla {k.enheter.length}</a></p>
+  </section>
+)}

@@ -30,10 +30,15 @@ export const SITE = {
   organisation: "jourapotek.se",
   kontakt: "info@jourapotek.se",
   farg: "#0f6b5a",
+  // 2026-12-10: /lordagsoppet/ (1 365 visningar, 3 inlänkar) och /oppet-tidigt/ (1 210 visningar, 3 inlänkar) in i
+  // menyn när mätperioden för test v1/v2 är slut (publicerad 2026-12-03 + 14 dagar, se lib/frys.js). Fram till dess är
+  // menyn oförändrad, eftersom den står på alla test- och kontrollsidor.
   meny: [
     { namn: "Öppet nu", href: "/oppet-nu/" },
     { namn: "Öppet sent", href: "/oppet-sent/" },
+    ...(UPPDATERAD >= "2026-12-17" ? [{ namn: "Öppet tidigt", href: "/oppet-tidigt/" }] : []),
     { namn: "Helgöppet", href: "/sondagsoppet/" },
+    ...(UPPDATERAD >= "2026-12-17" ? [{ namn: "Lördag", href: "/lordagsoppet/" }] : []),
     { namn: "Helgdagar", href: "/helgdagar/" },
     { namn: "Dygnet runt", href: "/dygnet-runt/" },
     { namn: "Kommuner", href: "/kommuner/" },

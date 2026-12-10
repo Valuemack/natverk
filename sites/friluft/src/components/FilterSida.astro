@@ -1,7 +1,7 @@
 ---
 // Två urvalssidor: vindskydd med eldstad (typ="eld") och vindskydd vid sjö/hav (typ="vatten").
 import Sida from "./Sida.astro";
-import { VS, LAN, statistik, iLan, lanRubrik, lanUrl, harLansida, hrefFor, tal, pct, mText, medEld, vidVatten, versal, vattenOrd, KALLA_OSM, kommunAv, kommunUrl, harKommunsida, vagLank, RIKET, avstand } from "../site.js";
+import { VS, LAN, statistik, iLan, lanRubrik, lanUrl, harLansida, hrefFor, tal, pct, mText, medEld, vidVatten, versal, vattenOrd, kallrad, sjoarMedVs, kommunAv, kommunUrl, harKommunsida, vagLank, RIKET, avstand } from "../site.js";
 const { typ } = Astro.props;
 const eld = typ === "eld";
 const f = eld ? medEld : vidVatten;
@@ -10,15 +10,8 @@ const lanRader = [...LAN].map((l) => { const vs = iLan(l, "vindskydd"); return {
 const poang = (o) => (o.namngiven ? 4 : 0) + (o.parkering && o.parkering.m <= 500 ? 2 : 0) + (o.leder.length ? 1 : 0) + (eld ? (o.vatten || o.hav != null ? 1 : 0) : (medEld(o) ? 1 : 0)) + (o.reservat ? 1 : 0);
 const perLan = lanRader.map((x) => ({ ...x, lista: iLan(x.l, "vindskydd").filter(f).sort((a, b) => poang(b) - poang(a) || a.namn.localeCompare(b.namn, "sv")).slice(0, 20) }));
 // vatten: sjöar med flest vindskydd; eld: kommuner med flest vindskydd med eld
-const sjoar = new Map();
-// Samma vattennamn räknas som ett vatten om platserna ligger inom 30 km från varandra (t.ex. Stora Le i två län).
-if (!eld) for (const o of urval) if (o.vatten) {
-  const kand = sjoar.get(o.vatten.namn) ?? [];
-  let x = kand.find((k) => k.punkter.some((q) => avstand(q, o) <= 30000));
-  if (!x) { x = { namn: o.vatten.namn, typ: o.vatten.typ, lan: new Set(), kommuner: new Set(), punkter: [], n: 0, eld: 0 }; kand.push(x); sjoar.set(o.vatten.namn, kand); }
-  x.n++; x.punkter.push(o); x.lan.add(o.lan); x.kommuner.add(o.kommun); if (medEld(o)) x.eld++;
-}
-const toppSjoar = [...sjoar.values()].flat().filter((x) => x.n >= 3).sort((a, b) => b.n - a.n).slice(0, 40);
+// Samma vattennamn räknas som ett vatten om platserna ligger inom 30 km från varandra (sjoarMedVs i site.js).
+const toppSjoar = eld ? [] : sjoarMedVs(urval).filter((x) => x.n >= 3).slice(0, 40);
 const kom = new Map(); if (eld) for (const o of urval) kom.set(o.kommun, (kom.get(o.kommun) ?? 0) + 1);
 const toppKom = [...kom].sort((a, b) => b[1] - a[1]).slice(0, 25);
 const hav = VS.filter((o) => !o.vatten && o.hav != null).length;
@@ -27,7 +20,7 @@ const besk = eld ? `${tal(urval.length)} av Sveriges ${tal(VS.length)} vindskydd
   : `${tal(urval.length)} vindskydd ligger högst 150 meter från sjö, vattendrag eller hav. Sjöarna med flest vindskydd och alla län, med vägbeskrivning.`;
 const url = eld ? "/vindskydd-med-eldstad/" : "/vindskydd-vid-sjo/";
 ---
-<Sida titel={titel} beskrivning={besk} smulor={[{ namn: "Start", href: "/" }, { namn: eld ? "Vindskydd med eldstad" : "Vindskydd vid sjö", href: url }]}>
+<Sida titel={titel} beskrivning={besk} kalla={kallrad(eld ? "vindskydd med eldstad" : "vindskydd vid sjö och hav", urval)} smulor={[{ namn: "Start", href: "/" }, { namn: eld ? "Vindskydd med eldstad" : "Vindskydd vid sjö", href: url }]}>
   <h1>{eld ? "Vindskydd med eldstad" : "Vindskydd vid sjö och hav"}</h1>
   {eld
     ? <p class="ingress">{tal(urval.length)} av Sveriges {tal(VS.length)} vindskydd har eld i direkt anslutning: {tal(VS.filter((o) => o.eldstad).length)} har en eldstad registrerad vid skyddet och resten har en grillplats högst 60 meter bort. Flest finns i {lanRubrik(lanRader[0].l)} ({tal(lanRader[0].m)}). Kom ihåg att eldningsförbud gäller även vid fasta eldstäder om beslutet säger det – <a href="/elda-vid-vindskydd/">så kollar du</a>.</p>
@@ -38,7 +31,6 @@ const url = eld ? "/vindskydd-med-eldstad/" : "/vindskydd-vid-sjo/";
     <thead><tr><th>Län</th><th class="tal">{eld ? "Med eldplats" : "Vid vatten"}</th><th class="tal">Alla vindskydd</th><th class="tal">Andel</th></tr></thead>
     <tbody>{lanRader.map(({ l, n, m }) => <tr><td>{harLansida(l) ? <a href={`#${l.slug}`}>{lanRubrik(l)}</a> : lanRubrik(l)}</td><td class="tal">{m}</td><td class="tal">{n}</td><td class="tal">{pct(m, n)} %</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">{KALLA_OSM}</p>
 
   {!eld && toppSjoar.length > 0 && <>
     <h2 id="sjoar">Sjöar och vatten med flest vindskydd</h2>
@@ -64,7 +56,7 @@ const url = eld ? "/vindskydd-med-eldstad/" : "/vindskydd-vid-sjo/";
         <tbody>{lista.map((o) => (
           <tr>
             <td>{hrefFor(o) ? <a href={hrefFor(o)}>{o.namn}</a> : o.namn}</td>
-            <td>{o.kommun}</td>
+            <td>{kommunAv(o.kommun) && harKommunsida(kommunAv(o.kommun)) ? <a href={kommunUrl(kommunAv(o.kommun))}>{o.kommun}</a> : o.kommun}</td>
             <td>{eld ? (o.eldstad ? "eldstad" : `grill ${mText(o.grillNara)}`) : o.vatten ? `${o.vatten.namn}, ${mText(o.vatten.m)}` : `havet, ${mText(o.hav)}`}</td>
             <td class="tal">{o.parkering ? mText(o.parkering.m) : "–"}</td>
             <td><a href={vagLank(o)} rel="nofollow noopener" target="_blank">Google Maps</a></td>

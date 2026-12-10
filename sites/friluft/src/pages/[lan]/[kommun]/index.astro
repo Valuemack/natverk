@@ -6,7 +6,7 @@ import Karta from "../../../components/Karta.astro";
 import Delar from "../../../components/Delar.astro";
 import { framhav } from "../../../text.js";
 import {
-  KOMMUNSIDOR, LANSIDOR, iKommun, hem, kommunUrl, lanAv, lanRubrik, lanUrl, statistik, tal, mText, konturKommun, itemListLd, KALLA_OSM,
+  KOMMUNSIDOR, LANSIDOR, iKommun, hem, kommunUrl, lanAv, lanRubrik, lanUrl, statistik, tal, mText, konturKommun, itemListLd, kallrad,
   RESERVAT, iOmrade, omradeSidaAv, OMRADE_AVSNITT, syftesGrupper, ha, avstand, harKommunsida, harLansida, KOMMUNER, VS, sokordFor,
 } from "../../../site.js";
 
@@ -28,13 +28,15 @@ const avsnitt = OMRADE_AVSNITT.filter((x) => x.r.kommuner.includes(k.namn));
 // Närmaste kommuner (mittpunkt till mittpunkt) som har vindskydd: egen sida, annars avsnittet på länssidan.
 const grannar = KOMMUNER.filter((x) => x !== k && x.lat != null && k.lat != null && VS.some((o) => o.kommun === x.namn)).map((x) => ({ x, m: avstand(k, x) })).sort((a, b) => a.m - b.m).slice(0, 8)
   .map(({ x, m }) => ({ x, m, href: harKommunsida(x) ? kommunUrl(x) : harLansida(x.lan) ? `/${x.lanSlug}/#${x.slug}` : null })).filter((g) => g.href);
+// Övriga kommuner i länet med egen sida som inte redan står bland de närmaste.
+const syskon = KOMMUNSIDOR.filter((x) => x !== k && x.lan === k.lan && !grannar.some((g) => g.x === x) && x.lat != null && k.lat != null).sort((a, b) => avstand(k, a) - avstand(k, b));
 const val = framhav(`kommun:${k.slug}`);
 const sok = sokordFor(k.namn);
 const titel = `Vindskydd i ${k.namn} – ${S.n} vindskydd på karta`;
 const besk = `${S.n} vindskydd i ${k.namn}: ${S.eld} med eldplats, ${S.vatten} vid vatten. Karta, parkering, hållplats och vägbeskrivning till varje vindskydd.`;
 const smulor = [{ namn: "Start", href: "/" }, { namn: lanRubrik(l), href: lanUrl(l) }, { namn: k.namn, href: url }];
 ---
-<Sida titel={titel} beskrivning={besk} smulor={smulor} jsonld={[itemListLd(`Vindskydd i ${k.namn}`, egnaVS)]}>
+<Sida titel={titel} beskrivning={besk} smulor={smulor} kalla={kallrad(k.namn, alla)} jsonld={[itemListLd(`Vindskydd i ${k.namn}`, egnaVS)]}>
   <h1>Vindskydd i {k.namn}</h1>
   <Delar del="snabbfakta" lista={alla} />
   {val.length > 0 && <p class="ingress">{val.map((v) => v.text).join(" ")}</p>}
@@ -46,7 +48,6 @@ const smulor = [{ namn: "Start", href: "/" }, { namn: lanRubrik(l), href: lanUrl
 
   <h2 id="vindskydd">Alla vindskydd i {k.namn}</h2>
   <div class="kortlista">{egnaVS.map((o, i) => <Kort o={o} nr={i + 1} />)}</div>
-  <p class="kalla">{KALLA_OSM}</p>
 
   {[...iOmr.values()].map(({ x, lista }) => (
     <>
@@ -96,5 +97,9 @@ const smulor = [{ namn: "Start", href: "/" }, { namn: lanRubrik(l), href: lanUrl
     <h2>Närmaste kommuner med vindskydd</h2>
     <ul class="rutnat">{grannar.map(({ x, m, href }) => <li><a href={href}>{x.namn}<small>{VS.filter((o) => o.kommun === x.namn).length} vindskydd · {mText(m)}</small></a></li>)}</ul>
   </>}
-  <nav class="lankrad" aria-label="Mer"><a href={lanUrl(l)}>Alla vindskydd i {lanRubrik(l)}</a> · <a href="/sova-i-vindskydd/">Sova i vindskydd</a> · <a href="/elda-vid-vindskydd/">Elda vid vindskydd</a></nav>
+  {syskon.length > 0 && <>
+    <h2 id="fler-i-lanet">Fler kommunsidor i {lanRubrik(l)}</h2>
+    <ul class="rutnat">{syskon.map((x) => <li><a href={kommunUrl(x)}>Vindskydd i {x.namn}<small>{iKommun(x, "vindskydd").length} vindskydd · {mText(avstand(k, x))}</small></a></li>)}</ul>
+  </>}
+  <nav class="lankrad" aria-label="Mer"><a href={lanUrl(l)}>Alla vindskydd i {lanRubrik(l)}</a> · <a href="/vindskydd-vid-sjo/">Vindskydd vid sjö</a> · <a href="/sova-i-vindskydd/">Sova i vindskydd</a> · <a href="/elda-vid-vindskydd/">Elda vid vindskydd</a></nav>
 </Sida>

@@ -8,7 +8,7 @@ import "../styles/sajt.css";
 import {
   SITE, AR, IDAG, UPPDATERAD, MANADER, DAGAR, SAMMANSLAGNA, ALLA_NAMN, namnPaDag, kommandeNamnPaDag, dagText, dagHref, manadHref, namnHref, lista,
   nastaDatum, kommandeAr, fore, efter, FASTA_DAGAR, UTAN_NAMN, helgnamn, barare, tal, delMmdd, mmddAv, veckodag, SCB_KALLA, NAMN_KALLA,
-  isoVecka, beskriv, procent, kalenderHref, genitiv, konAndel, UTAN_VARIANT, VARIANTER,
+  isoVecka, beskriv, procent, kalenderHref, KALENDER_AR, genitiv, konAndel, UTAN_VARIANT, VARIANTER,
 } from "../site.js";
 import { fnDagar, fodda, nedrakning, rorligaPa, handelser, historia, egenHistoria, helgWiki, FN_KALLA, FODDA_KALLA } from "../lib/dagdata.js";
 import { scb, ursprung, kandaPersoner, sammaNamn, harEgenSida, WIKI_HAMTAD, PERS_HAMTAD, WDN_HAMTAD, nyfodda, medelalder, utlandskaDagar, WDD_HAMTAD, trend, nyfRang, rang, ANTAL_TILLTALSNAMN } from "../lib/namndata.js";
@@ -16,6 +16,8 @@ import { VAG1_DAGAR, KONTROLL_DAGAR, isof, historikDag, faktaNamn, faktaDag, ISO
 import Kallref from "../components/Kallref.astro";
 import { dagensNamnHistoria, tidigareNamn, nyDatumsida } from "../lib/dagnamn.js";
 import { ICS_SIDOR } from "../lib/namnsidor.js";
+import { fryst } from "../lib/frys.js";
+import { rodSvar, narmasteHelger, avstandText, datumMedAr, personNamnsdag } from "../lib/kalenderrunt.js";
 import { pctText, namnSiffror, dagensUtmarkande, andraLanderPaDag, dagensNamnFlyttade, noterPaDag, manadsFordjupning } from "../lib/fordjupning.js";
 // Kalenderfil finns inte för alla sammanslagna namn (de äldsta omdirigeras helt) – länka bara till filer som byggs.
 const ICS_SLUGGAR = new Set(ICS_SIDOR.map((s) => s.slug));
@@ -164,6 +166,13 @@ if (typ === "dag") {
 const forraM = typ === "manad" ? ((m + 10) % 12) + 1 : null;
 const nastaM = typ === "manad" ? (m % 12) + 1 : null;
 const idagK = mmddAv(IDAG);
+// 2026-12-10: nya avsnitt och länkar bara på sidor utanför pågående SEO-test (lib/frys.js); frysta sidor får dem när mätperioden är slut.
+const frys = typ === "dag" ? fryst(dagHref(k)) : fryst(manadHref(m));
+const grattisLank = !fryst("/grattis-pa-namnsdagen/");
+const svarRod = typ === "dag" ? rodSvar(data.dt, data.nasta, data.rorliga) : null;
+// Rättelse: "Ja" om julafton/nyårsafton var fel (helgaftnar är varken röda dagar eller flaggdagar) – rättas även på frysta sidor.
+const aftonFel = typ === "dag" && data.fast && !/röd dag|flaggdag/.test(data.fast);
+const runt = typ === "dag" && !frys ? narmasteHelger(data.nasta) : [];
 ---
 <Layout site={SITE} titel={valjTitel(`${titel} | namnsdagaridag.se`, titel)} beskrivning={beskrivning} smulor={smulor} jsonld={[...(fragor.length ? [faqLd(fragor)] : []), ...extraLd]} uppdaterad={UPPDATERAD}
   ogBild={ogBild} sidtyp={typ === "manad" ? "CollectionPage" : "WebPage"}>
@@ -377,10 +386,15 @@ const idagK = mmddAv(IDAG);
       {data.senare.length > 0 && !data.ny && <p><strong>Nytt namn:</strong> från {data.senare[0].fran} får även {lista(data.senare.map((n) => n.namn))} namnsdag den {data.dt} (Namnlängdskommitténs beslut 2025). Se <a href="/namnsdagar-2027/">namnsdagarna 2027</a>.</p>}
 
       <h2>Är {data.dt} en röd dag eller flaggdag?</h2>
-      {data.fast
+      {(!frys || aftonFel) && svarRod ? <p>{svarRod}</p> : data.fast
         ? <p>Ja. Den {data.dt} är {data.fast} varje år.</p>
         : <p>Den {data.dt} är ingen fast helgdag eller allmän flaggdag.</p>}
       {data.rorliga.length > 0 && <ul>{data.rorliga.map((x) => <li>{x.ar}: {x.namn} ({x.typ === "röd dag" ? "röd dag" : x.typ === "flaggdag" ? "allmän flaggdag" : "helgafton"})</li>)}</ul>}
+      {runt.length > 0 && <div class="tabell"><table>
+        <caption>Helgdagar och flaggdagar närmast {data.dt} {data.nasta.getUTCFullYear()}</caption>
+        <thead><tr><th></th><th>Dag</th><th>Datum</th><th class="num">Avstånd</th></tr></thead>
+        <tbody>{runt.map((r) => <tr><th scope="row">{r.etikett}</th><td>{r.x.namn}</td><td><a href={dagHref(r.x.iso.slice(5))}>{datumMedAr(r.dt)}</a></td><td class="num">{avstandText(r.dagar)}</td></tr>)}</tbody>
+      </table></div>}
       {data.ren ? <p class="kalla">Källa: lag (1989:253) om allmänna helgdagar och förordning (1982:270) om allmänna flaggdagar, rörliga dagar beräknade för {AR}–{AR + 6}.</p>
         : data.v1
         ? <p class="kalla">Källa: lag (1989:253) om allmänna helgdagar och förordning (1982:270) om allmänna flaggdagar; rörliga dagar (påsk, pingst, midsommar, riksdagsval) är beräknade för {AR}–{AR + 6}.</p>
@@ -398,7 +412,9 @@ const idagK = mmddAv(IDAG);
 
       {data.fodd && <>
         <h2>Födda den {data.dt}</h2>
-        <ul class="fodda">{data.fodd.fodda.map((x) => <li><span class="ar">{x.ar}</span> {x.namn}, {x.beskr}</li>)}</ul>
+        <ul class="fodda">{data.fodd.fodda.map((x) => { const nd = frys ? null : personNamnsdag(x.namn); return <li><span class="ar">{x.ar}</span> {x.namn}, {x.beskr}{nd && (nd.datum === data.k
+          ? <small> ({nd.namn} har namnsdag samma dag)</small>
+          : <small> ({nd.namn} har namnsdag <a href={dagHref(nd.datum)}>{dagText(nd.datum)}</a>)</small>)}</li>; })}</ul>
         <p class="kalla">Urval ur avsnittet Födda i artikeln <a href={data.fodd.url} rel="noopener">{data.dt}</a> på svenska Wikipedia, licens <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>. Hämtad {FODDA_KALLA.hamtad}. I första hand svenska personer.</p>
       </>}
 
@@ -424,7 +440,7 @@ const idagK = mmddAv(IDAG);
             <span>{ns.length ? ns.map((n, j) => <>{j > 0 && ", "}<a href={namnHref(n.namn)}>{n.namn}</a></>) : <em>{UTAN_NAMN[kk]?.split(" –")[0]}</em>}</span></li>;
         })}
       </ul>
-      <p><a href={manadHref(data.mn)}>Alla namnsdagar i {MANADER[data.mn - 1]}</a> · <a href={kalenderHref()}>Namnsdagskalender att skriva ut</a> · <a href="/">Namnsdag idag</a></p>
+      <p><a href={manadHref(data.mn)}>Alla namnsdagar i {MANADER[data.mn - 1]}</a> · <a href={kalenderHref()}>Namnsdagskalender att skriva ut</a>{!frys && kalenderHref(AR) !== kalenderHref() && <> · <a href={kalenderHref(AR)}>Namnsdagar {AR}</a></>}{!frys && grattisLank && data.namnText && <> · <a href="/grattis-pa-namnsdagen/">Grattis på namnsdagen, {data.namnText}</a></>} · <a href="/">Namnsdag idag</a></p>
     </>
   ) : (
     <>
@@ -519,6 +535,7 @@ const idagK = mmddAv(IDAG);
         <a href={manadHref(nastaM)}>{MANADER[nastaM - 1]} →</a>
       </div>
       <div class="lank-rad">{MANADER.map((mm, i) => <a href={manadHref(i + 1)} aria-current={i + 1 === m ? "page" : undefined}>{versal(mm)}</a>)}</div>
+      {!frys && <div class="lank-rad"><a href={kalenderHref(AR)}>Namnsdagar {AR} – hela året</a>{kalenderHref() !== kalenderHref(AR) && <a href={kalenderHref()}>Namnsdagar {KALENDER_AR}</a>}{grattisLank && <a href="/grattis-pa-namnsdagen/">Grattis på namnsdagen i {data.mnamn}</a>}</div>}
     </>
   )}
   {fragor.length > 0 && <Faq fragor={fragor} />}

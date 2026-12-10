@@ -13,6 +13,7 @@ import {
 } from "../../site.js";
 import { cta } from "../../lib/cta.js";
 import { TEST_OMRADEN } from "../../lib/vag1.js";
+import { fryst, skyddad } from "../../lib/frys.js";
 
 export function getStaticPaths() {
   return OMRADEN.map((o) => ({ params: { kommun: o.kommun.slug, omrade: o.slug }, props: { o } }));
@@ -39,6 +40,16 @@ const helger = HELGDAGAR.slice(0, 3).map((h) => {
   return { h, kanda: s.length, oppna: s.filter((x) => x.oppet).sort((x, y) => y.stanger - x.stanger) };
 });
 const syskon = omradenI(k).filter((x) => x.slug !== o.slug);
+// 2026-12-10: utanför testerna står helgdagarna i en tabell (i stället för samma mening per helgdag), vårdraderna står
+// bara i sidfoten, och vanlig veckodag visas bredvid helgdagen. Test- och kontrollsidor får det efter mätperioden.
+const nytt = !fryst(`/${k.slug}/${o.slug}/`);
+const vdag = (h) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(h.nasta + "T12:00:00Z").getUTCDay()];
+// Oskyddade sidor utanför testerna: svaret och frågorna i en av flera likvärdiga formuleringar (samma uppgifter), vald
+// efter stadsdelens namn – så att samma mening inte står på alla stadsdelssidor.
+const fri = nytt && !skyddad(`/${k.slug}/${o.slug}/`);
+const vh = [...`${k.slug}${o.slug}`].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+const vv = (alt) => alt[vh % alt.length];
+const ica = o.apotek.filter((a) => /ICA (Maxi|Kvantum|Supermarket)/i.test(a.namn));
 
 // Våg 1: titel och H1 efter det som söks på sidan (Search Console: "apotek högdalen öppettider", "apotek odenplan").
 const V1 = {
@@ -46,20 +57,35 @@ const V1 = {
   "stockholm/vasastan": { titel: "Apotek Odenplan och Vasastan – öppettider, kväll och söndag", h1: "Apotek vid Odenplan och i Vasastan" },
 }[`${k.slug}/${o.slug}`];
 const v1 = TEST_OMRADEN.has(`${k.slug}/${o.slug}`) && V1;
+const Po = po.charAt(0).toUpperCase() + po.slice(1);
+const fq = fri ? {
+  langst: vv([`Vilket apotek ${po} har öppet längst?`, `Vilket apotek ${po} stänger sist på kvällen?`, `Var finns kvällsöppet apotek ${po}?`]),
+  son: vv([`Finns det söndagsöppet apotek ${po}?`, `Har något apotek ${po} öppet på söndagar?`, `Vilka apotek ${po} har helgöppet på söndagen?`]),
+  tidig: vv([`Vilket apotek ${po} öppnar tidigast?`, `Kan man gå till apoteket ${po} före jobbet?`, `När öppnar första apoteket ${po}?`]),
+  antal: vv([`Hur många apotek finns det ${po}?`, `Vilka apotek finns ${po}?`, `Hur många apotek har ${o.namn}?`]),
+} : null;
 const fragor = [
-  { fraga: `Vilket apotek ${po} har öppet längst?`, svar: `${sist.namn} (${sist.adress}) har öppet till ${klSlut(vSen)} på vardagar.${son[0] ? ` På söndagar har ${son[0].namn} öppet längst, ${dagText(son[0].oppettider.sun).toLowerCase()}.` : ""}` },
-  { fraga: `Finns det söndagsöppet apotek ${po}?`, svar: son.length ? `Ja, ${st(son.length, "apotek", "apotek")}: ${lista(son.slice(0, 4).map((a) => `${a.namn} (${dagText(a.oppettider.sun).toLowerCase()})`))}${son.length > 4 ? " med flera" : ""}.` : `Nej, inget apotek ${po} har öppet på söndagar.${altSon[0] ? ` Närmast är ${altSon[0].a.namn}, ${kmText(altSon[0].km)} bort.` : ""}` },
-  tidigastVardag(tidig) < Infinity && { fraga: `Vilket apotek ${po} öppnar tidigast?`, svar: `${tidig.namn} öppnar klockan ${kl(tidigastVardag(tidig))} på vardagar.` },
-  { fraga: `Hur många apotek finns det ${po}?`, svar: `Det finns ${st(o.apotek.length, "apotek", "apotek")} ${po} i ${k.namn}: ${lista(o.apotek.map((a) => a.namn))}.` },
+  { fraga: fq ? fq.langst : `Vilket apotek ${po} har öppet längst?`, svar: `${sist.namn} (${sist.adress}) har öppet till ${klSlut(vSen)} på vardagar.${son[0] ? ` På söndagar har ${son[0].namn} öppet längst, ${dagText(son[0].oppettider.sun).toLowerCase()}.` : ""}` },
+  { fraga: fq ? fq.son : `Finns det söndagsöppet apotek ${po}?`, svar: son.length ? `Ja, ${st(son.length, "apotek", "apotek")}: ${lista(son.slice(0, 4).map((a) => `${a.namn} (${dagText(a.oppettider.sun).toLowerCase()})`))}${son.length > 4 ? " med flera" : ""}.` : `Nej, inget apotek ${po} har öppet på söndagar.${altSon[0] ? ` Närmast är ${altSon[0].a.namn}, ${kmText(altSon[0].km)} bort.` : ""}` },
+  tidigastVardag(tidig) < Infinity && { fraga: fq ? fq.tidig : `Vilket apotek ${po} öppnar tidigast?`, svar: `${tidig.namn} öppnar klockan ${kl(tidigastVardag(tidig))} på vardagar.` },
+  { fraga: fq ? fq.antal : `Hur många apotek finns det ${po}?`, svar: `Det finns ${st(o.apotek.length, "apotek", "apotek")} ${po} i ${k.namn}: ${lista(o.apotek.map((a) => a.namn))}.` },
 ].filter(Boolean);
 ---
 <Layout site={SITE} cta={cta({ status: `Sist öppet vardagar: ${klSlut(vSen)} · ${sist.namn}` })} titel={v1 ? v1.titel : valjTitel(`Apotek ${o.namn} – öppet till ${klSlut(vSen)}, söndag och helgdagar`, `Apotek ${o.namn} – öppet till ${klSlut(vSen)} och söndag`, `Apotek ${o.namn} – öppet till ${klSlut(vSen)}`)}
   beskrivning={`Apotek ${po} (${o.platser}): ${sist.namn} har öppet till ${klSlut(vSen)}. ✓ ${o.apotek.length} apotek ✓ Söndagsöppet (${son.length}) ✓ Öppet nu ✓ Helgdagar.`}
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: k.namn, href: `/${k.slug}/` }, { namn: o.namn, href: `/${k.slug}/${o.slug}/` }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>{v1 ? v1.h1 : `Apotek ${po}`}</h1>
-  <p class="svar">{po.charAt(0).toUpperCase() + po.slice(1)} ({o.platser}) finns {st(o.apotek.length, "apotek", "apotek")}. Längst öppet på vardagar har <strong>{sist.namn}</strong>, till <strong>{klSlut(vSen)}</strong>. {son.length
+  {fri ? <p class="svar">{Po} ({o.platser}) finns {st(o.apotek.length, "apotek", "apotek")}. {vv([
+      <>Sist stänger <strong>{sist.namn}</strong>, klockan <strong>{klSlut(vSen)}</strong> på vardagar.</>,
+      <>Kvällsöppet till <strong>{klSlut(vSen)}</strong> på vardagar har <strong>{sist.namn}</strong>.</>,
+      <>Längst öppet på vardagar har <strong>{sist.namn}</strong>, till <strong>{klSlut(vSen)}</strong>.</>,
+    ])} {son.length ? vv([
+      <>Söndagsöppet har {st(son.length, "apotek", "apotek")}, och {son[0].namn} stänger sist, {klSlut(son[0].stanger.sun)}.</>,
+      <>På söndagar har {st(son.length, "apotek", "apotek")} öppet, längst {son[0].namn} till {klSlut(son[0].stanger.sun)}.</>,
+    ]) : <>Inget apotek här har öppet på söndagar.</>}</p>
+  : <p class="svar">{po.charAt(0).toUpperCase() + po.slice(1)} ({o.platser}) finns {st(o.apotek.length, "apotek", "apotek")}. Längst öppet på vardagar har <strong>{sist.namn}</strong>, till <strong>{klSlut(vSen)}</strong>. {son.length
     ? <>På söndagar har {st(son.length, "apotek", "apotek")} öppet, längst {son[0].namn} till {klSlut(son[0].stanger.sun)}.</>
-    : <>Inget apotek här har öppet på söndagar.</>}</p>
+    : <>Inget apotek här har öppet på söndagar.</>}</p>}
 
   <ul class="tidsrutor">
     <li><span class="tnamn">Vardagar, senast</span><span class="tal">{klSlut(vSen)}</span><span class="tinfo">{sist.namn}</span></li>
@@ -97,7 +123,14 @@ const fragor = [
   </>}
 
   <h2>Helgdagar</h2>
-  {helger.map(({ h, kanda, oppna }) => (
+  {nytt && <div class="tabell"><table>
+    <thead><tr><th>Helgdag</th><th>Öppet {po}</th><th>Vanlig vecka samma veckodag: öppna/alla</th></tr></thead>
+    <tbody>{helger.map(({ h, kanda, oppna }) => { const d = vdag(h); const v = ap.filter((a) => oppetDag(a, d)).sort(efterStangning(d)); return (
+      <tr><td><a href={`/helgdagar/${h.slug}/`}>{h.namn}</a><br /><small>{veckodagIso(h.nasta)} {datumText(h.nasta)}</small></td>
+        <td>{kanda === 0 ? "ej publicerat" : oppna.length ? oppna.map((x) => `${x.a.namn} ${x.tid.toLowerCase()}`).join("; ") : kanda === 1 ? "stängt enligt publicerad tid" : `stängt, alla ${kanda} med publicerade tider`}</td>
+        <td>{v.length ? `${DAGNAMN_LITEN[d]} ${v.length}/${ap.length} öppna, sist ${klSlut(v[0].stanger[d])}` : `${DAGNAMN_LITEN[d]}: alla stängda`}</td></tr>); })}</tbody>
+  </table></div>}
+  {!nytt && helger.map(({ h, kanda, oppna }) => (
     <p><strong><a href={`/helgdagar/${h.slug}/`}>{h.namn}</a></strong> ({veckodagIso(h.nasta)} {datumText(h.nasta)}): {kanda === 0
       ? "tiderna är inte publicerade ännu."
       : oppna.length ? lista(oppna.map((x) => `${x.a.namn} ${x.tid.toLowerCase()}`)) + "." : `de ${kanda} apotek som publicerat tider har stängt.`}</p>
@@ -105,10 +138,11 @@ const fragor = [
 
   <h2>Andra stadsdelar i {k.namn}</h2>
   <ul class="kolumner">{syskon.map((x) => <li><a href={`/${k.slug}/${x.slug}/`}>Apotek {x.namn}</a></li>)}</ul>
-  <p><a href={`/${k.slug}/`}>Alla jourapotek i {k.namn}</a></p>
+  <p><a href={`/${k.slug}/`}>Alla jourapotek i {k.namn}</a>{nytt && ica.length > 0 && <> · <a href="/apotek-ica-maxi/">Apoteken på ICA Maxi och i andra ICA-butiker</a></>}</p>
 
   <Faq fragor={fragor} />
   {v1 && <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas publicerade öppettider, uppdaterade varje natt.</p>}
-  <p class="akut"><strong>Behöver du vård?</strong> Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112.</p>
+  {!nytt && <p class="akut"><strong>Behöver du vård?</strong> Ring 1177 för sjukvårdsrådgivning dygnet runt. Vid akut sjukdom eller skada, ring 112.</p>}
+  {nytt && <p class="akut"><strong>1177</strong> – vårdråd<br /><strong>112</strong> – akut</p>}
   <OppetNuJour slot="skript" />
 </Layout>

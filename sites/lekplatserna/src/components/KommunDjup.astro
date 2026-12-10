@@ -63,6 +63,15 @@ const reg = registerFor(k);
 const grill = unika(k.enheter.filter((e) => e.lat != null && INFO.get(e).grill && INFO.get(e).grill.km <= 0.3 && e.extra?.namngiven !== false && !/^(Lekplats|Temalekplats|Naturlekplats) i /.test(e.namn)))
   .sort((x, y) => INFO.get(x).grill.km - INFO.get(y).grill.km);
 const grillAlla = k.enheter.filter((e) => e.lat != null && INFO.get(e).grill && INFO.get(e).grill.km <= 0.3).length;
+
+// 2026-12-10: toalett, hållplats och parkering nära lekplatserna (namngivna lekplatser med minst två av fyra inom 300 m).
+// Samma avstånd som i lägestabellen på lekplatssidorna (INFO i fordjupning.js).
+const NARA = 0.3;
+const bekv = (e) => { const i = INFO.get(e); return { toa: i.toa && i.toa.km <= NARA ? i.toa : null, hall: i.hall && i.hall.km <= NARA ? i.hall : null, park: i.park ?? null, grill: i.grill && i.grill.km <= NARA ? i.grill : null }; };
+const bekvLista = unika(k.enheter.filter((e) => e.lat != null && e.extra?.namngiven !== false && !/^(Lekplats|Temalekplats|Naturlekplats) i /.test(e.namn)))
+  .map((e) => ({ e, b: bekv(e) })).map((x) => ({ ...x, antal: Object.values(x.b).filter(Boolean).length })).filter((x) => x.antal >= 2)
+  .sort((x, y) => y.antal - x.antal || (x.b.toa?.km ?? 9) - (y.b.toa?.km ?? 9) || x.e.namn.localeCompare(y.e.namn, "sv"));
+const toaAlla = k.enheter.filter((e) => e.lat != null && bekv(e).toa).length;
 ---
 {rader.length > 1 && <>
   <h2 id="jamforelse">{k.namn} jämfört med {lan ? lan.namn : "länet"} och riket</h2>
@@ -90,7 +99,7 @@ const grillAlla = k.enheter.filter((e) => e.lat != null && INFO.get(e).grill && 
       {utanforTat.length > 0 && <tr><td>Utanför tätorterna</td><td class="num"></td><td class="num">{utanforTat.length}</td><td class="num"></td><td></td></tr>}
     </tbody>
   </table></div>
-  <p class="kalla">Källa: SCB, tätorter 2025 (folkmängd 31 december 2025, CC0). Avstånd fågelvägen från tätortens mitt.{tat.some(delad) && " * Tätorten sträcker sig in i en grannkommun; lekplatserna räknas i hela tätorten."}</p>
+  <p class="kalla">Källa: SCB, tätorter 2025 (folkmängd 31 december 2025, CC0) · avstånd fågelvägen från tätortens mitt{tat.some(delad) && " · * tätorten sträcker sig in i en grannkommun, och lekplatserna räknas i hela tätorten"}</p>
 </>}
 
 {(temaVisa.length > 0 || natur.length > 0) && <>
@@ -138,4 +147,20 @@ const grillAlla = k.enheter.filter((e) => e.lat != null && INFO.get(e).grill && 
     <tbody>{grill.slice(0, 10).map((e) => <tr><td>{lank(e) ? <a href={lank(e)}>{e.namn}</a> : e.namn}</td><td>{e.ort ?? k.namn}</td><td class="num">{km1(INFO.get(e).grill.km)}</td></tr>)}</tbody>
   </table></div>
   <p class="kalla">Grillplatser: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL), {GRILL_DATA.osmDatum}.</p>
+</>}
+
+{bekvLista.length >= 3 && <>
+  <h2 id="toalett-hallplats">Lekplatser med toalett, hållplats eller parkering nära i {k.namn}</h2>
+  <div class="tabell"><table>
+    <caption>{toaAlla} av {n} lekplatser har en offentlig toalett inom 300 meter i öppna kartdata; här de namngivna med minst två av fyra inom 300 meter</caption>
+    <thead><tr><th>Lekplats</th><th>Toalett</th><th>Hållplats</th><th>Parkering</th><th>Grillplats</th></tr></thead>
+    <tbody>{bekvLista.slice(0, 15).map(({ e, b }) => <tr>
+      <td>{lank(e) ? <a href={lank(e)}>{e.namn}</a> : e.namn}{e.ort && e.ort !== k.namn ? `, ${e.ort}` : ""}</td>
+      <td>{b.toa ? `${km1(b.toa.km)}${b.toa.skotbord ? ", skötbord" : ""}` : "–"}</td>
+      <td>{b.hall ? `${b.hall.namn ?? "namnlös"}, ${km1(b.hall.km)}` : "–"}</td>
+      <td>{b.park ? km1(b.park.km) : "–"}</td>
+      <td>{b.grill ? km1(b.grill.km) : "–"}</td>
+    </tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Toaletter, hållplatser och grillplatser: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL) · parkeringar: kommunernas uppgifter och öppna kartdata · avstånd fågelvägen</p>
 </>}
