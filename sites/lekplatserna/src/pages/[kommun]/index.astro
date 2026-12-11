@@ -1,4 +1,5 @@
 ---
+import "../../lek.css"; // egen formgivning för lekplatserna
 // Lekplatser i en kommun: fakta ur sajtens egen data (täthet, orter, avstånd, redskap, miljö, lekland) och alla lekplatser.
 // Löptexten byggs i src/lib/kommuntext.js av fakta från src/lib/kommunfakta.js; varje mening finns bara när faktumet finns.
 import Layout from "@natverk/core/Layout.astro";
@@ -7,7 +8,8 @@ import Faq from "@natverk/core/Faq.astro";
 import EnhetLista from "@natverk/core/katalog/EnhetLista.astro";
 import { faqLd, besk } from "@natverk/core/seo.js";
 import { rakna, kommunTathet, avstandKm } from "@natverk/core/katalog.js";
-import { SITE, KAT, UPPDATERAD, KALLA, UTRUSTNING, utrustning, ORD, CTA, LEKLAND_DATA, visaLekland } from "../../site.js";
+import { SITE, KAT, UPPDATERAD, KALLA, UTRUSTNING, utrustning, ORD, CTA, LEKLAND_DATA, visaLekland, sammanslagnaI } from "../../site.js";
+import LekplatsAvsnitt from "../../components/LekplatsAvsnitt.astro";
 import { iTest } from "../../lib/testsidor.js";
 import Fakta from "../../components/Fakta.astro";
 import KommunDjup from "../../components/KommunDjup.astro";
@@ -33,9 +35,12 @@ const tillg = alla.filter((e) => e.extra?.tillganglighet === "tillgänglighetsan
 const sarskilda = ["linbana", "vattenlek", "studsmatta", "kompisgunga", "klättervägg", "hinderbana", "skatepark", "hoppkudde"].map((u) => [u, alla.filter((e) => e.extra?.utrustning?.includes(u))]).filter(([, l]) => l.length);
 // Lekplatser med egen sida eller kända redskap visas som lista; övriga som kompakt namnlista per ort.
 const MAX = 100;
-const huvud = alla.filter((e) => e.egenSida || utrustning(e).length > 0).sort((a, b) => (b.egenSida - a.egenSida) || utrustning(b).length - utrustning(a).length);
+// Sammanslagna lekplatser (lib/sammanslagning.js, 2026-12-11) står i ett eget avsnitt med ankare längre ned, inte i listorna.
+const inslagna = sammanslagnaI(k);
+const listbara = alla.filter((e) => !inslagna.includes(e));
+const huvud = listbara.filter((e) => e.egenSida || utrustning(e).length > 0).sort((a, b) => (b.egenSida - a.egenSida) || utrustning(b).length - utrustning(a).length);
 const visa = huvud.slice(0, MAX);
-const resten = alla.filter((e) => !visa.includes(e));
+const resten = listbara.filter((e) => !visa.includes(e));
 const utanNamn = resten.filter((e) => /^(Lekplats|Temalekplats|Naturlekplats) i /.test(e.namn));
 const medNamn = resten.filter((e) => !utanNamn.includes(e));
 const restOrter = rakna(medNamn, (e) => e.ort ?? k.namn).map(([ort]) => [ort, medNamn.filter((e) => (e.ort ?? k.namn) === ort).map((e) => e.namn)]).map(([ort, l]) => [ort, rakna(l, (x) => x).sort((a, b) => a[0].localeCompare(b[0], "sv")).map(([x, c]) => (c > 1 ? `${x} (${c} st)` : x))]);
@@ -210,6 +215,8 @@ const utflykt = test ? f.utflykt : f.utflykt.filter((x) => { const n = `${x.e.na
     </>)}
     {utanNamn.length > 0 && <p class="kalla">Namnlösa utan adress: {utanNamn.length} st.</p>}
   </>}
+
+  {inslagna.map((e) => <LekplatsAvsnitt e={e} />)}
 
   {utanfor.length > 0 && <>
     <h2>Närmaste lekplatser utanför {k.namn}</h2>

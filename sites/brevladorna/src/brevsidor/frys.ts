@@ -11,7 +11,7 @@ const testFil = Object.values(import.meta.glob<Grupp[]>("/seo-test.json", { eage
 const skyddFil = Object.values(import.meta.glob<{ sidor: string[] }>("/src/brevsidor/skyddade.json", { eager: true, import: "default" }))[0];
 
 // BL_FRYS_TILL: bara för att prova bygget efter mätperioden lokalt.
-export const FRYS_TILL = process.env.BL_FRYS_TILL ?? "2026-12-23";
+export const FRYS_TILL = process.env.BL_FRYS_TILL ?? "2026-12-10"; // ägarens beslut 2026-12-11: testerna avslutade;
 const IDAG = new Date().toISOString().slice(0, 10);
 const FRYSTA = new Set(testFil.flatMap((g) => [...(g.test ?? []), ...(g.kontroll ?? [])]).map((u) => u.replace("https://brevladorna.se", "") || "/"));
 const SKYDDADE = new Set(skyddFil?.sidor ?? []);

@@ -4,6 +4,7 @@ import { laddaKatalog, slug } from "@natverk/core/katalog.js";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { FRYS_IDAG } from "./lib/frys.js";
+import { malFor } from "./lib/sammanslagning.js";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -137,6 +138,18 @@ export const KAT = laddaKatalog("data/simhallar.json", {
     };
   },
 });
+
+// Sammanslagningar med 301 (src/lib/sammanslagning.js): en sammanslagen bad- eller kommunsida byggs inte, och alla länkar
+// till den (listor, brödsmulor, grannar, närmaste.json) pekar direkt på avsnittet på målsidan. Badet finns kvar i listor
+// och antal. Gäller bara aktiva rader, alltså först när frysningen av båda sidorna har släppt.
+for (const e of KAT.enheter) {
+  const mal = e.egenSida ? malFor(`/${e.kommunSlug}/${e.slug}/`) : null;
+  if (mal) { e.sammanslagen = mal; e.href = mal; }
+}
+for (const k of KAT.kommuner) {
+  const mal = malFor(`/${k.slug}/`);
+  if (mal) { k.sammanslagen = mal; k.href = mal; }
+}
 
 export const SITE = {
   rost: ROST,

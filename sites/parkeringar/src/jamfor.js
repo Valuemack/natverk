@@ -11,6 +11,7 @@ import { HUS, median, tal, timprisAv, dygnspris, platser, publik, krTim, nyckelt
 // mittenvärden, placering och billigast/dyrast i jämförelserna. Kommunens nyckeltal (fakta.js) är oförändrade.
 const tp = jamforbartPris;
 import { laddstationerNara } from "./omgivning.js";
+import { fryst } from "./frys.js";
 import { kmText } from "@natverk/core/katalog.js";
 
 export const grupp = (e) => (HUS.includes(e.typ) ? "hus" : e.typ === "pendlarparkering" ? "pendlar" : e.typ === "flygplatsparkering" ? "flyg" : "mark");
@@ -76,7 +77,10 @@ export function placering(e) {
 // ---------- Kandidatmeningar ----------
 const KANDIDATER = new Map(); // href → [{ typ, v, m }]
 const lagg = (href, typ, v, text) => { if (v > 0) (KANDIDATER.get(href) ?? KANDIDATER.set(href, []).get(href)).push({ typ, v, m: text }); };
-const sidorEnhet = KAT.enheter.filter((e) => e.egenSida);
+// Sammanslagna parkeringar (site.js) som hade egen sida räknas med här, så att urvalet för sidor i ett pågående SEO-test
+// (frys.js) blir exakt som före sammanslagningen. Övriga sidor får urvalet bland de sidor som finns kvar (se TAK nedan).
+const sidorEnhet = KAT.enheter.filter((e) => e.egenSida || e.sammanslagen?.varEgenSida);
+const sammanslagnaHref = new Set(KAT.enheter.filter((e) => e.sammanslagen).map((e) => e.href));
 const kommunNamn = (e) => KAT.kommuner.find((k) => k.slug === e.kommunSlug)?.namn ?? e.kommun;
 const lanNamn = (e) => e.lan;
 const unik = (lista, f, v) => lista.filter((x) => f(x) === v).length === 1;
@@ -199,13 +203,24 @@ for (const { k, s } of kommunTal) {
 }
 
 // Tak per meningstyp: cirka 3 % av sajtens sidor, de sidor där typen säger mest.
-const SIDOR_TOTALT = sidorEnhet.length + MED_SIDA.length + KAT.lan.length + 25;
-export const TAK = Math.max(3, Math.round(SIDOR_TOTALT * 0.03));
+// Två urval: "fore" räknar med sammanslagna parkeringars gamla sidor (för frysta sidor, oförändrade under mätperioden),
+// "nu" bara sidorna som byggs, plus de meningar de redan hade.
+const takFor = (n) => Math.max(3, Math.round((n + MED_SIDA.length + KAT.lan.length + 25) * 0.03));
+const TAK_FORE = takFor(sidorEnhet.length);
+export const TAK = takFor(sidorEnhet.filter((e) => e.egenSida).length);
 const perTyp = new Map();
 for (const [href, l] of KANDIDATER) for (const c of l) (perTyp.get(c.typ) ?? perTyp.set(c.typ, []).get(c.typ)).push({ href, c });
-const valda = new Set();
-for (const l of perTyp.values()) for (const { c } of l.sort((a, b) => b.c.v - a.c.v).slice(0, TAK)) valda.add(c);
+const valdaFore = new Set(), valda = new Set();
+for (const l of perTyp.values()) {
+  const sorterad = l.sort((a, b) => b.c.v - a.c.v);
+  for (const { c } of sorterad.slice(0, TAK_FORE)) valdaFore.add(c);
+  const kvar = sorterad.filter(({ href }) => !sammanslagnaHref.has(href));
+  // Sidor får bara växa: en mening som stod på en kvarvarande sida före sammanslagningen står kvar (valdaFore), även om
+  // taket räknat på färre sidor är lägre. Antalet sidor per meningstyp blir då aldrig fler än före sammanslagningen.
+  for (const { c } of kvar.slice(0, TAK)) valda.add(c);
+  for (const { c } of kvar) if (valdaFore.has(c)) valda.add(c);
+}
 /** De meningar som säger mest om sidan (högst n), efter taket per meningstyp. */
-export const meningarFor = (href, n = 3) => (KANDIDATER.get(href) ?? []).filter((c) => valda.has(c)).sort((a, b) => b.v - a.v).slice(0, n).map((c) => c.m);
+export const meningarFor = (href, n = 3) => (KANDIDATER.get(href) ?? []).filter((c) => (fryst(href) ? valdaFore : valda).has(c)).sort((a, b) => b.v - a.v).slice(0, n).map((c) => c.m);
 /** För kontroll: antal sidor per meningstyp efter taket. */
 export const typStatistik = () => Object.fromEntries([...perTyp].map(([t, l]) => [t, { kandidater: l.length, valda: l.filter(({ c }) => valda.has(c)).length }]));

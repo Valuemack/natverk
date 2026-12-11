@@ -3,11 +3,12 @@ import KatalogKommun from "@natverk/core/katalog/KatalogKommun.astro";
 import KommunBad from "../../components/KommunBad.astro";
 import Fordjupning from "../../components/Fordjupning.astro";
 import KommunDjup from "../../components/KommunDjup.astro";
+import Sammanslagen from "../../components/Sammanslagen.astro";
 import { SITE, KAT, ORD, UPPDATERAD, TITEL_ORD, kallaFor } from "../../site.js";
 import { fordjupning, beskDelar } from "../../lib/fordjupning.js";
 import { kartLank, telLank, harOppettider } from "@natverk/core/katalog.js";
 
-export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
+export const getStaticPaths = () => KAT.kommuner.filter((k) => !k.sammanslagen).map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
 const { kommun } = Astro.props;
 // Många söker "badhus" + ort; i små kommuner med en enda anläggning namnges den i titeln.
 // Där badets egen sida tar sökningen "simhallen <ort>" (Search Console: Motala, Tranås) får kommunsidan en titel utan
@@ -45,8 +46,9 @@ const cta = n === 1
 <KatalogKommun site={site} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={kallaFor(kommun.enheter)} titelOrd={TITEL_ORD} kommunTitlar={kommunTitlar} cta={cta}>
   {/* 2026-12-10: i kommuner med ett enda bad konkurrerade kommunsidan med badets sida. Badets sida pekas ut högst upp,
       med badets namn som länktext. */}
-  {n === 1 && e0.egenSida && <p slot="ingress">Badets egen sida: <a href={e0.href}><strong>{e0.namn}</strong></a>{e0.gatuadress && `, ${e0.gatuadress}`}{e0.ort && e0.ort !== kommun.namn && `, ${e0.ort}`}</p>}
+  {n === 1 && e0.egenSida && !e0.sammanslagen && <p slot="ingress">Badets egen sida: <a href={e0.href}><strong>{e0.namn}</strong></a>{e0.gatuadress && `, ${e0.gatuadress}`}{e0.ort && e0.ort !== kommun.namn && `, ${e0.ort}`}</p>}
   <KommunBad kommun={kommun} />
   {F && <Fordjupning f={F} kommun={kommun} namn={`baden i ${kommun.namn}`} />}
   <KommunDjup kommun={kommun} f={F} />
+  <Sammanslagen sida={`/${kommun.slug}/`} />
 </KatalogKommun>

@@ -11,6 +11,8 @@ import { TEST_LAN } from "../../lib/vag1.js";
 import { V3_LAN } from "../../lib/vag3.js";
 import { lanLage } from "../../lib/lantext.js";
 import { sistCell, medOrt } from "../../lib/lika.js";
+import { tillSida, ankare as malAnkare } from "../../lib/sammanslagning.js";
+import KommunAvsnitt from "../../components/KommunAvsnitt.astro";
 import { SITE, UPPDATERAD, LAN, HELGDAGAR, senastVardag, oppetDag, efterStangning, helgStatus, klSlut, st, lista, dagText, datumText, fras, kmText, veckodagIso } from "../../site.js";
 
 export function getStaticPaths() {
@@ -39,6 +41,8 @@ const titel = v3
   : v1
   ? valjTitel(`Apotek i ${l.namn} – öppet sent och söndag, kommun för kommun`, `Apotek i ${l.namn} – kvällsöppet per kommun`)
   : valjTitel(`Jourapotek ${l.kortnamn} – apotek öppet sent och söndag i ${l.namn}`, `Jourapotek ${l.kortnamn} – apotek öppet sent och söndag`, `Jourapotek ${l.kortnamn} – öppet sent och söndag`);
+// 2026-12-11: sammanslagna kommuner (lib/sammanslagning.js) som avsnitt med ankare längre ned.
+const inslagna = tillSida(`/lan/${l.slug}/`).map((r) => ({ k: l.kommuner.find((x) => `/${x.slug}/` === r.fran), id: malAnkare(r.till) })).filter((x) => x.k);
 const fragor = [
   { fraga: `Finns det jourapotek i ${l.namn}?`, svar: sent.length ? `${st(sent.length, "apotek", "apotek")} i ${l.namn} har öppet till klockan 21 eller senare på vardagar. Längst öppet har ${sent[0].namn} i ${sent[0].kommun}, till ${klSlut(senastVardag(sent[0]))}.` : `Inget apotek i ${l.namn} har öppet efter klockan 21. Se tabellen för vilket apotek som har öppet längst i varje kommun.` },
   { fraga: `Vilka apotek har öppet på söndag i ${l.namn}?`, svar: son.length ? `${st(son.length, "apotek", "apotek")} i ${l.namn} har öppet på söndagar, längst ${son[0].namn} i ${son[0].kommun} till ${klSlut(son[0].stanger.sun)}.` : `Inget apotek i ${l.namn} har öppet på söndagar.` },
@@ -107,6 +111,7 @@ const fragor = [
 
   <Faq fragor={fragor} />
   </>}
+  {inslagna.map((x, i) => <KommunAvsnitt k={x.k} id={x.id} kalla={i === inslagna.length - 1} />)}
   {(v1 || v3) && <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas publicerade öppettider, uppdaterade varje natt.</p>}
   <OppetNuJour slot="skript" />
 </Layout>

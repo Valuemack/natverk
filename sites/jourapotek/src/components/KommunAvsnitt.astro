@@ -1,0 +1,54 @@
+---
+// En sammanslagen kommun som avsnitt på läns- eller grannsidan (ägarens beslut 2026-12-11, lib/sammanslagning.js).
+// Allt belagt från den gamla kommunsidan står kvar: apoteken med adress, telefon, veckans tider och det som utmärker dem,
+// helgdagarna framåt med närmaste apotek med publicerat öppet, veckans timmar, registret (tillståndshavare och
+// tillstånd), tätorterna med närmaste apotek, vart man vänder sig när allt har stängt, vården och jämförelsen med länet
+// och riket. Ankaret (id) är det som står i sammanslagningens "till"; rubrikerna står en nivå ned med egna ankare.
+import ApotekKort from "./ApotekKort.astro";
+import KommunDjup from "./KommunDjup.astro";
+import { HELGDAGAR, DAGNAMN_LITEN, helgStatus, oppetDag, efterStangning, klSlut, datumText, veckodagIso, kmText, senastVardag, narmasteMed } from "../site.js";
+import { ingressVarierad } from "../lib/kommuntext.js";
+import { vinkel } from "../lib/vinkel.js";
+import { helgdagarFram } from "../lib/ortsida.js";
+import { paOn } from "../lib/kommundjup.js";
+
+// kalla: källraden efter avsnittet (en gång per sida, på det sista avsnittet).
+const { k, id = k.slug, kalla = false } = Astro.props;
+const p = `${id}-`;
+const ap = k.medTider;
+const helger = HELGDAGAR.slice(0, 4).map((h) => {
+  const s = helgStatus(h.nasta, ap);
+  return { h, kanda: s.length, oppna: s.filter((x) => x.oppet).sort((x, y) => y.stanger - x.stanger) };
+});
+const narmast = new Map(helgdagarFram(k, 4).map((x) => [x.h.slug, x.narmast && paOn(k, x.narmast.a) ? x.narmast : null]));
+// Svaret och det som sticker ut, samma meningar som stod överst på den gamla kommunsidan (lib/kommuntext.js, lib/vinkel.js).
+const vardagSist = [...ap].sort((x, y) => senastVardag(y) - senastVardag(x))[0];
+const vSen = vardagSist ? senastVardag(vardagSist) : 0;
+const son = ap.filter((a) => oppetDag(a, "sun")).sort(efterStangning("sun"));
+const altSent = vSen < 21 * 60 ? narmasteMed(k, (a) => senastVardag(a) >= 21 * 60, 3, new Set(k.apotek)) : [];
+const svar = ingressVarierad(k, { ap, vardagSist, vSen, son, dygnet: ap.filter((a) => a.dygnet), altSent });
+const vk = vinkel(k);
+const vanligDag = (h) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(h.nasta + "T12:00:00Z").getUTCDay()];
+---
+<section id={id}>
+  <h2>Apotek i {k.namn}</h2>
+  {svar && <p>{svar}</p>}
+  {vk.meningar.length > 0 && <p>{vk.meningar.map((x) => x.text).join(" ")}</p>}
+  <ApotekKort k={k} utanRubrik />
+  <h3 id={`${p}helgdagar`}>Helgdagarna framåt i {k.namn}</h3>
+  <div class="tabell"><table>
+    <thead><tr><th>Helgdag</th><th>Öppet i {k.namn}</th><th>Närmaste med publicerat öppet</th>{ap.length > 0 && <th>Vanlig vecka samma veckodag: öppna/alla</th>}</tr></thead>
+    <tbody>{helger.map(({ h, kanda, oppna }) => { const n = narmast.get(h.slug); const d = vanligDag(h); const o = ap.filter((a) => oppetDag(a, d)).sort(efterStangning(d)); return (
+      <tr><td><a href={`/helgdagar/${h.slug}/`}>{h.namn}</a><br /><small>{veckodagIso(h.nasta)} {datumText(h.nasta)}</small></td>
+        <td>{kanda === 0 ? "ej publicerat" : oppna.length === 0 ? (kanda === 1 ? "stängt enligt publicerad tid" : `alla ${kanda} stängda`) : oppna.map((x) => `${x.a.namn} ${x.tid.toLowerCase()}`).join("; ")}</td>
+        <td>{oppna.length ? "öppet i kommunen" : n ? `${n.a.namn} (${n.a.kommun}), ${kmText(n.km)}, ${n.tid.toLowerCase()}` : paOn(k, { kommun: "" }) ? "inget publicerat inom 100 km" : `inget publicerat på ${k.namn}`}</td>
+        {ap.length > 0 && <td>{o.length ? `${DAGNAMN_LITEN[d]} ${o.length}/${ap.length} öppna, sist ${klSlut(o[0].stanger[d])}` : `${DAGNAMN_LITEN[d]}: alla stängda`}</td>}</tr>); })}</tbody>
+  </table></div>
+  <KommunDjup k={k} del="veckan" niva="h3" prefix={p} />
+  <KommunDjup k={k} del="registret" niva="h3" prefix={p} />
+  <KommunDjup k={k} del="tatorter" niva="h3" prefix={p} />
+  <KommunDjup k={k} del="stangt" niva="h3" prefix={p} />
+  <KommunDjup k={k} del="vard" niva="h3" prefix={p} />
+  <KommunDjup k={k} del="jamforelse" niva="h3" prefix={p} />
+  {kalla && <KommunDjup k={k} del="kallor" />}
+</section>

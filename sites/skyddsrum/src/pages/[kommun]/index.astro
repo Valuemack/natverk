@@ -16,6 +16,7 @@ import {
   KOMMUNSIDOR, TOTALT, FOLK_SVERIGE, REGISTERDATUM, FOLKMANGD_AR, TACKNING_SVERIGE, REGEL_AR, MCF_KARTA,
   tal, pct, datumText, iOrt, kmText, grannar, plats, ortHref, kommunHref, vagLank, regelText, regelOrdning, ALLA, SR15, lista, LUFT_STATUS,
   PERIODER, periodAndelar, median, SK16, SCB_TATORT, RIKET, narmast,
+  lanHref, lanEgenSida, LAN,
 } from "../../site.js";
 
 export function getStaticPaths() {
@@ -73,7 +74,7 @@ const itemList = {
 };
 ---
 <Sida titel={titel} beskrivning={beskrivning}
-  smulor={[{ namn: "Start", href: "/" }, { namn: l.namn, href: `/lan/${l.slug}/` }, { namn: k.namn, href: `/${k.slug}/` }]}
+  smulor={[{ namn: "Start", href: "/" }, ...(lanEgenSida(l) ? [{ namn: l.namn, href: lanHref(l) }] : []), { namn: k.namn, href: `/${k.slug}/` }]}
   jsonld={[itemList]} cta={{ huvud: { text: "Närmaste skyddsrum", href: "#narmaste" } }}>
   <h1>Skyddsrum {iOrt(k.namn)}</h1>
   <div class="svar">
@@ -127,12 +128,13 @@ const itemList = {
     <ul>{meningar.slice(1).map((m) => <li>{m}</li>)}</ul>
   </>}
 
-  <h2>{k.namn} jämfört med länet och landet</h2>
+  <h2 id={lanEgenSida(l) ? undefined : "lanet"}>{k.namn} jämfört med länet och landet</h2>
+  {!lanEgenSida(l) && <p>{l.namn} har en enda kommun, så länets siffror är kommunens: {tal(l.antal)} skyddsrum med {tal(l.platser)} platser för {tal(l.folk)} invånare. Det ger plats {l.rank} av {LAN.length} län räknat i platser per invånare.</p>}
   <div class="tabell"><table>
     <thead><tr><th></th><th class="num">Skyddsrum</th><th class="num">Platser</th><th class="num">Invånare</th><th class="num">Får plats (platser per invånare)</th></tr></thead>
     <tbody>
       <tr><td><strong>{k.namn}</strong></td><td class="num">{tal(k.antal)}</td><td class="num">{tal(k.platser)}</td><td class="num">{tal(k.folkmangd)}</td><td class="num">{pct(k.tackning)}</td></tr>
-      <tr><td><a href={`/lan/${l.slug}/`}>{l.namn}</a></td><td class="num">{tal(l.antal)}</td><td class="num">{tal(l.platser)}</td><td class="num">{tal(l.folk)}</td><td class="num">{pct(l.tackning)}</td></tr>
+      <tr><td>{lanEgenSida(l) ? <a href={lanHref(l)}>{l.namn}</a> : l.namn}</td><td class="num">{tal(l.antal)}</td><td class="num">{tal(l.platser)}</td><td class="num">{tal(l.folk)}</td><td class="num">{pct(l.tackning)}</td></tr>
       <tr><td>Sverige</td><td class="num">{tal(TOTALT.antal)}</td><td class="num">{tal(TOTALT.platser)}</td><td class="num">{tal(FOLK_SVERIGE)}</td><td class="num">{pct(TACKNING_SVERIGE)}</td></tr>
       {granne.map(({ k: g, km }) => <tr><td><a href={kommunHref(g)}>{g.namn}</a> <span class="nr-liten">{kmText(km)}</span></td><td class="num">{tal(g.antal)}</td><td class="num">{tal(g.platser)}</td><td class="num">{tal(g.folkmangd)}</td><td class="num">{pct(g.tackning)}</td></tr>)}
     </tbody>

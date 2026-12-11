@@ -9,6 +9,10 @@
 //   /<kommun>/                  → /lan/<län>/ (kommunen har en egen sektion där)
 //   /flygplatsparkering/<x>/    → /flygplatsparkering/
 //   övrigt                      → närmaste befintliga föräldersida, annars /
+//   sammanslagna parkeringssidor → kommunsidan#ankare (AKTIVA_SAMMANSLAGNINGAR i site.js, ägarens beslut 2026-12-11).
+//                                 Raderna följer frysningen i src/frys.js: en sammanslagning vars från- eller målsida ingår i
+//                                 ett pågående SEO-test får sin 301 först i nattbygget efter mätperioden. I _redirects skrivs
+//                                 de både med och utan avslutande snedstreck; workern hanterar båda formerna själv.
 //
 // Mekanism (Cloudflare Pages, kontrollerat i developers.cloudflare.com/pages/configuration/redirects/ 2026-11-27):
 //   _redirects tillåter 2 000 statiska + 100 dynamiska regler, och en regel följs alltid, även om en fil finns.
@@ -24,9 +28,11 @@ const ROT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROT, "dist");
 const MAX_STATISKA = 2000, MAX_DYNAMISKA = 100, MAX_ROUTES = 100, MARGINAL = 100;
 process.chdir(ROT); // site.js läser data relativt sajtmappen
-const { KAT, SAMLINGAR, DUBBLETT_MAL } = await import(pathToFileURL(path.join(ROT, "src/site.js")).href);
+const { KAT, SAMLINGAR, DUBBLETT_MAL, AKTIVA_SAMMANSLAGNINGAR } = await import(pathToFileURL(path.join(ROT, "src/site.js")).href);
 
-const finns = (u) => fs.existsSync(path.join(DIST, decodeURIComponent(u), "index.html"));
+const utanAnkare = (u) => u.split("#")[0];
+const finns = (u) => fs.existsSync(path.join(DIST, decodeURIComponent(utanAnkare(u)), "index.html"));
+const html = (u) => fs.readFileSync(path.join(DIST, decodeURIComponent(utanAnkare(u)), "index.html"), "utf8");
 const lasLista = (fil) => (fs.existsSync(path.join(ROT, fil)) ? fs.readFileSync(path.join(ROT, fil), "utf8").split(/\r?\n/).map((r) => r.trim()).filter((r) => r && !r.startsWith("#")) : []);
 const gamla = lasLista("data/gamla-url.txt");
 // Adresser med visningar i Search Console som inte fanns i den frysta listan och gav 404 (granskning 2026-12-10).
@@ -75,11 +81,21 @@ export function malForNy(u) {
   return malFor(u);
 }
 const nya = new Set([...gscUrl, ...DUBBLETT_MAL.keys()]);
-const regler = [...new Set([...gamla, ...nya])].filter((u) => !finns(u)).map((u) => ({ fran: u, till: nya.has(u) ? malForNy(u) : malFor(u) }));
+// Sammanslagningar går före: en sådan adress kan också stå i gamla-url.txt, men ska till sitt ankare.
+const samman = new Map(AKTIVA_SAMMANSLAGNINGAR.map((r) => [r.fran, r.till]));
+const regler = [
+  ...[...new Set([...gamla, ...nya])].filter((u) => !finns(u) && !samman.has(u)).map((u) => ({ fran: u, till: nya.has(u) ? malForNy(u) : malFor(u) })),
+  ...[...samman].map(([fran, till]) => ({ fran, till, samman: true })),
+];
 for (const r of regler) {
   if (!finns(r.till)) throw new Error(`Målet finns inte: ${r.fran} → ${r.till}`);
   if (finns(r.fran)) throw new Error(`Källan finns som sida: ${r.fran}`);
+  const ankare = r.till.split("#")[1];
+  if (ankare && !html(r.till).includes(`id="${ankare}"`)) throw new Error(`Ankaret saknas på målsidan: ${r.fran} → ${r.till}`);
 }
+// Antal rader i _redirects för en regel: sammanslagningar skrivs med och utan avslutande snedstreck.
+const vikt = (r) => (r.samman ? 2 : 1);
+const summa = (rs) => rs.reduce((s, r) => s + vikt(r), 0);
 
 // Gruppera undersidor per första segment.
 const forsta = (u) => u.split("/").filter(Boolean)[0] ?? "";
@@ -101,9 +117,9 @@ let statiska = regler.filter((r) => !tacktaDyn.has(r.fran));
 
 // 2) Worker för segmenten med flest statiska regler tills resten ryms med marginal.
 const antalPerSeg = new Map();
-for (const r of statiska) antalPerSeg.set(forsta(r.fran), (antalPerSeg.get(forsta(r.fran)) ?? 0) + 1);
+for (const r of statiska) antalPerSeg.set(forsta(r.fran), (antalPerSeg.get(forsta(r.fran)) ?? 0) + vikt(r));
 const workerSeg = [];
-let kvar = statiska.length;
+let kvar = summa(statiska);
 for (const [s, n] of [...antalPerSeg.entries()].sort((a, b) => b[1] - a[1])) {
   if (kvar <= MAX_STATISKA - MARGINAL) break;
   if (!lanFor.has(s)) continue; // bara kommunprefix
@@ -113,12 +129,12 @@ if (workerSeg.length > MAX_ROUTES - 5) throw new Error(`${workerSeg.length} work
 const iWorker = new Set(workerSeg);
 // Dynamiska regler för worker-segment flyttas inte (de segmenten har undersidor kvar och är därför aldrig dynamiska).
 statiska = statiska.filter((r) => !iWorker.has(forsta(r.fran)));
-if (statiska.length > MAX_STATISKA) throw new Error(`${statiska.length} statiska regler – gränsen är ${MAX_STATISKA}.`);
+if (summa(statiska) > MAX_STATISKA) throw new Error(`${summa(statiska)} statiska regler – gränsen är ${MAX_STATISKA}.`);
 
 const rader = [
   "# Genereras av scripts/omdirigeringar.mjs vid varje bygge – ändra inte för hand.",
-  `# ${regler.length} borttagna URL:er: ${statiska.length} statiska + ${valdaDyn.length} dynamiska regler här, ${regler.length - statiska.length - [...tacktaDyn].length} i _worker.js (${workerSeg.join(", ") || "inga"}).`,
-  ...statiska.map((r) => `${r.fran} ${r.till} 301`),
+  `# ${regler.length} borttagna URL:er (varav ${samman.size} sammanslagna med kommunsidan): ${summa(statiska)} statiska + ${valdaDyn.length} dynamiska regler här, ${regler.length - statiska.length - [...tacktaDyn].length} i _worker.js (${workerSeg.join(", ") || "inga"}).`,
+  ...statiska.flatMap((r) => (r.samman ? [`${r.fran} ${r.till} 301`, `${r.fran.replace(/\/$/, "")} ${r.till} 301`] : [`${r.fran} ${r.till} 301`])),
   ...valdaDyn.map((d) => `/${d.seg}/:parkering/ ${d.till} 301`),
 ];
 fs.writeFileSync(path.join(DIST, "_redirects"), rader.join("\n") + "\n");
@@ -139,4 +155,4 @@ export default {
 `;
 fs.writeFileSync(path.join(DIST, "_worker.js"), worker);
 fs.writeFileSync(path.join(DIST, "_routes.json"), JSON.stringify({ version: 1, include: workerSeg.length ? workerSeg.map((s) => `/${s}/*`) : ["/__ingen-worker/*"], exclude: ["/_astro/*"] }, null, 2) + "\n");
-console.log(`_redirects: ${regler.length} borttagna URL:er → ${statiska.length} statiska + ${valdaDyn.length} dynamiska regler; _worker.js: ${workerSeg.length} kommuner (${workerSeg.join(", ")}), ${Object.keys(karta).length} URL:er i kartan.`);
+console.log(`_redirects: ${regler.length} borttagna URL:er (${samman.size} sammanslagna) → ${summa(statiska)} statiska + ${valdaDyn.length} dynamiska regler; _worker.js: ${workerSeg.length} kommuner (${workerSeg.join(", ")}), ${Object.keys(karta).length} URL:er i kartan.`);

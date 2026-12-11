@@ -24,7 +24,9 @@ import { dropinKlass, raderText, oppetKommentarer, DAGKORT, telefonFlera } from 
 
 // ---- Frysta sidor (seo-test.json) ----
 // Grupper som slutar på "-unik" mäter just den här ombyggnaden; deras testsidor ska byggas om, inte frysas.
-const FRYST = new Set(SEO_TEST.flatMap((t) => [...(t.namn.endsWith("-unik") ? [] : t.test), ...t.kontroll]).map((u) => new URL(u).pathname));
+// 2026-12-11: ägaren avslutade testerna – grupper med "frystTill" fryser inte längre.
+export const TESTER_AVSLUTADE = SEO_TEST.every((t) => t.frystTill);
+const FRYST = new Set(SEO_TEST.filter((t) => !t.frystTill).flatMap((t) => [...(t.namn.endsWith("-unik") ? [] : t.test), ...t.kontroll]).map((u) => new URL(u).pathname));
 export const fryst = (x) => FRYST.has(x.href);
 // Skyddade sidor (klick eller plats 1–5 i Search Console, data/skyddade.json): titel, H1, meta och svaret högst upp
 // byggs som live, precis som för de frysta sidorna. Nytt innehåll längre ned får de ändå (2026-12-09).

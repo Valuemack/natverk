@@ -8,7 +8,8 @@ import { UPPDATERAD, iso, plusDagar } from "../site.js";
 export const MATDAGAR = 14;
 const p = join(process.cwd(), "seo-test.json");
 const GRUPPER = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : [];
-const slut = (g) => iso(plusDagar(new Date(`${g.publicerad}T00:00:00Z`), MATDAGAR));
+// Ägarens beslut 2026-12-11: testerna är avslutade – "frystTill" i seo-test.json slår av frysningen direkt.
+const slut = (g) => g.frystTill ?? iso(plusDagar(new Date(`${g.publicerad}T00:00:00Z`), MATDAGAR));
 const vag = (u) => new URL(u).pathname;
 
 /** Grupper vars mätperiod pågår i dag. */

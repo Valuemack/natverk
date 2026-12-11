@@ -17,6 +17,8 @@ import { PLATS, kortNamn, narAndraStanger, helgdagarFram, grannarMedTider, lista
 import { vardcentralerI, jourNara, akutNara, VARD_HAMTAT, VARDCENTRALEN_URL } from "../lib/vard.js";
 import { TEST_STHLM_GRANNAR } from "../lib/vag1.js";
 import { cta } from "../lib/cta.js";
+import { tillSida } from "../lib/sammanslagning.js";
+import StadsdelAvsnitt from "./StadsdelAvsnitt.astro";
 
 const { k } = Astro.props;
 const ap = k.medTider;
@@ -44,6 +46,8 @@ const grannar = grannarMedTider(k, 8);
 const vc = vardcentralerI(k);
 const jour = jourNara(k), akut = akutNara(k);
 const omr = omradenI(k);
+// 2026-12-11: sammanslagna stadsdelar (lib/sammanslagning.js) står som avsnitt under #stadsdelar.
+const inslagnaO = tillSida(`/${k.slug}/`).map((r) => omr.find((o) => `/${k.slug}/${o.slug}/` === r.fran)).filter(Boolean);
 const jamf = dygnet.length ? [] : jamforelse(k, { ap, vardagSist: sist, vSen, son });
 const dagRader = ap.length > 1 && !dygnet.length ? grupperadeDagar(ap) : [];
 const id = (a) => slug(a.namn);
@@ -130,12 +134,15 @@ const vagbeskrivning = (a) => a.lat != null ? `https://www.google.com/maps/dir/?
 
   {sthlm && omr.length > 0 && <>
     <h2 id="stadsdelar">Stadsdel för stadsdel</h2>
-    <p>Stadsdelarna är avgränsade efter postnummer och postort. Varje stadsdel med minst tre apotek har en egen sida med veckans tider dag för dag.</p>
+    {inslagnaO.length
+      ? <p>Stadsdelarna är avgränsade efter postnummer och postort. Veckans tider dag för dag står på stadsdelens egen sida, och för {lista(inslagnaO.map((o) => o.namn))} här nedanför tabellen.</p>
+      : <p>Stadsdelarna är avgränsade efter postnummer och postort. Varje stadsdel med minst tre apotek har en egen sida med veckans tider dag för dag.</p>}
     <div class="tabell"><table>
       <thead><tr><th>Stadsdel</th><th class="num">Apotek</th><th>Sist öppet vardagar</th><th>Sist öppet söndag</th></tr></thead>
       <tbody>{omr.map((o) => { const s = [...o.medTider].sort((x, y) => senastVardag(y) - senastVardag(x))[0]; const so = o.medTider.filter((a) => oppetDag(a, "sun")).sort(efterStangning("sun"))[0]; return (
-        <tr><td><a href={`/${k.slug}/${o.slug}/`}>Apotek {o.namn}</a><br /><small>{o.platser}</small></td><td class="num">{o.apotek.length}</td><td>{s ? `${klSlut(senastVardag(s))} ${s.namn}` : "–"}</td><td>{so ? `${klSlut(so.stanger.sun)} ${so.namn}` : "stängt"}</td></tr>); })}</tbody>
+        <tr><td><a href={inslagnaO.includes(o) ? `#${o.slug}` : `/${k.slug}/${o.slug}/`}>Apotek {o.namn}</a><br /><small>{o.platser}</small></td><td class="num">{o.apotek.length}</td><td>{s ? `${klSlut(senastVardag(s))} ${s.namn}` : "–"}</td><td>{so ? `${klSlut(so.stanger.sun)} ${so.namn}` : "stängt"}</td></tr>); })}</tbody>
     </table></div>
+    {inslagnaO.map((o) => <StadsdelAvsnitt o={o} />)}
   </>}
 
   {fa && ap.length > 0 && <>

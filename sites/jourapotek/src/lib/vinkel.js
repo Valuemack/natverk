@@ -14,6 +14,8 @@ import { FOLKMANGD } from "@natverk/core/folkmangd.js";
 import { KOMMUNER, VARDAGAR, senastVardag, tidigastVardag, oppetDag, klSlut, kl, lista } from "../site.js";
 import { harDjup, nyckeltalFor, timText, timmarVecka } from "./kommundjup.js";
 import { fryst } from "./frys.js";
+import { readFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
 
 const SIDOR_PA_SAJTEN = 379; // indexerbara sidor 2026-12-11 (sidsparr.mjs)
 const TAK = Math.floor(SIDOR_PA_SAJTEN * 0.03); // 11 sidor per meningstyp
@@ -217,9 +219,16 @@ const KAND = new Map(SIDOR.map((k) => [k, kandidater(k)]));
 // (samma regel som typTak i stickerut.js), sidan har färre än tre meningar och inte redan har en om samma mått.
 // typTak väljer de starkaste sidorna per typ var för sig; här konkurrerar variant A och B om samma mått, och då skulle
 // typTak lägga båda på samma sidor och lämna andra sidor utan text.
+// Sidor får bara växa (2026-12-11, frysningen släppt): sidorna som redan hade vinkel live fördelas först, i samma
+// ordning som förut, så att deras meningar står kvar. Test- och kontrollsidorna ur seo-test.json (frysta fram till
+// 2026-12-11) får det som blir över under taket.
+const stf = resolve(process.cwd(), "seo-test.json");
+const GRUPPSIDOR = new Set((existsSync(stf) ? JSON.parse(readFileSync(stf, "utf8")) : [])
+  .flatMap((g) => [...(g.test ?? []), ...(g.kontroll ?? [])]).map((u) => u.replace(/^https?:\/\/[^/]+/, "")));
+const sen = (k) => (GRUPPSIDOR.has(`/${k.slug}/`) ? 1 : 0);
 const VALDA = (() => {
   const alla = [...KAND].flatMap(([k, xs]) => xs.map((x) => ({ k, ...x })))
-    .sort((p, q) => q.vikt - p.vikt || (p.k.slug < q.k.slug ? -1 : p.k.slug > q.k.slug ? 1 : 0) || (p.typ < q.typ ? -1 : 1));
+    .sort((p, q) => sen(p.k) - sen(q.k) || q.vikt - p.vikt || (p.k.slug < q.k.slug ? -1 : p.k.slug > q.k.slug ? 1 : 0) || (p.typ < q.typ ? -1 : 1));
   const perTyp = new Map(), perSida = new Map();
   for (const x of alla) {
     const sida = perSida.get(x.k) ?? [];

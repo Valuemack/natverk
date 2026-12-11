@@ -3,6 +3,7 @@ import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog, veckoSammanfattning } from "@natverk/core/katalog.js";
 import { dropinKlass, dropinTider, raderText } from "./lib/dropin.js";
 import { kort } from "./lib/vag1.js";
+import { MAL } from "./lib/sammanslagning.js";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -47,6 +48,13 @@ export const KAT = laddaKatalog("data/enheter.json", {
     };
   },
 });
+
+// Sammanslagna mottagningar (lib/sammanslagning.js, 2026-12-11): sidan byggs inte längre och varje länk till den
+// går direkt till avsnittet på kommunsidan. egenSida står kvar, så att listorna länkar namnet till avsnittet
+// (EnhetLista ger då inget eget id; avsnittet har ankaret). sidHref = den gamla adressen.
+for (const e of KAT.enheter) {
+  if (e.egenSida && MAL.has(e.href)) { e.sidHref = e.href; e.href = MAL.get(e.href); e.sammanslagen = true; }
+}
 
 export const SITE = {
   rost: ROST,

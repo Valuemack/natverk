@@ -62,6 +62,7 @@ export const arGratis =(e) => e.extra?.avgift === false || e.extra?.taxa_per_tim
 import { flygplatsFor } from "./flygplatser.js";
 import { harEgenSida, kommunHarSida, platser } from "./grind.js";
 import { readFileSync, existsSync } from "node:fs";
+import { fryst, frystTill } from "./frys.js";
 
 const lasJson = (fil, reserv) => (existsSync(fil) ? JSON.parse(readFileSync(fil, "utf8")) : reserv);
 /** Verifierade uppgifter (operatörens eller kommunens egen sida, med källa och datum) för de mest sökta anläggningarna. */
@@ -167,10 +168,46 @@ for (const k of KAT.kommuner) {
   for (const e of k.enheter) { e.egenSida = false; e.ankare = `${k.slug}-${e.slug}`; e.href = `${lan.href}#${e.ankare}`; }
 }
 export const MED_SIDA = KAT.kommuner.filter((k) => k.harSida);
+
+// Sammanslagningar (ägarens beslut 2026-12-11, src/data/sammanslagningar.json): tunna parkeringssidor utan visningar
+// blir ett avsnitt med ankare på kommunsidan (components/Sammanslagna.astro). Parkeringen behåller allt den visade
+// (adress, taxa, tider, platser, källa), men sidan byggs inte och adressen får 301 till kommunsidan#ankare
+// (scripts/omdirigeringar.mjs). e.href blir målet, så alla interna länkar pekar dit direkt.
+// En rad där frånsidan eller målsidan ingår i ett pågående SEO-test (frys.js) väntar: frånsidan byggs och målsidan är
+// orörd tills mätperioden är slut, och raden slår på av sig själv i första nattbygget därefter.
+// Kommungrinden ovan räknas före sammanslagningen, så en kommunsida försvinner aldrig för att dess parkeringar slås ihop.
+export const SAMMANSLAGNINGAR = lasJson("src/data/sammanslagningar.json", []).map((r) => {
+  const [mal, ankare = null] = r.till.split("#");
+  const fran = r.fran.split("/").filter(Boolean);
+  const k = KAT.kommuner.find((x) => x.slug === fran[0]);
+  const e = k?.enheter.find((x) => x.slug === fran[1]);
+  const vantar = fryst(r.fran) || fryst(mal);
+  let skal = null;
+  if (!e) skal = "parkeringen finns inte längre i datan";
+  else if (!k.harSida || k.href !== mal) skal = "målet är inte parkeringens kommunsida";
+  else if (ankare && ankare !== e.ankare) skal = "ankaret är inte parkeringens rad på kommunsidan";
+  return { ...r, mal, ankare: ankare ?? e?.ankare ?? null, e, vantar, vantarTill: vantar ? [frystTill(r.fran), frystTill(mal)].filter(Boolean).sort().at(-1) : null, skal };
+});
+for (const r of SAMMANSLAGNINGAR) {
+  if (r.skal) { console.warn(`[sammanslagning] ${r.fran} hoppas över: ${r.skal}.`); continue; }
+  if (r.vantar) continue;
+  const e = r.e;
+  e.sammanslagen = { fran: r.fran, till: `${r.mal}#${r.ankare}`, varEgenSida: !!e.egenSida };
+  e.egenSida = false;
+  e.ankare = r.ankare;
+  e.href = e.sammanslagen.till;
+}
+/** Länk till parkeringen från sidan `sida`. En sida i ett pågående SEO-test (frys.js) ska vara oförändrad under mätperioden,
+ *  så den behåller länken till den sammanslagna parkeringens gamla adress (som har 301 till samma avsnitt) tills
+ *  mätperioden är slut. Alla andra sidor länkar direkt till kommunsidan#ankare. */
+export const lankPa = (sida) => (y) => (y.sammanslagen && fryst(sida) ? y.sammanslagen.fran : y.href);
+/** Aktiva sammanslagningar: { fran, till } med ankare (scripts/omdirigeringar.mjs skriver 301:orna). */
+export const AKTIVA_SAMMANSLAGNINGAR = KAT.enheter.filter((e) => e.sammanslagen).map((e) => e.sammanslagen);
+
 /** Slopade dubbletters gamla adresser → den behållna parkeringens sida (används av scripts/omdirigeringar.mjs). */
 export const DUBBLETT_MAL = new Map(DUBBLETTREGLER.flatMap((r) => {
   const e = KAT.enheter.find((x) => x.id === r.behallId);
-  return e?.egenSida ? r.slopa.map((s) => [`/${e.kommunSlug}/${s}/`, e.href]) : [];
+  return e?.egenSida || e?.sammanslagen ? r.slopa.map((s) => [`/${e.kommunSlug}/${s}/`, e.href]) : [];
 }));
 export { maxTid, platser };
 
@@ -204,7 +241,8 @@ export const samlingFor = (kommunSlug) => SAMLINGAR.filter((s) => s.kommun === k
 // H1 måste vara unik på sajten: parkeringar med samma namn (två "Brinken P-hus", "Arenagaraget" i två städer)
 // får gatuadress, ort eller kommun efter namnet.
 const h1Antal = new Map();
-for (const e of KAT.enheter.filter((x) => x.egenSida)) h1Antal.set(e.namn, (h1Antal.get(e.namn) ?? 0) + 1);
+// Sammanslagna parkeringar räknas med, så att ingen kvarvarande sida byter H1 när en namne slås ihop.
+for (const e of KAT.enheter.filter((x) => x.egenSida || x.sammanslagen)) h1Antal.set(e.namn, (h1Antal.get(e.namn) ?? 0) + 1);
 export const h1For = (e) => {
   if (SEO[e.href]?.h1) return SEO[e.href].h1;
   if ((h1Antal.get(e.namn) ?? 0) < 2) return e.namn;

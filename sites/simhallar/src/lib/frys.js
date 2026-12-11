@@ -12,7 +12,8 @@ export const MATDAGAR = 14;
 const IDAG = process.env.FRYS_DATUM ?? iso(idagStockholm());
 const p = resolve(process.cwd(), "seo-test.json");
 const GRUPPER = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : [];
-const slut = (g) => iso(new Date(franIso(g.publicerad).getTime() + MATDAGAR * 86400000));
+// Ägarens beslut 2026-12-11: testerna är avslutade – "frystTill" i seo-test.json slår av frysningen direkt.
+const slut = (g) => g.frystTill ?? iso(new Date(franIso(g.publicerad).getTime() + MATDAGAR * 86400000));
 const sokvag = (u) => u.replace(/^https?:\/\/[^/]+/, "");
 
 /** Sökväg -> sista dagen i mätperioden (den senaste om sidan ingår i flera grupper). */

@@ -12,6 +12,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fryst } from "./frys.js";
+import { borta } from "./sammanslagning.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 
 // Skribentomgång 2: ett textstycke kan vara { text, till } och visas då bara till och med "till" (byggdatum), t.ex.
@@ -44,7 +45,8 @@ const ALLA = new Map(FILER.map((f) => {
 
 /** Fördjupningen för en sökväg ("/stockholm/gih-badet/"), eller null. */
 export const fordjupning = (sokvag) => ALLA.get(sokvag) ?? null;
-export const FORDJUPADE = [...ALLA.keys()];
+// Sammanslagna sidor (src/lib/sammanslagning.js) byggs inte; deras fördjupning visas som avsnitt på målsidan.
+export const FORDJUPADE = [...ALLA.keys()].filter((p) => !borta(p));
 
 /** Delar en metabeskrivning i meningar så att core:s besk() kan ta med så många som ryms. */
 export const beskDelar = (t) => String(t ?? "").split(/(?<=[.!?])\s+/).filter(Boolean);

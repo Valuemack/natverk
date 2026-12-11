@@ -53,6 +53,13 @@ test("kommuner: egen sida bara med minst MIN_KOMMUN skyddsrum, och siffrorna gå
   assert.equal(m.LAN.reduce((a, l) => a + l.platser, 0), m.TOTALT.platser);
 });
 
+test("sammanslagna län: varje kommun i länet har egen sida eller saknar skyddsrum, och länken går till kommunsidan", () => {
+  for (const l of m.LAN.filter((x) => !m.lanEgenSida(x))) {
+    for (const k of l.kommuner) assert.ok(k.egenSida || k.antal === 0, `${k.namn} länkar till länssidan, som inte byggs`);
+    assert.match(m.lanHref(l), /^\/[a-z0-9-]+\/#[a-z0-9-]+$/);
+  }
+});
+
 test("storleksklasserna täcker varje skyddsrum exakt en gång", () => {
   for (const s of m.ALLA) assert.equal(m.STORLEK.filter((k) => k.f(s)).length, 1, `${s.nr} (${s.platser})`);
 });

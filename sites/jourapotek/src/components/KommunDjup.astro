@@ -9,7 +9,10 @@ import { vardcentralerI, jourNara, akutNara, VARD_HAMTAT } from "../lib/vard.js"
 import { dagText } from "@natverk/core/katalog.js";
 import { medOrt } from "../lib/lika.js";
 
-const { k, del } = Astro.props;
+// niva/prefix (2026-12-11): när en sammanslagen kommun blir ett avsnitt på läns- eller grannsidan står rubrikerna en nivå
+// ned och ankarna får kommunens namn först, så att de inte krockar med sidans egna.
+const { k, del, niva = "h2", prefix = "" } = Astro.props;
+const H = niva;
 // 2026-12-11: "mer" kan delas upp i sina avsnitt (veckan, registret, tatorter, stangt, vard) så att kommunsidan kan
 // ordna dem efter vad som sticker ut (lib/vinkel.js). "mer" ger alla i den gamla ordningen.
 const visa = (x) => del === "mer" || del === x;
@@ -27,7 +30,7 @@ const tatMed = d.tatorter.filter((t) => t.nar);
 const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).length > 0 || ["egna", "andra"].some((x) => jourNara(k)[x].length || akutNara(k)[x].length) } : null;
 ---
 {del === "jamforelse" && <>
-  <h2 id="lanet">{d.egetLan ? `${k.namn} jämfört med riket` : `${k.namn} jämfört med ${d.lanNamn} och riket`}</h2>
+  <H id={`${prefix}lanet`}>{d.egetLan ? `${k.namn} jämfört med riket` : `${k.namn} jämfört med ${d.lanNamn} och riket`}</H>
   {d.jamforelse.map((m) => <p>{m}</p>)}
   <div class="tabell"><table>
     <thead><tr><th></th><th>{k.namn}</th>{!d.egetLan && <th>{d.lanNamn}</th>}<th>Riket</th></tr></thead>
@@ -37,7 +40,7 @@ const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).
 
 {merDel && <>
   {visa("veckan") && d.perDag.length > 0 && <>
-    <h2 id="veckan">Veckan i {k.namn}</h2>
+    <H id={`${prefix}veckan`}>Veckan i {k.namn}</H>
     <div class="tabell"><table>
       <thead><tr><th>Dag</th><th class="num">Öppna apotek</th><th class="num">Timmar med minst ett öppet</th></tr></thead>
       <tbody>{d.perDag.map((x) => <tr data-dag={x.d}><td>{Stor(DAGNAMN_LITEN[x.d])}</td><td class="num">{x.antal} av {ap.length}</td><td class="num">{timText(x.timmar)} h</td></tr>)}</tbody>
@@ -45,7 +48,7 @@ const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).
   </>}
 
   {visa("registret") && d.register.length > 0 && <>
-    <h2 id="registret">Apoteken i Läkemedelsverkets register</h2>
+    <H id={`${prefix}registret`}>Apoteken i Läkemedelsverkets register</H>
     <div class="tabell"><table>
       <thead><tr><th>Apotek</th><th>Tillståndshavare</th><th>Nuvarande tillstånd från</th><th class="num">Öppet per vecka</th></tr></thead>
       <tbody>{d.register.map((r) => <tr><td>{r.a.namn}<br /><small>{r.a.adress}</small>{r.a.sjukhus && <><br /><small><a href="/sjukhusapotek/">Sjukhusapotek</a>, tar emot alla kunder</small></>}{/ICA Maxi/i.test(r.a.namn) && <><br /><small><a href="/apotek-ica-maxi/">Apoteken på ICA Maxi</a></small></>}{/ICA (Kvantum|Supermarket)/i.test(r.a.namn) && <><br /><small><a href="/apotek-ica-maxi/#kvantum-supermarket">Apotek i ICA-butiker</a></small></>}</td><td>{r.havare ?? "uppgift saknas"}</td><td>{datum(r.fran)}</td><td class="num">{r.timmar != null ? `${timText(r.timmar)} h` : "tider ej publicerade"}</td></tr>)}</tbody>
@@ -53,7 +56,7 @@ const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).
   </>}
 
   {visa("tatorter") && tatMed.length > 0 && <>
-    <h2 id="tatorter">Tätorterna och närmaste apotek</h2>
+    <H id={`${prefix}tatorter`}>Tätorterna och närmaste apotek</H>
     {d.tatortMeningar.map((m) => <p>{m}</p>)}
     <div class="tabell"><table>
       <thead><tr><th>Tätort{d.tatorterAntal > d.tatorter.length ? ` (${d.tatorter.length} största av ${d.tatorterAntal})` : ""}</th><th class="num">Invånare</th><th>Närmaste apotek</th><th>Närmaste kvällsöppna (20 eller senare)</th><th>Närmaste söndagsöppna</th></tr></thead>
@@ -65,7 +68,7 @@ const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).
   </>}
 
   {stangt.length > 0 && <>
-    <h2 id="nar-det-ar-stangt">Stängt i {k.namn}?</h2>
+    <H id={`${prefix}nar-det-ar-stangt`}>Stängt i {k.namn}?</H>
     <div class="tabell"><table>
       <thead><tr><th>Behov</th><th>Apotek</th><th class="num">Avstånd</th><th>Tider</th></tr></thead>
       <tbody>{stangt.map((r) => <tr><td>{r.behov}</td><td><a href={`/${r.a.kommunSlug}/`}>{r.a.namn}</a><br /><small>{r.a.adress}</small></td><td class="num">{r.km != null ? kmText(r.km) : "i kommunen"}</td><td>{r.tid}</td></tr>)}</tbody>
@@ -73,7 +76,7 @@ const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).
   </>}
 
   {(vc.length > 0 || jour.egna.length > 0 || jour.andra.length > 0 || akut.egna.length > 0 || akut.andra.length > 0) && <>
-    <h2 id="vard">Vård i och nära {k.namn}</h2>
+    <H id={`${prefix}vard`}>Vård i och nära {k.namn}</H>
     {vc.length > 0 && <div class="tabell"><table>
       <thead><tr><th>Vårdcentral</th><th>Ort</th><th>Lördag</th><th>Söndag</th></tr></thead>
       <tbody>{vc.slice(0, 15).map((v) => <tr><td>{v.url ? <a href={v.url} rel="nofollow noopener">{v.namn}</a> : v.namn}{v.jour && <small> · närakut/jour</small>}</td><td>{v.ort}</td><td>{v.lordag ? dagText(v.oppettider.sat) : "stängt"}</td><td>{v.sondag ? dagText(v.oppettider.sun) : "stängt"}</td></tr>)}</tbody>

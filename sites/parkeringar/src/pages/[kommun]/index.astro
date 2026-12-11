@@ -13,6 +13,7 @@ import Rader from "../../components/Rader.astro";
 import Gatutaxa from "../../components/Gatutaxa.astro";
 import Metod from "../../components/Metod.astro";
 import KommunJamfor from "../../components/KommunJamfor.astro";
+import Sammanslagna from "../../components/Sammanslagna.astro";
 import { besk } from "@natverk/core/seo.js";
 import { grannkommuner, kommunTathet, talText } from "@natverk/core/katalog.js";
 import { SITE, KAT, UPPDATERAD, MED_SIDA, ORD, SEO, samlingFor, bilZoner } from "../../site.js";
@@ -24,6 +25,8 @@ const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
 const alla = k.enheter;
 const s = nyckeltal(alla);
 const sidor = alla.filter((e) => e.egenSida);
+// Parkeringar vars sidor slagits ihop hit (site.js): eget avsnitt med ankare längre ned.
+const sammanslagna = alla.filter((e) => e.sammanslagen);
 const station = vidStation(alla), sjukhus = vidSjukhus(alla);
 const grannar = grannkommuner(k, MED_SIDA, 8);
 const tt = kommunTathet(KAT, k, ORD);
@@ -62,7 +65,7 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
 const punkter = alla.filter((e) => e.lat != null).slice(0, 600).map((e) => ({ namn: e.namn, lat: e.lat, lon: e.lon, href: e.egenSida ? e.href : `#${e.ankare}`, rad: prisText(e) ?? TYP[e.typ] }));
 const metodKallor = [
   ...(t?.kallor ?? []).map((x) => ({ namn: x.namn, url: x.url, datum: x.hamtad })),
-  ...sidor.filter((e) => e.verifierad).map((e) => ({ namn: e.verifierad.kalla_namn, url: e.verifierad.kalla_url, datum: e.verifierad.hamtad })),
+  ...[...sidor, ...sammanslagna].filter((e) => e.verifierad).map((e) => ({ namn: e.verifierad.kalla_namn, url: e.verifierad.kalla_url, datum: e.verifierad.hamtad })),
   // Rättelser ur kommunens egen sida (data/rattelser.json), en rad per källa.
   ...[...new Map(alla.filter((e) => e.rattelse).map((e) => [e.rattelse.kalla_url, { namn: e.rattelse.kalla_namn, url: e.rattelse.kalla_url, datum: e.rattelse.hamtad }])).values()],
   ...[...new Set(alla.flatMap((e) => (e.kallor ?? []).filter((x) => typeof x === "string")))].map((x) => (x === "OpenStreetMap" ? { namn: "Öppna kartdata", url: "/datakallor/" } : { namn: x })),
@@ -164,6 +167,8 @@ const status = [`${s.n} parkeringar`, s.billigast && `från ${krTim(timprisAv(s.
     <h3>{g.typ === "parkering" ? "Övriga parkeringar" : TYP[g.typ]} ({g.e.length})</h3>
     <Rader enheter={g.e} />
   </>)}
+
+  <Sammanslagna enheter={sammanslagna} />
 
   {grannar.length > 0 && <>
     <h2>Parkering i närliggande kommuner</h2>

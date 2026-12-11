@@ -3,10 +3,12 @@ import KatalogEnhet from "@natverk/core/katalog/KatalogEnhet.astro";
 import BadJamfor from "../../../components/BadJamfor.astro";
 import Fordjupning from "../../../components/Fordjupning.astro";
 import BadDjup from "../../../components/BadDjup.astro";
+import Sammanslagen from "../../../components/Sammanslagen.astro";
+import { borta } from "../../../lib/sammanslagning.js";
 import { SITE, KAT, ORD, SCHEMA_TYP, UPPDATERAD, TITEL_ORD, kallaFor } from "../../../site.js";
 import { fordjupning, beskDelar } from "../../../lib/fordjupning.js";
 
-export const getStaticPaths = () => KAT.enheter.filter((e) => e.egenSida)
+export const getStaticPaths = () => KAT.enheter.filter((e) => e.egenSida && !e.sammanslagen)
   .map((e) => ({ params: { kommun: e.kommunSlug, enhet: e.slug }, props: { enhet: e } }));
 const { enhet } = Astro.props;
 // Lova bara "priser" i titeln när badet faktiskt har entrépriser i datan.
@@ -21,7 +23,8 @@ const ALIAS = {
   "osm-way-983812871": { href: "/norrtalje/hallstaviks-badhus/", namn: "Hallstaviks badhus, Badhusvägen 3", not: "samma badhus, tidigare listat två gånger" },
   "osm-node-715949812": { href: "/uppsala/badhusgaraget/", namn: "Badhusgaraget", not: "parkeringsgarage med laddplats för elbil, cirka 20 meter från badet" },
 };
-const alias = ALIAS[enhet.id];
+// Aliassidor som har slagits ihop med badets sida (src/data/sammanslagningar.json) står som avsnitt på sidan i stället.
+const alias = ALIAS[enhet.id] && !borta(ALIAS[enhet.id].href) ? ALIAS[enhet.id] : null;
 // 2026-12-10: bad med samma namn i en annan kommun (t.ex. Åbybadet i Mölndal och i Norrköping) – sökningar på namnet
 // hamnade på fel sida. Raden pekar ut det andra badet.
 const normNamn = (x) => x.toLowerCase().replace(/^(actic|medley)\s+/, "").trim();
@@ -42,6 +45,7 @@ const site = F ? {
   <BadJamfor enhet={enhet} kommun={KAT.kommuner.find((k) => k.namn === enhet.kommun)} />
   {F && <Fordjupning f={F} namn={enhet.namn} />}
   <BadDjup enhet={enhet} f={F} />
+  <Sammanslagen sida={`/${enhet.kommunSlug}/${enhet.slug}/`} />
   {namne.length > 0 && <p>Samma namn, annan kommun: {namne.map((x, i) => <>{i > 0 && ", "}<a href={x.href}>{x.namn}, {x.kommun}</a></>)}.</p>}
   {alias && <p class="kalla">Se även: <a href={alias.href}>{alias.namn}</a> – {alias.not}.</p>}
 </KatalogEnhet>

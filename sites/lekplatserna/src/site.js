@@ -3,6 +3,7 @@ import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { byggKatalog, kartLank } from "@natverk/core/katalog.js";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { AKTIVA } from "./lib/sammanslagning.js";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -68,6 +69,17 @@ export const KAT = byggKatalog(RAA.filter((e) => e.kommun).map((e) => {
     listaRad: [x.tema && `Tema: ${x.tema}`, u.slice(0, 4).map((v) => UTRUSTNING[v].toLowerCase()).join(", "), x.tillganglighet === "tillgänglighetsanpassad" && "tillgänglig"].filter(Boolean).join(" · "),
   };
 }), { harEgenSida });
+// Sammanslagna lekplatser (lib/sammanslagning.js, ägarens beslut 2026-12-11): sidan byggs inte, och lekplatsens länk
+// (e.href) går till avsnittet med ankare på kommunsidan. Så pekar varje länk på sajten dit direkt, utan 301. egenSida
+// står kvar, så att listor, namn och urval på andra sidor är oförändrade utom länkmålet.
+for (const r of AKTIVA) {
+  const e = KAT.enheter.find((x) => x.href === r.fran);
+  if (!e || r.till !== `/${e.kommunSlug}/#${e.slug}`) throw new Error(`Sammanslagningen ${r.fran} -> ${r.till} hittar inte lekplatsen`);
+  e.href = r.till;
+  e.sammanslagen = true;
+}
+/** Sammanslagna lekplatser i en kommun (avsnitt med ankare på kommunsidan). */
+export const sammanslagnaI = (k) => k.enheter.filter((e) => AKTIVA.some((r) => r.till === e.href));
 
 export const SITE = {
   rost: ROST,

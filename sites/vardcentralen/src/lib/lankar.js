@@ -8,6 +8,7 @@ import * as SAJT from "../site.js";
 import V from "../data/visningar.json";
 import { avstandKm, narmaste } from "@natverk/core/katalog.js";
 import { kommunMitt } from "./unik.js";
+import { allaUpptinade } from "./frys.js";
 
 const visn = (href) => V.sidor[href] ?? 0;
 export const harVisningar = (x) => visn(x.href) > 0;
@@ -18,7 +19,9 @@ let _E, _K;
 function rakna() {
   if (_E) return;
   const KAT = SAJT.KAT;
-  const sidor = KAT.enheter.filter((e) => e.egenSida && e.lat != null);
+  // Sammanslagna mottagningar (lib/sammanslagning.js) räknas med så länge någon sida är fryst, så att fördelningen
+  // och länkarna på de frysta sidorna inte ändras; därefter får de inga egna länkar (de är avsnitt på kommunsidan).
+  const sidor = KAT.enheter.filter((e) => e.egenSida && e.lat != null && !(e.sammanslagen && allaUpptinade()));
   const starka = sidor.filter(harVisningar).sort((a, b) => visn(b.href) - visn(a.href));
   const svaga = sidor.filter((e) => !harVisningar(e));
   const toppGrans = Object.values(V.sidor).sort((a, b) => b - a)[TOPP - 1] ?? Infinity;

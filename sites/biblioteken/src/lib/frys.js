@@ -15,12 +15,13 @@ import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { idagStockholm, iso, franIso } from "@natverk/core/datum.js";
 
+// Ägarens beslut 2026-12-11: testerna är avslutade – "frystTill" i seo-test.json slår av frysningen direkt.
 export const MATDAGAR = 14;
 export const FRYS_DATUM = process.env.FRYS_DATUM ?? null;
 export const IDAG = FRYS_DATUM ?? iso(idagStockholm());
 const p = resolve(process.cwd(), "seo-test.json");
 const GRUPPER = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : [];
-const slut = (g) => (g.publicerad ? iso(new Date(franIso(g.publicerad).getTime() + MATDAGAR * 86400000)) : FRYS_DATUM ? "0000-00-00" : "9999-12-31");
+const slut = (g) => g.frystTill ?? (g.publicerad ? iso(new Date(franIso(g.publicerad).getTime() + MATDAGAR * 86400000)) : FRYS_DATUM ? "0000-00-00" : "9999-12-31");
 const sokvag = (u) => u.replace(/^https?:\/\/[^/]+/, "");
 
 /** Sökväg -> sista dagen i mätperioden (den senaste om sidan ingår i flera grupper). */

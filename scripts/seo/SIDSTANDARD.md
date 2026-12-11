@@ -72,7 +72,8 @@ Samma regler gäller. Prioriteringsordning:
 - **Vilka:** sidor med klick de senaste 90 dagarna, eller med plats 1–5 för en fråga med visningar.
 - **Får inte ändras:** titel, H1, meta, URL och svaret högst upp.
 - **Får byggas ut:** längre ned. Sidor får bara växa.
-- **Sidor i pågående SEO-test** (`seo-test.json`) är frysta till mätperiodens slut.
+- **SEO-testerna avslutades 2026-12-11 (ägarens beslut):** resultaten räckte, inga sidor är längre frysta. Ändringar
+  publiceras direkt vid push. Starta inga nya frysta test utan ägarens beslut.
 
 ## 6. Byggspärr och granskning (före varje push)
 1. **Automatiskt:**
@@ -95,8 +96,9 @@ Samma regler gäller. Prioriteringsordning:
 
    Sidor som underkänns skickas tillbaka till skribenten. Det görs i högst tre varv, och därefter rapporteras de.
 6. **Mätning efter publicering:**
-   - testgrupp och kontrollgrupp i `seo-test.json`
-   - utvärdering efter 2–4 veckor (masterclass 7B)
+   - varje guldgruva följs varje vecka i Search Console (position, visningar, CTR)
+   - sidor som inte rört sig efter 2–3 veckor får ett nytt varv med skribent och granskare
+   - sitemaps skickas in igen via API:t efter varje push
 
 ## Fasta förbud
 - ordet "AI" på sajterna

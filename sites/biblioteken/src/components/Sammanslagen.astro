@@ -1,0 +1,44 @@
+---
+// Avsnitt för en biblioteksida som har slagits ihop med den här sidan (src/data/sammanslagningar.json,
+// src/lib/sammanslagning.js). Allt från frånsidan står kvar under en H2 med bibliotekets namn och ankaret som 301:an
+// pekar på: adress, kontakt, öppettider, faktarader och jämförelserna (EnhetDjup, här som H3). Visas bara för aktiva rader,
+// alltså först när frysningen av både från- och målsidan har släppt. Läggs längre ned: titel, H1, meta och svaret
+// högst upp på målsidan rörs inte. Rader med utanSida visas av core i listan (ankare #slug) och får inget eget avsnitt här.
+import EnhetDjup from "./EnhetDjup.astro";
+import { KAT, KALLA } from "../site.js";
+import { tillSida, ankareAv } from "../lib/sammanslagning.js";
+import { adressRad, harOppettider, DAGAR, DAGNAMN, dagText } from "@natverk/core/katalog.js";
+
+const { sida } = Astro.props;
+const doman = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+const rader = tillSida(sida).filter((r) => !r.utanSida).map((r) => ({
+  r, id: ankareAv(r.till),
+  e: KAT.enheter.find((x) => x.sammanslagen === r.till && `/${x.kommunSlug}/${x.slug}/` === r.fran),
+})).filter((x) => x.e);
+---
+{rader.map(({ r, id, e }) => (
+  <section class="bib-ihop" id={id}>
+    <h2>{r.rubrik ?? e.namn}</h2>
+    <div class="tabell"><table><tbody>
+      <tr><th scope="row">Adress</th><td>{adressRad(e) || e.ort || e.kommun}</td></tr>
+      {e.typ && <tr><th scope="row">Typ</th><td>{e.typ[0].toUpperCase() + e.typ.slice(1)}</td></tr>}
+      {e.kedja && e.kedja !== e.namn && <tr><th scope="row">Drivs av</th><td>{e.kedja}</td></tr>}
+      {e.telefon && <tr><th scope="row">Telefon</th><td><a href={`tel:${e.telefon.replace(/[^\d+]/g, "")}`}>{e.telefon}</a></td></tr>}
+      {e.extra?.epost && <tr><th scope="row">E-post</th><td>{e.extra.epost}</td></tr>}
+      {e.webb && <tr><th scope="row">Webbplats</th><td><a href={e.webb} rel="nofollow noopener" target="_blank">{doman(e.webb)}</a></td></tr>}
+      {e.fakta.map((f) => <tr><th scope="row">{f.namn}</th><td>{typeof f.varde === "object" ? <Fragment set:html={f.varde.__html} /> : f.varde}</td></tr>)}
+    </tbody></table></div>
+    {harOppettider(e) && (
+      <div class="tabell"><table>
+        <caption>Öppettider på {e.namn}</caption>
+        <tbody>{DAGAR.map((d) => <tr><th scope="row">{DAGNAMN[d]}</th><td>{dagText(e.oppettider[d])}</td></tr>)}</tbody>
+      </table></div>
+    )}
+    <p class="bib-fd-kalla">{KALLA}</p>
+    <EnhetDjup enhet={e} niva={3} />
+  </section>
+))}
+<style>
+  .bib-ihop { margin-block: 1.6rem; }
+  .bib-ihop table caption { text-align: left; font-weight: 600; padding: .3rem 0; }
+</style>

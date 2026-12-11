@@ -24,9 +24,12 @@ import { cta } from "../../lib/cta.js";
 import ApotekKort from "../../components/ApotekKort.astro";
 import { visaApotekKort } from "../../lib/apotekkort.js";
 import { vinkel, ordning, harVinkel } from "../../lib/vinkel.js";
+import { sammanslagen, tillSida, ankare as malAnkare } from "../../lib/sammanslagning.js";
+import KommunAvsnitt from "../../components/KommunAvsnitt.astro";
+import StadsdelAvsnitt from "../../components/StadsdelAvsnitt.astro";
 
 export function getStaticPaths() {
-  return KOMMUNER.map((k) => ({ params: { kommun: k.slug }, props: { k } }));
+  return KOMMUNER.filter((k) => !sammanslagen(`/${k.slug}/`)).map((k) => ({ params: { kommun: k.slug }, props: { k } }));
 }
 const { k } = Astro.props;
 const ap = k.medTider;
@@ -82,6 +85,9 @@ const grannTider = dj && paOn(k, { kommun: "" }) ? grannarMedTider(k, 8) : [];
 // Test- och kontrollsidor får dem först när mätperioden är slut (lib/frys.js). Skyddade sidor behåller svaret överst.
 const sokvag = `/${k.slug}/`;
 const nytt = !fryst(sokvag);
+// 2026-12-11: sammanslagna sidor (lib/sammanslagning.js) som avsnitt här: kommuner längre ned, stadsdelar under #stadsdelar.
+const inslagnaK = tillSida(sokvag).filter((r) => /^\/[^/]+\/$/.test(r.fran)).map((r) => ({ k: KOMMUNER.find((x) => `/${x.slug}/` === r.fran), id: malAnkare(r.till) })).filter((x) => x.k);
+const inslagnaO = tillSida(sokvag).map((r) => omradenI(k).find((o) => `/${k.slug}/${o.slug}/` === r.fran)).filter(Boolean);
 const nyIngress = nytt && dj && !skyddad(sokvag);
 const helgM = nytt ? helgMeningar(k, helgerFor, KOMMUNER.filter((x) => !fryst(`/${x.slug}/`)), (x) => !TEST_KOMMUNER.has(x.slug) && !KONTROLL.includes(`/${x.slug}/`)) : null;
 const lordagLank = !fryst("/lordagsoppet/");
@@ -145,8 +151,9 @@ const vanligDag = (h) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new D
     </>}
     {id === "stadsdelar" && <>
   {omradenI(k).length > 0 && <>
-    <h2>Apotek per stadsdel i {k.namn}</h2>
-    <ul class="kolumner">{omradenI(k).map((o) => <li><a href={`/${k.slug}/${o.slug}/`}>{o.namn}</a> <small>({o.apotek.length})</small></li>)}</ul>
+    <h2 id={inslagnaO.length ? "stadsdelar" : undefined}>Apotek per stadsdel i {k.namn}</h2>
+    <ul class="kolumner">{omradenI(k).map((o) => <li><a href={inslagnaO.includes(o) ? `#${o.slug}` : `/${k.slug}/${o.slug}/`}>{o.namn}</a> <small>({o.apotek.length})</small></li>)}</ul>
+    {inslagnaO.map((o) => <StadsdelAvsnitt o={o} />)}
   </>}
     </>}
     {id === "sent" && <>
@@ -199,6 +206,8 @@ const vanligDag = (h) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new D
     {id === "stangt" && dj && <KommunDjup k={k} del="stangt" />}
     {id === "vard" && dj && <KommunDjup k={k} del="vard" />}
   </Fragment>)}
+
+  {inslagnaK.map((x, i) => <KommunAvsnitt k={x.k} id={x.id} kalla={!dj && i === inslagnaK.length - 1} />)}
 
   {(!dj || !grannTider.length) && grannar.length > 0 && <>
     <h2>Grannkommuner</h2>

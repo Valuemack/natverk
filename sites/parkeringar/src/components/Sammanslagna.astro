@@ -1,0 +1,57 @@
+---
+// Parkeringar vars egna sidor slagits ihop med kommunsidan (site.js, src/data/sammanslagningar.json). Varje parkering får
+// ett eget avsnitt med ankaret från sammanslagningen (e.ankare), så att den gamla adressen (301) och interna länkar
+// landar här. Avsnittet har samma belagda uppgifter som den gamla sidan: adress, operatör, typ, pris, taxa, öppettider,
+// platser, laddplatser, höjd, zonkod och källan med datum. Jämförelser och närliggande parkeringar räknas fram ur
+// samma data och står redan i kommunsidans tabeller, så de upprepas inte här. Avsnitten står direkt under listan över
+// alla parkeringar (H3 per parkering, ingen egen mallrubrik på varje kommunsida).
+import { adressRad, veckoSammanfattning, kartLank } from "@natverk/core/katalog.js";
+import { dygnetRunt } from "../grind.js";
+import { dygnspris, tal } from "../fakta.js";
+import { h1For } from "../site.js";
+const { enheter = [] } = Astro.props;
+const lista = [...enheter].sort((a, b) => h1For(a).localeCompare(h1For(b), "sv"));
+
+function uppgifter(e) {
+  const v = e.verifierad, x = e.extra ?? {};
+  const tider = v?.oppettider ? null : dygnetRunt(e.oppettider) ? "Dygnet runt" : veckoSammanfattning(e.oppettider);
+  const dygn = dygnspris(e);
+  return [
+    e.gatuadress && { namn: "Adress", varde: adressRad(e) },
+    !e.gatuadress && e.ort && { namn: "Ort", varde: e.ort },
+    e.kedja && { namn: "Drivs av", varde: e.kedja },
+    ...(e.fakta ?? []),
+    tider && { namn: "Öppet", varde: tider },
+    v?.avgiftstid && { namn: "Avgiftstid", varde: v.avgiftstid },
+    v?.oppettider && { namn: "Öppettider", varde: v.oppettider },
+    v?.betalning?.length && { namn: "Betalning", varde: v.betalning.join(", ") },
+    v?.operator && v.operator !== e.kedja && { namn: "Operatör", varde: v.operator },
+    x.op?.inomhus === true && { namn: "Inomhus", varde: "Ja" },
+    x.op?.uppvarmd === true && { namn: "Uppvärmt", varde: "Ja" },
+    dygn && !(e.fakta ?? []).some((f) => f.namn === "Dygnspris") && { namn: "Dygnspris", varde: `${tal(dygn)} kr` },
+    v?.anmarkning && { namn: "Att veta", varde: v.anmarkning },
+  ].filter(Boolean);
+}
+function kallor(e) {
+  const v = e.verifierad, operator = v?.operator ?? e.kedja;
+  return [
+    v && { namn: v.kalla_namn, url: v.kalla_url, datum: v.hamtad },
+    e.webb && !v && { namn: operator ?? "Operatörens sida", url: e.webb, datum: e.uppdaterad },
+    ...(e.kallor ?? []).filter((s) => typeof s === "string" && !/anläggningssida/.test(s)).map((s) => (s === "OpenStreetMap" ? { namn: "Öppna kartdata", url: "/datakallor/" } : { namn: s })),
+  ].filter(Boolean);
+}
+---
+{lista.length > 0 && <div id="fler-uppgifter">
+  {lista.map((e) => (
+    <section class="sammanslagen" id={e.ankare}>
+      <h3>{h1For(e)}</h3>
+      <dl class="fakta">
+        {uppgifter(e).map((f) => <><dt>{f.namn}</dt>{f.varde?.__html ? <dd set:html={f.varde.__html} /> : <dd>{f.varde}</dd>}</>)}
+      </dl>
+      <p class="kalla">
+        {kallor(e).map((q, i) => <>{i > 0 && " · "}{q.url ? <a href={q.url} rel="nofollow noopener">{q.namn}</a> : q.namn}{q.datum && <>, {q.datum}</>}</>)}
+        {kallor(e).length > 0 && " · "}<a href={kartLank(e)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a>
+      </p>
+    </section>
+  ))}
+</div>}

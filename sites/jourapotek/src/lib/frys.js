@@ -10,7 +10,8 @@ import { iso, franIso } from "@natverk/core/datum.js";
 export const MATDAGAR = 14;
 const p = resolve(process.cwd(), "seo-test.json");
 const GRUPPER = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : [];
-const slut = (g) => iso(new Date(franIso(g.publicerad).getTime() + MATDAGAR * 86400000));
+// Ägarens beslut 2026-12-11: testerna är avslutade – "frystTill" i seo-test.json slår av frysningen direkt.
+const slut = (g) => g.frystTill ?? iso(new Date(franIso(g.publicerad).getTime() + MATDAGAR * 86400000));
 const sokvag = (u) => u.replace(/^https?:\/\/[^/]+/, "");
 
 /** Sökväg -> sista dagen i mätperioden (den senaste om sidan ingår i flera grupper). */
@@ -22,8 +23,11 @@ for (const g of GRUPPER) {
     if (!FRYST_TILL.has(s) || FRYST_TILL.get(s) < d) FRYST_TILL.set(s, d);
   }
 }
+/** Dagen som frysningen räknar med: i dag, eller FRYS_DATUM=ÅÅÅÅ-MM-DD för att granska bygget efter mätperioden
+ * (FRYS_DATUM=2027-01-15 npm run build -w sites/jourapotek). Bara för granskning, inte för publicering. */
+export const FRYS_IDAG = process.env.FRYS_DATUM ?? UPPDATERAD;
 /** Sant om sidan är test- eller kontrollsida och mätperioden pågår. */
-export const fryst = (path) => (FRYST_TILL.get(path) ?? "0000") > UPPDATERAD;
+export const fryst = (path) => (FRYST_TILL.get(path) ?? "0000") > FRYS_IDAG;
 /** Sant när alla grupper som en ändring berör är färdigmätta (för länkar som skulle påverka flera frysta sidor). */
 export const allaUpptinade = (...paths) => paths.every((x) => !fryst(x));
 /** Sista dagen då någon sida är fryst – för loggen. */

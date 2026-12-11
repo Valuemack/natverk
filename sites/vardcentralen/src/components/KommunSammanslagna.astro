@@ -1,0 +1,190 @@
+---
+// Sammanslagna mottagningar (ägarens beslut 2026-12-11, lib/sammanslagning.js). Mottagningssidor utan visningar som
+// inte nådde golvet för egen sida är nu ett avsnitt här, med samma ankare som 301-omdirigeringen pekar på
+// (/kommun/#slug). Inget belagt försvinner. Det som redan står för varje mottagning på kommunsidan upprepas inte:
+// adress och öppettider (listan, vars namn länkar hit), boka tid/recept/digital vård (e-tjänsttabellen, när den
+// visas) och jourerna runt kommunen (jourtabellen). Här står resten av det som var mottagningens eget på den gamla
+// sidan: telefonlinjer med tider, 1177:s kommentarer om öppettiderna, drop-in, drift, listning, kö, patientenkäten,
+// öppettiderna mot länet och riket, tätort, apotek, samma adress, egen jour, Tillgänglighetsdatabasen, ovanliga
+// e-tjänster och mottagningens egna texter i kontaktkortet. Avsnitt utan data visas inte.
+// Tabeller och korta rader (inte långa rader med samma ord för varje mottagning), så att kommunsidorna inte får
+// mallmeningar (sidsparr.mjs).
+// Rubrikerna väljs med den gamla sidans adress som frö, så att de blir desamma som på sidan som slogs ihop.
+import { UPPDATERAD, KAT } from "../site.js";
+import { kort as kortet, schemaTillTider, TEST_KOMMUNER } from "../lib/vag1.js";
+import { dropinSchema, enhetNpe, enhetFaktaRader, kortDatum, oppetText, jourNara, etjanst, last } from "../lib/unik.js";
+import { kommunExtra } from "../lib/kommun.js";
+import { oppetKommentarer, telefonFlera } from "../lib/dropin.js";
+import { kortTexter } from "../lib/kortet.js";
+import { tatortFor, vcITatort, apotekNara, apotekInom, kmText, talText, TATORT_AR, etjFrekvens, etjNamn, etjLanAndel, timmarVecka, oppnarTidigast, stangerSenast, tidMedian, klText, timText } from "../lib/lage.js";
+import { harOppettider, telLank } from "@natverk/core/katalog.js";
+import { kortNamn, valj } from "../lib/rubrik.js";
+
+const { kommun: k } = Astro.props;
+const lista = k.enheter.filter((e) => e.sammanslagen);
+const ext = (u) => ({ href: u, rel: "nofollow noopener", target: "_blank" });
+const komma = (x) => (x == null ? "–" : x.toFixed(1).replace(".", ","));
+const procent = (x) => `${Math.round(x)} %`;
+const X = kommunExtra(k);
+const gata = (s) => (s ?? "").split(",")[0].toLowerCase().replace(/\s+/g, " ").trim();
+const mK = tidMedian(`k:${k.slug}`, k.enheter);
+const mL = tidMedian(`l:${k.lan}`, KAT.enheter.filter((x) => x.lan === k.lan));
+const mR = tidMedian("riket", KAT.enheter);
+const skiljer = (a, b, d) => a != null && b != null && Math.abs(a - b) >= d;
+const TYP = { vard: "Läkare/sjuksköterska", okand: "Ej angivet", prov: "Provtagning", blodtryck: "Blodtryckskontroll", stangd: "Stängt", annat: "Annat" };
+// E-tjänsttabellen per mottagning (KommunData) visas när kommunsidan inte är fryst/skyddad och har 2–40 mottagningar
+// med e-tjänster; då står boka tid, recept och digital vård redan där.
+const etjTabell = !(last(k) || TEST_KOMMUNER.has(k.slug)) && (() => { const n = k.enheter.filter((e) => etjanst(e)).length; return n > 1 && n <= 40; })();
+const ETJ_RADER = new Set(["Boka tid på 1177", "Förnya recept på 1177", "Sök vård digitalt"]);
+
+
+function faktaRader(e, harDropTabell) {
+  const F = [...(e.fakta ?? []), ...enhetFaktaRader(e)];
+  const ut = [];
+  for (const f of F) {
+    if (f.namn === "1177") continue; // länken står i källraden
+    if (f.namn === "Drop-in" && harDropTabell) continue;
+    if (etjTabell && ETJ_RADER.has(f.namn)) continue;
+    if (f.namn === "Huvudman" && f.varde === "Regionen" && /^region/i.test(e.kedja ?? "")) continue;
+    ut.push(f);
+  }
+  return ut;
+}
+
+
+const data = lista.map((e) => {
+  const namn = kortNamn(e);
+  const fr = e.sidHref;
+  const c = kortet(e);
+  const tel = (c?.Phone ?? []).filter((p) => p.Numbers?.[0]?.National && !p.IsEmail)
+    .map((p) => ({ titel: p.Title, nummer: p.Numbers[0].National, tid: telefonFlera(p.Schedule)?.tabell ?? oppetText(schemaTillTider(p.Schedule)) }))
+    .filter((p, i, a) => a.findIndex((x) => x.titel === p.titel && x.nummer === p.nummer) === i);
+  const N = enhetNpe(e, k);
+  const t = tatortFor(e);
+  const iTat = t ? vcITatort(t.kod) : [];
+  const apo = apotekNara(e, 3).filter((x) => x.km <= 25);
+  const tdUrl = c?.AccessibilityUrl && /^https:\/\/(www\.)?t-d\.se\//.test(c.AccessibilityUrl) ? c.AccessibilityUrl : null;
+  const etjM = etjNamn(e);
+  const etj = [...etjM].filter(([n]) => etjFrekvens(n) <= 15 && etjLanAndel(n, e.lan) < 0.7).map(([, s]) => s);
+  const T = kortTexter(e, UPPDATERAD);
+  const giltig = T?.till && T.till < "2030" ? `${T.fran ?? ""}–${T.till}` : T?.fran ? `från ${T.fran}` : null;
+  // Samma adress (BVC, barnmorske- och ungdomsmottagning, annan vårdcentral), som på den gamla sidan (EnhetLage).
+  const minGata = gata(e.gatuadress);
+  const sammaHus = minGata ? [["BVC", X.bvc], ["Barnmorskemottagning", X.mvc], ["Ungdomsmottagning", X.umo]]
+    .flatMap(([typ, l]) => l.filter((m) => gata(m.adress) === minGata).map((m) => ({ typ, ...m }))) : [];
+  const sammaVc = minGata ? k.enheter.filter((x) => x !== e && gata(x.gatuadress) === minGata) : [];
+  // Öppettiderna mot länet och riket, bara när de avviker (samma trösklar som EnhetLage).
+  const h = harOppettider(e) ? timmarVecka(e) : null;
+  const avviker = (m) => skiljer(h, m.timmar, 2.5) || skiljer(oppnarTidigast(e), m.oppnar, 30) || skiljer(stangerSenast(e), m.stanger, 30);
+  const dr = dropinSchema(e);
+  return {
+    e, namn, fr, tel, visaTel: tel.length > 1 || tel.some((p) => p.tid), N, t, iTat, apo, apoInom1: apo[0] ? apotekInom(e, 1) : null, tdUrl,
+    sammaHus, sammaVc, h, visaTider: h > 0 && avviker(mR) && avviker(mL), egenJour: jourNara(e, 3, 120, e).find((j) => j.marke === "den här mottagningen"),
+    etj, etjAntal: etjM.size, T, giltig, dr, omTider: oppetKommentarer(e), rader: faktaRader(e, dr.length > 0), datum: kortDatum(e),
+  };
+});
+const rubrik = data.length === 1
+  ? valj(k.href, [`Mer om ${data[0].namn}`, `${data[0].namn} i ${k.namn}: alla uppgifter`, `Uppgifterna om ${data[0].namn}`])
+  : valj(k.href, [`Mer om ${data.length} av mottagningarna i ${k.namn}`, `${data.length} mottagningar i ${k.namn} närmare`, `Uppgifterna om ${data.length} mottagningar i ${k.namn}`]);
+---
+{data.length > 0 && <>
+  <h2 id="mottagningarna">{rubrik}</h2>
+  {data.map(({ e, namn, fr, tel, visaTel, N, t, iTat, apo, apoInom1, tdUrl, sammaHus, sammaVc, h, visaTider, egenJour, etj, etjAntal, T, giltig, dr, omTider, rader, datum }) => (
+    <section id={e.slug} class="sammanslagen">
+      <h3>{e.namn}</h3>
+      <dl class="fakta">
+        {e.telefon && !visaTel && <><dt>{e.telefon_typ === "kundservice" ? "Kundtjänst" : "Telefon"}</dt><dd><a href={telLank(e.telefon)}>{e.telefon}</a></dd></>}
+        {e.webb && <><dt>Webbplats</dt><dd><a {...ext(e.webb)}>{e.webb.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "")}</a></dd></>}
+        {e.kedja && <><dt>Drivs av</dt><dd>{e.kedja}</dd></>}
+        {e.typ && !/^vårdcentral$/i.test(e.typ) && <><dt>Typ</dt><dd>{e.typ[0].toUpperCase() + e.typ.slice(1)}</dd></>}
+        {rader.map((f) => <><dt>{f.namn}</dt>{f.varde?.__html ? <dd set:html={f.varde.__html} /> : <dd>{f.varde}</dd>}</>)}
+      </dl>
+
+      {visaTel && <>
+        <h4>{tel.length > 2 ? `${tel.length} telefonlinjer till ${namn}` : valj(fr, [`Telefontider hos ${namn}`, `Telefonen hos ${namn}`, `Ring ${namn}`, `Telefon till ${namn}`])}</h4>
+        <div class="tabell"><table>
+          <thead><tr><th>Linje</th><th>Nummer</th><th>Svarar</th></tr></thead>
+          <tbody>{tel.map((p) => <tr><td>{p.titel}</td><td><a href={telLank(p.nummer)}>{p.nummer}</a></td><td>{p.tid ?? "–"}</td></tr>)}</tbody>
+        </table></div>
+      </>}
+
+      {omTider.length > 0 && <>
+        <h4>{valj(fr, [`Om öppettiderna hos ${namn}`, `${namn}: undantag i öppettiderna`, `Undantag hos ${namn}`])}</h4>
+        <div class="tabell"><table>
+          <thead><tr><th>Dagar</th><th>Tid</th><th>Kommentar</th></tr></thead>
+          <tbody>{omTider.map((g) => <tr><td>{g.dagar}</td><td>{g.tid}</td><td>{g.om}</td></tr>)}</tbody>
+        </table></div>
+      </>}
+
+      {dr.length > 0 && <>
+        <h4>Drop-in hos {namn}</h4>
+        <div class="tabell"><table>
+          <thead><tr><th>Dagar</th><th>Tid</th><th>Kommentar på 1177</th><th>Slag</th></tr></thead>
+          <tbody>{dr.map((g) => <tr><td>{g.dagar}</td><td>{g.tid}</td><td>{g.om || "–"}</td><td>{TYP[g.typ]}</td></tr>)}</tbody>
+        </table></div>
+      </>}
+
+      {visaTider && <>
+        <h4>{h != null && mL.timmar != null && Math.abs(h - mL.timmar) >= 2.5 ? `${namn}: ${timText(h)} öppet per vecka` : valj(fr, [`Tiderna hos ${namn} jämförda`, `Tiderna jämförda: ${namn}`])}</h4>
+        <div class="tabell"><table>
+          <thead><tr><th></th><th class="num">{namn.length > 22 ? "Här" : namn}</th>{k.enheter.length >= 2 && <th class="num">{k.namn}</th>}<th class="num">Länet</th><th class="num">Riket</th></tr></thead>
+          <tbody>
+            <tr><td>Timmar per vecka</td><td class="num"><strong>{timText(h)}</strong></td>{k.enheter.length >= 2 && <td class="num">{timText(mK.timmar)}</td>}<td class="num">{timText(mL.timmar)}</td><td class="num">{timText(mR.timmar)}</td></tr>
+            <tr><td>Öppnar</td><td class="num"><strong>{klText(oppnarTidigast(e))}</strong></td>{k.enheter.length >= 2 && <td class="num">{klText(mK.oppnar)}</td>}<td class="num">{klText(mL.oppnar)}</td><td class="num">{klText(mR.oppnar)}</td></tr>
+            <tr><td>Stänger</td><td class="num"><strong>{klText(stangerSenast(e))}</strong></td>{k.enheter.length >= 2 && <td class="num">{klText(mK.stanger)}</td>}<td class="num">{klText(mL.stanger)}</td><td class="num">{klText(mR.stanger)}</td></tr>
+          </tbody>
+        </table></div>
+      </>}
+
+      {N && <>
+        <h4>{valj(fr, [`${namn} i Nationell patientenkät`, `Patienternas betyg för ${namn}`, `Så betygsätter patienterna ${namn}`, `Patientenkäten om ${namn}`])}</h4>
+        <div class="tabell"><table>
+          <thead><tr><th>Område</th><th class="num">{namn.length > 22 ? "Här" : namn}</th>{N.nKommun >= 2 && <th class="num">{k.namn}</th>}<th class="num">Länet</th><th class="num">Riket</th></tr></thead>
+          <tbody>{N.rader.map((r) => <tr><td>{r.namn}</td><td class="num"><strong>{komma(r.har)}</strong>{r.namn === "Tillgänglighet" && N.ci != null && ` (±${komma(N.ci)})`}</td>{N.nKommun >= 2 && <td class="num">{komma(r.kommun)}</td>}<td class="num">{komma(r.lan)}</td><td class="num">{komma(r.riket)}</td></tr>)}</tbody>
+        </table></div>
+        <dl class="fakta">
+          <dt>Svar</dt><dd>{N.svar}{N.inbjudna && ` av ${N.inbjudna} (${procent(100 * N.svar / N.inbjudna)})`}</dd>
+          {N.ytter && <><dt>I landet</dt><dd>Tillgängligheten {N.ytter}</dd></>}
+        </dl>
+      </>}
+
+      {(t || apo.length > 0 || tdUrl || sammaHus.length > 0 || sammaVc.length > 0 || egenJour) && <>
+        <h4>{t && iTat.length === 1 ? `${namn} är ensam i ${t.namn}` : t ? valj(fr, [`${namn} i ${t.namn}`, `${t.namn} runt ${namn}`, `Läget runt ${namn} i ${t.namn}`]) : apo[0] ? `Närmaste apotek från ${namn}: ${apo[0].a.namn}` : `Läget runt ${namn}`}</h4>
+        <dl class="fakta">
+          {t && <><dt>Tätort</dt><dd>{t.namn}</dd><dt>Invånare</dt><dd>{talText(t.folk)}</dd>{iTat.length > 1 && <><dt>Vårdcentraler där</dt><dd>{iTat.length}</dd></>}</>}
+          {apo[0] && <><dt>Närmaste apotek</dt><dd>{apo[0].a.namn}, {apo[0].a.adress} ({kmText(apo[0].km)})</dd></>}
+          {apo.length > 1 && <><dt>Fler apotek</dt><dd>{apo.slice(1).map((x, i) => <>{i > 0 && "; "}{x.a.namn} ({kmText(x.km)})</>)}</dd></>}
+          {apo[0] && <><dt>Inom 1 km</dt><dd>{apoInom1 === 0 ? "Inget apotek" : apoInom1 === 1 ? "1 apotek" : `${apoInom1} apotek`}</dd></>}
+          {sammaVc.length > 0 && <><dt>Samma adress</dt><dd>{sammaVc.map((x, i) => <>{i > 0 && ", "}{x.egenSida ? <a href={x.href}>{x.namn}</a> : x.namn}</>)}</dd></>}
+          {sammaHus.map((m) => <><dt>{m.typ}</dt><dd>{m.url ? <a {...ext(m.url)}>{m.namn}</a> : m.namn} (samma adress)</dd></>)}
+          {egenJour && <><dt>Jour</dt><dd>{egenJour.namn} (här)</dd></>}
+          {tdUrl && <><dt>Tillgänglighet</dt><dd><a {...ext(tdUrl)}>Tillgänglighetsdatabasen</a></dd></>}
+        </dl>
+      </>}
+
+      {etj.length > 0 && <>
+        <h4>{etj.length === 1 ? `${etj[0]}: en ovanlig e-tjänst hos ${namn}` : valj(fr, [`Ovanliga e-tjänster hos ${namn}`, `Sällsynta e-tjänster hos ${namn}`, `${namn} på 1177`])}</h4>
+        <ul class="kolumner">{etj.map((s) => <li>{s}</li>)}</ul>
+      </>}
+
+      {T && T.tillf.length > 0 && <>
+        <h4>{valj(fr, [`Aktuellt från ${namn}`, `${namn} meddelar på 1177`, `Just nu hos ${namn}`])}{giltig && <small> ({giltig})</small>}</h4>
+        <blockquote>{T.tillf.map((s) => <p>{s}</p>)}</blockquote>
+      </>}
+      {T && T.vaccin.length > 0 && <>
+        <h4>{valj(fr, [`Vaccination hos ${namn}`, `Vaccinera dig hos ${namn}`, `${namn} och vaccination`])}</h4>
+        <blockquote>{T.vaccin.map((s) => <p>{s}</p>)}</blockquote>
+      </>}
+      {T && T.hitta.length > 0 && <>
+        <h4>{valj(fr, [`Hitta till ${namn}`, `Vägen till ${namn}`, `Hitta hit: ${namn}`, `Hitta in till ${namn}`])}</h4>
+        <blockquote>{T.hitta.map((s) => <p>{s}</p>)}</blockquote>
+      </>}
+      {T && T.bra.length > 0 && <>
+        <h4>{valj(fr, [`Bra att veta: ${namn}`, `${namn} informerar`, `Innan du besöker ${namn}`, `Praktiskt hos ${namn}`])}</h4>
+        <blockquote>{T.bra.map((s) => <p>{s}</p>)}</blockquote>
+      </>}
+
+      <p class="kalla">Källor: {e.extra?.url_1177 ? <a {...ext(e.extra.url_1177)}>1177</a> : "1177"}{datum && ` (${datum})`}{N && `, Nationell patientenkät ${N.period} via Vårdbetyg (CC BY 4.0)`}{t && `, SCB ${TATORT_AR}`}{apo[0] && ", Läkemedelsverket (läge delvis © OpenStreetMap-bidragsgivare)"}</p>
+    </section>
+  ))}
+</>}

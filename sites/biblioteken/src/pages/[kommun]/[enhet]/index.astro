@@ -9,8 +9,10 @@ import Filialerna from "../../../components/Filialerna.astro";
 import { enhetFragor } from "../../../lib/fragor.js";
 import { fryst } from "../../../lib/frys.js";
 import { SIDLANK } from "../../../lib/sidlank.js";
+import Sammanslagen from "../../../components/Sammanslagen.astro";
+import { borta } from "../../../lib/sammanslagning.js";
 
-export const getStaticPaths = () => KAT.enheter.filter((e) => e.egenSida)
+export const getStaticPaths = () => KAT.enheter.filter((e) => e.egenSida && !e.sammanslagen)
   .map((e) => ({ params: { kommun: e.kommunSlug, enhet: e.slug }, props: { enhet: e } }));
 const { enhet } = Astro.props;
 // Fördjupningen (våg 1) finns bara för utvalda sidor. Kommunens KB-siffror visas där när enheten är kommunens
@@ -22,8 +24,9 @@ const visaKb = enhet.typ === "huvudbibliotek" || kommun.enheter.length === 1;
 ---
 <KatalogEnhet helgdagar site={SITE} kat={KAT} enhet={enhet} ord={ORD} schemaTyp={SCHEMA_TYP} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} extraFragor={enhet.gatuadress ? enhetFragor(enhet) : []}>
   {fd && <Fordjupning href={enhet.href} namn={enhet.namn} />}
-  {SIDLANK[enhet.href] && !fryst(enhet.href) && <p class="bib-sidlank">{SIDLANK[enhet.href].fore}<a href={SIDLANK[enhet.href].href}>{SIDLANK[enhet.href].text}</a>{SIDLANK[enhet.href].efter}</p>}
+  {SIDLANK[enhet.href] && !fryst(enhet.href) && !borta(SIDLANK[enhet.href].href) && <p class="bib-sidlank">{SIDLANK[enhet.href].fore}<a href={SIDLANK[enhet.href].href}>{SIDLANK[enhet.href].text}</a>{SIDLANK[enhet.href].efter}</p>}
   <EnhetDjup enhet={enhet} />
   {enhet.typ === "huvudbibliotek" && <Filialerna enhet={enhet} />}
   {visaKb && <KbKommun kommun={kommun} kompakt={fd ? true : "kort"} />}
+  <Sammanslagen sida={enhet.href} />
 </KatalogEnhet>

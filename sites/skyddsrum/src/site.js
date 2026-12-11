@@ -159,6 +159,14 @@ for (const k of KOMMUNER) {
   k.lanRank = iLan.indexOf(k) + 1;
   k.lanAntal = iLan.length;
 }
+// Sammanslagningar med 301 (ägarens beslut 2026-12-11, src/data/sammanslagningar.json): sidan byggs inte, länkar går
+// direkt till målet och public/_redirects har 301-raderna. Gotlands län har en enda kommun, så länssidan är kommunsidan.
+const SAMMANSLAGNINGAR = las("src/data/sammanslagningar.json");
+const SAMMAN = new Map(SAMMANSLAGNINGAR.map((r) => [r.fran, r.till]));
+/** Sant om länet har egen sida (inte sammanslagen med en kommunsida). */
+export const lanEgenSida = (l) => !SAMMAN.has(`/lan/${l.slug}/`);
+/** Sökväg till länets innehåll: länssidan, eller avsnittet på kommunsidan som länssidan slagits ihop med. */
+export const lanHref = (l) => SAMMAN.get(`/lan/${l.slug}/`) ?? `/lan/${l.slug}/`;
 /** Sökväg till kommunens innehåll: egen sida, annars avsnittet på länssidan eller sidan för kommuner utan skyddsrum. */
 export const kommunHref = (k) => (k.egenSida ? `/${k.slug}/` : k.antal === 0 ? `/kommuner-utan-skyddsrum/#${k.slug}` : `/lan/${k.lanObj.slug}/#${k.slug}`);
 

@@ -1,0 +1,63 @@
+---
+// En sammanslagen lekplats som avsnitt på kommunsidan (ägarens beslut 2026-12-11, lib/sammanslagning.js). Det belagda
+// från den gamla lekplatssidan står kvar: ort och läge, alla redskap, underlag och övriga uppgifter ur öppna kartdata,
+// närmaste hållplats, toalett, grillplats och lekland, parkering inom 700 m och vägbeskrivning. Ankaret (id) är
+// lekplatsens slug, samma som i sammanslagningens "till".
+import { narmaste, kmText, kartLank, talText } from "@natverk/core/katalog.js";
+import { UTRUSTNING, utrustning, underlag, PARKERINGAR } from "../site.js";
+import { omgivning, km1 } from "../lib/fordjupning.js";
+
+const { e } = Astro.props;
+const x = e.extra ?? {};
+const u = utrustning(e);
+const Typ = e.typ[0].toUpperCase() + e.typ.slice(1);
+const plats = e.ort && e.ort !== e.kommun ? `${e.ort} i ${e.kommun}` : e.kommun;
+const OSM_RULLSTOL = { yes: "Framkomlig", limited: "Delvis framkomlig", no: "Inte framkomlig" };
+const tillg = { "tillgänglighetsanpassad": "Tillgänglighetsanpassad", "delvis tillgänglighetsanpassad": "Delvis tillgänglighetsanpassad", "ej tillgänglighetsanpassad": "Inte tillgänglighetsanpassad" }[x.tillganglighet];
+const fakta = [
+  { namn: "Typ", varde: Typ },
+  { namn: "Ort", varde: plats },
+  x.tema && { namn: "Tema", varde: x.tema },
+  e.gatuadress && { namn: "Adress", varde: e.gatuadress },
+  x.storlek && { namn: "Storlek", varde: x.storlek[0].toUpperCase() + x.storlek.slice(1) },
+  tillg && { namn: "Tillgänglighet", varde: tillg },
+  underlag(x.underlag ?? x.surface) && { namn: "Underlag", varde: underlag(x.underlag ?? x.surface) },
+  x.toalett === true && { namn: "Toalett", varde: "Ja" },
+  x.belysning === true && { namn: "Belysning", varde: "Ja" },
+  x.belysning === false && { namn: "Belysning", varde: "Nej" },
+  (x.inhagnad === true || x.fenced === "yes") && { namn: "Inhägnad", varde: "Ja" },
+  x.alder && { namn: "Ålder", varde: String(x.alder) },
+  x.dricksvatten === true && { namn: "Dricksvatten", varde: "Ja" },
+  !tillg && OSM_RULLSTOL[x.wheelchair] && { namn: "Rullstol (öppna kartdata)", varde: OSM_RULLSTOL[x.wheelchair] },
+  x.belysning == null && x.lit === "yes" && { namn: "Belysning", varde: "Ja (öppna kartdata)" },
+  x.opening_hours_osm && { namn: "Öppet", varde: x.opening_hours_osm === "24/7" ? "Dygnet runt" : x.opening_hours_osm },
+  x.operator && { namn: "Förvaltare", varde: x.operator },
+  x.senast_renoverad && { namn: "Senast renoverad", varde: String(x.senast_renoverad) },
+].filter(Boolean);
+const o = omgivning(e);
+const lage = o ? [
+  { namn: "Tätort (SCB 2025)", text: o.tatort ? `${o.tatort.namn}, ${talText(o.tatort.bef)} invånare, ${o.tatort.lek.length} ${o.tatort.lek.length === 1 ? "lekplats" : "lekplatser"}` : "Utanför tätort" },
+  o.nn && { namn: "Närmaste andra lekplats", text: `${o.nn.e.namn}${o.nn.e.kommun !== e.kommun ? ` (${o.nn.e.kommun})` : ""}, ${km1(o.nn.km)}` },
+  o.lekland && { namn: "Närmaste lekland eller trampolinpark", text: `${o.lekland.x.namn} (${o.lekland.x.kommun}), ${km1(o.lekland.km)}` },
+  o.grill && o.grill.km <= 3 && { namn: "Närmaste grillplats", text: km1(o.grill.km) },
+  o.hall && { namn: "Närmaste hållplats", text: `${o.hall.namn ?? "namnlös"} (${o.hall.typ === "buss" ? "buss" : o.hall.typ === "spårvagn" ? "spårvagn" : "tåg"}), ${km1(o.hall.km)}` },
+  o.toa && { namn: "Närmaste offentliga toalett", text: km1(o.toa.km) },
+].filter(Boolean) : [];
+const park = narmaste(e, PARKERINGAR, 3, () => true, 0.7);
+---
+<section id={e.slug}>
+  <h2>{e.namn}, {e.ort ?? e.kommun}</h2>
+  {u.length > 0 && <ul class="kolumner">{u.map((v) => <li>{UTRUSTNING[v]}</li>)}</ul>}
+  <dl class="fakta">{fakta.map((f) => <><dt>{f.namn}</dt><dd>{f.varde}</dd></>)}</dl>
+  {lage.length > 0 && <div class="tabell"><table>
+    <caption>Läget runt {e.namn}</caption>
+    <tbody>{lage.map((r) => <tr><th scope="row">{r.namn}</th><td>{r.text}</td></tr>)}</tbody>
+  </table></div>}
+  {park.length > 0 && <div class="tabell"><table>
+    <caption>Parkering inom 700 meter</caption>
+    <thead><tr><th>Parkering</th><th class="num">Avstånd</th><th>Avgift</th><th class="num">Platser</th></tr></thead>
+    <tbody>{park.map(({ enhet: p, km }) => <tr><td>{p.namn ?? "Parkering"}</td><td class="num">{kmText(km)}</td><td>{p.gratis ? "Avgiftsfri" : p.timpris ? `${String(p.timpris).replace(".", ",")} kr/tim` : "Okänd"}</td><td class="num">{p.platser ? `cirka ${p.platser}` : "–"}</td></tr>)}</tbody>
+  </table></div>}
+  {e.lat != null && <p><a href={kartLank(e)} rel="nofollow noopener" target="_blank">Vägbeskrivning till {e.namn}</a></p>}
+  <p class="kalla">Källa: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL){e.uppdaterad && `, hämtade ${e.uppdaterad}`} · tätorter: SCB 2025 · avstånd fågelvägen</p>
+</section>

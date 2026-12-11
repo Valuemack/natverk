@@ -2,10 +2,12 @@
 // med länk till sidan där det står (stadsdelssidan i Stockholm, Göteborg och Malmö, annars kommunsidan).
 // Webbläsaren väljer det närmaste; positionen lämnar aldrig webbläsaren.
 import { MED_TIDER, OMRADEN } from "../site.js";
+import { malFor } from "../lib/sammanslagning.js";
 
 const sida = (a) => {
   const o = OMRADEN.find((x) => x.kommun.slug === a.kommunSlug && x.apotek.includes(a));
-  return o ? `/${a.kommunSlug}/${o.slug}/` : `/${a.kommunSlug}/`;
+  // Sammanslagna sidor (lib/sammanslagning.js): direkt till avsnittet på målsidan.
+  return malFor(o ? `/${a.kommunSlug}/${o.slug}/` : `/${a.kommunSlug}/`);
 };
 
 export const GET = () => new Response(JSON.stringify(MED_TIDER.filter((a) => a.lat != null).map((a) => ({

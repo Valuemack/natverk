@@ -1,0 +1,43 @@
+---
+// En sammanslagen stadsdel som avsnitt under #stadsdelar på kommunsidan (ägarens beslut 2026-12-11,
+// lib/sammanslagning.js). Det som stod på stadsdelssidan står kvar: postnummerområdet, apoteken med adress, telefon och
+// veckans tider, och vilket apotek som stänger sist och öppnar först varje dag.
+import ApotekLista from "./ApotekLista.astro";
+import { veckoSammanfattning } from "@natverk/core/katalog.js";
+import { DAGAR, DAGNAMN_LITEN, HELGDAGAR, helgStatus, datumText, veckodagIso, senastVardag, oppetDag, efterStangning, efterOppning, kl, klSlut, st } from "../site.js";
+
+const { o } = Astro.props;
+const po = `${/^(Södermalm|Östermalm|Kungsholmen|Norrmalm|Hisingen)/.test(o.namn) ? "på" : "i"} ${o.namn}`;
+const ap = o.medTider;
+const perDag = DAGAR.map((d) => {
+  const oppna = ap.filter((a) => oppetDag(a, d));
+  return { d, sist: [...oppna].sort(efterStangning(d))[0], forst: [...oppna].sort(efterOppning(d))[0] };
+});
+const helger = HELGDAGAR.slice(0, 3).map((h) => {
+  const s = helgStatus(h.nasta, ap);
+  return { h, kanda: s.length, oppna: s.filter((x) => x.oppet).sort((x, y) => y.stanger - x.stanger) };
+});
+const vdag = (h) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(h.nasta + "T12:00:00Z").getUTCDay()];
+---
+<section id={o.slug}>
+  <h3>Apotek {po}</h3>
+  <p>{o.platser}: {st(o.apotek.length, "apotek", "apotek")}.</p>
+  <ApotekLista rader={[...ap].sort((x, y) => senastVardag(y) - senastVardag(x) || x.namn.localeCompare(y.namn, "sv")).map((a) => ({ a, info: veckoSammanfattning(a.oppettider) }))} />
+  {ap.length > 1 && <div class="tabell"><table>
+    <caption>Sist och först öppet {po}, dag för dag</caption>
+    <thead><tr><th>Dag</th><th>Öppet längst</th><th class="num">Stänger</th><th>Öppnar först</th><th class="num">Öppnar</th></tr></thead>
+    <tbody>{perDag.map((x) => (
+      <tr data-dag={x.d}><td>{DAGNAMN_LITEN[x.d][0].toUpperCase() + DAGNAMN_LITEN[x.d].slice(1)}</td>
+        {x.sist ? <><td>{x.sist.namn}</td><td class="num">{klSlut(x.sist.stanger[x.d])}</td><td>{x.forst.namn}</td><td class="num">{kl(x.forst.oppnar[x.d])}</td></> : <td colspan="4">Alla apotek stängda</td>}
+      </tr>
+    ))}</tbody>
+  </table></div>}
+  <div class="tabell"><table>
+    <caption>Helgdagarna framåt {po}</caption>
+    <thead><tr><th>Helgdag</th><th>Öppet {po}</th><th>Vanlig vecka samma veckodag: öppna/alla</th></tr></thead>
+    <tbody>{helger.map(({ h, kanda, oppna }) => { const d = vdag(h); const v = ap.filter((a) => oppetDag(a, d)).sort(efterStangning(d)); return (
+      <tr><td><a href={`/helgdagar/${h.slug}/`}>{h.namn}</a><br /><small>{veckodagIso(h.nasta)} {datumText(h.nasta)}</small></td>
+        <td>{kanda === 0 ? "ej publicerat" : oppna.length ? oppna.map((x) => `${x.a.namn} ${x.tid.toLowerCase()}`).join("; ") : kanda === 1 ? "stängt enligt publicerad tid" : `stängt, alla ${kanda} med publicerade tider`}</td>
+        <td>{v.length ? `${DAGNAMN_LITEN[d]} ${v.length}/${ap.length} öppna, sist ${klSlut(v[0].stanger[d])}` : `${DAGNAMN_LITEN[d]}: alla stängda`}</td></tr>); })}</tbody>
+  </table></div>
+</section>

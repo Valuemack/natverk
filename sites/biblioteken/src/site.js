@@ -1,6 +1,7 @@
 import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog, veckoSammanfattning, harOppettider } from "@natverk/core/katalog.js";
+import { AKTIVA } from "./lib/sammanslagning.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -99,6 +100,17 @@ export const KAT = laddaKatalog("data/bibliotek.json", {
   },
   harEgenSida: (e) => { const g = e._ra ?? e; return !!(g.gatuadress && (harOppettider(g) || g.telefon)); },
 });
+
+// Sammanslagningar med 301 (src/lib/sammanslagning.js, ägarens beslut 2026-12-11). Gäller bara aktiva rader, alltså först
+// när frysningen av både från- och målsidan har släppt. Biblioteket finns kvar i listor och antal:
+// - utanSida: listas utan egen sida (core visar adress, telefon och tider med ankaret #slug),
+// - annars: sidan byggs inte och alla länkar pekar direkt på avsnittet på målsidan (components/Sammanslagen.astro).
+for (const r of AKTIVA) {
+  const e = KAT.enheter.find((x) => x.egenSida && `/${x.kommunSlug}/${x.slug}/` === r.fran);
+  if (!e) continue;
+  if (r.utanSida) { e.egenSida = false; e.href = r.till; }
+  else { e.sammanslagen = r.till; e.href = r.till; }
+}
 
 export const SITE = {
   rost: ROST,

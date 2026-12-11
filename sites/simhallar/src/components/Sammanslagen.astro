@@ -1,0 +1,106 @@
+---
+// Avsnitt för sidor som har slagits ihop med den här sidan (src/data/sammanslagningar.json, src/lib/sammanslagning.js).
+// Allt belagt från frånsidan står kvar här under en H2 med frånsidans namn och ankaret som 301:an pekar på:
+// fakta och öppettider för badet, fördjupningens avsnitt och frågor med källa (src/data/fordjupning/), kommunens
+// jämförelser (när frånsidan var en kommunsida) och den förklarande texten för dubblettsidor. Visas bara för aktiva rader,
+// alltså först när frysningen av både frånsidan och målsidan har släppt. Läggs längre ned: titel, H1, meta och svaret
+// högst upp på målsidan rörs inte.
+import { KAT, ORD } from "../site.js";
+import { tillSida, ankareAv } from "../lib/sammanslagning.js";
+import { fordjupning } from "../lib/fordjupning.js";
+import { grannPriser } from "../lib/bad.js";
+import { adressRad, harOppettider, DAGAR, DAGNAMN, dagText, kommunTathet, grannkommuner, talText, FOLKMANGD_AR } from "@natverk/core/katalog.js";
+import { tidStat, timText } from "../lib/djup.js";
+
+const { sida } = Astro.props;
+const MANAD = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+const datum = (d) => (d ? `${Number(d.slice(8, 10))} ${MANAD[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}` : "");
+const rader = tillSida(sida).map((r) => {
+  const e = KAT.enheter.find((x) => x.sammanslagen && `/${x.kommunSlug}/${x.slug}/` === r.fran) ?? null;
+  const k = e ? null : KAT.kommuner.find((x) => `/${x.slug}/` === r.fran) ?? null;
+  const F = fordjupning(r.fran);
+  // Kommunsida som slagits ihop med kommunens enda bad: kommunens jämförelser (entré i grannkommunerna, täthet, länet).
+  let kommun = null;
+  if (k) {
+    const t = kommunTathet(KAT, k, ORD);
+    const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
+    const iLan = lan ? [...lan.kommuner].sort((a, b) => b.enheter.length - a.enheter.length) : [];
+    const plats = iLan.length > 1 ? 1 + iLan.filter((x) => x.enheter.length > k.enheter.length).length : null;
+    kommun = {
+      k,
+      tabell: [
+        ["Bad i kommunen", `${k.enheter.length}`],
+        k.folk && ["Invånare", talText(k.folk)],
+        t.per && ["Invånare per bad", talText(t.per)],
+        t.perLan && [`Per bad i ${t.lan.namn}`, talText(t.perLan)],
+        t.perRiket && ["Per bad i Sverige", talText(t.perRiket)],
+        t.per && t.plats && ["Plats, bad per invånare", `${t.plats} av ${t.antal}`],
+        lan && [`Bad i ${lan.namn}`, `${lan.antal} i ${lan.kommuner.length} kommuner`],
+        plats && ["Plats efter antal bad i länet", `${plats} av ${iLan.length}`],
+        ...grannPriser(k).slice(0, 3).map((g) => [`Lägsta vuxenentré i ${g.k.namn}`, `${g.p} kr`]),
+      ].filter(Boolean),
+      grannar: grannkommuner(k, KAT.kommuner, 6),
+    };
+  }
+  // Fakta om badet visas bara när frånsidan var ett annat bad än målsidans (inte för dubblettsidor av samma bad).
+  const visaBad = e && !sida.startsWith(`/${e.kommunSlug}/${e.slug}/`);
+  const ts = visaBad ? tidStat(e) : null;
+  return { r, id: ankareAv(r.till), e: visaBad ? e : null, ts, F, kommun };
+});
+---
+{rader.map(({ r, id, e, ts, F, kommun }) => (
+  <section class="sim-ihop" id={id}>
+    <h2>{r.rubrik}</h2>
+    {r.text && <p>{r.text}</p>}
+    {r.kalla && <p class="kalla">Källa: <a href={r.kalla.url} rel="nofollow noopener" target="_blank">{r.kalla.namn}</a>{r.kalla.hamtad && ` (hämtad ${datum(r.kalla.hamtad)})`}.</p>}
+    {F?.ingress && <p>{F.ingress}</p>}
+    {e && <>
+      <div class="tabell"><table><tbody>
+        <tr><th scope="row">Adress</th><td>{adressRad(e) || e.ort || e.kommun}</td></tr>
+        {e.typ && <tr><th scope="row">Typ</th><td>{e.typ[0].toUpperCase() + e.typ.slice(1)}</td></tr>}
+        {e.telefon && <tr><th scope="row">Telefon</th><td>{e.telefon}</td></tr>}
+        {e.fakta.map((f) => <tr><th scope="row">{f.namn}</th><td>{typeof f.varde === "object" ? <Fragment set:html={f.varde.__html} /> : f.varde}</td></tr>)}
+        {ts && <tr><th scope="row">Öppet per vecka</th><td>{timText(ts.timmar)}, {ts.dagar} dagar</td></tr>}
+      </tbody></table></div>
+      {harOppettider(e) && (
+        <div class="tabell"><table>
+          <caption>Öppettider på {e.namn}</caption>
+          <tbody>{DAGAR.map((d) => <tr><th scope="row">{DAGNAMN[d]}</th><td>{dagText(e.oppettider[d])}</td></tr>)}</tbody>
+        </table></div>
+      )}
+    </>}
+    {kommun && <>
+      <div class="tabell"><table><tbody>
+        {kommun.tabell.map(([a, b]) => <tr><th scope="row">{a}</th><td>{b}</td></tr>)}
+      </tbody></table></div>
+      <p class="kalla">Källor: entré enligt badens webbplatser, framräknat av simhallar.se; folkmängd 31 december {FOLKMANGD_AR} enligt SCB.</p>
+      {kommun.grannar.length > 0 && <p>Badhus i kommunerna runt omkring: {kommun.grannar.map((g, i) => <>{i > 0 && " · "}<a href={g.href}>{g.namn}</a> ({g.enheter.length})</>)}</p>}
+    </>}
+    {(F?.avsnitt ?? []).map((a) => (
+      <>
+        <h3>{a.rubrik}</h3>
+        {(a.text ?? []).map((t) => <p>{t}</p>)}
+        {a.lista?.length > 0 && <ul>{a.lista.map((x) => <li>{x}</li>)}</ul>}
+        {a.tabell?.rader?.length > 0 && (
+          <div class="tabell"><table>
+            {a.tabell.rubrik && <caption>{a.tabell.rubrik}</caption>}
+            <thead><tr>{a.tabell.kolumner.map((c) => <th>{c}</th>)}</tr></thead>
+            <tbody>{a.tabell.rader.map((rr) => <tr>{rr.map((c) => <td>{c}</td>)}</tr>)}</tbody>
+          </table></div>
+        )}
+        {a.kallor?.length > 0 && (
+          <p class="kalla">Källa: {a.kallor.map((q, i) => <>{i > 0 && ", "}<a href={q.url} rel="nofollow noopener" target="_blank">{q.namn}</a>{q.hamtad && ` (hämtad ${datum(q.hamtad)})`}</>)}</p>
+        )}
+      </>
+    ))}
+    {(F?.fragor ?? []).filter((q) => q.fraga && q.svar).map((q) => <>
+      <h3>{q.fraga}</h3>
+      <p>{q.svar}</p>
+    </>)}
+  </section>
+))}
+<style>
+  .sim-ihop { margin-block: 1.6rem; }
+  .sim-ihop h3 { font-size: 1.02rem; margin: 1rem 0 .25rem; }
+  .sim-ihop table caption { text-align: left; font-weight: 600; padding: .3rem 0; }
+</style>

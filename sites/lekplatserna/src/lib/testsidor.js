@@ -10,7 +10,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
 const grupper = JSON.parse(readFileSync(resolve(process.cwd(), "seo-test.json"), "utf8"));
-const PAGAENDE = ["lekplatserna-v1", "lekplatserna-v3"];
+// 2026-12-11: ägaren avslutade alla tester – inga sidor är längre i pågående test.
+const PAGAENDE = [];
 const enNiva = (p) => /^\/[^/]+\/$/.test(p);
 export const TESTSIDOR = new Set(grupper.filter((g) => PAGAENDE.includes(g.namn))
   .flatMap((g) => [...g.test, ...g.kontroll]).map((u) => new URL(u).pathname).filter(enNiva));
