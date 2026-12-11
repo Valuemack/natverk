@@ -1,0 +1,20 @@
+---
+// Sammanslagning omgång 2 (ägaren 2026-12-11): namn vars egen sida slagits ihop hit får ett avsnitt med ankaret #slug.
+// Innehållet är det som fanns på namnsidan: antal bärare (SCB), samma namn och kända personer (Wikidata) och namnets egna texter.
+import { SAMMAN2, GSC_SAMMAN, SCB_KALLA, tal, konAndel, lista } from "../site.js";
+import { scb, sammaNamn, kandaPersoner, PERS_HAMTAD, WDN_HAMTAD } from "../lib/namndata.js";
+import EgnaAvsnitt from "./EgnaAvsnitt.astro";
+import { ICS_SIDOR } from "../lib/namnsidor.js";
+const ICS = new Set(ICS_SIDOR.map((s) => s.slug));
+const { sokvag } = Astro.props;
+const har = SAMMAN2.filter((x) => GSC_SAMMAN[x.namn]?.typ === "sida" && x.till.split("#")[0] === sokvag)
+  .map((x) => ({ namn: x.namn, id: x.till.split("#")[1], s: scb(x.namn), f: sammaNamn(x.namn), p: kandaPersoner(x.namn, 5) }));
+---
+{har.map(({ namn, id, s, f, p }) => <>
+  <h2 id={id}>Om namnet {namn}</h2>
+  {s && <p>{s.tilltal > 0 ? <>{tal(s.tilltal)} personer i Sverige har {namn} som tilltalsnamn{s.tilltal && konAndel(s.K, s.M) && <> ({konAndel(s.K, s.M)})</>}</> : <>Färre än 10 personer i Sverige har {namn} som tilltalsnamn</>}{s.fornamn > s.tilltal && <>, och {tal(s.fornamn)} har det bland sina förnamn</>} (SCB 2020).{s.t2000 > 0 && <> År 2000 hade {tal(s.t2000)} personer {namn} som tilltalsnamn.</>}{f.length > 0 && <> Wikidata räknar {lista(f.slice(0, 4).map((x) => `${x.namn}${x.antal ? ` (${tal(x.antal)})` : ""}`))} som samma namn.</>}</p>}
+  {p.length > 0 && <ul class="personer">{p.map((x) => <li><a href={x.url} rel="noopener">{x.titel}</a>{x.beskr && <> – {x.beskr}</>}</li>)}</ul>}
+  <p class="kalla">Antal: {SCB_KALLA}, folkbokförda 31 december 2020.{f.length > 0 && ` Samma namn: Wikidata (CC0), hämtad ${WDN_HAMTAD}.`}{p.length > 0 && ` Kända personer: Wikidata (CC0), hämtad ${PERS_HAMTAD}.`}</p>
+  {ICS.has(id) && <p>Kalenderfil med namnsdagen: <a href={`/namn/${id}/kalender.ics`} download={`namnsdag-${id}.ics`}>namnsdag-{id}.ics</a></p>}
+  <EgnaAvsnitt namn={namn} />
+</>)}

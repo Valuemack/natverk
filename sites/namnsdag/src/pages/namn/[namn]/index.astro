@@ -5,6 +5,7 @@
 import Layout from "../../../layouts/Sida.astro";
 import Faq from "@natverk/core/Faq.astro";
 import Annons from "@natverk/core/Annons.astro";
+import Sammanslagna from "../../../components/Sammanslagna.astro";
 import { faqLd, valjTitel } from "@natverk/core/seo.js";
 import "../../../styles/sajt.css";
 import NyfoddaDiagram from "../../../components/NyfoddaDiagram.astro";
@@ -21,6 +22,7 @@ import {
 } from "../../../lib/namndata.js";
 import { NYARE } from "../../../lib/statistik.js";
 import Kallref from "../../../components/Kallref.astro";
+import { egnaAvsnitt, KALLOR, kallaUrl } from "../../../lib/namnegen.js";
 import { stavningMedAccent, almanacksHistorik, notPaNamnsida, firasSamma, wikidataNamn, nyfoddaKon, WDN_KALLA_HAMTAD } from "../../../lib/fordjupning.js";
 import { VAG1_NAMN, KONTROLL_NAMN, isof, historikDag, faktaNamn, befolkningsPlats, manadsPlats, konsPlats, plats2000, ISOF_HAMTAD, HIST_HAMTAD } from "../../../lib/vag1.js";
 
@@ -196,6 +198,8 @@ const almNot = typ === "namn" ? notPaNamnsida(namn, k, slug) : null;
 const firas = utan ? { idag: [], forr: [] } : firasSamma(almNamn, k, namn);
 const visaBox = (v1 || ren) && (fk?.almanacka || hist?.perioder?.length > 1);
 const visaAlmH = almH && (typ !== "namn" || almH.rader.length > 1 || almH.fore.length > 0 || almH.infort || almNot);
+// Omgång 3: egna texter per namn (src/lib/namnegen.js). Rubriker som redan finns på sidan blir inte dubbla.
+const egna = egnaAvsnitt(namn);
 const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} namnsdag` : `${namn} har namnsdag ${dt}`;
 ---
 <Layout site={SITE} titel={titel} beskrivning={beskrivning}
@@ -340,7 +344,7 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
         {sammaMedAntal.map((x) => <tr><td><a href={namnHref(x.namn)}>{x.namn}</a></td><td class="num">{tal(x.antal)}</td><td class="num">{komma(Math.round((x.antal / t2020) * 100) / 100)} ×</td></tr>)}
       </tbody>
     </table></div>}
-    <p class="kalla">Källa: {SCB_KALLA}, folkbokförda 31 december 2020 respektive 2000 (<a href="/om/#scb">om statistiken</a>, <a href="/hur-manga-heter/">jämför med andra namn</a>).</p>
+    <p class="kalla">Källa: {SCB_KALLA}, folkbokförda 31 december 2020 respektive 2000 (<a href="/om/#scb">om statistiken</a>, <a href="/hur-manga-heter/">hur många heter samma namn?</a>).</p>
   </>}
 
   {(t2020 > 0) && !ren && <>
@@ -664,6 +668,12 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
     <p class="kalla">Källa: nyfödda från {SCB_KALLA}.</p>
   </>}
 
+  {egna.map((a) => <>
+    <h2>{a.rubrik}</h2>
+    {a.stycken.map((t) => <p>{t}</p>)}
+    <p class="kalla">Källa: {a.kallor.map((kk, i) => <>{i > 0 && (i === a.kallor.length - 1 ? " och " : ", ")}<a href={kallaUrl(namn, kk)} rel="noopener">{KALLOR[kk].namn}</a>{KALLOR[kk].licens && <> ({KALLOR[kk].licens})</>}</>)}{a.kallor.some((kk) => ["wikipedia", "isof"].includes(kk)) && ", återgivet med egna ord"}. <a href="/om/#namn-egen">Om uppgifterna</a>.</p>
+  </>)}
+
   <h2>Vilken veckodag {utan ? "är 1 januari" : `har ${namn} namnsdag`}?</h2>
   <div class="tabell"><table>
     <thead><tr><th>År</th><th>Datum</th><th>Veckodag</th><th class="num">Vecka</th></tr></thead>
@@ -690,6 +700,8 @@ const h1 = utan ? `När har ${namn} namnsdag?` : typ === "variant" ? `${namn} na
     {fast && <p>Den {dt} är också {fast}.</p>}
     <p><a href={manadHref(m)}>Alla namnsdagar i {MANADER[m - 1]}</a> · <a href="/alla-namn/">Alla namn A–Ö</a> · <a href="/">Namnsdag idag</a></p>
   </>}
+
+  <Sammanslagna sokvag={Astro.url.pathname.endsWith("/") ? Astro.url.pathname : Astro.url.pathname + "/"} />
 
   {!ren && <Faq fragor={fragor} />}
 

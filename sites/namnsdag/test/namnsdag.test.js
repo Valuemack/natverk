@@ -179,3 +179,53 @@ test("bygget: 301-mål med ankare finns på målsidan, och omdirigerade namn har
   assert.ok(regler.length <= 2000, `${regler.length} regler (max 2 000 statiska)`);
   assert.deepEqual(fel.slice(0, 15), [], `${fel.length} fel`);
 });
+
+// ---- Faktagranskning omgång 3 (2026-12-11): egna namntexter kontrolleras mot underlaget ----
+const NG = await import("../src/lib/namnegen.js");
+const NU = await import("../src/lib/namnegen-urval.js");
+const lasD = (f) => JSON.parse(readFileSync(join(ROT, "data", f), "utf8"));
+const MENINGAR = Object.keys(NG.EGEN_RA).flatMap((n) => [
+  ...NG.egnaAvsnitt(n).flatMap((a) => a.stycken.flatMap((st) => NU.delaMeningar(st).map((s) => ({ n, s })))),
+  ...(NG.datumRad(n) ? NU.delaMeningar(NG.datumRad(n)).map((s) => ({ n, s })) : []),
+]);
+
+test("egna namntexter: varje meningstyp hos högst 3 % av namnen (TAK)", () => {
+  const per = {};
+  for (const { n, s } of MENINGAR) for (const t of NU.typerFor(s)) (per[t] ??= new Set()).add(n);
+  for (const [t, v] of Object.entries(per)) assert.ok(v.size <= NU.TAK, `${t}: ${v.size} namn`);
+});
+
+test("egna namntexter: flest/starkast i län och kommuner stämmer med Skatteverkets listor", () => {
+  const SKV = lasD("skv-nyfodda.json").namn;
+  const platser = new Set();
+  for (const o of Object.values(SKV)) for (const f of ["lan", "kom"]) for (const l of Object.values(o[f] ?? {})) for (const [p] of l) platser.add(p.toLowerCase());
+  const fel = [];
+  for (const { n, s } of MENINGAR) {
+    if (!/flest|starkast|bäst|högst placer|\bmest\b/.test(s) || !/barn|flickor|pojkar|nyfödda|Skatteverket/.test(s)) continue;
+    const lag = s.toLowerCase();
+    if (![...platser].some((p) => lag.includes(p))) continue;
+    const ar = s.match(/\b(202[1-5])\b/)?.[1] ?? "2025";
+    const kon = /flick|kvinn/.test(s) ? "K" : /pojk|män\b/.test(s) ? "M" : null;
+    const ok = ["lan", "kom"].some((f) => {
+      const per = {}, rang = {};
+      for (const [p, k, r, a] of SKV[n]?.[f]?.[ar] ?? []) { if (kon && k !== kon) continue; const q = p.toLowerCase(); per[q] = (per[q] ?? 0) + a; rang[q] = Math.min(rang[q] ?? Infinity, r); }
+      let forst = null, bi = Infinity; for (const q of Object.keys(per)) { const i = lag.indexOf(q); if (i >= 0 && i < bi) { bi = i; forst = q; } }
+      if (!forst) return false;
+      return /starkast|bäst|högst placer/.test(s) ? rang[forst] === Math.min(...Object.values(rang)) : per[forst] === Math.max(...Object.values(per));
+    });
+    if (!ok) fel.push(`${n}: ${s}`);
+  }
+  assert.deepEqual(fel, []);
+});
+
+test("egna namntexter: inga födelseårstal för namn där SCB:s tabell slår ihop stavningar, ingen utfyllnad", () => {
+  const AR = lasD("scb-namn-ar.json"), ALLA = lasD("scb-alla.json").namn;
+  const fel = [];
+  for (const { n, s } of MENINGAR) {
+    const fod = AR.fodelsear?.[n], a = ALLA[n] ?? [0, 0];
+    const sum = fod ? Object.values(fod).reduce((x, o) => x + Object.values(o).reduce((y, z) => y + z, 0), 0) : 0;
+    if (sum > 1.15 * (a[0] + a[1]) && NU.typerFor(s).includes("fodelsear")) fel.push(`${n}: ${s}`);
+    if (/fiskeredskap|spårvagnshållplats|släkter med efternamnet/.test(s)) fel.push(`${n}: ${s}`);
+  }
+  assert.deepEqual(fel, []);
+});

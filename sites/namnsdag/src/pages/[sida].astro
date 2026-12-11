@@ -14,11 +14,26 @@ import { fnDagar, fodda, nedrakning, rorligaPa, handelser, historia, egenHistori
 import { scb, ursprung, kandaPersoner, sammaNamn, harEgenSida, WIKI_HAMTAD, PERS_HAMTAD, WDN_HAMTAD, nyfodda, medelalder, utlandskaDagar, WDD_HAMTAD, trend, nyfRang, rang, ANTAL_TILLTALSNAMN } from "../lib/namndata.js";
 import { VAG1_DAGAR, KONTROLL_DAGAR, isof, historikDag, faktaNamn, faktaDag, ISOF_HAMTAD, HIST_HAMTAD } from "../lib/vag1.js";
 import Kallref from "../components/Kallref.astro";
+import Sammanslagna from "../components/Sammanslagna.astro";
 import { dagensNamnHistoria, tidigareNamn, nyDatumsida } from "../lib/dagnamn.js";
 import { ICS_SIDOR } from "../lib/namnsidor.js";
 import { fryst } from "../lib/frys.js";
 import { rodSvar, narmasteHelger, avstandText, datumMedAr, personNamnsdag } from "../lib/kalenderrunt.js";
 import { pctText, namnSiffror, dagensUtmarkande, andraLanderPaDag, dagensNamnFlyttade, noterPaDag, manadsFordjupning } from "../lib/fordjupning.js";
+import { datumRad, egnaAvsnitt, KALLOR, kallaUrl } from "../lib/namnegen.js";
+import { svenskarFodda, harLevnadsar, foddaMeningar, manadFodda, manadKanda, WD_FODDA_HAMTAD, SCB_FODDA } from "../lib/fodda.js";
+// 2026-12-11 (skribentomgång 1): oskyddade guldgruvor i sökordskartan där Search Console visar frågeformen
+// ("vem har namnsdag 5 juni", 316 visningar på plats 9,9 utan klick) får titel, H1 och första mening i frågeform.
+const FRAGEFORM = new Set(["06-05"]);
+// Datum där sökordskartans primärord är ett namn ("maria namnsdag" på /28-februari/, granskning omgång 2): namnen i H1.
+const H1_NAMN = new Set(["02-28"]);
+// Temadagar utan lagstöd (inte röda dagar, flaggdagar eller FN-dagar) som dagen är mest känd för. Egna ord efter svenska
+// Wikipedias artikel (granskning omgång 2: /14-februari/ lovade temadagar i H1 men nämnde inte Alla hjärtans dag).
+const TEMADAG = {
+  "02-14": { namn: "Alla hjärtans dag", url: "https://sv.wikipedia.org/wiki/Alla_hj%C3%A4rtans_dag", text: "Den 14 februari är Alla hjärtans dag, som är det vanliga svenska namnet på Valentindagen. Firandet i sin nuvarande form kom till Sverige från USA, men dagen har sina rötter i medeltida traditioner kring helgonet Sankt Valentin i Frankrike och England. Andra namn på dagen är Sankt Valentins dag och vändagen." },
+};
+// Månadssidor där kartans primära sökord är singularformen "namnsdag i <månad>" (oskyddad guldgruva: /mars/).
+const MANAD_SINGULAR = new Set([3]);
 // Kalenderfil finns inte för alla sammanslagna namn (de äldsta omdirigeras helt) – länka bara till filer som byggs.
 const ICS_SLUGGAR = new Set(ICS_SIDOR.map((s) => s.slug));
 
@@ -86,9 +101,16 @@ if (typ === "dag") {
   data.flyttade = dagensNamnFlyttade(k);
   data.utl = andraLanderPaDag(k);
   data.noter = noterPaDag(k);
+  data.svf = svenskarFodda(k);
+  data.fm = foddaMeningar(k);
+  data.fraga = FRAGEFORM.has(k) && namnText;
+  data.nyaSiffror = data.ny && senare.length ? [...namn, ...senare].map(namnSiffror).filter((x) => x.s) : [];
   const fodda1 = fodd?.fodda?.find((x) => /svensk/i.test(x.beskr)) ?? fodd?.fodda?.[0];
   const nyaText = senare.length ? lista(senare.map((n) => n.namn)) : null;
-  titel = data.ny && namnText ? valjTitel(
+  titel = data.fraga ? valjTitel(
+      nyaText && `Vem har namnsdag ${dt}? ${namnText} – och ${nyaText} från ${senare[0].fran}`,
+      `Vem har namnsdag ${dt}? ${namnText}`)
+    : data.ny && namnText ? valjTitel(
       nyaText && `Namnsdag ${dt}: ${namnText} – och ${nyaText} från ${senare[0].fran}`,
       data.tidigare && `Namnsdag ${dt}: ${namnText} – ${data.tidigare.krok}`,
       `Namnsdag ${dt}: ${namnText}`)
@@ -148,9 +170,9 @@ if (typ === "dag") {
   const fnManad = dagar.flatMap((d) => fnDagar(d.k).map((x) => ({ k: d.k, ...x })));
   const utanDagar = dagar.filter((d) => !d.namn.length && UTAN_NAMN[d.k]);
   const nyaManad = dagar.flatMap((d) => d.senare.map((n) => ({ k: d.k, n })));
-  data = { dagar, allaNamn, storst, mnamn, topp, summaBarare, helger, fnManad, utanDagar, nyaManad, fdj: manadsFordjupning(m) };
-  titel = `Namnsdagar i ${mnamn} ${AR} – alla ${allaNamn.length} namn dag för dag`;
-  beskrivning = beskriv(`Alla namnsdagar i ${mnamn}: ${allaNamn.length} namn från ${dagar.find((d) => d.namn.length).namn[0].namn} till ${dagar.findLast((d) => d.namn.length).namn.at(-1).namn}.`, `✓ Veckodag ${AR}`, "✓ Antal bärare enligt SCB", "✓ Utskrivbar kalender", "✓ Nya namn 2027", "✓ Röda dagar och flaggdagar", "✓ Gratis");
+  data = { dagar, allaNamn, storst, mnamn, topp, summaBarare, helger, fnManad, utanDagar, nyaManad, fdj: manadsFordjupning(m), fodda: manadFodda(m), kanda: manadKanda(m), singular: MANAD_SINGULAR.has(m) };
+  titel = data.singular ? `Namnsdag i ${mnamn} ${AR} – alla ${allaNamn.length} namn dag för dag` : `Namnsdagar i ${mnamn} ${AR} – alla ${allaNamn.length} namn dag för dag`;
+  beskrivning = beskriv(data.singular ? `Namnsdag i ${mnamn} har ${allaNamn.length} namn i almanackan, från ${dagar.find((d) => d.namn.length).namn[0].namn} till ${dagar.findLast((d) => d.namn.length).namn.at(-1).namn}.` : `Alla namnsdagar i ${mnamn}: ${allaNamn.length} namn från ${dagar.find((d) => d.namn.length).namn[0].namn} till ${dagar.findLast((d) => d.namn.length).namn.at(-1).namn}.`, `✓ Veckodag ${AR}`, "✓ Antal bärare enligt SCB", "✓ Utskrivbar kalender", "✓ Nya namn 2027", "✓ Röda dagar och flaggdagar", "✓ Gratis");
   smulor = [{ namn: "Namnsdag idag", href: "/" }, { namn: versal(mnamn), href: manadHref(m) }];
   extraLd = [{
     "@context": "https://schema.org", "@type": "ItemList", name: `Namnsdagar i ${mnamn}`, numberOfItems: dagar.length,
@@ -178,8 +200,10 @@ const runt = typ === "dag" && !frys ? narmasteHelger(data.nasta) : [];
   ogBild={ogBild} sidtyp={typ === "manad" ? "CollectionPage" : "WebPage"}>
   {typ === "dag" ? (
     <>
-      <h1>{data.ett ? <>{versal(data.dt)} – namnsdag, temadagar och födda</> : <>Namnsdag {data.dt}</>}</h1>
-      <p class="svar">{data.namnText
+      <h1>{data.fraga ? <>Vem har namnsdag {data.dt}?</> : data.ett ? <>{versal(data.dt)} – namnsdag, temadagar och födda</> : H1_NAMN.has(data.k) && data.namnText ? <>Namnsdag {data.dt} – {data.namnText}</> : <>Namnsdag {data.dt}</>}</h1>
+      <p class="svar">{data.fraga
+        ? <><strong>{data.namnText}</strong> har namnsdag {data.dt} ({data.kort}){data.senare.length > 0 ? <>, och från {data.senare[0].fran} även <strong>{lista(data.senare.map((n) => n.namn))}</strong> (Namnlängdskommitténs beslut 2025).</> : "."}</>
+        : data.namnText
         ? <>Den {data.dt}{data.ny && <> ({data.kort})</>} har <strong>{data.namnText}</strong> namnsdag.{data.ny && data.senare.length > 0 && <> Från {data.senare[0].fran} får även {lista(data.senare.map((n) => n.namn))} namnsdag den dagen (Namnlängdskommitténs beslut 2025).</>}{data.v1 && data.sammanlagt > 0 && <> Tillsammans bär {tal(data.sammanlagt)} personer i Sverige något av namnen som tilltalsnamn (SCB 2020).</>}{data.v1 && data.fd?.svar && <> {data.fd.svar}</>}</>
         : <>Den {data.dt} finns inget namn i almanackan – dagen är {helgnamn(data.utan)}.</>}
         {data.nasta && <> {versal(data.dt)} {data.nasta.getUTCFullYear()} är en {veckodag(data.nasta)} i vecka {data.vecka}.</>}
@@ -259,6 +283,18 @@ const runt = typ === "dag" && !frys ? narmasteHelger(data.nasta) : [];
         </>)}
       </>}
 
+      {data.nyaSiffror.length > 0 && (() => {
+        const nya = data.nyaSiffror.filter((x) => data.senare.includes(x.n)), gamla = data.nyaSiffror.filter((x) => !data.senare.includes(x.n));
+        const g = gamla.find((x) => x.alder), y = nya.find((x) => x.alder);
+        return <>
+          <h2>Namnsdag {data.dt} {data.senare[0].fran}: {lista(data.senare.map((n) => n.namn))} kommer in</h2>
+          <p>Namnlängdskommittén beslutade 2025 att {lista(data.senare.map((n) => n.namn))} får namnsdag den {data.dt} från och med {data.senare[0].fran}{gamla.length > 0 && <>, bredvid {lista(gamla.map((x) => x.n.namn))}</>}.
+            {nya.map((x) => <> {x.s.tilltal > 0 ? `${tal(x.s.tilltal)} personer hade ${x.n.namn} som tilltalsnamn 2020` : `Färre än tio personer hade ${x.n.namn} som tilltalsnamn 2020`}{x.s.t2000 > 0 ? `, mot ${tal(x.s.t2000)} år 2000` : x.s.tilltal > 0 ? ", och år 2000 var de färre än tio" : ""}.{x.topp?.x > 0 && ` Flest nyfödda fick namnet ${x.topp.ar} (${tal(x.topp.x)} barn)${x.nyfSist?.x && x.nyfSist.ar !== x.topp.ar ? `, och ${x.nyfSist.ar} var de ${tal(x.nyfSist.x)}` : ""}.`}</>)}
+            {g && y && <> Medelåldern bland dem som heter {g.n.namn} var {String(g.alder).replace(".", ",")} år 2020 och bland dem som heter {y.n.namn} {String(y.alder).replace(".", ",")} år{Math.abs(g.alder - y.alder) >= 30 && <> – dagen får ett av almanackans yngsta namn bredvid ett av de äldsta</>}.</>}</p>
+          <p class="kalla">Källor: namnlängden från {data.senare[0].fran} enligt {NAMN_KALLA.utgivare}; antal, nyfödda och medelålder från {SCB_KALLA} (<a href="/nya-namn/">alla nya namn i almanackan</a>).</p>
+        </>;
+      })()}
+
       {(data.v1 || data.ren) && data.almHist?.perioder?.length > 1 && <>
         <h2>Den {data.dt} i almanackans historia</h2>
         {data.fd?.historik && <p>{data.fd.historik.t} <Kallref ids={data.fd.historik.k} /></p>}
@@ -311,6 +347,17 @@ const runt = typ === "dag" && !frys ? narmasteHelger(data.nasta) : [];
         <p class="kalla">Källor: finlandssvensk namnsdag enligt Isof:s namnsidor och svenska Wikipedias datumartikel (Helsingfors universitets almanacksbyrå); övriga länder enligt Wikidata (CC0), egenskapen namnsdag (P1750), hämtad {WDD_HAMTAD}.</p>
       </>}
 
+      {data.namn.some((n) => harEgenSida(n.namn) && datumRad(n.namn)) && <>
+        <h2>Vad är speciellt med {lista(data.namn.filter((n) => harEgenSida(n.namn) && datumRad(n.namn)).map((n) => n.namn))}?</h2>
+        {data.namn.filter((n) => harEgenSida(n.namn) && datumRad(n.namn)).map((n) => <p><a href={namnHref(n.namn)}><strong>{n.namn}</strong></a>: {datumRad(n.namn)}</p>)}
+        <p class="kalla">Källor: SCB, Skatteverket, Wikidata, SSB (Norge, CC BY 4.0), DVV (Finland, CC BY 4.0), SCB:s namn efter födelseland (CC BY 4.0), Språkbanken (CC BY 4.0), Isof och svenska Wikipedia (CC BY-SA 4.0) – mer på respektive namnsida och under <a href="/om/#namn-egen">om uppgifterna</a>.</p>
+      </>}
+
+      {H1_NAMN.has(data.k) && data.namn.filter((n) => harEgenSida(n.namn) && scb(n.namn)).map((n) => { const s = scb(n.namn), andra = data.namn.filter((m) => m.namn !== n.namn).map((m) => m.namn); return <>
+        <h2>När har {n.namn} namnsdag?</h2>
+        <p><a href={namnHref(n.namn)}>{n.namn}</a> har namnsdag den {data.dt}{andra.length > 0 && <> och delar dagen med {lista(andra)}</>}. I Sverige har {tal(s.tilltal)} personer {n.namn} som tilltalsnamn och {tal(s.fornamn)} har det bland sina förnamn (SCB 2020){rang(n.namn) && <>, vilket gör det till det {rang(n.namn)}:{[1, 2].includes(rang(n.namn) % 10) && ![11, 12].includes(rang(n.namn) % 100) ? "a" : "e"} vanligaste tilltalsnamnet</>}. Betydelse, statistik och kända personer finns på sidan om <a href={namnHref(n.namn)}>namnet {n.namn}</a>.</p>
+      </>; })}
+
       {data.sam.map((x) => { const { n, s } = x, kon = s.tilltal ? konAndel(s.K, s.M) : null; return <>
         <h2 id={n.slug}>Namnet {n.namn}</h2>
         <div class="tabell"><table>
@@ -343,6 +390,11 @@ const runt = typ === "dag" && !frys ? narmasteHelger(data.nasta) : [];
         <p class="kalla">Källa: ordagrant citat ur artikeln <a href={x.urs.url} rel="noopener">{x.urs.titel}</a> på svenska Wikipedia, licens <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>, hämtad {WIKI_HAMTAD}.</p></>}
         {x.pers.length > 0 && <><h3>Kända personer som heter {n.namn}</h3><ul class="personer">{x.pers.map((p) => <li><a href={p.url} rel="noopener">{p.titel}</a>{p.beskr && <> – {p.beskr}</>}{p.fodd && !(p.beskr ?? "").includes(String(p.fodd)) && <span class="levnad"> ({p.fodd < 0 ? `${-p.fodd} f.Kr.` : p.fodd}{p.dod ? `–${p.dod}` : ""})</span>}</li>)}</ul>
         <p class="kalla">Källa: Wikidata (CC0), hämtad {PERS_HAMTAD} (<a href="/om/#personer">så görs urvalet</a>).</p></>}
+        {egnaAvsnitt(n.namn).map((a) => <>
+          <h3>{a.rubrik}</h3>
+          {a.stycken.map((t) => <p>{t}</p>)}
+          <p class="kalla">Källa: {a.kallor.map((kk, i) => <>{i > 0 && (i === a.kallor.length - 1 ? " och " : ", ")}<a href={kallaUrl(n.namn, kk)} rel="noopener">{KALLOR[kk].namn}</a>{KALLOR[kk].licens && <> ({KALLOR[kk].licens})</>}</>)}{a.kallor.some((kk) => ["wikipedia", "isof"].includes(kk)) && ", återgivet med egna ord"}.</p>
+        </>)}
       </>; })}
 
       {!data.ren && data.namn.filter((n) => SAMMANSLAGNA.has(n.namn) && scb(n.namn)).map((n) => { const s = scb(n.namn), u = ursprung(n.namn), p = kandaPersoner(n.namn, 5), f = sammaNamn(n.namn), kon = s.tilltal ? konAndel(s.K, s.M) : null; return <>
@@ -353,7 +405,14 @@ const runt = typ === "dag" && !frys ? narmasteHelger(data.nasta) : [];
         {p.length > 0 && <><ul class="personer">{p.map((x) => <li><a href={x.url} rel="noopener">{x.titel}</a>{x.beskr && <> – {x.beskr}</>}</li>)}</ul>
         <p class="kalla">Kända personer med förnamnet {n.namn} som har en artikel på svenska Wikipedia, enligt Wikidata (CC0), hämtad {PERS_HAMTAD}.</p></>}
         <p class="kalla">Antal: {SCB_KALLA}, folkbokförda 31 december 2020.{f.length > 0 && ` Samma namn: Wikidata (CC0), hämtad ${WDN_HAMTAD}.`}</p>
+        {egnaAvsnitt(n.namn).map((a) => <>
+          <h3>{a.rubrik}</h3>
+          {a.stycken.map((t) => <p>{t}</p>)}
+          <p class="kalla">Källa: {a.kallor.map((kk, i) => <>{i > 0 && (i === a.kallor.length - 1 ? " och " : ", ")}<a href={kallaUrl(n.namn, kk)} rel="noopener">{KALLOR[kk].namn}</a>{KALLOR[kk].licens && <> ({KALLOR[kk].licens})</>}</>)}{a.kallor.some((kk) => ["wikipedia", "isof"].includes(kk)) && ", återgivet med egna ord"}.</p>
+        </>)}
       </>; })}
+
+      <Sammanslagna sokvag={Astro.url.pathname.endsWith("/") ? Astro.url.pathname : Astro.url.pathname + "/"} />
 
       {(data.utmarkande.length > 0 || (data.siffror.length > 0 && !data.v1)) && <>
         <h2>Namnen den {data.dt}: utveckling, ålder och nyfödda</h2>
@@ -400,6 +459,12 @@ const runt = typ === "dag" && !frys ? narmasteHelger(data.nasta) : [];
         ? <p class="kalla">Källa: lag (1989:253) om allmänna helgdagar och förordning (1982:270) om allmänna flaggdagar; rörliga dagar (påsk, pingst, midsommar, riksdagsval) är beräknade för {AR}–{AR + 6}.</p>
         : <p class="kalla">Helgdagar enligt lag (1989:253) om allmänna helgdagar, flaggdagar enligt förordning (1982:270) om allmänna flaggdagar. Rörliga dagar (påsk, pingst, midsommar, riksdagsval) är beräknade för {AR}–{AR + 6}.</p>}
 
+      {TEMADAG[data.k] && <>
+        <h2>{TEMADAG[data.k].namn} den {data.dt}</h2>
+        <p>{TEMADAG[data.k].text}{data.namn.some((n) => n.namn === "Valentin") && <> Namnet i almanackan hör ihop med dagen: <a href={namnHref("Valentin")}>Valentin</a> har namnsdag just den {data.dt}.</>}</p>
+        <p class="kalla">Källa: artikeln <a href={TEMADAG[data.k].url} rel="noopener">{TEMADAG[data.k].namn}</a> på svenska Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>), återgiven med egna ord.</p>
+      </>}
+
       {data.fn.length > 0 && <>
         <h2>Internationella dagar den {data.dt}</h2>
         <ul class="fnlista">{data.fn.map((x) => <li><strong>{x.sv}</strong> <small lang="en">(<a href={x.url} rel="noopener">{x.en}</a>)</small></li>)}</ul>
@@ -418,11 +483,18 @@ const runt = typ === "dag" && !frys ? narmasteHelger(data.nasta) : [];
         <p class="kalla">Urval ur avsnittet Födda i artikeln <a href={data.fodd.url} rel="noopener">{data.dt}</a> på svenska Wikipedia, licens <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>. Hämtad {FODDA_KALLA.hamtad}. I första hand svenska personer.</p>
       </>}
 
+      {data.svf && <>
+        {data.fodd ? <h3>Fler svenskar födda den {data.dt}</h3> : <h2>Svenskar födda den {data.dt}</h2>}
+        {data.fm.map((m) => <p>{m}</p>)}
+        <ul class="fodda">{data.svf.personer.map((x) => { const nd = personNamnsdag(x.namn); return <li><span class="ar">{x.fodd}</span> <a href={x.url} rel="noopener">{x.namn}</a>{x.beskr && <>, {x.beskr}</>}{x.dod && !harLevnadsar(x) && <> (död {x.dod})</>}{nd?.datum === data.k && <> – född på sin egen namnsdag</>}</li>; })}</ul>
+        <p class="kalla">Källa: Wikidata (CC0), hämtad {WD_FODDA_HAMTAD}, där {tal(data.svf.antal)} personer med svenskt medborgarskap och artikel på svenska Wikipedia är födda den {data.dt} från år 1800 – här de {data.svf.visade} mest omskrivna med säkert födelsedatum{data.fodd && ", utom dem i listan ovan"} (<a href="/om/#fodda">urvalet</a>).</p>
+      </>}
+
       {data.hist.length > 0 && <>
         <h2>Det hände den {data.dt}</h2>
         <ul class="fodda">{data.hist.map((x) => <li><span class="ar">{x.ar}</span> {x.text}</li>)}</ul>
         {egenHistoria(data.k)
-          ? <p class="kalla">Återberättat med egna ord. Fakta kontrollerade mot artikeln <a href={data.fodd?.url ?? `https://sv.wikipedia.org/wiki/${encodeURIComponent(data.dt.replace(/ /g, "_"))}`} rel="noopener">{data.dt}</a> på svenska Wikipedia.</p>
+          ? <p class="kalla">Återberättat med egna ord efter avsnittet Händelser i artikeln <a href={data.fodd?.url ?? `https://sv.wikipedia.org/wiki/${encodeURIComponent(data.dt.replace(/ /g, "_"))}`} rel="noopener">{data.dt}</a> på svenska Wikipedia (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>), där fakta har kontrollerats.</p>
           : <p class="kalla">Urval ur avsnittet Händelser i artikeln <a href={data.fodd?.url ?? `https://sv.wikipedia.org/wiki/${encodeURIComponent(data.dt.replace(/ /g, "_"))}`} rel="noopener">{data.dt}</a> på svenska Wikipedia, licens <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.sv" rel="license noopener">CC BY-SA 4.0</a>. Hämtad {FODDA_KALLA.hamtad}. Texten återges ordagrant.</p>}
       </>}
 
@@ -444,8 +516,8 @@ const runt = typ === "dag" && !frys ? narmasteHelger(data.nasta) : [];
     </>
   ) : (
     <>
-      <h1>Namnsdagar i {data.mnamn}</h1>
-      <p class="svar">I {data.mnamn} har <strong>{data.allaNamn.length} namn</strong> namnsdag.{data.storst && <> Vanligast är <a href={namnHref(data.storst.namn)}>{data.storst.namn}</a> ({dagText(data.storst.datum)}) med {tal(barare(data.storst))} bärare.</>}</p>
+      <h1>{data.singular ? <>Namnsdag i {data.mnamn} – alla namnsdagar dag för dag</> : <>Namnsdagar i {data.mnamn}</>}</h1>
+      <p class="svar">{data.singular ? <>Namnsdag i {data.mnamn} firar <strong>{data.allaNamn.length} namn</strong> i almanackan, från {data.dagar.find((d) => d.namn.length).namn[0].namn} den {dagText(data.dagar.find((d) => d.namn.length).k)} till {data.dagar.findLast((d) => d.namn.length).namn.at(-1).namn} den {dagText(data.dagar.findLast((d) => d.namn.length).k)}.</> : <>I {data.mnamn} har <strong>{data.allaNamn.length} namn</strong> namnsdag.</>}{data.storst && <> Vanligast är <a href={namnHref(data.storst.namn)}>{data.storst.namn}</a> ({dagText(data.storst.datum)}) med {tal(barare(data.storst))} bärare.</>}</p>
       <div class="tabell"><table class="manadstabell">
         <thead><tr><th>Datum</th><th>Veckodag {AR}</th><th>Namnsdag</th></tr></thead>
         <tbody>{data.dagar.map((d) => {
@@ -510,6 +582,25 @@ const runt = typ === "dag" && !frys ? narmasteHelger(data.nasta) : [];
             <td>{x.nu ? <a href={dagHref(x.nu)}>{dagText(x.nu)}</a> : x.variant?.datum ? <>firas på <a href={namnHref(x.variant.namn)}>{x.variant.namn}</a>-dagen <a href={dagHref(x.variant.datum)}>{dagText(x.variant.datum)}</a></> : "inte i namnlängden"}</td></tr>)}</tbody>
         </table></div>
         <p class="kalla">Källa: perioderna ur svenska Wikipedias datumartiklar, avsnittet Namnsdagar (CC BY-SA 4.0, hämtad {HIST_HAMTAD}), och dagens namnlängd enligt {NAMN_KALLA.utgivare}; högst tio namn åt varje håll, flest bärare (SCB 2020) först (<a href="/om/#almanackshistorik">om underlaget</a>).</p>
+      </>}
+
+      {data.kanda.length > 0 && <>
+        <h2>Kända svenskar födda i {data.mnamn}</h2>
+        <div class="tabell"><table>
+          <thead><tr><th>Född</th><th>Namn</th><th>Namnsdag</th></tr></thead>
+          <tbody>{data.kanda.map((x) => { const nd = personNamnsdag(x.namn); return <tr><td><a href={dagHref(x.k)}>{dagText(x.k)}</a> {x.fodd}</td><td><a href={x.url} rel="noopener">{x.namn}</a>{x.beskr && <>, {x.beskr}</>}</td><td>{nd ? <a href={dagHref(nd.datum)}>{dagText(nd.datum)}</a> : "–"}</td></tr>; })}</tbody>
+        </table></div>
+        <p class="kalla">Källa: Wikidata (CC0), hämtad {WD_FODDA_HAMTAD}, de {data.kanda.length} personer med svenskt medborgarskap födda i {data.mnamn} från år 1800 som har artiklar på flest språk i Wikipedia, och namnsdag för förnamnet enligt {NAMN_KALLA.utgivare} (<a href="/om/#fodda">urvalet</a>).</p>
+      </>}
+
+      {data.fodda && <>
+        <h2>Hur många föds i {data.mnamn}?</h2>
+        {data.fodda.meningar.map((t) => <p>{t}</p>)}
+        <div class="tabell"><table>
+          <thead><tr><th>År</th><th class="num">Födda i {data.mnamn}</th><th class="num">Per dag</th><th class="num">Andel av året</th><th class="num">Plats bland månaderna (per dag)</th></tr></thead>
+          <tbody>{data.fodda.rader.map((r) => <tr><td>{r.ar}</td><td class="num">{tal(r.antal)}</td><td class="num">{tal(Math.round(r.perDag))}</td><td class="num">{String((100 * r.andel).toFixed(1)).replace(".", ",")} %</td><td class="num">{r.plats}</td></tr>)}</tbody>
+        </table></div>
+        <p class="kalla">Källa: <a href={SCB_FODDA.url} rel="noopener">{SCB_FODDA.kalla}</a>, hämtad {SCB_FODDA.hamtad}; per dag är födda i {data.mnamn} delat med antalet dagar i {data.mnamn} det året.</p>
       </>}
 
       <h2>Röda dagar och flaggdagar i {data.mnamn} {AR}</h2>

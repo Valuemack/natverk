@@ -6,6 +6,9 @@ import Guide from "../layouts/Guide.astro";
 import "../styles/sajt.css";
 import { SITE, AR, IDAG, ALLA_NAMN, MANADER, dagText, dagHref, namnHref, barare, tal, giltigt, delMmdd, lista, namnPaDag, mmddAv, plusDagar, veckodag } from "../site.js";
 import { fryst } from "../lib/frys.js";
+import { scb, medelalder, rang, nyfodda, NYF_ALLA_AR } from "../lib/namndata.js";
+const NYF_FORST = NYF_ALLA_AR[0];
+import Gratulationskort from "../components/Gratulationskort.astro";
 
 const PUBLICERAD = "2026-11-25";
 const versal = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -18,7 +21,7 @@ const storsta = ALLA_NAMN.filter((n) => giltigt(n, AR)).sort((a, b) => barare(b)
 const sumTopp = storsta.reduce((s, n) => s + barare(n), 0);
 
 const HALSNINGAR = [
-  { grupp: "Korta hälsningar", rader: [
+  { grupp: "Grattis på namnsdagen – kort och enkelt", rader: [
     "Grattis på namnsdagen, {namn}! Hoppas dagen blir lika fin som namnet.",
     "Hurra för {namn} som har namnsdag idag!",
     "Grattis på din dag, {namn}. Nu har du en ursäkt att äta tårta.",
@@ -31,7 +34,12 @@ const HALSNINGAR = [
     "Grattis på namnsdagen, {namn}! Idag är det din dag i hela Sveriges almanacka.",
     "Hipp hipp hurra för {namn}! Vi är så glada att just du heter som du gör.",
   ] },
-  { grupp: "Till en vän eller partner", rader: [
+  { grupp: "Grattis på namnsdagen – roliga hälsningar", rader: [
+    "Grattis på namnsdagen, {namn}! Almanackan har bestämt att du ska firas idag, och vem är vi att säga emot.",
+    "Idag står det {namn} i almanackan. Det är ungefär lika officiellt som det blir – grattis!",
+    "Grattis på namnsdagen, {namn}! En födelsedag kräver att man blir äldre. En namnsdag kräver bara tårta.",
+  ] },
+  { grupp: "Grattis på din namnsdag – till en vän eller partner", rader: [
     "Grattis på namnsdagen, {namn}! Ett vackert namn till en fin människa.",
     "Det finns många som heter {namn}, men bara en du. Grattis på namnsdagen!",
   ] },
@@ -41,6 +49,13 @@ const HALSNINGAR = [
   ] },
 ];
 const exempel = (t) => t.replaceAll("{namn}", "Anna");
+// 2026-12-11: de två namnen som Search Console visar i "grattis på namnsdagen <namn>" (Anna 26 visningar, Anders),
+// med SCB-siffror 2020 och nyfödda (BE0001Nyfodda) – samma källa och funktioner som namnsidorna.
+const PAR_NAMN = ["Anna", "Anders"].map((namn) => {
+  const n = ALLA_NAMN.find((x) => x.namn === namn), s = scb(namn), a = medelalder(namn), serie = nyfodda(namn);
+  const delar = ALLA_NAMN.filter((x) => x.datum === n.datum && x.namn !== namn && giltigt(x, AR));
+  return { namn, n, s, a, plats: rang(namn), delar, nyf: serie.at(-1), topp: serie.reduce((x, r) => (r.x > (x?.x ?? 0) ? r : x), null) };
+});
 // 2026-12-10: veckans namnsdagar, byggs om varje natt. Sidan är kontrollsida i SEO-testet v3 och får avsnittet först
 // när mätperioden är slut (lib/frys.js).
 const veckan = fryst("/grattis-pa-namnsdagen/") ? [] : Array.from({ length: 7 }, (_, i) => {
@@ -53,7 +68,10 @@ const avsnitt = [
   ...(veckan.length ? [{ id: "veckan", rubrik: "Grattis på namnsdagen den här veckan" }] : []),
   { id: "skapa", rubrik: "Skapa en namnsdagshälsning" },
   { id: "halsningar", rubrik: "Grattis på namnsdagen – färdiga hälsningar" },
-  { id: "skriva", rubrik: "Så skriver du en personlig hälsning" },
+  { id: "skriva", rubrik: "Grattis på namnsdagen-text – så skriver du en personlig hälsning" },
+  { id: "kort", rubrik: "Grattis på namnsdagen-kort att dela" },
+  { id: "anna-anders", rubrik: "Grattis på namnsdagen, Anna och Anders" },
+  { id: "saga", rubrik: "Säger man grattis på namnsdagen?" },
   { id: "present", rubrik: "Namnsdagspresent – små och stora idéer" },
   { id: "tarta", rubrik: "Namnsdagstårta och fika" },
   { id: "tradition", rubrik: "Traditionen att gratulera på namnsdagen" },
@@ -121,7 +139,7 @@ const beskrivning = "Grattis på namnsdagen! Färdiga hälsningar till kollegor,
     <ul>{g.rader.map((r) => <li>{exempel(r)}</li>)}</ul>
   </>)}
 
-  <h2 id="skriva">Så skriver du en personlig hälsning</h2>
+  <h2 id="skriva">Grattis på namnsdagen-text – så skriver du en personlig hälsning</h2>
   <p>En namnsdag är ett bra tillfälle att visa att man tänker på någon, utan att det behöver bli lika stort som en födelsedag. Några sätt att göra hälsningen mer personlig:</p>
   <ul>
     <li><strong>Berätta vad namnet betyder.</strong> Astrid är ett nordiskt namn av "as" (gud) och "frid", och Lars är en kortform av Laurentius, den lagerkrönte. Fler betydelser finns på sidan om <a href="/ovanliga-namn/">namnens betydelse</a>.</li>
@@ -129,6 +147,24 @@ const beskrivning = "Grattis på namnsdagen! Färdiga hälsningar till kollegor,
     <li><strong>Lägg till en siffra.</strong> På varje namnsida står hur många i Sverige som har namnet. "Du är en av 97 287 Annor, men den bästa" är en hälsning som stannar kvar.</li>
     <li><strong>Var i tid.</strong> Lägg in namnsdagen i mobilens kalender. Varje namn har en kalenderfil, och det finns en fil med <a href="/namnsdagar.ics">alla namnsdagar</a>.</li>
   </ul>
+
+  <h2 id="kort">Grattis på namnsdagen-kort att dela</h2>
+  <p>Varje namn på sajten har ett eget namnsdagskort med namnet och dagen. Kortet ligger på namnets sida, och du kan dela det direkt från mobilen, kopiera länken till ett sms eller en chatt, eller lägga in namnsdagen i kalendern så att du inte glömmer den nästa år. Kortet kostar inget och kräver ingen inloggning. Så här ser kortet för Anna ut:</p>
+  <Gratulationskort namn="Anna" datum={dagText(PAR_NAMN[0].n.datum)} url="/namn/anna/" ics="/namn/anna/kalender.ics" icsNamn="namnsdag-anna.ics" />
+  <p>Vill du skriva ett eget kort på papper räcker det med namnet, dagen och en av hälsningarna ovan. Skriv gärna vilka andra som har namnsdag samma dag, eller hur många i Sverige som delar namnet – uppgifterna står på varje namnsida.</p>
+
+  <h2 id="anna-anders">Grattis på namnsdagen, Anna och Anders</h2>
+  <p>Anna och Anders är de namn som oftast söks tillsammans med "grattis på namnsdagen" här på sajten, och båda hör till årets största namnsdagar. Siffrorna gäller folkbokförda den 31 december 2020 enligt SCB.</p>
+  {PAR_NAMN.map((x) => <>
+    <h3>Grattis på namnsdagen, {x.namn} – {dagText(x.n.datum)}</h3>
+    <p>{x.namn} har namnsdag den <a href={dagHref(x.n.datum)}>{dagText(x.n.datum)}</a>{x.delar.length ? <> och delar dagen med {lista(x.delar.map((d) => d.namn))}</> : <> och är ensam på dagen</>}. {tal(x.s.tilltal)} personer har {x.namn} som tilltalsnamn{x.plats && <>, plats {x.plats} bland alla tilltalsnamn i Sverige</>}, och {tal(x.s.fornamn)} har namnet någonstans bland sina förnamn. År 2000 hade {tal(x.s.t2000)} personer {x.namn} som tilltalsnamn{x.s.t2000 > x.s.tilltal ? ", så antalet att gratulera har minskat" : ", så antalet att gratulera har ökat"}.{x.a?.total && <> Medelåldern bland dem som heter {x.namn} var {String(x.a.total).replace(".", ",")} år.</>}{x.topp?.x > 0 && <> Av åren {NYF_FORST}–{x.nyf?.ar} fick flest nyfödda namnet {x.topp.ar} ({tal(x.topp.x)} barn){x.nyf?.x && x.nyf.ar !== x.topp.ar && <>, och {x.nyf.ar} var de {tal(x.nyf.x)}</>}.</>} En hälsning: "Grattis på namnsdagen, {x.namn}! Du är en av {tal(x.s.tilltal)} i Sverige, men den bästa."</p>
+    <p>Läs mer om <a href={namnHref(x.namn)}>namnet {x.namn}</a>: betydelse, kända personer och statistik år för år.</p>
+  </>)}
+  <p class="kalla">Källa: SCB, Statistikdatabasen: tilltalsnamn och förnamn 2000 och 2020 samt nyfödda (CC0); namnlängden enligt Isof.</p>
+
+  <h2 id="saga">Säger man grattis på namnsdagen?</h2>
+  <p>Ja. "Grattis på namnsdagen" är det vanliga sättet att uppmärksamma någons namnsdag, i tal, sms och på kort, och "Grattis på din namnsdag" används också. Seden att gratulera hänger ihop med almanackan: enligt Isof fanns almanackan i de flesta hem under 1800-talet, så alla kunde se vems dag det var. Namnen har bytts ut flera gånger sedan dess, senast i längden som gäller från 2027 – se <a href="/namnsdag/">namnsdagens historia</a>.</p>
+  <p>Vill du inte säga grattis rakt ut fungerar "Ha en fin namnsdag" eller "Trevlig namnsdag" lika bra. Det viktiga är att komma ihåg dagen – se <a href="/">dagens namnsdag</a> eller sök på namnet ovan.</p>
 
   <h2 id="present">Namnsdagspresent – små och stora idéer</h2>
   <p>Det finns ingen regel om att man ska ge en present på namnsdagen, och de flesta nöjer sig med en hälsning. Vill du ge något passar det oftast bäst med en liten gåva. Några idéer:</p>

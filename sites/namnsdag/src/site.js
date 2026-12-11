@@ -57,7 +57,7 @@ export const dagText = (k) => { const { m, d } = delMmdd(k); return `${d} ${MANA
 /** URL för en dag: /3-januari/ */
 export const dagHref = (k) => { const { m, d } = delMmdd(k); return `/${d}-${MANADER[m - 1]}/`; };
 export const manadHref = (m) => `/${MANADER[m - 1]}/`;
-export const namnHref = (n) => (SAMMANSLAGNA.has(n) ? `${dagHref(SAMMANSLAGNA.get(n))}#${SLUG_AV.get(n) ?? slug(n)}` : `/namn/${SLUG_AV.get(n) ?? slug(n)}/`);
+export const namnHref = (n) => (samman2Mal(n) ?? (SAMMANSLAGNA.has(n) ? `${dagHref(SAMMANSLAGNA.get(n))}#${SLUG_AV.get(n) ?? slug(n)}` : `/namn/${SLUG_AV.get(n) ?? slug(n)}/`));
 
 // ---------- Namnlängden ----------
 /** Alla namn, även de som tillkommer senare (fran = första året). */
@@ -77,7 +77,18 @@ const SAMMAN_FIL = (() => { try { return lasData("sammanslagna.json").namn ?? {}
 // Sammanslagning efter Search Console (ägaren 2026-12-03): namnsidor utan visningar på 90 dagar som inte är test- eller
 // kontrollsidor. Listan tas fram av scripts/16-sammanslagning.mjs och ligger fryst i data/sammanslagning-gsc.json.
 // NAMNSDAG_FORE_GSC=1 ger sajten som den var före sammanslagningen (används av skriptet när förslaget räknas om).
-export const GSC_SAMMAN = (() => { if (process.env.NAMNSDAG_FORE_GSC) return {}; try { return lasData("sammanslagning-gsc.json").namn ?? {}; } catch { return {}; } })();
+// Sammanslagning omgång 2 (ägaren 2026-12-11, .hemligt/analys/SAMMANSLAGNING-2-BRIEF.md): dubbelnamn och ovanliga namnformer
+// som inte når 1 000 ord blir avsnitt (#slug) på dubbelnamnssidan eller på sidan där huvudformen finns. src/data/sammanslagningar.json.
+export const SAMMAN2 = (() => { if (process.env.NAMNSDAG_FORE_GSC) return []; try { return JSON.parse(readFileSync(join(process.cwd(), "src", "data", "sammanslagningar.json"), "utf8")); } catch { return []; } })();
+export const GSC_SAMMAN = (() => {
+  if (process.env.NAMNSDAG_FORE_GSC) return {};
+  let o; try { o = lasData("sammanslagning-gsc.json").namn ?? {}; } catch { o = {}; }
+  const alm = new Set(ALLA_NAMN.map((n) => n.namn));
+  for (const s of SAMMAN2) o[s.namn] ??= { typ: alm.has(s.namn) ? "namn" : "sida", mal: s.till, omg2: true };
+  return o;
+})();
+/** Målet (sida#ankare) för ett namn som slagits ihop i omgång 2, eller null. */
+export const samman2Mal = (n) => (GSC_SAMMAN[n]?.typ === "sida" ? GSC_SAMMAN[n].mal : null);
 /** Almanacksnamn som slagits ihop med datumsidan efter Search Console-granskningen. */
 export const GSC_ALM = new Set(Object.entries(GSC_SAMMAN).filter(([, x]) => x.typ === "namn").map(([n]) => n));
 export const SAMMANSLAGNA = new Map(ALLA_NAMN.filter((n) => !SCB_ALLA[n.namn] || SAMMAN_FIL[n.namn] || GSC_ALM.has(n.namn)).map((n) => [n.namn, n.datum]));

@@ -7,7 +7,8 @@ import Annons from "@natverk/core/Annons.astro";
 import { faqLd } from "@natverk/core/seo.js";
 import "../../styles/sajt.css";
 import { datasetLd, itemListLd, SCB_KALLA_LD } from "../../lib/schema.js";
-import { SITE, UPPDATERAD, SCB_KALLA, tal, dagText, dagHref, procent, lista, beskriv } from "../../site.js";
+import Sammanslagna from "../../components/Sammanslagna.astro";
+import { SAMMAN2, SITE, UPPDATERAD, SCB_KALLA, tal, dagText, dagHref, procent, lista, beskriv } from "../../site.js";
 import { DUBBEL_SIDOR, DUBBEL, delnamn, lankTill, nyfodda, NYF_KALLA } from "../../lib/namndata.js";
 
 export function getStaticPaths() {
@@ -20,6 +21,7 @@ const rader = d.namn.map((x) => {
   const nyf = nyfodda(x.namn), sen = nyf.findLast((r) => r.x > 0);
   return { ...x, href: href && !href.startsWith(sokvag) ? href : null, delar: delnamn(x.namn), sen };
 });
+const EGET = new Set(SAMMAN2.filter((x) => x.till.startsWith(sokvag + "#")).map((x) => x.namn));
 const summa = rader.reduce((s, x) => s + x.antal, 0);
 const kvinnor = rader.reduce((s, x) => s + x.K, 0);
 const fornamn = rader.reduce((s, x) => s + x.fornamn, 0);
@@ -55,8 +57,8 @@ const fragor = [
   <div class="tabell"><table>
     <thead><tr><th class="num">#</th><th>Namn</th><th class="num">Tilltalsnamn 2020</th><th class="num">Kvinnor</th><th class="num">År 2000</th><th>Delarnas namnsdagar</th></tr></thead>
     <tbody>{rader.map((x, i) => (
-      <tr id={x.slug}><td class="num">{i + 1}</td>
-        <td>{x.href ? <a href={x.href}>{x.namn}</a> : <strong>{x.namn}</strong>}</td>
+      <tr id={EGET.has(x.namn) ? undefined : x.slug}><td class="num">{i + 1}</td>
+        <td>{EGET.has(x.namn) ? <a href={`#${x.slug}`}>{x.namn}</a> : x.href ? <a href={x.href}>{x.namn}</a> : <strong>{x.namn}</strong>}</td>
         <td class="num">{tal(x.antal)}</td>
         <td class="num">{procent(x.K, x.antal)} %</td>
         <td class="num">{x.t2000 > 0 ? tal(x.t2000) : "–"}</td>
@@ -74,6 +76,8 @@ const fragor = [
     <ul>{nyfRader.map((x) => <li>{x.href ? <a href={x.href}>{x.namn}</a> : x.namn}: {tal(x.sen.x)} barn {x.sen.ar}</li>)}</ul>
     <p class="kalla">Källa: {NYF_KALLA}.</p>
   </>}
+
+  <Sammanslagna sokvag={Astro.url.pathname.endsWith("/") ? Astro.url.pathname : Astro.url.pathname + "/"} />
 
   <Annons plats="dubbel-1" />
 

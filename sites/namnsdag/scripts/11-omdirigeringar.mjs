@@ -10,7 +10,8 @@ import { ROT } from "./lib.mjs";
 
 process.chdir(ROT);
 register("./test/json-hook.mjs", new URL("../", import.meta.url));
-const { ALLA_NAMN, SCB_ALLA, GSC_ALM, dagHref } = await import("../src/site.js");
+const { ALLA_NAMN, SCB_ALLA, GSC_ALM, GSC_SAMMAN, dagHref } = await import("../src/site.js");
+const GSC_SAMMAN_OMG2 = (n) => Boolean(GSC_SAMMAN[n]?.omg2);
 const N = await import("../src/lib/namndata.js");
 
 // 1. Almanacksnamn: datablock = SCB (tilltals- eller förnamn), nyfödda (minst 3 år), betydelse, kända personer (minst 3),
@@ -53,7 +54,7 @@ const rader = [
 const almSamman = ALLA_NAMN.filter((n) => !SCB_ALLA[n.namn] || samman[n.namn] || GSC_ALM.has(n.namn));
 for (const n of almSamman) {
   const gsc = GSC_ALM.has(n.namn) && SCB_ALLA[n.namn] && !samman[n.namn];
-  rader.push(`# ${n.namn}: ${gsc ? "inga visningar i Search Console på 90 dagar (sammanslagning-forslag.csv)" : !samman[n.namn] ? "saknas i SCB:s statistik" : samman[n.namn].block <= MAX_BLOCK_SAMMAN ? `${samman[n.namn].block} datablock` : "under 50 bärare, inga nyfödda eller kända personer"}`, ...statiska(n.slug, `${dagHref(n.datum)}#${n.slug}`, !gsc));
+  rader.push(`# ${n.namn}: ${GSC_SAMMAN_OMG2(n.namn) ? "sammanslagning omgång 2 (ägaren 2026-12-11): under 1 000 ord" : gsc ? "inga visningar i Search Console på 90 dagar (sammanslagning-forslag.csv)" : !samman[n.namn] ? "saknas i SCB:s statistik" : samman[n.namn].block <= MAX_BLOCK_SAMMAN ? `${samman[n.namn].block} datablock` : "under 50 bärare, inga nyfödda eller kända personer"}`, ...statiska(n.slug, `${dagHref(n.datum)}#${n.slug}`, !gsc));
 }
 rader.push("", `# Namn utan namnsdag som inte klarar kvalitetsgrinden (minst ${N.MIN_BLOCK} unika datablock) eller inte är namn (${N.OMDIRIGERADE.size} st).`);
 for (const [namn, o] of [...N.OMDIRIGERADE].sort((a, b) => a[0].localeCompare(b[0], "sv"))) rader.push(`# ${namn}: ${o.skal}`, ...statiska(o.slug, o.mal, !o.gsc));

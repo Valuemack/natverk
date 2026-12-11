@@ -7,6 +7,8 @@ import { faqLd } from "@natverk/core/seo.js";
 import "../styles/sajt.css";
 import { datasetLd, itemListLd, ISOF_KALLA_LD, SCB_KALLA_LD } from "../lib/schema.js";
 import { SITE, UPPDATERAD, UTAN_NAMNSDAG, VARIANTER, UTAN_VARIANT, SCB_KALLA, MIN_BARARE, ANTAL_NU, ANDRINGAR, tal, dagText, dagHref, namnHref, beskriv, procent, lista } from "../site.js";
+import EgnaAvsnitt from "../components/EgnaAvsnitt.astro";
+import { GSC_SAMMAN } from "../site.js";
 import { utanHref, harEgenSida, delnamn, sammaNamn, nyfodda, OMDIRIGERADE, WDN_HAMTAD, NYF_KALLA, ursprung, kandaPersoner, utlandskaDagar, medelalder, trend, WIKI_HAMTAD, PERS_HAMTAD, WDD_HAMTAD } from "../lib/namndata.js";
 
 const summa = UTAN_NAMNSDAG.reduce((s, x) => s + x.antal, 0);
@@ -22,8 +24,8 @@ const firas = (x) => {
 };
 const nyf22 = (namn) => nyfodda(namn).at(-1)?.x ?? 0;
 // Namn vars sida slagits ihop hit efter Search Console (2026-12-03) och som har mer fakta än tabellraden: eget avsnitt (#slug).
-const fakta = UTAN_NAMNSDAG.filter((x) => OMDIRIGERADE.get(x.namn)?.gsc).map((x) => ({ x, urs: ursprung(x.namn), pers: kandaPersoner(x.namn, 5), utl: utlandskaDagar(x.namn), alder: medelalder(x.namn), tr: trend(nyfodda(x.namn)), former: sammaNamn(x.namn).slice(0, 5) }))
-  .filter((f) => f.urs || f.pers.length || f.utl.length || f.former.length || f.tr || f.alder?.total);
+const fakta = UTAN_NAMNSDAG.filter((x) => OMDIRIGERADE.get(x.namn)?.gsc && OMDIRIGERADE.get(x.namn).mal.startsWith("/namn-utan-namnsdag/")).map((x) => ({ x, urs: ursprung(x.namn), pers: kandaPersoner(x.namn, 5), utl: utlandskaDagar(x.namn), alder: medelalder(x.namn), tr: trend(nyfodda(x.namn)), former: sammaNamn(x.namn).slice(0, 5) }))
+  .filter((f) => GSC_SAMMAN[f.x.namn]?.omg2 || f.urs || f.pers.length || f.utl.length || f.former.length || f.tr || f.alder?.total);
 const egetAvsnitt = new Set(fakta.map((f) => f.x.namn));
 const andringsAr = [...new Set(ANDRINGAR.map((a) => a.ar))].sort((a, b) => a - b);
 const medDag = UTAN_NAMNSDAG.filter((x) => firas(x)).length;
@@ -69,6 +71,7 @@ const fragor = [
         </tbody>
       </table></div>
       {f.urs && <blockquote class="citat" cite={f.urs.url}><p>{f.urs.ursprung}</p></blockquote>}
+      {GSC_SAMMAN[f.x.namn]?.omg2 && <EgnaAvsnitt namn={f.x.namn} niva="h4" />}
     </>)}
     <p class="kalla">Källor: {SCB_KALLA}; betydelse ordagrant ur svenska Wikipedias namnartiklar (CC BY-SA 4.0, hämtade {WIKI_HAMTAD}); kända personer, samma namn och namnsdag i andra länder från Wikidata (CC0, hämtade {PERS_HAMTAD}).</p>
   </>}

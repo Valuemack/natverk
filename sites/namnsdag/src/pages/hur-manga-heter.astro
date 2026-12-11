@@ -6,7 +6,8 @@ import Guide from "../layouts/Guide.astro";
 import "../styles/sajt.css";
 import { datasetLd, itemListLd, ISOF_KALLA_LD, SCB_KALLA_LD } from "../lib/schema.js";
 import { SITE, SCB_TOTALT, tal, namnHref, dagText, dagHref, lista } from "../site.js";
-import { ALLA_SCB, almanacka, BEFOLKNING, BEF_SENAST, placering, MEDELALDER } from "../lib/statistik.js";
+import { ALLA_SCB, almanacka, BEFOLKNING, BEF_SENAST, placering, MEDELALDER, NYFODDA, NYF_SENAST } from "../lib/statistik.js";
+import { nyfodda, medelalder, rang as rangAv, NYF_ALLA_AR } from "../lib/namndata.js";
 
 const PUBLICERAD = "2026-11-25";
 const UPPDATERAD = "2026-11-25"; // SCB-datan ändras inte längre (statistiken upphörde 2024).
@@ -47,6 +48,34 @@ const mohPlats = placering(BEFOLKNING.M[BEF_SENAST], "Mohammad");
 const mohAntal = BEFOLKNING.M[BEF_SENAST][mohPlats - 1][1];
 const fakta = (n) => { const a = ALLA_SCB[n]; return a ? tt(a) : 0; };
 
+// 2026-12-11 (skribentomgång 1, sidan är skyddad: titel, H1, meta och svaret överst orörda): avsnitt längre ned för
+// frågorna i Search Console – "hur många heter <namn> i Sverige" (Anna, Erik, William, Matteo, Urban), "hur många heter
+// som jag", "scb hur många heter" och luckan "namnstatistik". Varje exempel beskrivs efter vad som sticker ut i namnets
+// egna siffror (förändring 2000–2020, medelålder, nyfödda), inte med samma mening för alla.
+const SOKTA = ["Erik", "William", "Matteo", "Urban"]; // Anna besvaras redan i frågorna längst ned
+const pct = (a, b) => Math.round((100 * (a - b)) / b);
+const exempelText = (namn) => {
+  const a = ALLA_SCB[namn], t = tt(a), f = fn(a), t0 = a[4], alder = medelalder(namn)?.total, serie = nyfodda(namn);
+  const topp = serie.reduce((x, r) => (r.x > (x?.x ?? 0) ? r : x), null), sist = serie.at(-1), alm = almanacka(namn);
+  const kon = a[0] > a[1] ? "kvinnor" : "män";
+  const m = [`${tal(t)} personer har ${namn} som tilltalsnamn i Sverige (SCB, 31 december 2020), nästan alla ${kon}, och namnet är på plats ${tal(rangAv(namn))} bland alla tilltalsnamn. Räknar man alla förnamn är de ${tal(f)}, eftersom ytterligare ${tal(f - t)} har ${namn} bland sina förnamn utan att kallas det.`];
+  const andr = t0 ? pct(t, t0) : null;
+  if (andr != null && andr >= 100) m.push(`År 2000 hade bara ${tal(t0)} personer namnet, så antalet har mer än ${andr >= 400 ? "femdubblats" : andr >= 200 ? "tredubblats" : "fördubblats"} på tjugo år.`);
+  else if (andr != null && andr <= -20) m.push(`År 2000 var de ${tal(t0)}, så antalet har minskat med ${-andr} procent på tjugo år.`);
+  else if (andr != null) m.push(`År 2000 var de ${tal(t0)}, en förändring med ${andr > 0 ? "+" : "−"}${Math.abs(andr)} procent.`);
+  if (alder && alder >= 55) m.push(`Medelåldern bland bärarna är ${String(alder).replace(".", ",")} år, så namnet bärs mest av äldre.`);
+  else if (alder && alder <= 20) m.push(`Medelåldern bland bärarna är bara ${String(alder).replace(".", ",")} år.`);
+  else if (alder) m.push(`Medelåldern bland bärarna är ${String(alder).replace(".", ",")} år.`);
+  if (topp?.x >= 20 && sist) m.push(topp.ar === sist.ar ? `Bland nyfödda ${serie[0].ar}–${sist.ar} var namnet vanligast ${sist.ar}, med ${tal(sist.x)} barn.` : `Bland nyfödda ${serie[0].ar}–${sist.ar} fick flest namnet ${topp.ar} (${tal(topp.x)} barn), och ${sist.ar} var de ${tal(sist.x)}.`);
+  else if (sist) m.push(`Namnet ges sällan till nyfödda: ${sist.ar} fick ${sist.x ? tal(sist.x) : "färre än två"} barn det som tilltalsnamn.`);
+  m.push(alm ? `Namnsdagen är den ${dagText(alm.datum)}.` : "Namnet saknas i almanackan och har gemensam namnsdag den 1 januari.");
+  return { m, alm };
+};
+const exempelData = SOKTA.map((n) => ({ n, ...exempelText(n) }));
+// Hur många av de vanligaste namnen behövs för att täcka hälften av alla personer i tabellen?
+let halva = 0;
+for (let sum = 0; halva < rang.length && sum < SCB_TOTALT.personer / 2; halva++) sum += tt(rang[halva][1]);
+
 const avsnitt = [
   { id: "sok", rubrik: "Sök: hur många heter …?" },
   { id: "lasa", rubrik: "Tilltalsnamn eller förnamn – så läser du siffrorna" },
@@ -56,6 +85,9 @@ const avsnitt = [
   { id: "stavning", rubrik: "Samma namn, olika stavning" },
   { id: "sidonamn", rubrik: "Namn som oftast är andranamn" },
   { id: "bada", rubrik: "Namn som bärs av både kvinnor och män" },
+  { id: "visst-namn", rubrik: "Hur många heter ett visst namn i Sverige?" },
+  { id: "som-jag", rubrik: "Hur många heter samma som jag?" },
+  { id: "namnstatistik", rubrik: "Namnstatistik från SCB: så många heter …" },
 ];
 
 const fragor = [
@@ -161,6 +193,30 @@ const beskrivning = `Hur många heter som du? Sök bland ${tal(tilltalsnamn.leng
     <tbody>{bada.map(([n, a]) => <tr><td>{n}</td><td class="num">{tal(a[0])}</td><td class="num">{tal(a[1])}</td></tr>)}</tbody>
   </table></div>
   <p>Kim är det vanligaste av dem, med både flest män och flest kvinnor i gruppen. Sök på ett namn ovan för att se fördelningen för just det namnet.</p>
+
+  <h2 id="visst-namn">Hur många heter ett visst namn i Sverige?</h2>
+  <p>Sökningen överst ger svaret för alla {tal(tilltalsnamn.length)} tilltalsnamn. Här är de namn som oftast söks till sajten, med det som utmärker vart och ett i SCB:s siffror.</p>
+  {exempelData.map((x) => <>
+    <h3>Hur många heter {x.n} i Sverige?</h3>
+    <p>{x.m.join(" ")} {x.alm && <a href={namnHref(x.alm.namn)}>Mer om namnet {x.n}</a>}</p>
+  </>)}
+  <p class="kalla">Källor: SCB, tilltalsnamn och förnamn 2000 och 2020 (BE0001TNamn10, BE0001FNamn10), nyfödda {NYF_ALLA_AR[0]}–{NYF_ALLA_AR.at(-1)} (BE0001Nyfodda) och medelålder 2020; namnsdag enligt Isof.</p>
+
+  <h2 id="som-jag">Hur många heter samma som jag?</h2>
+  <p>Skriv ditt förnamn i sökrutan högst upp. Svaret visar hur många som har namnet som tilltalsnamn och hur många som har det någonstans bland sina förnamn. Har du ett vanligt namn är det den första siffran du delar med flest. Hälften av alla med ett tilltalsnamn i SCB:s tabell bär något av de {tal(halva)} vanligaste namnen.</p>
+  <p>Får du inget svar har namnet färre än tio bärare med just den stavningen, och då räknar SCB inte med det. Pröva en annan stavning – verktyget föreslår liknande namn. För efternamn, och för förnamn med färre än tio bärare, har Skatteverket en egen sökning som visar dagsaktuella siffror.</p>
+  <h3>Hur många heter ett visst efternamn?</h3>
+  <p>SCB:s namnstatistik på den här sidan gäller bara förnamn. Hur många som har ett visst efternamn visar Skatteverkets namnsökning, som uppdateras en gång i veckan och söker på exakt den stavning du skriver.</p>
+
+  <h2 id="namnstatistik">Namnstatistik från SCB: så många heter …</h2>
+  <p>All namnstatistik på sajten kommer från SCB:s statistikdatabas, som är öppna data (CC0). Det är fyra slags tabeller:</p>
+  <ul>
+    <li><strong>Tilltalsnamn med minst tio bärare</strong> (BE0001TNamn10), per kön, för åren 2000 och 2020 här på sajten. Det är den siffra sökningen visar först.</li>
+    <li><strong>Förnamn med minst tio bärare</strong> (BE0001FNamn10), alla som har namnet bland sina förnamn, per kön, 2020.</li>
+    <li><strong>Nyfödda</strong> (BE0001Nyfodda), hur många barn som fått namnet som tilltalsnamn varje år {NYF_ALLA_AR[0]}–{NYF_ALLA_AR.at(-1)}. I topplistan för nyfödda {NYF_SENAST} är {NYFODDA.K[NYF_SENAST][0][0]} och {NYFODDA.M[NYF_SENAST][0][0]} etta.</li>
+    <li><strong>Topplistor</strong> över de 100 vanligaste namnen bland folkbokförda och nyfödda, där SCB slår ihop liknande stavningar, och medelåldern för varje namn 2020.</li>
+  </ul>
+  <p>Eftersom SCB slutade producera namnstatistik 2024 är 2020 det senaste året för tilltals- och förnamn och {NYF_ALLA_AR.at(-1)} för nyfödda. Siffrorna på namnsidorna, datumsidorna och här kommer från samma filer, så samma namn har samma antal överallt på sajten.</p>
 
   <script is:inline slot="skript">
     (() => {

@@ -24,11 +24,20 @@ const avbruten = (t) => /\s[A-ZÅÄÖ][a-zåäöé]+\s[A-HJ-UWYZÅÄÖ]\.$/.test
 /** FN:s internationella dagar på datumet: [{ sv, en, url }] */
 export const fnDagar = (k) => FN.dagar[k] ?? [];
 /** Födda på datumet enligt svenska Wikipedia: { url, fodda: [{ ar, namn, beskr }] } eller null. */
+// Avstämning mot Wikidata (scripts/19-wikidata-fodda-kontroll.mjs): rader där personens födelsedatum i Wikidata är en
+// annan dag tas bort (Wikipedias datumartikel hade t.ex. Peder Winstrup som född den 28 december, dagen han dog).
+const KONTROLL = las("wikidata-fodda-kontroll.json", { wikipedia: {} });
+const fodelsedagFel = (k, namn) => {
+  const w = KONTROLL.wikipedia?.[avkoda(namn).replace(/\u00a0/g, " ")];
+  return Boolean(w?.dagar?.length) && !w.dagar.includes(k);
+};
 export const fodda = (k) => {
   const d = FODDA.dagar[k];
   if (!d?.fodda?.length) return null;
+  const rader = d.fodda.filter((x) => !fodelsedagFel(k, x.namn));
+  if (!rader.length) return null;
   // Länkmål som "Curt Lindström (tränare)" visas utan förtydligandet; avslutande punkt tas bort.
-  return { ...d, fodda: d.fodda.map((x) => ({ ...x, namn: avkoda(x.namn).replace(/\s*\([^)]*\)$/, ""), beskr: avkoda(x.beskr).replace(/\.$/, "") })) };
+  return { ...d, fodda: rader.map((x) => ({ ...x, namn: avkoda(x.namn).replace(/\s*\([^)]*\)$/, ""), beskr: avkoda(x.beskr).replace(/\.$/, "") })) };
 };
 
 // Riksdagsval hålls andra söndagen i september vart fjärde år (2026, 2030 …) och är allmän flaggdag.

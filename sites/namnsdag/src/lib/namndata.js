@@ -50,7 +50,8 @@ export function medelalder(namn) {
 }
 
 /** Placering bland alla tilltalsnamn 2020 (båda könen), 1 = vanligast. */
-const RANG = new Map(Object.entries(SCB_ALLA).map(([n, a]) => [n, a[0] + a[1]]).sort((a, b) => b[1] - a[1]).map(([n], i) => [n, i + 1]));
+// Bara namn med minst en tilltalsbärare: namn som bara förekommer som förnamn räknas inte (26 671 tilltalsnamn, inte 36 805 poster).
+const RANG = new Map(Object.entries(SCB_ALLA).map(([n, a]) => [n, a[0] + a[1]]).filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1]).map(([n], i) => [n, i + 1]));
 export const ANTAL_TILLTALSNAMN = RANG.size;
 export const rang = (namn) => RANG.get(namn) ?? null;
 /** SCB-siffror 2020: { K, M, tilltal, fornamn, t2000 } */
@@ -344,6 +345,7 @@ export const dubbelSida = (namn) => (namn.includes("-") && DUBBEL_SLUG.has(slugA
 export const OMDIRIGERADE = new Map();
 for (const x of UTAN_NAMNSDAG) {
   if (FORKORTNINGAR.has(x.namn)) continue; // efter loopen, när målet är känt
+  if (GSC_SAMMAN[x.namn]?.typ === "sida") { OMDIRIGERADE.set(x.namn, { slug: x.slug, mal: GSC_SAMMAN[x.namn].mal, skal: "sammanslagning omgång 2 (ägaren 2026-12-11): under 1 000 ord", gsc: true }); continue; }
   if (x.huvud) {
     OMDIRIGERADE.set(x.namn, GSC_ALM.has(x.huvud.namn)
       ? { slug: x.slug, mal: `${dagHref(x.huvud.datum)}#${x.slug}`, skal: `stavningsvariant av ${x.huvud.namn}` }

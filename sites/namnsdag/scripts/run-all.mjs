@@ -17,6 +17,7 @@ const SKRIPT = [
   ["07-wikipedia-datum.mjs", "wikipedia-datum.json"], ["08-fn-dagar.mjs", "fn-dagar.json"],
   ["10-wikidata-namn.mjs", "wikidata-namn.json"],
   ["12-wikidata-namnsdagar.mjs", "wikidata-namnsdagar.json"],
+  ["17-scb-fodda-manad.mjs", "scb-fodda-manad.json"], ["18-wikidata-fodda-dag.mjs", "wikidata-fodda-dag.json"], ["19-wikidata-fodda-kontroll.mjs", "wikidata-fodda-kontroll.json"], ["20-skv-nyfodda.mjs", "skv-nyfodda.json"], ["21-scb-namn-ar.mjs", "scb-namn-ar.json"], ["22-wikidata-namnbarare.mjs", "wikidata-namnbarare.json"], ["23-ssb-norge.mjs", "ssb-norge.json"],
 ];
 const alder = (fil) => {
   const p = join(dir, "..", "data", fil);
