@@ -1,4 +1,5 @@
 ---
+import "../../../pollen.css"; // egen formgivning för pollenläget
 // Ett pollenslag (björk, gräs …): läget per ort idag, säsongen per ort enligt uppmätta halter och gränsvärden.
 // Pollenslag med en lång guide (src/guider/) visas i guideformat med samma datablock; övriga visas i kortformat.
 import Layout from "@natverk/core/Layout.astro";
@@ -6,6 +7,7 @@ import Annons from "@natverk/core/Annons.astro";
 import Faq from "@natverk/core/Faq.astro";
 import { faqLd } from "@natverk/core/seo.js";
 import TypBlock from "../../../components/TypBlock.astro";
+import TypText from "../../../components/TypText.astro";
 import { typFakta } from "../../../lib/typfakta.js";
 import { datumText, nogAr, startText } from "../../../site.js";
 import { SITE, UPPDATERAD, KALLA, KALLA_HTML, REGIONER, TYPER, prognosFor, aktuell, kalenderFor, KALENDER_AR, mmdd, nivaText, OM_TYP } from "../../../site.js";
@@ -18,7 +20,7 @@ export const getStaticPaths = () => TYPER.map((t) => ({ params: { typ: t.slug },
 const { typ: t } = Astro.props;
 const LangGuide = FIL[t.slug] ? GUIDER[`../../../guider/${FIL[t.slug]}.astro`]?.default : null;
 const lag = t.namn.toLowerCase();
-const ord = { "Sälg och viden": "sälg- och videpollen", Gräs: "gräspollen", Gråbo: "gråbopollen", Malörtsambrosia: "ambrosiapollen" }[t.namn] ?? `${lag}pollen`;
+const ord = { "Sälg och viden": "sälgpollen och videpollen", Gräs: "gräspollen", Gråbo: "gråbopollen", Malörtsambrosia: "ambrosiapollen" }[t.namn] ?? `${lag}pollen`;
 const Ord = ord[0].toUpperCase() + ord.slice(1);
 const idag = REGIONER.map((r) => {
   const p = prognosFor(r);
@@ -46,10 +48,17 @@ const fragor = [
   OM_TYP[t.slug] && { fraga: `Vad är ${ord}?`, svar: OM_TYP[t.slug] },
 ].filter(Boolean);
 import { CTA } from "../../../lib/cta.js";
+// Titel och beskrivning: "idag" bara när det finns prognos (granskning omg 2, seo). Skyddade sidor (gran, tall) behåller
+// titel och beskrivning som live, eftersom de inte får ändras överst.
+const skyddad = ["bjork", "gras", "hassel", "gran", "tall"].includes(t.slug); // skyddade i sokordskarta.json (2026-12-11)
+const titelIdag = `${Ord} idag – prognos och säsong i hela Sverige`.length <= 60 ? `${Ord} idag – prognos och säsong i hela Sverige` : `${Ord} – prognos och säsong`;
+const titel = skyddad || idag.length ? titelIdag : `${Ord} – säsong och halter på 23 orter`;
+const beskrivning = skyddad || idag.length ? `${Ord} i Sverige: dagens halter på 23 orter, när säsongen brukar börja och toppa på din ort och vad som räknas som höga halter.`
+  : `${Ord} i Sverige: när säsongen brukar börja och toppa på 23 mätorter, uppmätta halter ${arText} och vad som räknas som höga halter.`;
 ---
 {LangGuide ? <LangGuide typ={t} /> : (
-<Layout site={SITE} titel={`${Ord} idag – prognos och säsong i hela Sverige`.length <= 60 ? `${Ord} idag – prognos och säsong i hela Sverige` : `${Ord} – prognos och säsong`}
-  beskrivning={`${Ord} i Sverige: dagens halter på 23 orter, när säsongen brukar börja och toppa på din ort och vad som räknas som höga halter.`}
+<Layout site={SITE} titel={titel}
+  beskrivning={beskrivning}
   smulor={[{ namn: "Start", href: "/" }, { namn: Ord, href: `/pollen/${t.slug}/` }]} jsonld={[faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={CTA}>
   <h1>{Ord}</h1>
   <p class="svar">
@@ -73,6 +82,8 @@ import { CTA } from "../../../lib/cta.js";
     {vf.stycken.map((p) => <p>{p}</p>)}
     <p class="kalla">Källa: {vf.kallor.map((k, i) => <>{i > 0 && "; "}<a href={k.url} rel="nofollow">{k.namn}</a> (uppdaterad {datumText(k.uppdaterad)}, hämtad {datumText(k.hamtad)})</>)}.</p>
   </>}
+
+  <TypText typ={t} />
 
   <TypBlock typ={t} visa="orter" ord={Ord} />
   <TypBlock typ={t} visa="veckor" ord={Ord} />

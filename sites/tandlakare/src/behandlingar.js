@@ -15,7 +15,7 @@ export const BEHANDLINGAR = [
     h1: "Vad kostar en undersökning hos tandläkaren?",
     huvud: "101", kommun: "101",
     koder: ["101", "111", "112", "103", "113", "107", "108", "121", "127", "123", "124"],
-    svar: (x) => `En basundersökning hos tandläkare (åtgärd 101) har referenspriset <strong>${x.kr(x.R("101").allman)}</strong> under 2026 och <strong>${x.kr(x.R("101").nasta)}</strong> från ${x.REF_NASTA}. Hos tandhygienist (111) är referenspriset ${x.kr(x.R("111").allman)}. Klinikerna sätter egna priser: i en typisk kommun låg medianpriset för tandläkarens undersökning på ${x.kr(x.RIKS["101"])} i ${x.KP_PERIOD}.`,
+    svar: (x) => `<strong>${x.kr(x.R("101").allman)}</strong> är TLV:s referenspris för en basundersökning hos tandläkare (åtgärd 101) under 2026 och <strong>${x.kr(x.R("101").nasta)}</strong> från ${x.REF_NASTA} – utgångspunkten för vad en undersökning kostar hos kliniken. Hos tandhygienist (111) är referenspriset ${x.kr(x.R("111").allman)}. Klinikerna sätter egna priser: riksmedianen (medianen av kommunernas medianpriser) för tandläkarens undersökning var ${x.kr(x.RIKS["101"])} i ${x.KP_PERIOD}.`,
     avsnitt: (x) => [
       { id: "vad-ingar", rubrik: "Vad ingår i priset för en undersökning", stycken: [
         `Basundersökningen är det återkommande besöket där tandläkaren går igenom tänder, tandkött och munhåla. Enligt TLV:s föreskrift ingår i åtgärd 101 diagnostik av karies, tandköttsinflammation och tandlossning genom en förenklad undersökning av tandköttet, en bedömning av munslemhinnan, käkfunktionen och befintliga kronor, broar och proteser, en riskbedömning och information om egenvård.`,
@@ -55,11 +55,11 @@ export const BEHANDLINGAR = [
 
   {
     slug: "tandstensborttagning", kort: "Tandstensborttagning", ikon: "🪥",
-    titel: "Tandstensborttagning – pris 2026 och vad du betalar",
+    titel: "Vad kostar tandstensborttagning? Pris 2026 och egenkostnad",
     h1: "Vad kostar tandstensborttagning?",
     huvud: "207",
     koder: ["207", "208", "209", "340", "341", "342", "343", "205", "206"],
-    svar: (x) => `Borttagning av tandsten ovanför tandköttskanten har referenspriset <strong>${x.kr(x.R("207").allman)}</strong> (207), ${x.kr(x.R("208").allman)} om den är omfattande (208) och ${x.kr(x.R("209").allman)} om den är särskilt tidskrävande (209). Räknas behandlingen som behandling av tandlossning används i stället 340–343, från ${x.kr(x.R("340").allman)} till ${x.kr(x.R("343").allman)}.`,
+    svar: (x) => `<strong>${x.kr(x.R("207").allman)}</strong> kostar förebyggande tandstensborttagning ovanför tandköttskanten (207) i referenspris 2026, och vad den kostar utöver det styrs av omfattningen: ${x.kr(x.R("208").allman)} om den är omfattande (208) och ${x.kr(x.R("209").allman)} om den är särskilt tidskrävande (209). Räknas behandlingen som behandling av tandlossning används i stället 340–343, från ${x.kr(x.R("340").allman)} till ${x.kr(x.R("343").allman)}.`,
     avsnitt: (x) => [
       { id: "tva-satt", rubrik: "Två sätt att debitera samma tandsten", stycken: [
         `TLV skiljer på förebyggande tandstensborttagning och behandling av sjukdom. När tandsten tas bort för att förebygga problem används åtgärderna 207–209, som är förebyggande åtgärder. När tandköttet är inflammerat och tandläkaren eller tandhygienisten har konstaterat en parodontal sjukdom används i stället 340–343, som räknas som sjukdomsbehandlande åtgärder.`,
@@ -90,10 +90,10 @@ export const BEHANDLINGAR = [
   {
     slug: "fyllning", kort: "Fyllning (laga hål)", ikon: "🦷",
     titel: "Vad kostar en fyllning hos tandläkaren 2026?",
-    h1: "Vad kostar det att laga ett hål i tanden?",
+    h1: "Vad kostar en fyllning när ett hål ska lagas?",
     huvud: "705", kommun: "705",
     koder: ["701", "702", "703", "704", "705", "706", "707", "708", "711"],
-    svar: (x) => `En fyllning med två ytor på en kindtand (åtgärd 705) har referenspriset <strong>${x.kr(x.R("705").allman)}</strong> under 2026 och <strong>${x.kr(x.R("705").nasta)}</strong> från ${x.REF_NASTA}. Den minsta lagningen, en yta på en framtand (701), har ${x.kr(x.R("701").allman)}. I kommunernas mitt tog mottagningarna ${x.kr(x.RIKS["705"])} för en 705:a i ${x.KP_PERIOD}.`,
+    svar: (x) => `Från <strong>${x.kr(x.R("701").allman)}</strong> för en yta på en framtand (701) till <strong>${x.kr(x.R("705").allman)}</strong> för två ytor på en kindtand (705): så varierar vad en fyllning kostar i TLV:s referenspris 2026. Från ${x.REF_NASTA} blir 705 ${x.kr(x.R("705").nasta)}. Bland mottagningarna var riksmedianen (medianen av kommunernas medianpriser) ${x.kr(x.RIKS["705"])} för en 705:a i ${x.KP_PERIOD}.`,
     avsnitt: (x) => [
       { id: "ytor", rubrik: "Priset beror på tand och antal ytor", stycken: [
         `En tand har flera ytor – mot kinden, mot tungan, tuggytan och mot grannarna. TLV:s åtgärder för fyllningar räknar hur många ytor som lagas och skiljer på framtänder och hörntänder (701–703) och kindtänder, alltså premolarer och molarer (704–706). Ju fler ytor, desto högre referenspris: på en kindtand går det från ${x.kr(x.R("704").allman)} för en yta till ${x.kr(x.R("706").allman)} för tre eller fler.`,
@@ -103,7 +103,7 @@ export const BEHANDLINGAR = [
         `Enligt TLV:s föreskrift ingår borttagning av karies (exkavering), torrläggning, anpassning av bettet, putsning och polering i fyllningsåtgärderna 701–706, liksom ett återbesök för kontroll. Kliniken ska alltså inte debitera dessa moment som egna åtgärder när de hör till fyllningen.`,
         `Bara fyllningsmaterial som är avsett för permanent bruk ersätts med 701–706, och inlägg räknas dit. En tillfällig fyllning, till exempel vid ett akut besök, debiteras i stället som sjukdoms- eller smärtbehandling: en enkel temporär fyllning ingår i 301 (${x.kr(x.R("301").allman)}) och en långtidstemporär i 302 (${x.kr(x.R("302").allman)}).`,
       ] },
-      { id: "kostnad", rubrik: "Vad betalar du för en lagning?", stycken: [
+      { id: "kostnad", rubrik: "Vad kostar en fyllning hos tandläkaren efter bidrag och högkostnadsskydd?", stycken: [
         `En enstaka fyllning kostar mindre än 3 000 kr, så om det är periodens första behandling betalar du hela priset själv, minus det allmänna tandvårdsbidraget. Med undersökning (101) och en fyllning (705) samma år blir referenspriset ${x.kr(x.R("101").allman + x.R("705").allman)} – fortfarande under gränsen för högkostnadsskyddet.`,
         `Har du redan betalat för annan tandvård under tolvmånadersperioden ändras bilden. Har du nått 3 000 kr betalar du bara hälften av den del av priset som ryms inom referenspriset, och över 15 000 kr betalar du 15 procent. Den del av priset som ligger över referenspriset betalar du alltid själv.`,
         `Från det år du fyller 67 ingår lagning av hål i den särskilda tandvårdsersättningen. Du betalar då 10 procent av referenspriset – för en 705:a ${x.kr(x.R("705").allman * 0.1)} under 2026 – och kliniken får inte ta mer än referenspriset för åtgärden.`,
@@ -127,7 +127,7 @@ export const BEHANDLINGAR = [
     h1: "Vad kostar en rotfyllning?",
     huvud: "503", kommun: "503",
     koder: ["521", "520", "501", "502", "503", "504", "522", "523", "541"],
-    svar: (x) => `En rotfyllning av en tand med tre rotkanaler (503) har referenspriset <strong>${x.kr(x.R("503").allman)}</strong> under 2026 och <strong>${x.kr(x.R("503").nasta)}</strong> från ${x.REF_NASTA} (${x.pct(x.R("503").andring)}). En kanal (501) kostar ${x.kr(x.R("501").allman)}. Mottagningarna tog i mitten av landets kommuner ${x.kr(x.RIKS["503"])} för en 503:a i ${x.KP_PERIOD}.`,
+    svar: (x) => `En rotfyllning kostar från <strong>${x.kr(x.R("501").allman)}</strong> (en kanal, 501) till ${x.kr(x.R("504").allman)} (fyra eller fler kanaler, 504) i referenspris 2026, och vad just din kostar avgörs av antalet rotkanaler. Med tre kanaler (503) är referenspriset <strong>${x.kr(x.R("503").allman)}</strong> under 2026 och <strong>${x.kr(x.R("503").nasta)}</strong> från ${x.REF_NASTA} (${x.pct(x.R("503").andring)}). Bland mottagningarna var riksmedianen (medianen av kommunernas medianpriser) ${x.kr(x.RIKS["503"])} för en 503:a i ${x.KP_PERIOD}.`,
     avsnitt: (x) => [
       { id: "kanaler", rubrik: "Antalet rotkanaler avgör priset", stycken: [
         `En rotfyllning debiteras efter hur många rotkanaler som rensas och fylls: en kanal (501, ${x.kr(x.R("501").allman)}), två (502, ${x.kr(x.R("502").allman)}), tre (503, ${x.kr(x.R("503").allman)}) eller fyra och fler (504, ${x.kr(x.R("504").allman)}). Framtänder har oftast en kanal, medan kindtänder längst bak brukar ha tre eller fler. Hur många kanaler din tand har ser tandläkaren på röntgen.`,
@@ -163,7 +163,7 @@ export const BEHANDLINGAR = [
     h1: "Vad kostar det att dra ut en visdomstand eller annan tand?",
     huvud: "401",
     koder: ["403", "401", "402", "410", "404", "405"],
-    svar: (x) => `En vanlig tanduttagning (401) har referenspriset <strong>${x.kr(x.R("401").allman)}</strong> under 2026. Måste tanden delas eller friläggas (402) är det ${x.kr(x.R("402").allman)}, och en kirurgisk borttagning – vanligt för visdomständer som inte har vuxit fram – (404) har ${x.kr(x.R("404").allman)}. Från ${x.REF_NASTA} blir 404 ${x.kr(x.R("404").nasta)}.`,
+    svar: (x) => `Att dra ut en visdomstand kostar <strong>${x.kr(x.R("401").allman)}</strong> i referenspris 2026 om det är en vanlig uttagning (401), men vad det blir i praktiken hänger på hur svår tanden är att få ut. Måste tanden delas eller friläggas (402) är det ${x.kr(x.R("402").allman)}, och en kirurgisk borttagning – vanligt för visdomständer som inte har vuxit fram – (404) har ${x.kr(x.R("404").allman)}. Från ${x.REF_NASTA} blir 404 ${x.kr(x.R("404").nasta)}.`,
     avsnitt: (x) => [
       { id: "svarighet", rubrik: "Från enkel uttagning till operation", stycken: [
         `TLV delar upp tanduttagningar efter hur svåra de är. En enkel uttagning (403, ${x.kr(x.R("403").allman)}) används till exempel för en tand som redan sitter löst. Den vanliga uttagningen av en tand är 401. Om tandläkaren behöver dela tanden eller ta bort ben runt den blir det 402, och en kirurgisk borttagning med lambå – där tandköttet viks undan – är 404. Vid komplicerade förhållanden används 405 (${x.kr(x.R("405").allman)}).`,
@@ -191,7 +191,7 @@ export const BEHANDLINGAR = [
     h1: "Vad kostar en tandkrona?",
     huvud: "800", kommun: "800",
     koder: ["800", "801", "802", "803", "807", "809", "707", "921", "922"],
-    svar: (x) => `En permanent tandstödd krona (800) har referenspriset <strong>${x.kr(x.R("800").allman)}</strong> under 2026 och <strong>${x.kr(x.R("800").nasta)}</strong> från ${x.REF_NASTA}. Mottagningarna i mitten av landets kommuner tog ${x.kr(x.RIKS["800"])} i ${x.KP_PERIOD}. Med högkostnadsskyddet betalar en 40-åring ungefär ${x.kr(x.betala({ koder: ["800"], alder: 40 }))} om kronan är periodens första behandling och görs till referenspris.`,
+    svar: (x) => `<strong>${x.kr(x.R("800").allman)}</strong>: det är vad en permanent tandstödd krona (800) kostar i TLV:s referenspris under 2026, och från ${x.REF_NASTA} blir det <strong>${x.kr(x.R("800").nasta)}</strong>. Bland mottagningarna var riksmedianen (medianen av kommunernas medianpriser) ${x.kr(x.RIKS["800"])} i ${x.KP_PERIOD}. Med högkostnadsskyddet betalar en 40-åring ungefär ${x.kr(x.betala({ koder: ["800"], alder: 40 }))} om kronan är periodens första behandling och görs till referenspris.`,
     avsnitt: (x) => [
       { id: "typer", rubrik: "Olika kronor, olika referenspriser", stycken: [
         `Den vanliga kronan är 800, en permanent tandstödd krona som tillverkas av tandtekniker. Får du flera kronor i samma käke vid samma behandling debiteras den första som 800 och de övriga som 801, med det lägre referenspriset ${x.kr(x.R("801").allman)} per krona. Behöver tanden en pelare med stift för att kronan ska få fäste tillkommer 802 (laboratorieframställd, ${x.kr(x.R("802").allman)}) eller 803 (klinikframställd, ${x.kr(x.R("803").allman)}).`,
@@ -216,8 +216,8 @@ export const BEHANDLINGAR = [
       ] },
     ],
     fragor: (x) => [
-      { fraga: "Vad kostar en tandkrona på en framtand?", svar: `Referenspriset är detsamma (${x.kr(x.R("800").allman)} för 800), men för dig som fyller 67 eller mer ingår kronor på tandposition 1–5 (framtänder, hörntänder och små kindtänder) i den särskilda tandvårdsersättningen: du betalar ${x.kr(x.R("800").allman * 0.1)}.` },
-      { fraga: "Vad kostar en porslinskrona eller guldkrona?", svar: "Referenspriset skiljer inte på material. Klinikens pris kan göra det – be om en skriftlig prisuppgift." },
+      { fraga: "Vad är priset för en tandkrona på en framtand?", svar: `Referenspriset är detsamma (${x.kr(x.R("800").allman)} för 800), men för dig som fyller 67 eller mer ingår kronor på tandposition 1–5 (framtänder, hörntänder och små kindtänder) i den särskilda tandvårdsersättningen: du betalar ${x.kr(x.R("800").allman * 0.1)}.` },
+      { fraga: "Porslinskrona eller guldkrona – blir priset högre?", svar: "Referenspriset skiljer inte på material. Klinikens pris kan göra det – be om en skriftlig prisuppgift." },
     ],
   },
 
@@ -227,7 +227,7 @@ export const BEHANDLINGAR = [
     h1: "Vad kostar ett tandimplantat?",
     huvud: "850", paket: ["420", "421", "858", "850"],
     koder: ["420", "421", "422", "423", "858", "850", "852", "427", "428", "861", "865", "871"],
-    svar: (x) => `Ett implantat med operation, distans och implantatstödd krona (420 + 421 + 858 + 850) har sammanlagt referenspriset <strong>${x.kr(x.summa(["420", "421", "858", "850"]))}</strong> under 2026 och <strong>${x.kr(x.summa(["420", "421", "858", "850"], "nasta"))}</strong> från ${x.REF_NASTA}. Om det är periodens första behandling betalar en 40-åring ungefär ${x.kr(x.betala({ koder: ["420", "421", "858", "850"], alder: 40 }))} själv efter högkostnadsskyddet.`,
+    svar: (x) => `Ett tandimplantat kostar <strong>${x.kr(x.summa(["420", "421", "858", "850"]))}</strong> i referenspris 2026, och vad som ingår är själva implantatet, operationen, distansen och kronan. Åtgärderna är 420, 421, 858 och 850, och från ${x.REF_NASTA} blir summan <strong>${x.kr(x.summa(["420", "421", "858", "850"], "nasta"))}</strong>. Om det är periodens första behandling betalar en 40-åring ungefär ${x.kr(x.betala({ koder: ["420", "421", "858", "850"], alder: 40 }))} själv efter högkostnadsskyddet.`,
     avsnitt: (x) => [
       { id: "delar", rubrik: "Ett implantat är flera åtgärder", stycken: [
         `Ett implantat i en enskild tandlucka debiteras inte som en åtgärd utan som flera: själva implantatet (420, ${x.kr(x.R("420").allman)}), operationen där det sätts i käkbenet (421, ${x.kr(x.R("421").allman)}), en distans som kopplar ihop implantatet och kronan (858, ${x.kr(x.R("858").allman)}) och den implantatstödda kronan (850, ${x.kr(x.R("850").allman)}). Opereras implantatet i två steg tillkommer friläggning (422, ${x.kr(x.R("422").allman)}).`,
@@ -260,12 +260,12 @@ export const BEHANDLINGAR = [
   {
     slug: "bro", kort: "Tandbro", ikon: "🌉",
     titel: "Vad kostar en bro hos tandläkaren 2026?",
-    h1: "Vad kostar en tandbro?",
+    h1: "Vad kostar en bro (tandbro)?",
     huvud: "804", paket: ["800", "801", "804"],
     koder: ["800", "801", "804", "805", "807", "813", "814"],
-    svar: (x) => `En vanlig bro med två kronor som stöd och en hängande led i mitten (800 + 801 + 804) har sammanlagt referenspriset <strong>${x.kr(x.summa(["800", "801", "804"]))}</strong> under 2026 och <strong>${x.kr(x.summa(["800", "801", "804"], "nasta"))}</strong> från ${x.REF_NASTA}. Efter högkostnadsskyddet betalar en 50-åring ungefär ${x.kr(x.betala({ koder: ["800", "801", "804"], alder: 50 }))} om bron är periodens första behandling.`,
+    svar: (x) => `En vanlig bro – två kronor som stöd och en hängande led i mitten (800 + 801 + 804) – kostar <strong>${x.kr(x.summa(["800", "801", "804"]))}</strong> i referenspris 2026, och vad en större bro kostar räknas på samma sätt, del för del. Från ${x.REF_NASTA} blir samma bro <strong>${x.kr(x.summa(["800", "801", "804"], "nasta"))}</strong>. Efter högkostnadsskyddet betalar en 50-åring ungefär ${x.kr(x.betala({ koder: ["800", "801", "804"], alder: 50 }))} om bron är periodens första behandling.`,
     avsnitt: (x) => [
-      { id: "delar", rubrik: "Så räknas en bro", stycken: [
+      { id: "delar", rubrik: "Vad kostar en bro hos tandläkaren? Så räknas tandbron", stycken: [
         `En tandstödd bro ersätter en eller flera saknade tänder genom att fästas på tänderna bredvid luckan. Varje stödtand får en krona: den första i käken räknas som 800 (${x.kr(x.R("800").allman)}) och de övriga som 801 (${x.kr(x.R("801").allman)}). Varje ersatt tand i luckan är en hängande led (804, ${x.kr(x.R("804").allman)}). En bro som ersätter två tänder med två stöd blir alltså 800 + 801 + två gånger 804, sammanlagt ${x.kr(x.summa(["800", "801", "804", "804"]))}.`,
         `En limmad bro, där stödtänderna inte slipas ned till kronor, debiteras med emaljretinerat brostöd (805, ${x.kr(x.R("805").allman)} per stöd) plus hängande led. Det är billigare men passar inte i alla lägen – tandläkaren avgör.`,
       ] },
@@ -290,7 +290,7 @@ export const BEHANDLINGAR = [
     h1: "Vad kostar en tandprotes?",
     huvud: "828",
     koder: ["828", "827", "829", "824", "825", "822", "823", "831", "832", "833", "835", "871"],
-    svar: (x) => `En hel protes i överkäken (828) eller underkäken (827) har referenspriset <strong>${x.kr(x.R("828").allman)}</strong> under 2026 och <strong>${x.kr(x.R("828").nasta)}</strong> från ${x.REF_NASTA}. En partiell protes med gjutet skelett (824) har ${x.kr(x.R("824").allman)}. Ingår protesen i den särskilda tandvårdsersättningen betalar en 70-åring ungefär ${x.kr(x.betala({ koder: ["828"], alder: 70 }))} för en helprotes, efter 600 kr i tandvårdsbidrag.`,
+    svar: (x) => `För en hel tandprotes i överkäken (828) eller underkäken (827) är referenspriset <strong>${x.kr(x.R("828").allman)}</strong> under 2026 och <strong>${x.kr(x.R("828").nasta)}</strong> från ${x.REF_NASTA}; vad en partiell protes kostar hänger på konstruktionen, och med gjutet skelett (824) är det ${x.kr(x.R("824").allman)}. Ingår protesen i den särskilda tandvårdsersättningen betalar en 70-åring ungefär ${x.kr(x.betala({ koder: ["828"], alder: 70 }))} för en helprotes, efter 600 kr i tandvårdsbidrag.`,
     avsnitt: (x) => [
       { id: "typer", rubrik: "Helprotes, delprotes och tillfällig protes", stycken: [
         `En helprotes ersätter alla tänder i en käke och sitter fast med sug mot gommen eller käkkammen. Görs protesen direkt när de sista tänderna tas bort kallas den immediatprotes (829, ${x.kr(x.R("829").allman)}). En delprotes ersätter några tänder och hålls på plats av klamrar runt de egna tänderna: med gjutet skelett (824) ${x.kr(x.R("824").allman)} och komplicerad (825) ${x.kr(x.R("825").allman)}.`,
@@ -320,7 +320,7 @@ export const BEHANDLINGAR = [
     h1: "Vad kostar en bettskena?",
     huvud: "601",
     koder: ["601", "602", "603", "604", "607", "204"],
-    svar: (x) => `En bettskena i hård akrylat (601 i överkäken, 602 i underkäken) har referenspriset <strong>${x.kr(x.R("601").allman)}</strong> under 2026 och <strong>${x.kr(x.R("601").nasta)}</strong> från ${x.REF_NASTA}. En mjukplastskena (604) har ${x.kr(x.R("604").allman)}. Om skenan görs på bettfysiologisk indikation räknas den in i högkostnadsskyddet.`,
+    svar: (x) => `Bettskenan i hård akrylat (601 i överkäken, 602 i underkäken) har referenspriset <strong>${x.kr(x.R("601").allman)}</strong> under 2026 och <strong>${x.kr(x.R("601").nasta)}</strong> från ${x.REF_NASTA}, medan en mjukplastskena (604) kostar ${x.kr(x.R("604").allman)} – vad du betalar beror alltså på vilken skena tandläkaren väljer. Om skenan görs på bettfysiologisk indikation räknas den in i högkostnadsskyddet.`,
     avsnitt: (x) => [
       { id: "typer", rubrik: "Hård skena, mjuk skena och reponeringsskena", stycken: [
         `TLV:s åtgärder för bettskenor gäller skenor som görs på bettfysiologisk indikation – alltså när tandläkaren har bedömt att besvär i käkar, käkleder eller bett behöver behandlas. Den hårda akrylatskenan (601/602) är den vanligaste. En laboratorieframställd mjukplastskena (604) har lägre referenspris, och en reponeringsskena (603) ${x.kr(x.R("603").allman)}.`,
@@ -347,7 +347,7 @@ export const BEHANDLINGAR = [
     h1: "Vad kostar tandreglering för vuxna?",
     huvud: "905",
     koder: ["900", "901", "902", "903", "904", "905", "906", "907", "908"],
-    svar: (x) => `Tandreglering i båda käkarna med en aktiv behandlingstid på högst ett år (905) har referenspriset <strong>${x.kr(x.R("905").allman)}</strong> under 2026. Den kortaste behandlingen i en käke (900) har ${x.kr(x.R("900").allman)} och den längsta i två käkar (908) ${x.kr(x.R("908").allman)}. För barn och unga är tandreglering avgiftsfri till och med det år de fyller 19, om regionen bedömer att den behövs.`,
+    svar: (x) => `Tandreglering i båda käkarna kostar <strong>${x.kr(x.R("905").allman)}</strong> i referenspris 2026 när den aktiva behandlingen pågår högst ett år (905), och vad en längre behandling kostar går upp till ${x.kr(x.R("908").allman)} (908). Den kortaste behandlingen i en käke (900) har ${x.kr(x.R("900").allman)}. För barn och unga är tandreglering avgiftsfri till och med det år de fyller 19, om regionen bedömer att den behövs.`,
     avsnitt: (x) => [
       { id: "tid", rubrik: "Behandlingstiden avgör priset", stycken: [
         `Referenspriset för tandreglering beror på två saker: om en eller två käkar behandlas och hur länge den aktiva behandlingen pågår. I en käke går referenspriset från ${x.kr(x.R("900").allman)} (högst sex månader) till ${x.kr(x.R("904").allman)} (mer än två år). I två käkar går det från ${x.kr(x.R("905").allman)} (högst ett år) till ${x.kr(x.R("908").allman)} (mer än två år).`,
@@ -361,6 +361,10 @@ export const BEHANDLINGAR = [
         `Om en 30-åring får ersättningsberättigande tandreglering i två käkar under högst ett år (905) till referenspris, och det är periodens första behandling, blir egenkostnaden ${x.kr(x.betala({ koder: ["905"], alder: 30 }))} efter högkostnadsskyddet och tandvårdsbidraget. Hos specialist i ortodonti är referenspriset högre: ${x.kr(x.R("905").specialist)} för 905.`,
         `Från ${x.REF_NASTA} höjs referenspriserna: 905 blir ${x.kr(x.R("905").nasta)} och 908 blir ${x.kr(x.R("908").nasta)}.`,
       ] },
+      { id: "specialist", rubrik: "Allmäntandläkare eller ortodontist: två referenspriser", stycken: [
+        `TLV sätter ett eget, högre referenspris när en specialist i ortodonti gör behandlingen. För två käkar under högst ett år (905) är skillnaden ${x.kr(x.R("905").specialist - x.R("905").allman)}, ${Math.round((x.R("905").specialist / x.R("905").allman - 1) * 100)} procent, och för den längsta behandlingen i två käkar (908) ${x.kr(x.R("908").specialist - x.R("908").allman)}. I referenspriset ingår tandteknik för ${x.kr(x.R("905").tandteknik)} när båda käkarna behandlas och ${x.kr(x.R("901").tandteknik)} för en käke (utom den kortaste, 900, där det är ${x.kr(x.R("900").tandteknik)}).`,
+        `Få kliniker publicerar fasta priser för tandreglering. Bland klinikerna i vår sammanställning är det bara <a href="/klinik/smile-of-sweden/">Smile of Sweden i Malmö</a> som har alla nio åtgärderna 900–908 i sin prislista, och där är priset exakt referenspriset. Ingen av Folktandvårdens 20 regionala prislistor som vi har hämtat anger något pris för åtgärderna 900–908. Be därför om ett skriftligt kostnadsförslag med åtgärdskod innan behandlingen börjar, så att du kan jämföra det med referenspriset ovan.`,
+      ] },
     ],
     fragor: (x) => [
       { fraga: "Är tandreglering gratis för barn?", svar: "Tandvård, inklusive tandreglering som regionen bedömer behövs, är avgiftsfri till och med det år man fyller 19. Gränsen kan vara högre i någon region." },
@@ -373,7 +377,7 @@ export const BEHANDLINGAR = [
     h1: "Vad kostar akut tandvård?",
     huvud: "103", paket: ["103", "121", "521"],
     koder: ["103", "113", "121", "301", "302", "303", "521", "520", "401", "811"],
-    svar: (x) => `Ett akut besök hos tandläkare debiteras som akut undersökning (103), med referenspriset <strong>${x.kr(x.R("103").allman)}</strong> under 2026, plus det som görs: en röntgenbild (121) ${x.kr(x.R("121").allman)} och till exempel en akut trepanation vid tandvärk (521) ${x.kr(x.R("521").allman)}. Sammanlagt ${x.kr(x.summa(["103", "121", "521"]))} till referenspris. Har du svår tandvärk när kliniken är stängd kan du ringa 1177 för råd om var du kan få hjälp.`,
+    svar: (x) => `Ett akut besök hos tandläkare börjar på <strong>${x.kr(x.R("103").allman)}</strong> för den akuta undersökningen (103) i referenspris 2026, och vad akut tandvård kostar totalt avgörs av det som görs vid besöket: en röntgenbild (121) ${x.kr(x.R("121").allman)} och till exempel en akut trepanation vid tandvärk (521) ${x.kr(x.R("521").allman)}. Sammanlagt ${x.kr(x.summa(["103", "121", "521"]))} till referenspris. Har du svår tandvärk när kliniken är stängd kan du ringa 1177 för råd om var du kan få hjälp.`,
     avsnitt: (x) => [
       { id: "besok", rubrik: "Vad ett akut besök består av", stycken: [
         `Det finns ingen särskild akutavgift i det statliga tandvårdsstödet. Ett akut besök debiteras med samma åtgärder som annan tandvård: först den akuta undersökningen (103 hos tandläkare, 113 hos tandhygienist med ${x.kr(x.R("113").allman)}), sedan röntgen och behandling. Sjukdoms- och smärtbehandling finns i fyra nivåer, och det är vad som görs – inte hur lång tid det tar – som avgör nivån: 301 (${x.kr(x.R("301").allman)}) gäller till exempel en enkel temporär fyllning eller spolning vid en inflammation runt en visdomstand, 302 (${x.kr(x.R("302").allman)}) en långtidstemporär fyllning, en temporär krona, tömning av en böld inklusive bedövning eller behandling av torrt tandhål, och 303 (${x.kr(x.R("303").allman)}) två långtidstemporära fyllningar eller två temporära kronor. 304 (${x.kr(x.R("304").allman)}) gäller bara de behandlingar som räknas upp i åtgärdstexten.`,

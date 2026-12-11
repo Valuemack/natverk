@@ -1,0 +1,72 @@
+---
+// Vilka pollenslag ger höga halter i prognoserna? Summering av prognosarkivet (src/data/prognosarkiv.json) per pollenslag
+// och år: prognosdagar med minst höga halter (nivå 5 av 7) sammanlagt över orterna, antal orter och första sådana dag.
+// Texten är skriven för hand, men varje siffra räknas här ur arkivet, och påståendena om ordningen kontrolleras vid bygget.
+import { REGIONER, TYPER, datumText, kalenderFor } from "../site.js";
+import { tal } from "../lib/fakta.js";
+import PROG from "../data/prognosarkiv.json";
+
+const AR = PROG._meta.ar;
+const namn = (slug) => REGIONER.find((r) => r.slug === slug)?.namn ?? slug;
+const sum = {}; // sum[slag][år] = { d, orter: [], forst: { datum, ort } }
+const tot = {}; // tot[år] = { n, o }
+for (const [ort, arAlla] of Object.entries(PROG.orter)) for (const [ar, x] of Object.entries(arAlla)) {
+  tot[ar] ??= { n: 0, o: 0 }; tot[ar].n += x.antal; tot[ar].o++;
+  for (const [slag, d] of Object.entries(x.dagarHog ?? {})) {
+    const s = ((sum[slag] ??= {})[ar] ??= { d: 0, orter: [], forst: null });
+    s.d += d; s.orter.push(ort);
+    const f = x.forstaHog[slag];
+    if (f && (!s.forst || f < s.forst.datum)) s.forst = { datum: f, ort };
+  }
+}
+const v = (slag, ar) => sum[slag]?.[ar] ?? { d: 0, orter: [], forst: null };
+const rader = TYPER.map((t) => ({ t, ar: AR.map((a) => v(t.slug, a)) }));
+const aldrig = rader.filter((x) => x.ar.every((y) => !y.d)).map((x) => x.t.namn.toLowerCase());
+const lista = (l) => l.length > 1 ? `${l.slice(0, -1).join(", ")} och ${l.at(-1)}` : l[0] ?? "";
+
+// Påståendena i texten måste stämma med arkivet, annars stoppas bygget.
+const [a0, a1, a2] = AR;
+const ok = v("bjork", a0).d > v("gras", a0).d && v("gras", a1).d > v("bjork", a1).d && v("gras", a2).d > v("bjork", a2).d
+  && v("al", a2).d > 4 * v("al", a0).d && aldrig.includes("hassel")
+  && ["bjork", "gras", "al"].every((x) => AR.reduce((s, a) => s + v(x, a).d, 0) > AR.reduce((s, a) => s + v("ek", a).d, 0))
+  && TYPER.filter((t) => !["bjork", "gras", "al", "ek"].includes(t.slug)).every((t) => AR.reduce((s, a) => s + v(t.slug, a).d, 0) < AR.reduce((s, a) => s + v("ek", a).d, 0))
+  && AR.every((a) => v("ek", a).d > 0);
+if (!ok) throw new Error("PrognosSlag.astro: texten om ordningen mellan pollenslagen stämmer inte längre med prognosarkivet");
+const dag = (d) => datumText(d).replace(/ \d{4}$/, "");
+// Uppmätta dagar med höga halter samma år, sammanlagt över orterna med giltigt år (år med mätuppehåll räknas inte).
+const matt = (slug, ar) => { const t = TYPER.find((x) => x.slug === slug); let d = 0, n = 0;
+  for (const r of REGIONER) { const y = kalenderFor(r, t)?.ar?.find((x) => String(x.ar) === ar && !x.bortfall); if (y) { d += y.dagar_over_mattlig ?? 0; n++; } }
+  return { d, n }; };
+const ekMax = AR.reduce((b, a) => (v("ek", a).d > v("ek", b).d ? a : b), AR[0]);
+---
+<h2 id="prognoser-per-slag">Vilka pollenslag ger höga halter i prognoserna?</h2>
+<p>Naturhistoriska riksmuseet ger ut en prognos per ort flera gånger i veckan under säsongen, med en nivå från 1 till 7 för varje pollenslag. Vi har gått igenom alla prognoser med nivåer för {AR[0]}–{AR.at(-1)}: {tal(tot[a0].n)} för {tot[a0].o} orter {a0}, {tal(tot[a1].n)} för {tot[a1].o} orter {a1} och {tal(tot[a2].n)} för {tot[a2].o} orter {a2}. Tabellen visar hur många prognosdagar som visade höga halter eller mer (nivå 5 eller högre) för varje pollenslag, räknat samman över alla orter.</p>
+
+<div class="tabell"><table>
+  <thead><tr><th>Pollenslag</th>{AR.map((a) => <th class="num">{a}</th>)}</tr></thead>
+  <tbody>{rader.map((x) => <tr><td><a href={`/pollen/${x.t.slug}/`}>{x.t.namn}</a></td>
+    {x.ar.map((y) => <td class="num">{y.d ? <>{tal(y.d)} <small>({y.orter.length} {y.orter.length === 1 ? "ort" : "orter"})</small></> : "0"}</td>)}</tr>)}</tbody>
+</table></div>
+
+<h3 id="bjork-mot-gras">Björken 2024, gräset 2025 och 2026</h3>
+<p>Under {a0} var björken det pollenslag som gav flest prognosdagar med höga halter: {tal(v("bjork", a0).d)} dagar sammanlagt på {v("bjork", a0).orter.length} orter, mot {tal(v("gras", a0).d)} för gräs. De två följande åren låg gräset först. Under {a1} visade prognoserna höga halter av gräs {tal(v("gras", a1).d)} dagar, och björken kom på {tal(v("bjork", a1).d)}. Under {a2} sjönk björken till {tal(v("bjork", a2).d)} dagar. Den som är allergisk mot både björk och gräs har alltså fått de flesta varningarna på sommaren de senaste två åren, inte på våren. Läs mer i guiderna om <a href="/pollen/bjork/">björkpollen</a> och <a href="/pollen/gras/">gräspollen</a>.</p>
+
+<h3 id="eken">Eken i prognoserna</h3>
+<p>Efter björk, gräs och al är ek det slag som oftast har gett prognoser med höga halter, och eken har gett sådana prognoser varje år. Flest var det {ekMax}, med {tal(v("ek", ekMax).d)} prognosdagar på {v("ek", ekMax).orter.length} orter, och den första dagen det året var {dag(v("ek", ekMax).forst.datum)} i {namn(v("ek", ekMax).forst.ort)}. Ekens prognoser med höga halter gäller bara orter i Götaland och Svealand; se <a href="/pollen/ek/">ekpollen</a> för orterna.</p>
+
+<h3 id="prognos-och-matning">Prognos och mätning är inte samma sak</h3>
+<p>Prognosdagarna ovan är vad museet förutsåg. Fällorna mäter vad som faktiskt fanns i luften, och de två måtten skiljer sig. Under {a1} mätte fällorna sammanlagt {tal(matt("gras", a1).d)} dagar med höga halter av gräs på {matt("gras", a1).n} orter, mot {tal(v("gras", a1).d)} prognosdagar. För björk var det {tal(matt("bjork", a1).d)} uppmätta dagar på {matt("bjork", a1).n} orter samma år, mot {tal(v("bjork", a1).d)} prognosdagar. Under {a2} mätte fällorna {tal(matt("gras", a2).d)} dagar med höga halter av gräs på {matt("gras", a2).n} orter, mot {tal(v("gras", a2).d)} prognosdagar. En prognos gäller ett område och några dagar framåt, medan fällan mäter på en plats och ett dygn i taget. Hur det såg ut på din ort finns på ortsidan, där prognoser och mätningar står i var sin tabell.</p>
+
+<h3 id="alaret-2026">Alåret {a2}</h3>
+<p>Alen svänger mest av alla slag i prognoserna. Under {a0} gav den höga halter {tal(v("al", a0).d)} prognosdagar på {v("al", a0).orter.length} orter. Under {a2} var det {tal(v("al", a2).d)} dagar på {v("al", a2).orter.length} orter, och den första dagen med höga halter av al var {dag(v("al", a2).forst.datum)} i {namn(v("al", a2).forst.ort)}. Ett stort alår märks alltså redan i början av mars, flera veckor innan björken börjar blomma.</p>
+
+<h3 id="sallsynta-slag">Slag som sällan eller aldrig ger höga halter</h3>
+<p>{lista(aldrig).replace(/^./, (c) => c.toUpperCase())} har inte gett en enda prognosdag med höga halter på någon ort {AR[0]}–{AR.at(-1)}. Det betyder inte att de inte kan ge besvär: nivåerna har stannat vid låga eller måttliga i prognoserna, men fällorna har ibland mätt höga halter, till exempel av hassel och tall. Ambrosia gav höga halter i prognoserna {tal(v("malortsambrosia", a0).d)} dagar {a0}, i {lista(v("malortsambrosia", a0).orter.map(namn))}, och första dagen var {dag(v("malortsambrosia", a0).forst.datum)}. Höga halter av alm har bara förekommit i prognoserna för {lista([...new Set(AR.flatMap((a) => v("alm", a).orter))].map(namn))}, och höga halter av sälg och viden bara i {lista([...new Set(AR.flatMap((a) => v("salg-och-viden", a).orter))].map(namn))}.</p>
+
+<h3 id="forsta-hoga">Första prognosdagen med höga halter</h3>
+<div class="tabell"><table>
+  <thead><tr><th>Pollenslag</th>{AR.map((a) => <th>{a}</th>)}</tr></thead>
+  <tbody>{rader.filter((x) => x.ar.some((y) => y.forst)).map((x) => <tr><td>{x.t.namn}</td>
+    {x.ar.map((y) => <td>{y.forst ? <>{dag(y.forst.datum)} <small>({namn(y.forst.ort)})</small></> : "–"}</td>)}</tr>)}</tbody>
+</table></div>
+<p class="kalla">Källa: egen genomgång av prognosarkivet från {PROG._meta.kalla.replace(/ \(.*\)$/, "")}, {AR[0]}–{AR.at(-1)}. Bara antal och datum, inga prognostexter (prognoserna har licensen CC BY-ND 4.0). Höga halter = nivå 5 eller högre av 7.</p>

@@ -2,7 +2,7 @@
 // import.meta.env.SSR || DEV. Därmed hamnar ingen data i klientens bundle (dist/assets).
 // Filerna skapas av data-pipeline/. import.meta.glob gör att bygget inte kraschar om en fil saknas.
 import type { Brevlada, Kommun, Lan, Meta } from "../../data/types";
-import { sistaTid } from "./tid";
+import { sistaTid, avstand } from "./tid";
 import { harSidaBrevlada } from "./regel";
 import { kommunUrl as ombudKommunUrl } from "../postombud/data";
 
@@ -76,6 +76,30 @@ export function grannar(k: Kommun, n = 8): Kommun[] {
     .map((a) => a.x);
 }
 
+// ------------------------------------------------------------ avstånd mellan lådorna (fågelvägen, inom kommunen)
+/** För varje låda: meter till närmaste annan låda i samma kommun, sorterat kortast först. Tom lista under två lådor. */
+const grannCache = new Map<string, number[]>();
+export function grannavstand(kod: string): number[] {
+  let d = grannCache.get(kod);
+  if (!d) {
+    const l = ladorI(kod);
+    d = l.length < 2 ? [] : l.map((b, i) => {
+      let m = Infinity;
+      for (let j = 0; j < l.length; j++) if (j !== i) { const x = avstand(b.lat, b.lon, l[j].lat, l[j].lon); if (x < m) m = x; }
+      return m;
+    }).sort((a, b) => a - b);
+    grannCache.set(kod, d);
+  }
+  return d;
+}
+export type Grannar = { median: number; inom500: number; inom1000: number; antal: number };
+/** Mittvärdet av avståndet till närmaste annan låda, och hur många lådor som har en annan inom 500 m. */
+export function grannStat(d: number[]): Grannar | null {
+  if (!d.length) return null;
+  const s = [...d].sort((a, b) => a - b);
+  return { median: s[Math.floor((s.length - 1) / 2)], inom500: s.filter((x) => x <= 500).length, inom1000: s.filter((x) => x <= 1000).length, antal: s.length };
+}
+
 // ------------------------------------------------------------ statistik
 export type Stat = {
   antal: number; medTid: number; medVardag: number; medLordag: number; medSondag: number; phOff: number; phNamnd: number;
@@ -133,6 +157,10 @@ export const SEN_MIN_ANTAL = 10;
 export const SEN_KOMMUNER: { k: Kommun; lador: Brevlada[] }[] = KOMMUNER.map((k) => ({
   k, lador: senastTommda(ladorI(k.kommunkod)).filter((b) => sistaVardag(b)! >= SEN_GRANS),
 })).filter((x) => harSida(x.k) && x.lador.length >= SEN_MIN_ANTAL).sort((a, b) => b.lador.length - a.lador.length);
+/** Samma räkning utan kravet på egen sida (för antalet i löptext: Solna har sena lådor men ingen egen sida). */
+export const SEN_ALLA: { k: Kommun; lador: Brevlada[] }[] = KOMMUNER.map((k) => ({
+  k, lador: ladorI(k.kommunkod).filter((b) => (sistaVardag(b) ?? "") >= SEN_GRANS),
+})).filter((x) => x.lador.length >= SEN_MIN_ANTAL).sort((a, b) => b.lador.length - a.lador.length);
 export const senSidaFinns = (slug: string) => SEN_KOMMUNER.some((x) => x.k.slug === slug);
 
 export const NATIONELL = statistik(ALLA);

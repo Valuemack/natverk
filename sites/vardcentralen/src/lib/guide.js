@@ -1,6 +1,7 @@
 // Gemensamma hjälpare för de långa guidesidorna. Data:
 //   data/guidedata.json  – från scripts/07-guidedata.mjs (närakut/jour, e-tjänster i 1177-korten, patientenkät)
 //   data/vardtyper.json  – från scripts/06-fetch-1177-vardtyper.mjs (MVC, BVC, provtagning m.m. per län/kommun)
+import "./jourplats.js"; // Jour och närakut i rätt kommun enligt 1177-adressen (före all användning av datan).
 import G from "../../data/guidedata.json";
 import V from "../../data/vardtyper.json";
 import { talText } from "@natverk/core/katalog.js";

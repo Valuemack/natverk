@@ -3,7 +3,7 @@
 // får något eget innan något län får många. Alla siffror räknas ur samma SMHI-data som tabellerna på länssidan.
 import {
   LAN, MED_STAT, SKIDORTER, avvikelse, normalNu, median, sasongsdag, sasongsdagText, sasongText, datumText, cm, tal, st, lista, P0, P1, vardeFore, halvText, HALV_NU,
-} from "./site.js";
+  vitJulLan, vitJulUrval, VIT_JUL_MIN } from "./site.js";
 
 const MAX = 1;
 const MAX_PER_SIDA = 4;
@@ -65,10 +65,10 @@ const TYPER = [
     t: (l) => `Snön ligger under det normala: medianstationen i länet saknar ${cm(-Math.round(med(akt(l).map(avvikelse).filter((x) => x != null))))} mot ett vanligt läge den här tiden.` },
   { id: "spridningDagar", v: (l) => { const a = stat(l).map((s) => s.stat.snodagarPerSasong); return a.length >= 3 && Math.max(...a) - Math.min(...a) >= 60 ? Math.max(...a) - Math.min(...a) : null; },
     t: (l) => { const a = sorterad(l, (s) => s.stat.snodagarPerSasong); return `Skillnaderna inom länet är stora: ${a[0].namn} har snö ${a[0].stat.snodagarPerSasong} dagar en normal vinter, ${a.at(-1).namn} bara ${a.at(-1).stat.snodagarPerSasong}.`; } },
-  { id: "vitJulRegel", v: (l) => { const a = stat(l).map((s) => s.stat.vitJul?.andel).filter((x) => x != null); return a.length >= 3 && med(a) >= 80 ? med(a) : null; },
-    t: (l) => `Vit jul är regel här – medianstationen har haft snö på julaftonsmorgonen ${Math.round(med(stat(l).map((s) => s.stat.vitJul?.andel).filter((x) => x != null)))} procent av åren ${P0}–${P1}.` },
-  { id: "gronaJular", v: (l) => { const a = stat(l).map((s) => s.stat.vitJul?.andel).filter((x) => x != null); return a.length >= 3 && med(a) <= 30 ? -med(a) : null; },
-    t: (l) => `Gröna jular dominerar: i mitten av länets stationer har bara ${Math.round(med(stat(l).map((s) => s.stat.vitJul?.andel).filter((x) => x != null)))} procent av julaftnarna varit vita.` },
+  { id: "vitJulRegel", v: (l) => { const m = vitJulLan(l.namn); return vitJulUrval(l.stationer).length >= 3 && m >= 80 ? m : null; },
+    t: (l) => `Vit jul är regel här – medianstationen har haft snö på julaftonsmorgonen ${vitJulLan(l.namn)} procent av åren ${P0}–${P1}.` },
+  { id: "gronaJular", v: (l) => { const m = vitJulLan(l.namn); return vitJulUrval(l.stationer).length >= 3 && m != null && m <= 30 ? -m : null; },
+    t: (l) => `Gröna jular dominerar: i mitten av länets stationer har bara ${vitJulLan(l.namn)} procent av julaftnarna varit vita.` },
   { id: "tidigSno", v: (l) => { const a = stat(l).map((s) => s.stat.forstaSnodag).filter((x) => x != null); return a.length >= 3 && med(a) <= 92 ? -med(a) : null; },
     t: (l) => `Snön kommer tidigt – mittvärdet för länets stationer är ${sasongsdagText(med(stat(l).map((s) => s.stat.forstaSnodag).filter((x) => x != null)))}.` },
   { id: "senSno", v: (l) => { const a = stat(l).map((s) => s.stat.forstaSnodag).filter((x) => x != null); return a.length >= 3 && med(a) >= 122 ? med(a) : null; },
@@ -188,7 +188,7 @@ const MATT = [
   { namn: "Dagar med minst 10 cm", f: (s) => s.stat.dagar10, text: (v) => tal(Math.round(v)) },
   { namn: "Dagar med minst 25 cm", f: (s) => s.stat.dagar25, text: (v) => tal(Math.round(v)) },
   { namn: "Första 10 cm, normalt", f: (s) => s.stat.forsta10Dag, text: (v) => sasongsdagText(v), stigande: true },
-  { namn: "Vit jul", f: (s) => s.stat.vitJul?.andel, text: (v) => `${Math.round(v)} %` },
+  { namn: "Vit jul", f: (s) => (s.stat.vitJul?.ar >= VIT_JUL_MIN ? s.stat.vitJul.andel : null), text: (v) => `${Math.round(v)} %` },
   { namn: "Rekord i arkivet, median", f: (s) => s.stat.rekord?.cm, text: (v) => cm(Math.round(v)) },
 ];
 export function lanJamforelse(l) {

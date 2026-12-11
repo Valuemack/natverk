@@ -29,5 +29,29 @@ if (!fs.existsSync(path.join(RAW_DIR, '1177-lista.json'))) { console.error('Inge
 console.log('== 10-build.mjs');
 const b = spawnSync(process.execPath, [path.join(SCRIPTS_DIR, '10-build.mjs')], { stdio: 'inherit' });
 if (b.status !== 0) process.exit(b.status);
+// Patientenkät, väntetider och listning (radata/ i repo-roten, gitignorerad). Härledningen (16) skrivs bara om
+// alla hämtningar lyckades – annars behålls den incheckade src/data/patientdata.json, så att inga sidor tunnas ut.
+if (!offline) {
+  const RA = path.join(SCRIPTS_DIR, '..', '..', '..', 'radata');
+  const pd = path.join(SCRIPTS_DIR, '..', 'src', 'data', 'patientdata.json');
+  // Datum ur filens innehåll (filtiden blir utcheckningstiden i CI). Hämtas om var 7:e dag.
+  let hamtad = 0;
+  try { hamtad = Date.parse(JSON.parse(fs.readFileSync(pd, 'utf8')).kallor.vardbetyg.hamtad) || 0; } catch {}
+  if (Date.now() - hamtad < 7 * 864e5) {
+    console.log('== patientdata: hoppar över (färskare än 7 dagar)');
+  } else {
+    let ok = true;
+    for (const s of ['13-fetch-vardbetyg.mjs', '14-fetch-vantetider.mjs', '15-fetch-listning.mjs']) {
+      console.log(`== ${s}`);
+      const r = spawnSync(process.execPath, [path.join(SCRIPTS_DIR, s)], { stdio: 'inherit' });
+      if (r.status !== 0) { ok = false; failed.push(s); }
+    }
+    if (ok && fs.existsSync(path.join(RA, 'listning', 'listning.json'))) {
+      console.log('== 16-patientdata.mjs');
+      const r = spawnSync(process.execPath, [path.join(SCRIPTS_DIR, '16-patientdata.mjs')], { stdio: 'inherit' });
+      if (r.status !== 0) failed.push('16-patientdata.mjs');
+    } else console.error('!! patientdata: någon hämtning saknas – behåller incheckad patientdata.json');
+  }
+}
 if (failed.length) { console.error(`Klart med fel i: ${failed.join(', ')}`); process.exit(2); }
 console.log('Klart.');

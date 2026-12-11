@@ -4,9 +4,10 @@
 import Sida from "../components/Sida.astro";
 import Narmaste from "../components/Narmaste.astro";
 import Nyckeltal from "../components/Nyckeltal.astro";
+import Karta from "../components/Karta.astro";
 import { websiteLd } from "@natverk/core/seo.js";
 import {
-  SITE, TOTALT, KOMMUNER, LAN, ORTER, UTAN, REGISTERDATUM, TACKNING_SVERIGE, MCF_KARTA, TATORTER, I_TATORT, SR15, SCB_TATORT,
+  SITE, TOTALT, KOMMUNER, LAN, ALLA, FOLK_SVERIGE, ORTER, UTAN, REGISTERDATUM, TACKNING_SVERIGE, MCF_KARTA, TATORTER, I_TATORT, SR15, SCB_TATORT,
   tal, pct, kmText, datumText, kortDatum, provlarm, kommunHref, ortHref,
   lanHref,
 } from "../site.js";
@@ -20,11 +21,27 @@ const tUtan = TATORTER.filter((t) => !t.antal);
 const befUtan = tUtan.reduce((a, t) => a + t.bef, 0);
 const kmUtan = tUtan.map((t) => t.narmast?.km ?? 0).sort((a, b) => a - b);
 const medianKm = kmUtan[kmUtan.length >> 1];
+// Länen på kartan: flest skyddsrum och flest platser per invånare.
+const lanAntal = [...LAN].sort((a, b) => b.antal - a.antal);
+const lanTack = [...LAN].sort((a, b) => b.tackning - a.tackning);
+const tre = lanAntal.slice(0, 3);
+const treAndel = tre.reduce((a, l) => a + l.antal, 0) / TOTALT.antal;
+const treFolk = tre.reduce((a, l) => a + l.folk, 0) / FOLK_SVERIGE;
+// Datamängden som sidan visar (bara uppgifter som står på sidan).
+const dataset = {
+  "@context": "https://schema.org", "@type": "Dataset",
+  name: "Skyddsrum i Sverige med adress och antal platser",
+  description: `${tal(TOTALT.antal)} skyddsrum med ${tal(TOTALT.platser)} platser ur Myndigheten för civilt försvars skyddsrumsregister, ${reg}.`,
+  url: `${SITE.url}/`, inLanguage: "sv-SE", dateModified: REGISTERDATUM,
+  spatialCoverage: { "@type": "Place", name: "Sverige" },
+  isBasedOn: MCF_KARTA,
+  creator: { "@type": "Organization", name: SITE.organisation, url: SITE.url },
+};
 const org = { "@context": "https://schema.org", "@type": "Organization", name: SITE.organisation, url: SITE.url };
 ---
 <Sida titel="Närmaste skyddsrum – hitta skyddsrum nära dig med adress"
-  beskrivning={`Hitta närmaste skyddsrum från din position: adress, antal platser och vägbeskrivning i Google Maps. Alla ${tal(TOTALT.antal)} skyddsrum i Sverige, registret ${reg}.`}
-  jsonld={[websiteLd(SITE), org]} cta={{ huvud: { text: "Närmaste skyddsrum", href: "#narmaste" } }}>
+  beskrivning={`Hitta närmaste skyddsrum från din position: adress, antal platser och vägbeskrivning. Alla ${tal(TOTALT.antal)} skyddsrum i Sverige, registret ${reg}.`}
+  jsonld={[websiteLd(SITE), org, dataset]} cta={{ huvud: { text: "Närmaste skyddsrum", href: "#narmaste" } }}>
   <h1>Närmaste skyddsrum</h1>
   <p class="svar">Tryck på <strong>Använd min position</strong> så ser du de tio skyddsrum som ligger närmast dig, med gatuadress, antal platser och en knapp för vägbeskrivning i Google Maps. Alla <strong>{tal(TOTALT.antal)} skyddsrum</strong> i Myndigheten för civilt försvars register ({reg}) finns med.</p>
 
@@ -39,7 +56,7 @@ const org = { "@context": "https://schema.org", "@type": "Organization", name: S
     [tal(UTAN.length), "kommuner utan skyddsrum"],
   ]} />
 
-  <h2>Så använder du svaret</h2>
+  <h2>Mitt närmaste skyddsrum – så använder du svaret</h2>
   <ul>
     <li><strong>Ingen har ett eget skyddsrum.</strong> Vid flyglarm går du till det skyddsrum som ligger närmast där du är just då – hemma, på jobbet eller i skolan. Kolla gärna alla tre i förväg.</li>
     <li><strong>Skyddsrummen står inte öppna i fredstid.</strong> Många används som förråd eller garage. Fastighetsägaren ska kunna ställa i ordning skyddsrummet inom två dygn när det behövs.</li>
@@ -47,6 +64,13 @@ const org = { "@context": "https://schema.org", "@type": "Organization", name: S
     <li><strong>Når du inget skyddsrum?</strong> Sök skydd i en källare, en tunnel eller en tunnelbanestation, och lyssna på Sveriges Radio P4.</li>
   </ul>
   <p class="kalla">Källa: Myndigheten för civilt försvar, <a href={MCF_KARTA} rel="noopener">skyddsrumskartan</a> och sidan Bra att veta om skyddsrum; skyddsrumsreglerna SR 15.</p>
+
+  <h2>Skyddsrum i mobilen – utan app</h2>
+  <p>Sökningen ovan körs i mobilens webbläsare, så du behöver inte ladda ner någon app för att se ditt närmaste skyddsrum. Telefonen räknar ut avståndet till skyddsrummen i den del av landet där du står och visar de tio närmaste med adress, antal platser och en knapp som öppnar vägbeskrivningen. Myndigheten för civilt försvars egen <a href={MCF_KARTA} rel="noopener">skyddsrumskarta</a> är också en webbkarta. Varningar som VMA kommer däremot direkt till mobilen genom SE-Alert, utan app (<a href="/hesa-fredrik/#se-alert">så fungerar VMA i mobilen</a>).</p>
+
+  <h2>Karta: skyddsrum i Sverige</h2>
+  <Karta skyddsrum={ALLA} namn="Sverige" />
+  <p>Kartan visar var landets {tal(TOTALT.antal)} skyddsrum ligger; ju mörkare ruta, desto fler skyddsrum. {tre.map((l) => l.namn).join(", ").replace(/, ([^,]*)$/, " och $1")} har flest, tillsammans {pct(treAndel)} av alla skyddsrum, medan {pct(treFolk)} av befolkningen bor där. Flest platser i förhållande till folkmängden har {lanTack[0].namn} ({pct(lanTack[0].tackning)}), färst {lanTack.at(-1).namn} ({pct(lanTack.at(-1).tackning)}). Välj ett län nedan för en karta över just det länet.</p>
 
   <h2>Skyddsrum i storstäderna</h2>
   <ul class="nr-kort">{storstader.map((k) => <li><a href={kommunHref(k)}><strong>Skyddsrum {k.namn}</strong><small>{tal(k.antal)} skyddsrum · {pct(k.tackning)} får plats</small></a></li>)}</ul>

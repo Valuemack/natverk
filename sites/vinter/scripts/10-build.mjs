@@ -8,6 +8,8 @@ import { RAW, DATA, OSM, lasJson, skrivJson, log, slug, avstandM } from "./lib.m
 const IDAG = new Date().toISOString().slice(0, 10);
 const dagarSedan = (iso) => Math.round((Date.parse(IDAG) - Date.parse(iso)) / 864e5);
 
+const KLIMAT = lasJson(path.join(RAW, "smhi-klimat.json"), { stationer: {} }).stationer;
+
 // ---------------------------------------------------------------- kommuner och län (OSM-gränser från osm-data)
 const ADMIN = lasJson(path.join(OSM, "data", "raw", "admin.json"));
 if (!ADMIN) throw new Error("osm-data/data/raw/admin.json saknas");
@@ -97,7 +99,9 @@ for (const s of ST) {
   const forstaSno = sasong.find(([, v]) => v >= 0.01)?.[0] ?? null;
   const maxS = sasong.reduce((m, [d, v]) => (v > m.v ? { d, v } : m), { d: null, v: 0 });
   stationer.push({
-    id: s.id, namn, smhiNamn: s.namn, slug: sl, agare: s.agare,
+    id: s.id, namn, smhiNamn: s.namn, slug: sl, agare: s.agare, fran: s.fran ?? null,
+    // Temperatur, meteorologisk vinter, nederbörd och positioner (05-smhi-klimat.mjs), bara för ortssidornas stationer.
+    klimat: KLIMAT[s.id] ?? null,
     lat: +s.lat.toFixed(4), lon: +s.lon.toFixed(4), hojd: Math.round(s.hojd),
     kommun: k.namn, kommunSlug: k.slug, kommunkod: k.kod, lan: k.lan,
     ort: ort?.namn ?? null,
@@ -111,6 +115,8 @@ for (const s of ST) {
       rekord: stat.rekord, sasonger: stat.sasonger, arkivFran: stat.arkivFran,
       halvmanad: stat.halvmanad ?? null, dagar10: stat.dagar10 ?? null, dagar25: stat.dagar25 ?? null, dagar50: stat.dagar50 ?? null,
       forsta10Dag: stat.forsta10Dag ?? null, vintrar10: stat.vintrar10 ?? null, toppArkiv: stat.toppArkiv ?? null, sasongerArkiv: stat.sasongerArkiv ?? null,
+      storstaOkning: stat.storstaOkning ?? null, okningMedianCm: stat.okningMedianCm ?? null, langstaTacke: stat.langstaTacke ?? null,
+      tackeMedianDagar: stat.tackeMedianDagar ?? null, vintrarArkiv: stat.vintrarArkiv ?? null, decennier: stat.decennier ?? null,
     } : null,
   });
 }
@@ -124,9 +130,13 @@ const LIFT = new Set(["chair_lift", "drag_lift", "t-bar", "j-bar", "platter", "g
 const perKommun = new Map();
 const kk = (k) => {
   let x = perKommun.get(k.kod);
-  if (!x) perKommun.set(k.kod, (x = { nordicM: 0, elljusM: 0, downhillM: 0, backar: 0, liftar: 0, spar: new Map(), anlaggningar: [], liftLista: [] }));
+  if (!x) perKommun.set(k.kod, (x = { nordicM: 0, elljusM: 0, downhillM: 0, backar: 0, liftar: 0, spar: new Map(), anlaggningar: [], liftLista: [], prep: {}, svar: {}, backSvar: {} }));
   return x;
 };
+// OSM-taggar för preparering och svårighet, grupperade (piste:grooming, piste:difficulty).
+const prepTyp = (g) => { if (!g) return null; const v = g.toLowerCase(); const k = /classic/.test(v), s = /skat/.test(v); return k && s ? "bada" : k ? "klassisk" : s ? "skate" : /backcountry|scooter|snowmobile/.test(v) ? "oppreparerat" : null; };
+const svarTyp = (d) => ({ novice: "latt", easy: "latt", "1": "latt", intermediate: "medel", advanced: "svar", difficult: "svar", "3": "svar", expert: "svar" })[d] ?? null;
+const backTyp = (d) => ({ novice: "gron", easy: "bla", intermediate: "rod", advanced: "svart", expert: "svart", freeride: "offpist" })[d] ?? null;
 const iRelation = new Set(P.relationer.flatMap((r) => r.vagar ?? []));
 // Sträckor: kommun per glesad punkt så att långa leder fördelas rätt mellan kommuner.
 for (const w of P.vagar) {
@@ -152,11 +162,11 @@ for (const w of P.vagar) {
   const elljus = arElljus(t);
   for (const [k, m] of andel) {
     const x = kk(k);
-    if (typ === "nordic") { x.nordicM += m; if (elljus) x.elljusM += m; }
+    if (typ === "nordic") { x.nordicM += m; if (elljus) x.elljusM += m; const g = prepTyp(t["piste:grooming"]); if (g) x.prep[g] = (x.prep[g] ?? 0) + m; const sv = svarTyp(t["piste:difficulty"]); if (sv) x.svar[sv] = (x.svar[sv] ?? 0) + m; }
     else if (typ === "downhill") { x.downhillM += m; }
     else if (typ === "namnspar" && elljus) { x.elljusM += m; }
   }
-  if (typ === "downhill") { const k = hittaKommun(w.center.lat, w.center.lon); if (k) kk(k).backar++; }
+  if (typ === "downhill") { const k = hittaKommun(w.center.lat, w.center.lon); if (k) { kk(k).backar++; const sv = backTyp(t["piste:difficulty"]); if (sv) kk(k).backSvar[sv] = (kk(k).backSvar[sv] ?? 0) + 1; } }
   // Namngivna spår (ej del av namngiven relation): grupperas per namn och kommun.
   if (t.name && !iRelation.has(w.id) && (typ === "nordic" || typ === "namnspar")) {
     const k = hittaKommun(w.center.lat, w.center.lon); if (!k) continue;
@@ -214,6 +224,10 @@ const kommuner = KOMMUNER.filter((k) => k.kod).map((k) => {
     elljusKm: x ? +(x.elljusM / 1000).toFixed(1) : 0,
     backarKm: x ? +(x.downhillM / 1000).toFixed(1) : 0,
     backar: x?.backar ?? 0, liftar: x?.liftar ?? 0,
+    // Längdspår per preparering och svårighet (km) och nedfarter per färg (antal), ur OSM-taggarna.
+    sparPrep: x ? Object.fromEntries(Object.entries(x.prep).map(([k, m]) => [k, +(m / 1000).toFixed(1)])) : {},
+    sparSvar: x ? Object.fromEntries(Object.entries(x.svar).map(([k, m]) => [k, +(m / 1000).toFixed(1)])) : {},
+    backarSvar: x ? x.backSvar : {},
     anlaggningar: x ? x.anlaggningar.map((a) => ({ namn: a.namn, liftar: a.liftar, lat: +a.lat.toFixed(5), lon: +a.lon.toFixed(5), ort: narmasteOrt(a.lat, a.lon, 20)?.namn ?? null, webb: a.webb })).sort((a, b) => b.liftar - a.liftar) : [],
     spar,
   };

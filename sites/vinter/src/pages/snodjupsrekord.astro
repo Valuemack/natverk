@@ -2,12 +2,12 @@
 // Snödjupsrekord: största uppmätta snödjup per station i SMHI:s kontrollerade arkiv, och vinterns högsta hittills.
 import Sida from "../komponenter/Sida.astro";
 import Djup from "../komponenter/Djup.astro";
-import { STATIONER, AKTUELLA, LAN, platsHref, datumText, datumKort, cm, tal, sasongText, KALLA_SMHI } from "../site.js";
+import { STATIONER, AKTUELLA, LAN, platsHref, datumText, datumKort, cm, tal, sasongText, KALLA_SMHI , kapa } from "../site.js";
 
 const rek = STATIONER.filter((s) => s.stat?.rekord && s.stat.rekord.cm > 0).sort((a, b) => b.stat.rekord.cm - a.stat.rekord.cm);
 // När rekorden sattes räknas bara för stationer vars arkiv börjar 1990 eller tidigare: en serie som startar 2016 får
 // annars automatiskt sitt rekord efter 2016.
-const langa = rek.filter((s) => (s.stat.arkivFran ?? "9999") <= "1990" && (s.stat.sasongerArkiv ?? 0) >= 30);
+const langa = rek.filter((s) => (s.stat.arkivFran ?? "9999").slice(0, 4) <= "1990" && (s.stat.sasongerArkiv ?? 0) >= 30);
 const perDecennium = new Map();
 for (const s of langa) { const d = Math.floor(+s.stat.rekord.datum.slice(0, 4) / 10) * 10; perDecennium.set(d, (perDecennium.get(d) ?? 0) + 1); }
 const dec = [...perDecennium].sort((a, b) => a[0] - b[0]);
@@ -17,19 +17,19 @@ const nyaRekord = langa.filter((s) => +s.stat.rekord.datum.slice(0, 4) >= 2016).
 const forsta = rek[0];
 const lagstRekord = rek.at(-1);
 ---
-<Sida titel={`Snödjupsrekord i Sverige – största snödjup vid ${rek.length} stationer`}
-  beskrivning={`Största uppmätta snödjup vid ${rek.length} av SMHI:s aktiva mätstationer, län för län, med datum. Högst i arkiven: ${forsta.namn} ${cm(forsta.stat.rekord.cm)} (${forsta.stat.rekord.datum.slice(0, 4)}).`.slice(0, 158)}
+<Sida titel={`Snödjupsrekord i Sverige – max snödjup vid ${rek.length} stationer`}
+  beskrivning={kapa(`Max snödjup, det största uppmätta, vid ${rek.length} av SMHI:s aktiva mätstationer, län för län, med datum. Högst i arkiven: ${forsta.namn} ${cm(forsta.stat.rekord.cm)} (${forsta.stat.rekord.datum.slice(0, 4)}).`)}
   smulor={[{ namn: "Snödjupsrekord", href: "/snodjupsrekord/" }]}>
-  <h1>Snödjupsrekord</h1>
-  <p class="sd-ingress">Bland de stationer som mäter snödjup i dag har {forsta.namn} i {forsta.kommun} det största värdet i SMHI:s kontrollerade arkiv: <strong>{cm(forsta.stat.rekord.cm)}</strong> den {datumText(forsta.stat.rekord.datum)}. Listan gäller bara aktiva stationer och deras egna mätserier, som börjar olika år; nedlagda stationer och äldre rekord från andra mätplatser finns inte med.</p>
+  <h1>Snödjupsrekord: max snödjup per station</h1>
+  <p class="sd-ingress">Bland de stationer som mäter snödjup i dag har {forsta.namn} i {forsta.kommun} det största värdet, max snödjup, i SMHI:s kontrollerade arkiv: <strong>{cm(forsta.stat.rekord.cm)}</strong> den {datumText(forsta.stat.rekord.datum)}. Listan gäller bara aktiva stationer och deras egna mätserier, som börjar olika år; nedlagda stationer och äldre rekord från andra mätplatser finns inte med.</p>
   <ul class="sd-rutor">
     <li><div class="sd-v">{cm(forsta.stat.rekord.cm)}</div><div>högst: {forsta.namn}</div></li>
     <li><div class="sd-v">{tal(rek.length)}</div><div>stationer med arkiv</div></li>
-    <li><div class="sd-v">{tal(nyaRekord.length)}</div><div>av {tal(langa.length)} långa serier fick rekord efter 2016</div></li>
+    <li><div class="sd-v">{tal(nyaRekord.length)}</div><div>av {tal(langa.length)} långa serier fick rekord 2016 eller senare</div></li>
     <li><div class="sd-v">{cm(lagstRekord.stat.rekord.cm)}</div><div>lägst rekord: {lagstRekord.namn}</div></li>
   </ul>
 
-  <h2>Högst rekord per län</h2>
+  <h2>Max snödjup och rekord i Sverige per län</h2>
   <div class="sd-tabell"><table>
     <thead><tr><th>Län</th><th>Station</th><th class="n">Rekord</th><th>Datum</th></tr></thead>
     <tbody>{perLan.map(({ l, s }) => <tr><td><a href={`/lan/${l.slug}/`}>{l.namn}</a></td><td>{platsHref(s) ? <a href={platsHref(s)}>{s.namn}</a> : s.namn}</td><td class="n">{cm(s.stat.rekord.cm)}</td><td>{datumText(s.stat.rekord.datum)}</td></tr>)}</tbody>
@@ -40,7 +40,7 @@ const lagstRekord = rek.at(-1);
     <thead><tr><th>Decennium</th><th class="n">Stationsrekord</th></tr></thead>
     <tbody>{dec.map(([d, n]) => <tr><td>{d}-talet</td><td class="n">{n}</td></tr>)}</tbody>
   </table></div>
-  <p class="sd-kalla">Källa: {KALLA_SMHI}; varje station med arkiv från 1990 eller tidigare räknas en gång, det år dess största snödjup mättes.</p>
+  <p class="sd-kalla">Källa: {KALLA_SMHI}; varje station med arkiv från 1990 eller tidigare och minst 30 mätta vintrar i arkivet räknas en gång, det år dess största snödjup mättes.</p>
 
   {iVinter.length > 0 && (
     <>
@@ -54,7 +54,7 @@ const lagstRekord = rek.at(-1);
 
   {nyaRekord.length > 0 && (
     <>
-      <h2>Rekord från de senaste tio åren</h2>
+      <h2>Rekord satta 2016 eller senare</h2>
       <div class="sd-tabell"><table>
         <thead><tr><th>Station</th><th>Län</th><th class="n">Rekord</th><th>Datum</th></tr></thead>
         <tbody>{nyaRekord.map((s) => <tr><td>{platsHref(s) ? <a href={platsHref(s)}>{s.namn}</a> : s.namn}</td><td>{s.lan.replace(/ län$/, "")}</td><td class="n">{cm(s.stat.rekord.cm)}</td><td>{datumText(s.stat.rekord.datum)}</td></tr>)}</tbody>

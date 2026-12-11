@@ -1,10 +1,12 @@
 ---
 // När kommer snön? Normalt datum för första och sista snötäcket per station, och årets första snö mot det normala.
 import Sida from "../komponenter/Sida.astro";
-import { UPPDATERAD, MED_STAT, LAN, platsHref, median, datumText, datumKort, sasongsdag, sasongsdagText, sasongText, st, tal, lista, P0, P1, KALLA_SMHI } from "../site.js";
+import { UPPDATERAD, MED_STAT, LAN, platsHref, median, datumText, datumKort, sasongsdag, sasongsdagText, sasongText, st, tal, lista, P0, P1, KALLA_SMHI, forstaKand } from "../site.js";
 
 const rader = MED_STAT.filter((s) => s.stat.forstaSnodag != null && s.stat.antalSasonger >= 10).sort((a, b) => a.stat.forstaSnodag - b.stat.forstaSnodag);
-const akt = rader.filter((s) => s.aktuell);
+// Bara stationer med obrutna mätningar sedan hösten (forstaKand), annars kan en lucka i serien se ut som första snön.
+const akt = rader.filter((s) => s.aktuell && forstaKand(s));
+const saknas = rader.filter((s) => s.aktuell && !forstaKand(s)).length;
 const kommit = akt.filter((s) => s.sasong.forstaSno);
 const mot = kommit.map((s) => ({ s, d: sasongsdag(s.sasong.forstaSno) - s.stat.forstaSnodag }));
 const tidigt = mot.filter((x) => x.d <= -7).length, sent = mot.filter((x) => x.d >= 7).length;
@@ -17,31 +19,31 @@ const delar = [
   { namn: "Götaland (söder om 59°)", f: (s) => s.lat < 59 },
   { namn: "Svealand och södra Norrland (59–63°)", f: (s) => s.lat >= 59 && s.lat < 63 },
   { namn: "Norrland norr om 63°", f: (s) => s.lat >= 63 },
-].map((d) => { const r = rader.filter(d.f); return { ...d, n: r.length, forsta: median(r.map((s) => s.stat.forstaSnodag)), sista: median(r.map((s) => s.stat.sistaSnodag)), dagar: Math.round(median(r.map((s) => s.stat.snodagarPerSasong))), kommit: r.filter((s) => s.aktuell && s.sasong.forstaSno).length, akt: r.filter((s) => s.aktuell).length }; });
+].map((d) => { const r = rader.filter(d.f); return { ...d, n: r.length, forsta: median(r.map((s) => s.stat.forstaSnodag)), sista: median(r.map((s) => s.stat.sistaSnodag)), dagar: Math.round(median(r.map((s) => s.stat.snodagarPerSasong))), kommit: r.filter((s) => s.aktuell && forstaKand(s) && s.sasong.forstaSno).length, akt: r.filter((s) => s.aktuell && forstaKand(s)).length }; });
 // Tidigaste första snö per station i hela serien.
 const tidigast = rader.map((s) => { const v = s.stat.sasonger.filter((x) => x.forsta).sort((a, b) => sasongsdag(a.forsta) - sasongsdag(b.forsta))[0]; return v ? { s, v } : null; }).filter(Boolean);
 ---
 <Sida titel={`När kommer snön? Första snön normalt vid ${rader.length} orter`}
-  beskrivning={`Normalt datum för första och sista snötäcket vid ${rader.length} SMHI-stationer (${P0}–${P1}), landsdel för landsdel, och när snön kom i vinter jämfört med det normala.`}
+  beskrivning={`När kommer snön? Normalt första snötäcke vid ${rader.length} SMHI-stationer (${P0}–${P1}), landsdel för landsdel, och när snön kom i vinter mot det normala.`}
   smulor={[{ namn: "Första snön", href: "/forsta-snon/" }]}>
   <h1>När kommer första snön?</h1>
-  <p class="sd-ingress">Det första snötäcket kommer normalt redan runt {sasongsdagText(rader[0].stat.forstaSnodag)} vid {rader[0].namn}, tidigast av stationerna med lång mätserie, men först runt {sasongsdagText(rader.at(-1).stat.forstaSnodag)} vid {rader.at(-1).namn}. I vinter har {st(kommit.length, "station", "stationer")} av {tal(akt.length)} redan haft snö; {tal(tidigt)} fick den minst en vecka tidigare än normalt och {tal(sent)} minst en vecka senare.</p>
+  <p class="sd-ingress">Snön kommer normalt redan runt {sasongsdagText(rader[0].stat.forstaSnodag)} vid {rader[0].namn}, tidigast av stationerna med lång mätserie, men först runt {sasongsdagText(rader.at(-1).stat.forstaSnodag)} vid {rader.at(-1).namn}, så svaret på när kommer snön beror på var i landet du bor. I vinter har {st(kommit.length, "station", "stationer")} av {tal(akt.length)} med obrutna mätningar sedan hösten redan haft snö; {tal(tidigt)} fick den minst en vecka tidigare än normalt och {tal(sent)} minst en vecka senare.{saknas > 0 && ` Ytterligare ${st(saknas, "station", "stationer")} har luckor i mätningarna sedan 1 oktober och räknas inte, eftersom en lucka annars kan se ut som första snön.`}</p>
   <ul class="sd-rutor">
     {delar.map((d) => <li><div class="sd-v">{sasongsdagText(d.forsta)}</div><div>{d.namn}</div></li>)}
   </ul>
 
-  <h2>Landsdel för landsdel</h2>
+  <h2>Första snön {sasongNu} landsdel för landsdel</h2>
   <div class="sd-tabell"><table>
     <thead><tr><th>Landsdel</th><th>Första snön</th><th>Sista snön</th><th class="n">Snödagar</th><th class="n">Snö i vinter</th></tr></thead>
     <tbody>{delar.map((d) => <tr><td>{d.namn}</td><td>{sasongsdagText(d.forsta)}</td><td>{sasongsdagText(d.sista)}</td><td class="n">{d.dagar}</td><td class="n">{d.kommit} av {d.akt}</td></tr>)}</tbody>
   </table></div>
   <p class="sd-kalla">Källa: {KALLA_SMHI}; median av stationernas mediandatum {P0}–{P1}.</p>
 
-  <h2>Snön i södra Sverige</h2>
+  <h2>Första snön i Skåne och södra Sverige</h2>
   <p>De sydligaste stationerna med lång mätserie får sitt första snötäcke normalt runt {lista(syd.slice(0, 4).map((s) => `${sasongsdagText(s.stat.forstaSnodag)} (${s.namn})`))}. Där smälter ett första snötäcke ofta bort igen inom några dagar, så datumet säger mer om när vintern börjar knacka på än om när den stannar.</p>
   <div class="sd-tabell"><table>
     <thead><tr><th>Station</th><th>Län</th><th>Första snön</th><th>I vinter</th><th class="n">Snödagar</th></tr></thead>
-    <tbody>{syd.map((s) => { const h = platsHref(s); return <tr><td>{h ? <a href={h}>{s.namn}</a> : s.namn}</td><td>{s.lan.replace(/ län$/, "")}</td><td>{sasongsdagText(s.stat.forstaSnodag)}</td><td>{s.aktuell ? (s.sasong.forstaSno ? datumKort(s.sasong.forstaSno) : "ännu ingen") : "–"}</td><td class="n">{s.stat.snodagarPerSasong}</td></tr>; })}</tbody>
+    <tbody>{syd.map((s) => { const h = platsHref(s); return <tr><td>{h ? <a href={h}>{s.namn}</a> : s.namn}</td><td>{s.lan.replace(/ län$/, "")}</td><td>{sasongsdagText(s.stat.forstaSnodag)}</td><td>{s.aktuell ? (!forstaKand(s) ? "uppgift saknas" : s.sasong.forstaSno ? datumKort(s.sasong.forstaSno) : "ännu ingen") : "–"}</td><td class="n">{s.stat.snodagarPerSasong}</td></tr>; })}</tbody>
   </table></div>
 
   {vantar.length > 0 && (
@@ -58,7 +60,7 @@ const tidigast = rader.map((s) => { const v = s.stat.sasonger.filter((x) => x.fo
   <div class="sd-tabell"><table>
     <thead><tr><th>Station</th><th>Kommun</th><th>Normalt</th><th>Vintern {sasongText(sasongNu)}</th><th>Tidigast sedan {P0}</th><th>Sista snön</th></tr></thead>
     <tbody>{rader.map((s) => { const h = platsHref(s); const t = tidigast.find((x) => x.s === s); return (
-      <tr><td>{h ? <a href={h}>{s.namn}</a> : s.namn}</td><td>{s.kommun}</td><td>{sasongsdagText(s.stat.forstaSnodag)}</td><td>{s.aktuell ? (s.sasong.forstaSno ? datumKort(s.sasong.forstaSno) : "ännu ingen") : "–"}</td><td>{t ? datumText(t.v.forsta) : "–"}</td><td>{sasongsdagText(s.stat.sistaSnodag)}</td></tr>
+      <tr><td>{h ? <a href={h}>{s.namn}</a> : s.namn}</td><td>{s.kommun}</td><td>{sasongsdagText(s.stat.forstaSnodag)}</td><td>{s.aktuell ? (!forstaKand(s) ? "uppgift saknas" : s.sasong.forstaSno ? datumKort(s.sasong.forstaSno) : "ännu ingen") : "–"}</td><td>{t ? datumText(t.v.forsta) : "–"}</td><td>{sasongsdagText(s.stat.sistaSnodag)}</td></tr>
     ); })}</tbody>
   </table></div>
   <p class="sd-kalla">Källa: {KALLA_SMHI}; stationer med minst 10 fullständiga vintrar, vintern räknas från 1 augusti.</p>

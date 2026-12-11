@@ -1,4 +1,5 @@
 ---
+import "../../tand.css"; // egen formgivning för tandläkarpriser
 // Hela referensprislistan: alla åtgärder 2026 och från 15 januari 2027, grupperade som i TLV:s föreskrift.
 import Layout from "@natverk/core/Layout.astro";
 import { SITE, CTA, UPPDATERAD } from "../../site.js";
@@ -7,6 +8,9 @@ import { steKod } from "../../stod.js";
 import { BEHANDLINGAR } from "../../behandlingar.js";
 
 const alla = allaRef();
+// Varje års lista har lika många åtgärder; summan över båda åren blir större eftersom några tillkommer och några utgår.
+const per26 = alla.filter((r) => r.allman).length, per27 = alla.filter((r) => r.nasta || r.ny).length;
+const antalText = per26 === per27 ? `${per26} åtgärder per år (${alla.length} med nya och utgående)` : `${per26} åtgärder 2026 och ${per27} från ${REF_NASTA} (${alla.length} sammanlagt)`;
 const grupper = GRUPPER.map((g) => ({ ...g, id: `g${g.fran}`, rader: alla.filter((r) => +r.nr >= g.fran && +r.nr <= g.till) })).filter((g) => g.rader.length);
 const jfr = alla.filter((r) => r.allman && r.nasta);
 const upp = [...jfr].sort((a, b) => b.andring - a.andring).slice(0, 12);
@@ -16,15 +20,15 @@ const nya = alla.filter((r) => r.ny), utgar = alla.filter((r) => r.utgar);
 const medAndring = (() => { const s = jfr.map((r) => r.andring).sort((a, b) => a - b); return s[s.length >> 1]; })();
 const guideFor = (nr) => BEHANDLINGAR.find((b) => b.koder.includes(nr));
 const ste = (nr) => ({ ja: "ja", framtand: "1–5", nej: "–" })[steKod(nr)];
-const titel = "Referenspriser tandvård 2026 och 2027 – hela listan";
+const titel = "TLV:s referensprislista – referenspriser tandvård 2026 och 2027";
 ---
 <Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
-  beskrivning={`TLV:s alla ${alla.length} referenspriser för tandvård: pris 2026, nytt pris från ${REF_NASTA} och ändringen i procent. ✓ Specialistpriser ✓ Vad som ingår för 67+.`}
+  beskrivning={`TLV:s referenspriser för tandvård, ${per26} åtgärder per år: pris 2026, nytt pris från ${REF_NASTA} och ändringen i procent. ✓ Specialistpriser ✓ Vad som ingår för 67+.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Alla priser", href: "/priser/" }]}>
-  <h1>Referenspriser för tandvård 2026 och 2027</h1>
-  <p class="svar">Här är alla <strong>{alla.length} åtgärder</strong> i TLV:s referensprislista: priset som gäller under 2026 och det nya priset från <strong>{REF_NASTA}</strong>. Medianändringen är <strong>{procent(medAndring)}</strong>; {oforandrade} åtgärder behåller samma pris och {ned.length} sänks.</p>
+  <h1>TLV:s referensprislista för tandvård 2026 och 2027</h1>
+  <p class="svar">Här är TLV:s referensprislista, <strong>{antalText}</strong>: priset som gäller under 2026 och det nya priset från <strong>{REF_NASTA}</strong>. Medianändringen är <strong>{procent(medAndring)}</strong>; {oforandrade} åtgärder behåller samma pris och {ned.length} sänks.</p>
 
-  <h2>Vad referenspriset är – och inte är</h2>
+  <h2>Tandläkarpriser och referenspriset: vad referenspriset är – och inte är</h2>
   <p>Referenspriset är TLV:s bedömning av vad en åtgärd normalt kostar att utföra. Det är inget pristak: tandvården har fri prissättning, och varje klinik bestämmer sina egna priser. Referenspriset styr i stället hur mycket staten ersätter. Högkostnadsskyddet räknas på referenspriset, eller på klinikens pris om det är lägre. Den del av en räkning som ligger över referenspriset betalar du alltid själv.</p>
   <p>Två undantag gör referenspriset till ett verkligt tak. Inom den särskilda tandvårdsersättningen för den som fyller 67 eller mer får kliniken inte ta mer än referenspriset för de åtgärder som ingår, och patienten betalar 10 procent. Och i specialisttandvården finns egna, högre referenspriser – de står i kolumnen Specialist nedan.</p>
   <p>Kliniken ska ha en prislista där både de egna priserna och referenspriserna framgår, och kvittot ska visa båda för varje åtgärd. Det gör det möjligt att jämföra din räkning med tabellen här.</p>
@@ -73,6 +77,6 @@ const titel = "Referenspriser tandvård 2026 och 2027 – hela listan";
     <p class="kalla">{KALLA_REF} Det är datumet då en åtgärd slutförs som avgör vilket referenspris som gäller.</p>
   </section>
 
-  <h2>Priser för vanliga behandlingar</h2>
+  <h2>Referenspriser för vanliga tandvårdsbehandlingar 2026 och 2027</h2>
   <nav class="lank-rad" aria-label="Fler sidor">{BEHANDLINGAR.map((x) => <a href={`/priser/${x.slug}/`}>{x.kort}</a>)}</nav>
 </Layout>

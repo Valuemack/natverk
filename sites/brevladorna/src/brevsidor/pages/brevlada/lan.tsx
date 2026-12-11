@@ -86,7 +86,7 @@ function Sida({ l }: { l: Lan }) {
           utan.length ? ["Utan lådor i listan", och(utan.map((k) => k.namn))] : null,
         ]} />
       </Svar>
-      <KartaRuta sida={lanPath(l)} typ="brevlada" punkter={alla.map(ladPunkt)} plats={l.namn} />
+      <KartaRuta sida={lanPath(l)} typ="brevlada" punkter={alla.map(ladPunkt)} plats={l.namn} rubrik={`Karta: brevlådor i ${l.namn}`} />
       {/* Kartan har egen knapp för närmaste låda; länken behövs bara när kartan saknas. */}
       {alla.length === 0 && <div className="mt-6"><Knapp href="/brevlada#hitta">Närmaste låda</Knapp></div>}
 
@@ -106,8 +106,8 @@ function Sida({ l }: { l: Lan }) {
         <h2 id="kommuner">{ks.length} kommuner i {l.namn}</h2>
         <Fakta rubrik={`Kommunerna i ${l.namn}`} rader={[
           tre.length === 3 ? ["Tre största", `${och(tre.map((k) => k.namn))}: ${tal(treSumma)} lådor (${procent(treSumma, l.antalBrevlador)} %)`] : null,
-          bast ? ["Flest dagliga", `${bast.namn}, ${tal(dagl(bast))} av ${tal(bast.antalBrevlador)}`] : null,
-          samst && samst !== bast ? ["Färst dagliga", `${samst.namn}, ${tal(dagl(samst))} av ${tal(samst.antalBrevlador)}`] : null,
+          bast ? ["Störst andel dagliga", `${bast.namn}, ${tal(dagl(bast))} av ${tal(bast.antalBrevlador)}`] : null,
+          samst && samst !== bast ? ["Minst andel dagliga", `${samst.namn}, ${tal(dagl(samst))} av ${tal(samst.antalBrevlador)}`] : null,
           ["Egen kommunsida", `${tal(egna.length)} av ${tal(ks.length)}`],
         ]} />
         <Ram rubrik={`Kommunerna i ${l.namn}`}>

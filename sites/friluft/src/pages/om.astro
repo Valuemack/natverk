@@ -1,8 +1,29 @@
 ---
 // Om-sidan: vem som driver sajten, källor, licenser och metod – på EN sida.
 import Sida from "../components/Sida.astro";
-import { SITE, META, VS, STUGOR, GRILL, RESERVAT, LANSIDOR, KOMMUNSIDOR, LEDER, OMRADEN, RIKET, tal, mText, MIN_LAN, MIN_KOMMUN, MIN_LED, MIN_OMRADE, notering } from "../site.js";
+import { UNDERTYP, versal, pct, SITE, META, VS, STUGOR, GRILL, RESERVAT, LANSIDOR, KOMMUNSIDOR, LEDER, OMRADEN, RIKET, tal, mText, MIN_LAN, MIN_KOMMUN, MIN_LED, MIN_OMRADE, notering } from "../site.js";
 const noter = [...VS, ...STUGOR].filter((o) => notering(o)).length;
+// Vilka OSM-typer som ingår och hur ofta varje uppgift finns i kartdatan (räknat på samma urval som sajten visar).
+const typRader = (lista) => { const m = new Map(); for (const o of lista) m.set(o.undertyp, (m.get(o.undertyp) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); };
+const vsTyper = typRader(VS), stTyper = typRader(STUGOR);
+const OSMTAGG = { lean_to: "amenity=shelter + shelter_type=lean_to", weather_shelter: "amenity=shelter + shelter_type=weather_shelter", shelter: "amenity=shelter utan shelter_type, namnet säger vindskydd, kåta eller liknande", rock_shelter: "amenity=shelter + shelter_type=rock_shelter", picnic_shelter: "amenity=shelter + shelter_type=picnic_shelter", wilderness_hut: "tourism=wilderness_hut", basic_hut: "amenity=shelter + shelter_type=basic_hut", alpine_hut: "tourism=alpine_hut" };
+const STUGTAGG = (t) => OSMTAGG[t] && !/^(lean_to|weather_shelter|shelter|rock_shelter)$/.test(t) ? OSMTAGG[t] : `tourism=wilderness_hut eller alpine_hut + shelter_type=${t}`;
+const falt = [
+  ["Eget namn", VS.filter((o) => o.namngiven).length],
+  ["Eldstad registrerad vid skyddet", VS.filter((o) => o.eldstad).length],
+  ["Bord", VS.filter((o) => o.bord).length],
+  ["Kartläggarens beskrivning", VS.filter((o) => o.beskrivning).length],
+  ["Webbplats", VS.filter((o) => o.webb).length],
+  ["Märkt som gratis", VS.filter((o) => o.avgift === false).length],
+  ["Förvaltare", VS.filter((o) => o.operator).length],
+  ["Toalett", VS.filter((o) => o.toalett).length],
+  ["Antal sovplatser", VS.filter((o) => o.sovplatser).length],
+  ["Märkt med avgift", VS.filter((o) => o.avgift === true).length],
+  ["Ved", VS.filter((o) => o.ved).length],
+  ["Dricksvatten", VS.filter((o) => o.dricksvatten).length],
+];
+const buss = VS.filter((o) => o.hallplats?.slag === "buss").length, tag = VS.filter((o) => o.hallplats?.slag === "tåg").length;
+const utanPark = VS.filter((o) => !o.parkering).length, utanHall = VS.filter((o) => !o.hallplats).length;
 ---
 <Sida titel="Om vindskydden.se – källor, licenser och metod" beskrivning="Vem som driver vindskydden.se, var uppgifterna om vindskydd, stugor, grillplatser och naturreservat kommer ifrån och hur avstånd och urval räknas."
   smulor={[{ namn: "Start", href: "/" }, { namn: "Om", href: "/om/" }]}>
@@ -21,12 +42,12 @@ const noter = [...VS, ...STUGOR].filter((o) => notering(o)).length;
 
   <h2 id="metod">Så räknar vi</h2>
   <ul>
-    <li><strong>Vindskydd</strong> är allt som är kartlagt som vindskydd (lean-to), väderskydd eller klippskydd och som inte är privat. Just nu {tal(VS.length)} stycken. Raststugor, grillkåtor, obemannade stugor och fjällstugor ({tal(STUGOR.length)}) visas separat. Grillplatser ({tal(GRILL.length)}) är eldstäder och grillar i naturen. Vägrastplatser ingår inte.</li>
+    <li><strong>Vindskydd</strong> är allt som är kartlagt som vindskydd (lean-to), väderskydd eller klippskydd, samt skydd utan angiven typ vars namn säger vindskydd, och som inte är privat. Just nu {tal(VS.length)} stycken. Raststugor, grillkåtor, obemannade stugor och fjällstugor ({tal(STUGOR.length)}) visas separat. Grillplatser ({tal(GRILL.length)}) är eldstäder och grillar i naturen. Vägrastplatser ingår inte.</li>
     <li><strong>Samma plats två gånger</strong> – till exempel en punkt och en yta med samma namn inom 50 meter – räknas en gång.</li>
     <li><strong>Eldplats</strong> betyder att en eldstad är registrerad vid vindskyddet, eller att en grillplats ligger högst 60 meter bort.</li>
     <li><strong>Vid vatten</strong> betyder högst 150 meter till en namngiven sjö eller ett vattendrag, eller till havets kustlinje.</li>
     <li><strong>Vid led</strong> betyder högst 150 meter till en märkt vandringsled. Ledernas längd är summan av ledens sträckor i kartdatan och kan skilja sig från huvudmannens uppgift.</li>
-    <li><strong>Parkering och hållplats</strong> är den närmaste allmänna parkeringen respektive buss- eller tåghållplatsen inom tre kilometer. Hälften av vindskydden med parkering har den närmare än {mText(RIKET.parkMedian)}.</li>
+    <li><strong>Parkering och hållplats</strong> är den närmaste allmänna parkeringen respektive buss- eller tåghållplatsen inom tre kilometer. Medianavståndet till parkering, bland vindskydden som har en, är cirka {mText(RIKET.parkMedian)}.</li>
     <li><strong>Alla avstånd är fågelvägen.</strong> Den verkliga vägen kan vara längre – använd knappen för vägbeskrivning.</li>
     <li><strong>Naturreservat</strong> avgörs av om platsen ligger innanför områdets gräns i kartdatan, kopplad till Naturvårdsregistret.</li>
     <li><strong>Noteringar</strong> på korten är kartläggarnas egen beskrivning av platsen i OpenStreetMap ({tal(noter)} vindskydd och stugor). Vi visar den bara när den är skriven på svenska, och tar bort koordinater som står i texten. Den återges ordagrant och kan vara gammal.</li>
@@ -34,6 +55,24 @@ const noter = [...VS, ...STUGOR].filter((o) => notering(o)).length;
     <li><strong>Areal</strong> visas bara när Naturvårdsregistret anger en areal större än noll; annars står ett streck. Två beslut med samma namn och skyddsform, till exempel ett reservat i två delar, visas som en rad.</li>
     <li><strong>Datum.</strong> ”Uppdaterad” längst ned på sidorna är datumet för det senaste datauttaget, inte dagen då sidan byggdes.</li>
   </ul>
+
+  <h2 id="typer">Vilka sorters skydd som ingår</h2>
+  <p>I OpenStreetMap kan ett skydd märkas på flera sätt. Vi räknar de typer som är öppna åt minst ett håll som vindskydd och de som har väggar runt om som stugor och kåtor. Den vanligaste typen är det klassiska vindskyddet (lean-to) med tak och tre väggar, öppet åt ena hållet, som står för {pct(vsTyper[0]?.[1] ?? 0, VS.length)} procent av vindskydden på sajten.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Typ på sajten</th><th>Märkning i OpenStreetMap</th><th class="tal">Antal</th></tr></thead>
+    <tbody>
+      {vsTyper.map(([t, n]) => <tr><td>{versal(t === "shelter" ? "vindskydd (typ ej angiven)" : UNDERTYP[t] ?? t)}</td><td><code>{OSMTAGG[t] ?? t}</code></td><td class="tal">{tal(n)}</td></tr>)}
+      {stTyper.map(([t, n]) => <tr><td>{versal(/^(lean_to|weather_shelter|shelter|rock_shelter|hut)$/.test(t) ? "stuga med extra skyddsmärkning" : UNDERTYP[t] ?? t)}</td><td><code>{STUGTAGG(t)}</code></td><td class="tal">{tal(n)}</td></tr>)}
+    </tbody>
+  </table></div>
+
+  <h2 id="tackning">Hur mycket kartdatan berättar</h2>
+  <p>Ett vindskydd i kartdatan kan vara en ensam punkt eller ha ett tiotal egenskaper. Tabellen visar hur många av de {tal(VS.length)} vindskydden som har en viss uppgift ifylld. Det förklarar varför vissa kort på sajten är fylliga och andra korta, och varför tabeller över till exempel ved eller sovplatser bara tar med ett fåtal platser. Att en uppgift saknas betyder inte att den saknas på platsen – bara att ingen har kartlagt den.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Uppgift i kartdatan</th><th class="tal">Vindskydd</th><th class="tal">Andel</th></tr></thead>
+    <tbody>{falt.map(([t, n]) => <tr><td>{t}</td><td class="tal">{tal(n)}</td><td class="tal">{pct(n, VS.length)} %</td></tr>)}</tbody>
+  </table></div>
+  <p>Avstånden räknar vi själva ur kartdatan. {tal(buss)} vindskydd har en busshållplats som närmaste hållplats inom tre kilometer och {tal(tag)} en station eller hållplats för tåg, medan {tal(utanHall)} saknar hållplats inom tre kilometer. {tal(utanPark)} vindskydd har ingen kartlagd allmän parkering inom tre kilometer; där står ”ingen parkering” på kortet.</p>
 
   <h2 id="sidor">Vilka sidor som finns</h2>
   <p>Vi bygger hellre få, fylliga sidor än många tunna. En sida får finnas när folk faktiskt söker på den och när det finns tillräckligt med uppgifter:</p>

@@ -81,3 +81,24 @@ test("byggda sidor: inget NaN eller undefined i synlig text, inga ${…} i skrip
   }
   assert.deepEqual(fel.slice(0, 10), []);
 });
+
+test("sammanslagningar: varje rad har 301 med och utan snedstreck, och frånsidan byggs inte", () => {
+  const rader = JSON.parse(readFileSync(join(SAJT, "src", "data", "sammanslagningar.json"), "utf8"));
+  const red = readFileSync(join(SAJT, "public", "_redirects"), "utf8");
+  for (const { fran, till } of rader) {
+    assert.ok(red.includes(`${fran} ${till} 301`), `301 saknas: ${fran}`);
+    assert.ok(red.includes(`${fran.replace(/\/$/, "")} ${till} 301`), `301 utan snedstreck saknas: ${fran}`);
+    const delar = fran.split("/").filter(Boolean);
+    if (delar.length === 1) assert.ok(!m.KOMMUNSIDOR.some((k) => `/${k.slug}/` === fran), `${fran} byggs fortfarande`);
+    if (delar.length === 2 && delar[0] !== "lan") assert.ok(!m.ORTER.some((o) => `/${o.kommun.slug}/${o.slug}/` === fran), `${fran} byggs fortfarande`);
+  }
+});
+
+test("SCB-avstånd: andelarna växer med avståndet och ligger mellan 0 och 1", () => {
+  if (!m.SCB) return;
+  for (const [kod, s] of Object.entries(m.SCB.kommuner)) {
+    const v = [1, 2, 5, 10, 20].map((g) => s.inom[g]);
+    assert.ok(v.every((x, i) => x >= 0 && x <= 1 && (i === 0 || x >= v[i - 1])), kod);
+    assert.ok(s.inom[20] >= s.inomEgna[20] - 1e-9, kod);
+  }
+});

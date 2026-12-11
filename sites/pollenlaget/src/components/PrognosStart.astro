@@ -1,0 +1,56 @@
+---
+// Startsidan utanför säsong: när de första och sista prognoserna kom åren 2024–2026, ur prognosarkivet
+// (src/data/prognosarkiv.json). Bara datum och antal, inga prognostexter (CC BY-ND 4.0). Siffrorna räknas här.
+import { REGIONER, datumText } from "../site.js";
+import { tal, DELAR } from "../lib/fakta.js";
+import PROG from "../data/prognosarkiv.json";
+import { SISTA_ORTPROGNOS } from "../lib/orttext.js";
+
+const AR = PROG._meta.ar;
+const ort = (slug) => REGIONER.find((r) => r.slug === slug);
+const dag = (d) => datumText(d).replace(/ \d{4}$/, "");
+const lista = (l) => l.length > 1 ? `${l.slice(0, -1).join(", ")} och ${l.at(-1)}` : l[0] ?? "";
+const rader = AR.map((ar) => {
+  const l = Object.entries(PROG.orter).map(([slug, a]) => ({ r: ort(slug), x: a[ar] })).filter((y) => y.r && y.x);
+  const forsta = l.map((y) => y.x.forsta).sort()[0];
+  const sista = l.map((y) => y.x.forsta).sort().at(-1);
+  const msg = l.map((y) => y.x.forstaMeddelande).filter(Boolean).sort()[0] ?? null;
+  return {
+    ar, orter: l.length, antal: l.reduce((s, y) => s + y.x.antal, 0), forsta, sista, msg,
+    forstaOrter: l.filter((y) => y.x.forsta === forsta).map((y) => y.r),
+    sistaOrter: l.filter((y) => y.x.forsta === sista).map((y) => y.r),
+    slut: l.map((y) => y.x.slut).sort().at(-1),
+  };
+});
+const sen = rader.at(-1);
+// Per landsdel: spannet mellan den första och den sista ortens första prognos varje år.
+const perDel = DELAR.map((d) => ({ d, ar: AR.map((ar) => {
+  const f = d.orter.map((r) => PROG.orter[r.slug]?.[ar]?.forsta).filter(Boolean).sort();
+  return f.length ? { forst: f[0], sist: f.at(-1), n: f.length } : null;
+}) }));
+const sodra = perDel.find((x) => x.d.id === "sodra"), norra = perDel.find((x) => x.d.id === "norra"), mell = perDel.find((x) => x.d.id === "mellersta");
+const sammaDag = sodra.ar.every((y) => y && y.forst === y.sist);
+const dagar = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const norrSpann = norra.ar.map((y) => (y ? dagar(y.forst, y.sist) : 0));
+const maxSpann = Math.max(...norrSpann), maxAr = AR[norrSpann.indexOf(maxSpann)];
+const mellSamma = mell.d.orter.filter((r) => PROG.orter[r.slug]?.[sen.ar]?.forsta === sodra.ar.at(-1).forst).length;
+const mellMed = mell.d.orter.filter((r) => PROG.orter[r.slug]?.[sen.ar]).length;
+if (!AR.every((a, i) => sodra.ar[i].forst === rader[i].forsta)) throw new Error("PrognosStart.astro: Skåne och Blekinge fick inte säsongens första prognos alla år");
+if (!sammaDag) throw new Error("PrognosStart.astro: texten säger att Skåne och Blekinge fick första prognosen samma dag alla år");
+---
+<h2 id="prognosstart">När kommer de första pollenprognoserna?</h2>
+<p>De första prognoserna kommer inte samma dag för hela landet. Under {sen.ar} började de den {dag(sen.forsta)}, samtidigt för {sen.forstaOrter.length} orter i Götaland och östra Svealand, bland dem {lista(sen.forstaOrter.slice(0, 3).map((r) => r.namn))}. Sist fick {lista(sen.sistaOrter.map((r) => r.namn))} sin första prognos, den {dag(sen.sista)}. {rader.length > 2 && <>Året före kom den första prognosen redan den {dag(rader.at(-2).forsta)}, och {rader[0].ar} den {dag(rader[0].forsta)}.</>}</p>
+{sen.msg && <p>Före de första prognoserna med pollennivåer har museet de senaste åren skickat ut ett meddelande utan nivåer i januari, {lista(rader.filter((x) => x.msg).map((x) => `den ${datumText(x.msg)}`))}. De sista prognoserna för orterna {SISTA_ORTPROGNOS.ar} gällde till den {dag(SISTA_ORTPROGNOS.slut)}. Prognosen för din ort, och när den brukar börja, finns på ortsidan.</p>}
+<h3 id="prognosstart-landsdel">Söder först, Norrland sist</h3>
+<p>I Skåne och Blekinge får alla orter den första prognosen samma dag, och det har varit säsongens första dag alla år i arkivet: {lista(AR.map((a, i) => `${dag(sodra.ar[i].forst)} ${a}`))}. I {mell.d.i} fick {mellSamma} av {mellMed} orter sin första prognos {sen.ar} samma dag som Skåne, och resten några dagar senare. I Norrland är spridningen störst. Under {maxAr} skilde det {maxSpann} dagar mellan den första och den sista orten i Norrland, från {dag(norra.ar[AR.indexOf(maxAr)].forst)} till {dag(norra.ar[AR.indexOf(maxAr)].sist)}. Där kommer alen och björken också senare, enligt mätningarna i <a href="/pollenkalender/">pollenkalendern</a>, så den som bor långt norrut har några veckor längre uppehåll än den som bor i söder.</p>
+<div class="tabell"><table>
+  <thead><tr><th>Landsdel</th>{AR.map((a) => <th>{a}</th>)}</tr></thead>
+  <tbody>{perDel.map((x) => <tr><td>{x.d.namn}</td>{x.ar.map((y) => <td>{y ? (y.forst === y.sist ? dag(y.forst) : `${dag(y.forst)} – ${dag(y.sist)}`) : "–"}</td>)}</tr>)}</tbody>
+</table></div>
+<div class="tabell"><table>
+  <thead><tr><th>År</th><th>Första prognosen</th><th>Sista orten att få prognos</th><th>Sista giltighetsdag</th><th class="num">Prognoser med nivåer</th></tr></thead>
+  <tbody>{rader.map((x) => <tr><td>{x.ar}</td><td>{dag(x.forsta)} <small>({x.forstaOrter.length} orter)</small></td>
+    <td>{dag(x.sista)} <small>({x.sistaOrter.map((r, i) => <>{i > 0 && ", "}<a href={`/${r.slug}/#prognoser`}>{r.namn}</a></>)})</small></td>
+    <td>{dag(x.slut)}</td><td class="num">{tal(x.antal)} <small>({x.orter} orter)</small></td></tr>)}</tbody>
+</table></div>
+<p class="kalla">Källa: egen genomgång av prognosarkivet från {PROG._meta.kalla.replace(/ \(.*\)$/, "")}, {AR[0]}–{AR.at(-1)}: datum och antal, inga prognostexter (prognoserna har licensen CC BY-ND 4.0).</p>

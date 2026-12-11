@@ -1,0 +1,22 @@
+---
+// SCB:s statistikområden (RegSO 2025) som har minst ett av stadsdelens skyddsrum: invånare 2025, skyddsrum och platser.
+// Områdena följer inte stadsdelens gränser; texten säger därför "områden som täcker", aldrig att de är stadsdelen.
+import { SCB_REGSO, regsoForOrt, iOrt, tal, pct } from "../site.js";
+const { o, k, niva = 2 } = Astro.props;
+const H = niva === 3 ? "h3" : "h2", id = niva === 3 ? `${o.slug}-statistikomraden` : "statistikomraden";
+const rader = regsoForOrt(o).filter((r) => r.bef);
+const kTack = k.folkmangd ? k.platser / k.folkmangd : 0;
+const summa = (f) => rader.reduce((a, r) => a + r[f], 0);
+---
+{rader.length > 0 && <>
+  <H id={id}>Räcker skyddsrummen {iOrt(o.namn)}?</H>
+  <div class="tabell"><table>
+    <thead><tr><th>SCB-område (egna gränser)</th><th class="num">Invånare 2025</th><th class="num">Skyddsrum (varav {o.namn})</th><th class="num">Platser</th><th class="num">Platser per invånare</th></tr></thead>
+    <tbody>
+      {rader.map((r) => <tr><td>{r.namn}</td><td class="num">{tal(r.bef)}</td><td class="num">{tal(r.antal)} ({tal(r.orter[o.namn])})</td><td class="num">{tal(r.platser)}</td><td class="num">{pct(r.platser / r.bef)}</td></tr>)}
+      {rader.length > 1 && <tr><td><strong>Områdena tillsammans</strong></td><td class="num">{tal(summa("bef"))}</td><td class="num">{tal(summa("antal"))}</td><td class="num">{tal(summa("platser"))}</td><td class="num">{pct(summa("platser") / summa("bef"))}</td></tr>}
+      <tr><td>{k.namn}, hela kommunen</td><td class="num">{tal(k.folkmangd)}</td><td class="num">{tal(k.antal)}</td><td class="num">{tal(k.platser)}</td><td class="num">{pct(kTack)}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="nr-liten"><a href="/om/#statistikomraden">Om SCB-områdena</a></p>
+</>}

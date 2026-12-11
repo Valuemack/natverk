@@ -1,17 +1,21 @@
 ---
 // Alla laddoperatörer: antal stationer, snabbladdare och spridning, med pris där operatören publicerar ett.
 import Layout from "@natverk/core/Layout.astro";
+import "../../ladd.css"; // egen formgivning för laddstationerna
 import Stil from "../../components/Stil.astro";
 import Siffror from "../../components/Siffror.astro";
 import Operatorer from "../../components/Operatorer.astro";
-import { OPFAKTA, PRIS_LAST } from "../../operatorfakta.js";
+import { OPFAKTA, PRIS_LAST, prisSpann as spann } from "../../operatorfakta.js";
 import { OSM } from "../../kallrad.js";
-import { SITE, UPPDATERAD, DATA_DATUM, ST, KAT, OPERATORER, OP_MED_SIDA, tal, procent, rakna } from "../../site.js";
+import { SITE, UPPDATERAD, DATA_DATUM, ST, KAT, VAGAR, OPERATORER, OP_MED_SIDA, tal, procent, rakna } from "../../site.js";
 const medOp = ST.filter((e) => e.kedja).length;
 const topp5 = OPERATORER.slice(0, 5).reduce((s, o) => s + o.antal, 0);
 const dcTopp = [...OPERATORER].sort((a, b) => b.dc.length - a.dc.length).slice(0, 15);
-const prisSpann = (namn) => { const v = (OPFAKTA[namn]?.pris?.rader ?? []).filter(([a]) => !/^Roaming/.test(a)).flatMap(([, p]) => [...p.matchAll(/\d+,\d+/g)].map((m) => +m[0].replace(",", "."))); return v.length ? (Math.min(...v) === Math.max(...v) ? tal(v[0], 2) : `${tal(Math.min(...v), 2)}–${tal(Math.max(...v), 2)}`) : "–"; };
+const prisSpann = (namn) => spann(namn) ?? "–";
 const lanOp = KAT.lan.map((l) => ({ l, a: rakna(l.enheter.filter((e) => e.kedja), (e) => e.kedja)[0], b: rakna(l.dc.filter((e) => e.kedja), (e) => e.kedja)[0], n: new Set(l.enheter.map((e) => e.kedja).filter(Boolean)).size })).sort((a, b) => a.l.namn.localeCompare(b.l.namn, "sv"));
+// Operatörer längs E-vägarna: hur många laddstopp per väg där operatören har minst en snabbladdare.
+const vagOp = OPERATORER.map((o) => ({ o, per: VAGAR.map((v) => v.stopp.filter((s) => s.st.some((r) => r.e.kedja === o.namn)).length) }))
+  .map((x) => ({ ...x, sum: x.per.reduce((a, b) => a + b, 0) })).filter((x) => x.sum >= 3).sort((a, b) => b.sum - a.sum).slice(0, 15);
 const snabbast = [...OPERATORER].filter((o) => o.antal >= 20).sort((a, b) => b.hpc.length / b.antal - a.hpc.length / a.antal).slice(0, 5);
 ---
 <Layout site={SITE} titel={`Laddoperatörer i Sverige – ${OPERATORER.length} operatörer jämförda`}
@@ -20,13 +24,13 @@ const snabbast = [...OPERATORER].filter((o) => o.antal >= 20).sort((a, b) => b.h
   cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
   <Stil />
   <h1>Laddoperatörer i Sverige</h1>
-  <p class="svar">{tal(medOp)} av de {tal(ST.length)} laddstationerna på kartan har en angiven operatör, och de fördelar sig på {OPERATORER.length} operatörer. De fem största, {OPERATORER.slice(0, 5).map((o) => o.namn).join(", ")}, har tillsammans {procent(topp5, medOp)} % av stationerna.</p>
+  <p class="svar">Laddoperatörer i Sverige: {OPERATORER.length} olika operatörer står angivna för de {tal(medOp)} av {tal(ST.length)} laddstationer på kartan som har en operatör. De fem största, {OPERATORER.slice(0, 5).map((o) => o.namn).join(", ")}, har tillsammans {procent(topp5, medOp)} % av stationerna.</p>
   <Siffror rutor={[
     { etikett: "operatörer", tal: tal(OPERATORER.length) },
     { etikett: `stationer hos ${OPERATORER[0].namn}`, tal: tal(OPERATORER[0].antal) },
     { etikett: "utan angiven operatör", tal: tal(ST.length - medOp) },
   ]} />
-  <h2 id="storsta">De största operatörerna</h2>
+  <h2 id="storsta">Laddstationer per operatör: de största</h2>
   <div class="ls-kort">{OP_MED_SIDA.map((o) => <a href={o.href}><div><strong>{o.namn}</strong></div><div><small>{o.antal} stationer · {o.dc.length} snabbladdare{OPFAKTA[o.namn]?.pris?.rader.length ? " · pris" : ""}</small></div></a>)}</div>
   <p>Operatörer som nästan bara har snabbladdare med 150 kW eller mer är {snabbast.map((o) => `${o.namn} (${procent(o.hpc.length, o.antal)} %)`).join(", ")}. Hos de stora nätverken för normalladdning, som Mer och ICA, är de flesta stationerna Typ 2-laddare på 11–22 kW.</p>
   <h2 id="snabb">Operatörer med flest snabbladdare</h2>
@@ -35,6 +39,13 @@ const snabbast = [...OPERATORER].filter((o) => o.antal >= 20).sort((a, b) => b.h
     <tbody>{dcTopp.map((o) => <tr><td>{o.href ? <a href={o.href}>{o.namn}</a> : o.namn}</td><td class="num">{o.dc.length}</td><td class="num">{o.hpc.length}</td><td class="num">{o.maxKw ?? "–"}</td><td class="num">{o.lan.length}</td><td class="num">{o.uttag ? tal(o.uttag / o.antal, 1) : "–"}</td><td class="num">{prisSpann(o.namn)}</td></tr>)}</tbody>
   </table></div>
   <p>Pris: lägsta och högsta pris per kWh för laddning i operatörens eget nät enligt dess prislista, läst {PRIS_LAST}, se <a href="/laddkostnad/">laddkostnad</a>. – betyder att operatören inte publicerar ett pris som vi har kunnat läsa.</p>
+
+  <h2 id="vagar">Operatörerna längs E-vägarna</h2>
+  <p>Räknat i laddstopp med snabbladdare inom 2 km från vägen. Ett stopp kan ha flera operatörer, och längs E6 och E20 mellan Malmö och Göteborg räknas samma stopp på båda vägarna.</p>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Operatör</th>{VAGAR.map((v) => <th class="num"><a href={v.href}>{v.namn}</a></th>)}<th class="num">Summa</th></tr></thead>
+    <tbody>{vagOp.map(({ o, per, sum }) => <tr><td>{o.href ? <a href={o.href}>{o.namn}</a> : o.namn}</td>{per.map((c) => <td class="num">{c || "–"}</td>)}<td class="num">{sum}</td></tr>)}</tbody>
+  </table></div>
 
   <h2 id="lan">Största operatören i varje län</h2>
   <div class="tabell"><table class="ls-tabell">

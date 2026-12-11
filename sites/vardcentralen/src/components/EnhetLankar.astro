@@ -5,10 +5,17 @@ import { enhetLankar } from "../lib/lankar.js";
 import { kortNamn, valj } from "../lib/rubrik.js";
 import { kmText } from "@natverk/core/katalog.js";
 import { oppetText } from "../lib/unik.js";
+import { KAT } from "../site.js";
 
 const { enhet: e } = Astro.props;
 const L = enhetLankar(e);
 const plats = e.ort ?? e.kommun;
+// Skribenten 2026-12-11 (kannibalisering): kommunsidan är målet för "vårdcentral <kommun>" och mottagningssidan för
+// mottagningens namn. Länken upp till kommunsidan bär därför kommunens sökord som ankartext (kommunsidan länkar
+// redan hit med mottagningens namn). Bara när kommunen har fler än en vårdcentral.
+const kommun = KAT.kommuner.find((k) => k.slug === e.kommunSlug);
+const nK = kommun?.enheter.length ?? 0;
+const ankare = nK > 1 ? valj(e.href, [`alla ${nK} vårdcentraler i ${kommun.namn}`, `vårdcentralerna i ${kommun.namn} (${nK} st)`, `de ${nK} vårdcentralerna i ${kommun.namn}`]) : null;
 ---
 {L.length > 0 && <>
   <h2 id="fler-runt">{valj(e.href, [`Fler vårdcentraler runt ${plats}`, `Längre bort från ${kortNamn(e)}`])}</h2>
@@ -17,3 +24,4 @@ const plats = e.ort ?? e.kommun;
     <tbody>{L.map(({ x, km }) => <tr><td><a href={x.href}>{x.namn}</a></td><td>{x.ort ?? x.kommun}</td><td class="num">{kmText(km)}</td><td>{oppetText(x.oppettider) ?? "–"}</td></tr>)}</tbody>
   </table></div>
 </>}
+{ankare && <p class="upp"><a href={kommun.href}>{ankare[0].toUpperCase() + ankare.slice(1)}</a></p>}

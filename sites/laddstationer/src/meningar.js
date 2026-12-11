@@ -2,9 +2,13 @@
 // Ägarens regel 2026-12-09: samma meningstyp på högst cirka 3 % av sidorna. Varje kandidat har en typ och ett värde
 // (hur mycket den säger om området, jämfört med riket). Bland alla kommun- och länssidor får bara de MAX_PER_TYP
 // sidor där typen säger mest använda den. Ingen mening skrivs utan belagd siffra från OSM, Trafikanalys eller SCB.
+import { typTak } from "@natverk/core/stickerut.js";
 import { ST, KOMMUNER_MED_SIDA, KAT, RIKET, VAGAR, DC, HPC, PLATSER, OPERATORER, orterI, lanFor, narmasteDc, avstandKm, rakna, sumUttag, tal, procent, lista, st, kommunNamn, ortFor } from "./site.js";
 
-const MAX_PER_TYP = 3;
+// Taket per typ räknas med stickerut.typTak (golv av 3 % av sidorna som får meningarna, minst 1). Med 77 kommun- och
+// länssidor blir det 2. Tidigare stod det fast på 3, vilket var precis den gräns där sidspärren räknar en mening som mall
+// (på minst 3 sidor), så 53 meningar räknades som mallmeningar (sidspärren 2026-12-11).
+let MAX_PER_TYP = 2;
 const MAX_PER_SIDA = 7;
 const r = RIKET;
 const andel = (a, b) => (b ? a / b : 0);
@@ -15,7 +19,10 @@ const perStRiket = andel(r.bilar.el, r.n);
 const per10kRiket = andel(r.n * 1e4, r.folk);
 const nyregRiket = andel(r.bilar.elNyreg, r.bilar.allaNyreg);
 const p = (x) => `${tal(x * 100)} %`;
+const bilars = (b) => b?.el >= 100 && b.laddhybrid != null && b.el / b.alla < 0.22;
 const ARTAL = 2025;
+/** "på Gotland", annars "i X". */
+export const pa = (namn) => (/^Gotland$/.test(namn) ? `på ${namn}` : `i ${namn}`);
 // Riksnivåer för kandidaterna som lades till 2026-12-10 (operatörsandelar, betalsätt, uttag, effekt, uppgiftsläge).
 const KORT_RE = /^(cards|credit_cards|debit_cards|visa|visa_debit|mastercard|contactless|apple_pay|google_pay)$/;
 const harKort = (e) => (e.extra.betalning ?? []).some((b) => KORT_RE.test(b));
@@ -42,7 +49,7 @@ function omrade(x, slag) {
   return {
     id: `${slag}:${x.slug}`, slag, x, namn: x.namn, n,
     // Länets kortform ("Stockholm") används inte när den är samma som en kommuns namn.
-    i: slag === "kommun" ? `i ${x.namn}` : `i ${x.kortForm && !KAT.kommuner.some((k) => k.namn === x.kortForm) ? x.kortForm : x.namn}`,
+    i: slag === "kommun" ? pa(x.namn) : `i ${x.kortForm && !KAT.kommuner.some((k) => k.namn === x.kortForm) ? x.kortForm : x.namn}`,
     har: slag === "kommun" ? `${x.namn} har` : `${x.namn} har`,
     bilar: x.bilar, folk: x.folk,
   };
@@ -125,7 +132,9 @@ function kandidater(o) {
     add("tesla", tesla.length / 3, `Tesla har ${tesla.length} registrerade Supercharger-platser ${o.i}${orter.length >= 2 ? `, i ${lista(orter.slice(0, 4))}` : ""}.`);
   }
   const ionity = x.enheter.filter((e) => e.kedja === "Ionity");
-  if (ionity.length >= 1 && o.slag === "kommun") add("ionity", 1.2, `Ionity, som bara bygger snabbladdare, finns ${o.i} vid ${lista(ionity.map((e) => e.ort ?? e.kommun).filter((v, i, a) => a.indexOf(v) === i))}${ionity[0].extra.maxKw ? ` med upp till ${ionity[0].extra.maxKw} kW` : ""}.`);
+  // Orten nämns bara när den inte heter som kommunen ("finns i Falkenberg vid Falkenberg").
+  const ionOrter = ionity.map((e) => e.ort ?? e.kommun).filter((v, i, a) => a.indexOf(v) === i && v !== x.namn);
+  if (ionity.length >= 1 && o.slag === "kommun") add("ionity", 1.2, `Ionity, som bara bygger snabbladdare, finns ${o.i}${ionOrter.length ? ` vid ${lista(ionOrter)}` : ""}${ionity[0].extra.maxKw ? ` med upp till ${ionity[0].extra.maxKw} kW` : ""}.`);
   if (ionity.length >= 2 && o.slag === "lan") add("ionity", ionity.length / 2, `Ionity har ${ionity.length} snabbladdningsstationer ${o.i}: ${lista(ionity.map((e) => e.ort ?? e.kommun).filter((v, i, a) => a.indexOf(v) === i))}.`);
 
   // Kontakter
@@ -164,8 +173,8 @@ function kandidater(o) {
   if (dc.length >= 3 && hpc.length === 0 && kw[0]) add("hpc-ingen", 1.6, `Ingen av de ${dc.length} snabbladdarna ${o.i} är registrerad för 150 kW eller mer. Den starkaste, ${kw[0].namn}, ger upp till ${kw[0].extra.maxKw} kW.`);
   const dc50 = dc.filter((e) => e.extra.maxKw >= 40 && e.extra.maxKw <= 60).length;
   if (dc.length >= 5 && andel(dc50, dc.length) >= 0.5) add("dc50", andel(dc50, dc.length) * 2, `Hälften eller fler av snabbladdarna ${o.i} är äldre 50 kW-laddare (${dc50} av ${dc.length}), där en elbil med 64 kWh batteri behöver drygt en timme från 10 till 80 procent.`);
-  const ac22 = x.enheter.filter((e) => !e.extra.dc && e.extra.maxKw > 11 && e.extra.maxKw <= 22).length;
-  const ac22Riket = andel(ST.filter((e) => !e.extra.dc && e.extra.maxKw > 11 && e.extra.maxKw <= 22).length, r.n);
+  const ac22 = x.enheter.filter((e) => !e.extra.dc && !e.extra.dcLag && e.extra.maxKw > 11 && e.extra.maxKw <= 22).length;
+  const ac22Riket = andel(ST.filter((e) => !e.extra.dc && !e.extra.dcLag && e.extra.maxKw > 11 && e.extra.maxKw <= 22).length, r.n);
   if (n >= 20 && andel(ac22, n) > ac22Riket + 0.15) add("ac22", (andel(ac22, n) - ac22Riket) * 5, `${ac22} av stationerna ${o.i} är Typ 2-stolpar på upp till 22 kW. I riket är andelen ${p(ac22Riket)}.`);
   const butik = x.enheter.filter((e) => /\b(ICA|Coop|Lidl|Willys|Hemköp|City Gross|Netto|Maxi)\b/.test(e.namn)).length;
   if (butik >= 5) add("butik", butik / 5, `${butik} av laddstationerna ${o.i} ligger vid matbutiker som ICA, Coop, Lidl och Willys, där du kan ladda medan du handlar.`);
@@ -251,8 +260,10 @@ function kandidater(o) {
     // Näst största laddorten utan snabbladdare.
     const utanDcOrt = ort.slice(1).find((y) => y.st.length >= 5 && !y.st.some((e) => e.extra.dc));
     if (utanDcOrt) {
-      const nd = narmasteDc(utanDcOrt.st[0], 1)[0];
-      if (nd && nd.km >= 3) add("ort-utan-dc", (utanDcOrt.st.length / 5) * (nd.km / 3), `I ${utanDcOrt.namn}, med ${utanDcOrt.st.length} registrerade laddstationer, finns ingen snabbladdare. Närmaste är ${nd.e.namn} i ${nd.e.ort ?? nd.e.kommun}, cirka ${tal(nd.km)} km bort.`);
+      // Avståndet räknas från ortens mittpunkt (medelvärdet av dess stationer), samma punkt som resmålsavsnitten använder.
+      const mp = { lat: utanDcOrt.st.reduce((s, e) => s + e.lat, 0) / utanDcOrt.st.length, lon: utanDcOrt.st.reduce((s, e) => s + e.lon, 0) / utanDcOrt.st.length };
+      const nd = narmasteDc(mp, 1)[0];
+      if (nd && nd.km >= 3) add("ort-utan-dc", (utanDcOrt.st.length / 5) * (nd.km / 3), `I ${utanDcOrt.namn}, med ${utanDcOrt.st.length} registrerade laddstationer, finns ingen snabbladdare. Närmaste är ${nd.e.namn} i ${nd.e.ort ?? nd.e.kommun}, cirka ${tal(nd.km)} km fågelvägen.`);
     }
     // Orten med flest snabbladdare är inte orten med flest stationer.
     const dcOrt = [...ort].sort((a, b) => b.st.filter((e) => e.extra.dc).length - a.st.filter((e) => e.extra.dc).length)[0];
@@ -338,7 +349,7 @@ function kandidater(o) {
     // Flera lokala energibolag som laddoperatörer.
     {
       const lok = ops.filter(([namn, c]) => /(Energi|Kraft|energi|kraft|Elnät|elnät)/.test(namn) && !/Vattenfall|E\.ON|Fortum/.test(namn) && c >= 2);
-      if (lok.length >= 3) add("lan-energibolag", lok.length / 3, `${lok.length} lokala energibolag driver laddstationer i länet: ${lista(lok.slice(0, 5).map(([namn, c]) => `${namn} (${c})`))}.`);
+      if (lok.length >= 3) add("lan-energibolag", lok.length / 3, `${lok.length} lokala energibolag driver laddstationer i länet${lok.length > 5 ? `, de fem största ${lista(lok.slice(0, 5).map(([namn, c]) => `${namn} (${c})`))}` : `: ${lista(lok.map(([namn, c]) => `${namn} (${c})`))}`}.`);
     }
     // Snabbladdare vid snabbmatsrestauranger och rastplatser (efter stationens namn i kartan).
     {
@@ -371,56 +382,360 @@ function kandidater(o) {
     const flestSt = [...x.kommuner].sort((a, b) => b.enheter.length - a.enheter.length)[0];
     if (flestDc && flestSt && flestDc !== flestSt && flestDc.dc.length > flestSt.dc.length) add("lan-dc-kommun", 1.6, `${kommunNamn(flestDc.namn)} har flest snabbladdare i länet (${flestDc.dc.length}), fler än ${flestSt.namn} som har flest laddstationer totalt (${flestSt.enheter.length}).`);
   }
+  // ---- Kandidater tillagda 2026-12-11 (taket blev 2 sidor per typ, så fler typer behövs för att varje sida ska få
+  // sina egna meningar). Alla bygger på operatörens eller ortens fördelning i datan.
+  // Operatörer som bara finns i det här området (minst 6 stationer, ingen station någon annanstans i landet).
+  {
+    const endast = ops.filter(([namn, c]) => c >= 6 && ST.every((e) => e.kedja !== namn || (o.slag === "kommun" ? e.kommun === x.namn : e.lan === x.namn)));
+    if (endast.length) {
+      const [namn, c] = endast[0];
+      const dcN = x.enheter.filter((e) => e.kedja === namn && e.extra.dc).length;
+      if (o.slag === "kommun") add("op-endast-kommun", 1 + c / 10 + andel(c, n), `${namn} har alla sina ${c} registrerade laddstationer ${o.i}${dcN ? `, varav ${dcN} snabbladdare` : " och ingen av dem är snabbladdare"}.${endast.length > 1 ? ` Samma sak gäller ${lista(endast.slice(1, 3).map(([nn, cc]) => `${nn} (${cc})`))}.` : ""}`);
+      else {
+        const km = new Set(x.enheter.filter((e) => e.kedja === namn).map((e) => e.kommun));
+        add("op-endast-lan", 1 + c / 10 + andel(c, n) * 2, `Bland laddoperatörerna med minst sex stationer finns ${lista(endast.slice(0, 3).map(([nn, cc]) => `${nn} (${cc})`))} bara i det här länet${km.size === 1 ? `; ${namn} har alla sina i ${kommunNamn([...km][0])}` : `; ${namn} finns i ${km.size} av länets kommuner`}.`);
+      }
+    }
+  }
+  // Snabbladdarna samlade på en ort.
+  if (o.slag === "kommun" && dc.length >= 4) {
+    const dcOrter = rakna(dc, (e) => ortFor(e));
+    if (dcOrter.length === 1 && orterI(x.enheter).length >= 3) add("dc-en-ort", 1.3 + dc.length / 10, `Alla ${dc.length} snabbladdare ${o.i} står i ${dcOrter[0][0]}, medan stationerna i kommunens övriga orter är för normalladdning.`);
+  }
+  // Två nästan lika stora operatörer.
+  if (ops[1] && ops[0][1] >= 6 && ops[1][1] >= ops[0][1] * 0.8 && ops[1][1] < ops[0][1])
+    add("op-jamnt", 1 + ops[1][1] / ops[0][1] + ops[0][1] / 40, `Två operatörer är nästan lika stora ${o.i}: ${ops[0][0]} har ${ops[0][1]} stationer och ${ops[1][0]} ${ops[1][1]}.`);
+  // Få av snabbladdarna klarar 150 kW (men minst en gör det).
+  if (dc.length >= 10 && hpc.length > 0 && andel(hpc.length, dc.length) < 0.3)
+    add("hpc-fa", 1 + (0.3 - andel(hpc.length, dc.length)) * 4, `Bara ${hpc.length} av de ${dc.length} snabbladdarna ${o.i} är registrerade för 150 kW eller mer, så de flesta snabbladdningsstopp här går i 50–149 kW.`);
+  // Teslas andel av snabbladdarna.
+  {
+    const tdc = dc.filter((e) => e.kedja === "Tesla").length;
+    if (dc.length >= 8 && tdc >= 3 && andel(tdc, dc.length) >= 0.25)
+      add("tesla-andel", andel(tdc, dc.length) * 4, `Teslas Supercharger-platser är ${tdc} av de ${dc.length} snabbladdarna ${o.i}, alltså ${p(andel(tdc, dc.length))}.`);
+  }
+  // Var stationerna står enligt sina namn i kartan: bensinstationer, parkeringshus, bilhandlare.
+  {
+    const mack = x.enheter.filter((e) => /(OKQ8|Circle K|Preem|St1|Ingo|Shell|Tanka|Qstar|Gulf)/.test(e.namn) || /^(OKQ8|Circle K|Preem|St1|Ingo)$/.test(e.kedja ?? ""));
+    if (mack.length >= 5) add("mack", mack.length / 5, `${mack.length} av laddstationerna ${o.i} ligger enligt namnet eller operatören vid en bensinstation, till exempel ${lista([...new Set(mack.map((e) => (e.namn.match(/(OKQ8|Circle K|Preem|St1|Ingo|Shell|Tanka|Qstar|Gulf)/) ?? [e.kedja])[0]))].slice(0, 3))}.`);
+    const phus = x.enheter.filter((e) => /([Pp]-hus|[Pp]arkeringshus|[Gg]arage|[Pp]arkering|P-däck)/.test(e.namn));
+    if (phus.length >= 5) add("p-hus", phus.length / 5, `${phus.length} laddstationer ${o.i} står enligt namnet i parkeringshus, garage eller på parkeringar, där det ofta tillkommer en parkeringsavgift.`);
+    const bil = x.enheter.filter((e) => /(Bilia|Hedin|Möller Bil|Kvarnstrands|Bra Bil|Bilmetro|Riddermark|Volvo|Toyota|Kia|Skoda|Volkswagen|Renault|Hyundai)/.test(e.namn));
+    if (bil.length >= 4) add("bilhandel", bil.length / 4, `${bil.length} av stationerna ${o.i} står hos bilhandlare och verkstäder enligt namnet i kartan, bland andra ${lista([...new Set(bil.map((e) => e.namn.match(/(Bilia|Hedin|Möller Bil|Kvarnstrands|Bra Bil|Bilmetro|Riddermark|Volvo|Toyota|Kia|Skoda|Volkswagen|Renault|Hyundai)/)[0]))].slice(0, 3))}.`);
+  }
+  // Få laddhybrider jämfört med elbilar.
+  if (bilars(bilar) && bilar.laddhybrid / bilar.el < (r.bilar.laddhybrid / r.bilar.el) * 0.7)
+    add("hybrid-fa", 1 + (1 - (bilar.laddhybrid / bilar.el) / (r.bilar.laddhybrid / r.bilar.el)) * 2, `Elbilarna är många jämfört med laddhybriderna ${o.i}: ${tal(bilar.el)} elbilar mot ${tal(bilar.laddhybrid)} laddhybrider vid slutet av ${ARTAL}, medan fördelningen i riket var ${tal(r.bilar.el)} mot ${tal(r.bilar.laddhybrid)}.`);
+  // Orten med flest laddare på 150 kW eller mer i länet.
+  if (o.slag === "lan" && hpc.length >= 6) {
+    const ho = rakna(hpc, (e) => ortFor(e))[0];
+    if (ho && ho[1] >= 3 && andel(ho[1], hpc.length) >= 0.2) add("lan-hpc-ort", andel(ho[1], hpc.length) * 3, `Ingen ort i länet har fler laddare på 150 kW eller mer än ${ho[0]} i ${kommunNamn(hpc.find((e) => ortFor(e) === ho[0]).kommun)}, med ${ho[1]} av länets ${hpc.length}.`);
+  }
   return k;
 }
 
 const OMRADEN = [...KOMMUNER_MED_SIDA.map((k) => omrade(k, "kommun")), ...KAT.lan.map((l) => omrade(l, "lan"))];
 const KAND = new Map(OMRADEN.map((o) => [o.id, kandidater(o)]));
-const VALDA = (() => {
-  const alla = OMRADEN.flatMap((o) => KAND.get(o.id).map((c) => ({ ...c, id: o.id }))).sort((a, b) => b.v - a.v || a.id.localeCompare(b.id) || a.typ.localeCompare(b.typ));
-  const ok = new Map(OMRADEN.map((o) => [o.id, []]));
-  const perTyp = new Map();
-  // Typen räknas utan prefix (kommun-/lan-): samma meningstyp får användas på högst MAX_PER_TYP sidor totalt.
-  // Typer som ger samma mening med "över"/"under" räknas som en typ (nyreg, per1000, dc-median).
-  const bas = (t) => t.replace(/^(kommun|lan)-/, "").replace(/^vag-(?!glapp).*/, "vag").replace(/^(nyreg|per1000|dc-median)-(hog|lag)$/, "$1");
-  for (let varv = 1; varv <= MAX_PER_SIDA; varv++) for (const c of alla) {
-    const valda = ok.get(c.id);
-    if (valda.length >= varv || valda.includes(c) || (perTyp.get(bas(c.typ)) ?? 0) >= MAX_PER_TYP) continue;
-    if (valda.some((x) => x.typ === c.typ)) continue;
-    valda.push(c);
-    perTyp.set(bas(c.typ), (perTyp.get(bas(c.typ)) ?? 0) + 1);
+
+// ------------------------------------------------------------------ Det som sticker ut mest (granskning 2026-12-11)
+// Varje mått jämför området med riket som en kvot. Sidans första mening (svaret) byggs av måttet med störst kvot,
+// så att det som verkligen skiljer området från resten av landet öppnar sidan. Varje mått har flera egna
+// formuleringar; en formulering används på högst två sidor (sidspärrens mallgräns är tre). Är alla formuleringar för
+// sidans starkaste mått upptagna tas näst starkaste mått. Samma mått visas sedan med alla andra som en tabell längre
+// ned ("Det som sticker ut"), så ingen belagd uppgift försvinner från sidan.
+const ggr = (k) => (k >= 10 ? tal(k) : tal(k, 1));
+const var_ = (a) => Math.max(2, Math.round(1 / a)); // "var 12:e personbil"
+const pct = (x) => `${tal(x * 100, x < 0.1 ? 1 : 0)} %`;
+const per10kTxt = (x) => tal(x, 1);
+
+/** Alla mått för ett område, med kvot mot riket (≥ 1, åt det håll området avviker). */
+function matt(o) {
+  const { x, n, bilar, folk } = o;
+  const N = x.namn, ii = pa(N), dc = x.dc, hpc = x.hpc;
+  const ut = [];
+  const add = (m) => { if (m.kvot >= (m.min ?? 1.3) && Number.isFinite(m.kvot)) ut.push({ raa: m.kvot, ...m }); };
+  if (folk) {
+    const v = (n * 1e4) / folk, rv = per10kRiket;
+    add({ id: "per10k", bas: ["per10k-hog", "per10k-lan"], rad: "Laddstationer per 10 000 invånare", x: per10kTxt(v), r: per10kTxt(rv), kvot: v / rv, lead: v / rv >= 1.7, min: 1.5,
+      t: [
+        () => `${N} har ${n} registrerade laddstationer, ${per10kTxt(v)} per 10 000 invånare, vilket är ${ggr(v / rv)} gånger riksgenomsnittet på ${per10kTxt(rv)}.`,
+        () => `Räknat per invånare finns många laddstationer ${ii}: de ${n} som är registrerade motsvarar ${per10kTxt(v)} per 10 000 invånare, mot ${per10kTxt(rv)} i hela Sverige.`,
+        () => `Med ${n} laddstationer på ${tal(folk)} invånare ligger ${N} långt över landets nivå, ${per10kTxt(v)} mot ${per10kTxt(rv)} per 10 000 invånare.`,
+        () => `Det finns ${ggr(v / rv)} gånger så många registrerade laddstationer per invånare ${ii} som i Sverige i stort: ${n} stationer, eller ${per10kTxt(v)} på varje 10 000 invånare.`,
+      ] });
   }
-  // Utjämning: en sida med få valda meningar får en typ som är fullbelagd om en sida som har typen kan byta till en
-  // annan av sina egna kandidater med ledig plats. Taket per typ (MAX_PER_TYP) gäller fortfarande.
-  const kand = new Map(OMRADEN.map((o) => [o.id, alla.filter((c) => c.id === o.id)]));
-  const ledig = (t) => (perTyp.get(bas(t)) ?? 0) < MAX_PER_TYP;
-  const kanTa = (lista, c) => !lista.some((x) => x.typ === c.typ);
-  for (let varv = 0; varv < 3; varv++) {
-    const sidor = [...ok].filter(([, v]) => v.length < MAX_PER_SIDA).sort((a, b) => a[1].length - b[1].length || a[0].localeCompare(b[0]));
-    for (const [id, valda] of sidor) {
-      if (valda.length >= MAX_PER_SIDA) continue;
-      for (const c of kand.get(id)) {
-        if (valda.length >= MAX_PER_SIDA) break;
-        if (!kanTa(valda, c)) continue;
-        if (ledig(c.typ)) { valda.push(c); perTyp.set(bas(c.typ), (perTyp.get(bas(c.typ)) ?? 0) + 1); continue; }
-        let bytt = false;
-        for (const [qid, qv] of ok) {
-          if (qid === id || bytt) continue;
-          const i = qv.findIndex((x) => bas(x.typ) === bas(c.typ));
-          if (i < 0 || qv.length <= valda.length) continue;
-          const alt = kand.get(qid).find((y) => ledig(y.typ) && bas(y.typ) !== bas(c.typ) && kanTa(qv.filter((_, j) => j !== i), y) && !qv.includes(y));
-          if (!alt) continue;
-          qv.splice(i, 1, alt);
-          perTyp.set(bas(alt.typ), (perTyp.get(bas(alt.typ)) ?? 0) + 1);
-          valda.push(c);
-          bytt = true;
-        }
+  if (hpc.length >= 3) {
+    const a = andel(hpc.length, n), ra = hpcAndelRiket;
+    add({ id: "hpc", bas: ["hpc-andel"], rad: "Andel 150 kW+", x: pct(a), r: pct(ra), kvot: a / ra, lead: a / ra >= 1.6,
+      t: [
+        () => `${hpc.length} av de ${n} laddstationerna ${ii} klarar 150 kW eller mer, ${pct(a)} mot ${pct(ra)} i landet som helhet.`,
+        () => `Andelen kraftiga laddare är hög ${ii}: av ${n} registrerade laddstationer ger ${hpc.length} minst 150 kW, alltså ${pct(a)} jämfört med ${pct(ra)} i Sverige.`,
+        () => `Bland de ${n} laddstationerna ${ii} finns ${hpc.length} som laddar med 150 kW eller mer, ${ggr(a / ra)} gånger rikets andel på ${pct(ra)}.`,
+      ] });
+  }
+  const kwDc = dc.filter((e) => e.extra.maxKw).map((e) => e.extra.maxKw);
+  if (kwDc.length >= 5) {
+    const v = median(kwDc), rv = dcKwRiket, hog = v > rv;
+    add({ id: "dckw", bas: ["dc-median-hog", "dc-median-lag", "dc50"], rad: "Median för snabbladdarnas effekt", x: `${v} kW`, r: `${rv} kW`, kvot: (hog ? v / rv : rv / v) ** 0.7, raa: hog ? v / rv : rv / v, hog, lead: (hog ? v / rv : rv / v) >= 1.5, // dämpad: medianen tar stora steg (50/100/150 kW)
+      t: hog ? [
+        () => `Av de ${n} laddstationerna ${ii} är ${dc.length} snabbladdare, och medianen för deras registrerade effekt är ${v} kW, mot ${rv} kW i hela landet.`,
+        () => `Snabbladdarna ${ii} är kraftigare än i resten av landet: hälften av dem med angiven effekt ger minst ${v} kW, ${ggr(v / rv)} gånger rikets median på ${rv} kW, och totalt finns ${n} laddstationer.`,
+        () => `${N} har ${n} registrerade laddstationer, och den typiska snabbladdaren där är på ${v} kW, där landets median ligger på ${rv} kW.`,
+        () => `Mittvärdet för effekten hos snabbladdarna ${ii} är ${v} kW, högre än rikets ${rv} kW, räknat på ${kwDc.length} av de ${n} laddstationerna.`,
+      ] : [
+        () => `Av de ${n} laddstationerna ${ii} är ${dc.length} snabbladdare, men medianen för deras effekt är bara ${v} kW, mot ${rv} kW i hela landet.`,
+        () => `Snabbladdarna ${ii} är svagare än i resten av landet: hälften av dem med angiven effekt ger högst ${v} kW, medan rikets median är ${rv} kW, och totalt finns ${n} laddstationer.`,
+        () => `${N} har ${n} registrerade laddstationer, och den typiska snabbladdaren där är på ${v} kW, mindre än landets median på ${rv} kW.`,
+        () => `Mittvärdet för effekten hos snabbladdarna ${ii} är ${v} kW, lägre än rikets ${rv} kW, räknat på ${kwDc.length} av de ${n} laddstationerna.`,
+        () => `Snabbladdning finns ${ii}, men mest i form av äldre och mindre laddare: av ${n} registrerade laddstationer är ${dc.length} snabbladdare, och hälften av dem med känd effekt ger ${v} kW eller mindre.`,
+      ] });
+  }
+  if (bilar?.el && bilar.alla && palitlig(bilar)) {
+    const a = andel(bilar.el, bilar.alla), ra = elAndelRiket, hog = a > ra;
+    add({ id: "elandel", bas: ["elandel-hog", "elandel-lag", "per1000-hog", "per1000-lag"], rad: `Andel elbilar av personbilarna ${ARTAL}`, x: pct(a), r: pct(ra), kvot: hog ? a / ra : ra / a, hog, lead: (hog ? a / ra : ra / a) >= 1.3,
+      t: hog ? [
+        () => `${N} har ${n} registrerade laddstationer och fler elbilar än genomsnittet: ${pct(a)} av personbilarna i trafik gick på el vid slutet av ${ARTAL}, mot ${pct(ra)} i riket.`,
+        () => `Elbilarna är många ${ii}, ${tal(bilar.el)} av ${tal(bilar.alla)} personbilar (${pct(a)} mot ${pct(ra)} i hela landet), och de delar på ${n} registrerade laddstationer.`,
+        () => `Var ${var_(a)}:e personbil ${ii} var en elbil vid slutet av ${ARTAL}, mot var ${var_(ra)}:e i landet, och här finns ${n} registrerade laddstationer.`,
+        () => `Trafikanalys räknade ${tal(bilar.el)} elbilar ${ii} vid slutet av ${ARTAL}, en högre andel av bilparken än i riket (${pct(a)} mot ${pct(ra)}), och kartan visar ${n} laddstationer.`,
+      ] : [
+        () => `Elbilarna är färre än i resten av landet ${ii}: ${pct(a)} av personbilarna mot ${pct(ra)} i riket, och här finns ${n} registrerade laddstationer.`,
+        () => `${N} har ${n} registrerade laddstationer men bara ${tal(bilar.el)} elbilar i trafik, ${pct(a)} av personbilarna mot ${pct(ra)} i hela Sverige.`,
+        () => `Bara var ${var_(a)}:e personbil ${ii} var en elbil vid slutet av ${ARTAL}, mot var ${var_(ra)}:e i riket, och laddstationerna här är ${n}.`,
+        () => `Trafikanalys räknade ${tal(bilar.el)} elbilar ${ii} vid slutet av ${ARTAL}, en lägre andel av bilparken än i riket (${pct(a)} mot ${pct(ra)}), och kartan visar ${n} laddstationer.`,
+      ] });
+  }
+  if (bilar?.el && n && palitlig(bilar)) {
+    const v = andel(bilar.el, n), rv = perStRiket;
+    if (v < rv) add({ id: "perst", bas: ["perst-lag"], rad: "Elbilar per laddstation", x: tal(v), r: tal(rv), kvot: (rv / v) ** 0.8, raa: rv / v, hog: false, lead: rv / v >= 2.5, min: 1.3, // dämpad: säger nästan samma sak som stationer per invånare
+      t: [
+        () => `${n} laddstationer är registrerade ${ii}, och det blir bara ${tal(v)} elbilar per station, mot ${tal(rv)} i riket.`,
+        () => `Jämfört med antalet elbilar finns många laddstationer ${ii}: ${tal(bilar.el)} elbilar delar på ${n} stationer, ${tal(v)} per station mot ${tal(rv)} i landet.`,
+        () => `På varje registrerad laddstation ${ii} går ${tal(v)} elbilar, långt under rikets ${tal(rv)}, eftersom ${N} har ${n} stationer men ${tal(bilar.el)} elbilar.`,
+        () => `Elbilarna är få i förhållande till laddstationerna ${ii}: ${n} stationer på ${tal(bilar.el)} elbilar ger ${tal(v)} bilar per station, där riket har ${tal(rv)}.`,
+      ] });
+  }
+  if (n >= 20) {
+    const a11 = x.enheter.filter(ac11).length, a = andel(a11, n), ra = ac11Riket;
+    add({ id: "ac11", bas: ["ac11"], rad: "Andel för högst 11 kW", x: pct(a), r: pct(ra), kvot: a / ra, hog: true, lead: a / ra >= 1.5,
+      t: [
+        () => `Många av de ${n} laddstationerna ${ii} är långsamma: ${a11} är registrerade för högst 11 kW, ${pct(a)} mot ${pct(ra)} i landet.`,
+        () => `${N} har ${n} registrerade laddstationer, och ${pct(a)} av dem ger högst 11 kW växelström, mot ${pct(ra)} i hela Sverige.`,
+        () => `Laddstationerna ${ii} är ofta små stolpar för normalladdning: ${a11} av ${n} är på 11 kW eller mindre, ${ggr(a / ra)} gånger rikets andel.`,
+      ] });
+  }
+  {
+    const avg = x.enheter.filter((e) => e.extra.avgift === true).length, a = andel(avg, n), ra = avgiftRiket;
+    if (avg >= 8) add({ id: "avgift", bas: ["avgift"], rad: "Märkta med avgift för laddningen", x: pct(a), r: pct(ra), kvot: a / ra, hog: true, lead: a / ra >= 2,
+      t: [
+        () => `${avg} av ${n} laddstationer ${ii} är uttryckligen märkta med avgift, ${pct(a)} mot ${pct(ra)} i riket.`,
+        () => `Avgiften är ovanligt ofta angiven ${ii}: för ${avg} av de ${n} registrerade laddstationerna står det att laddningen kostar, mot ${pct(ra)} av stationerna i landet.`,
+        () => `${N} har ${n} registrerade laddstationer, och ${pct(a)} av dem är märkta med avgift i kartan, ${ggr(a / ra)} gånger rikets andel.`,
+      ] });
+  }
+  {
+    const kund = x.enheter.filter((e) => e.extra.kund).length, a = andel(kund, n), ra = andelRiket((e) => e.extra.kund);
+    if (kund >= 5) add({ id: "kund", bas: ["kund"], rad: "Bara för kunder", x: pct(a), r: pct(ra), kvot: a / ra, hog: true, lead: kund >= 8 && a / ra >= 2,
+      t: [
+        () => `${kund} av de ${n} laddstationerna ${ii} är märkta som bara för kunder, ${pct(a)} mot ${pct(ra)} i landet.`,
+        () => `Många laddstationer ${ii} står på parkeringar för kunder till butiker, hotell och restauranger: ${kund} av ${n}, mot ${pct(ra)} i riket.`,
+        () => `${N} har ${n} registrerade laddstationer, men ${pct(a)} av dem är reserverade för kunder enligt kartan.`,
+      ] });
+  }
+  {
+    const k = x.enheter.filter(harKort).length, a = andel(k, n);
+    if (k >= 4) add({ id: "kort", bas: ["kort"], rad: "Betalkort eller kontaktlöst angivet", x: pct(a), r: pct(kortRiket), kvot: a / kortRiket, hog: true, lead: a / kortRiket >= 1.9,
+      t: [
+        () => `Betalkort eller kontaktlös betalning är angivet för ${k} av de ${n} laddstationerna ${ii}, ${pct(a)} mot ${pct(kortRiket)} i landet, där uppgiften oftast saknas.`,
+        () => `${N} har ${n} registrerade laddstationer, och för ${k} av dem står det i kartan att du kan betala med kort, ${ggr(a / kortRiket)} gånger rikets andel.`,
+      ] });
+  }
+  {
+    const k = x.enheter.filter(harApp).length, a = andel(k, n);
+    if (k >= 5) add({ id: "app", bas: ["app"], rad: "Start med app angivet", x: pct(a), r: pct(appRiket), kvot: a / appRiket, hog: true, lead: a / appRiket >= 2,
+      t: [
+        () => `Hos ${k} av de ${n} laddstationerna ${ii} är det angivet att laddningen startas med en app, ${pct(a)} mot ${pct(appRiket)} i hela landet.`,
+        () => `${N} har ${n} registrerade laddstationer, och för ${pct(a)} av dem anger kartan att du startar laddningen i en app, mot ${pct(appRiket)} i riket.`,
+      ] });
+  }
+  if (n >= 20) {
+    const u = x.enheter.filter((e) => !e.extra.maxKw).length, a = andel(u, n);
+    add({ id: "kwutan", bas: ["kw-utan"], rad: "Effekt ej angiven", x: `${u} av ${n}`, r: pct(utanKwRiket), kvot: a / utanKwRiket, hog: true, lead: a / utanKwRiket >= 1.5,
+      t: [
+        () => `För ${u} av de ${n} laddstationerna ${ii} saknas angiven effekt, ${pct(a)} mot ${pct(utanKwRiket)} i landet, så tabellerna nedan visar dem som ”effekt ej angiven”.`,
+        () => `${N} har ${n} registrerade laddstationer, men effekten är okänd för ${pct(a)} av dem, en större andel än rikets ${pct(utanKwRiket)}.`,
+        () => `Hur kraftiga laddstationerna ${ii} är går ofta inte att se i kartan: ${u} av ${n} saknar uppgift om effekt, ${ggr(a / utanKwRiket)} gånger rikets andel.`,
+      ] });
+  }
+  {
+    const xu = x.enheter.filter((e) => e.extra.uttag), v = andel(sumUttag(xu), xu.length);
+    if (xu.length >= 10) add({ id: "uttag", bas: ["uttag-snitt"], rad: "Angivna uttag per station", x: tal(v, 1), r: tal(uttagRiket, 1), kvot: v >= uttagRiket ? v / uttagRiket : uttagRiket / v, hog: v >= uttagRiket, lead: v / uttagRiket >= 1.5,
+      t: [
+        () => `Laddstationerna ${ii} är större än genomsnittet: de ${xu.length} av ${n} som har antalet kontakter angivet har ${tal(v, 1)} uttag var, mot ${tal(uttagRiket, 1)} i riket.`,
+        () => `${N} har ${n} registrerade laddstationer med i snitt ${tal(v, 1)} uttag per station där antalet är angivet, ${ggr(v / uttagRiket)} gånger landets snitt.`,
+      ] });
+  }
+  {
+    const g = x.enheter.filter((e) => e.extra.avgift === false).length, a = andel(g, n), ra = andelRiket((e) => e.extra.avgift === false);
+    if (g >= 3) add({ id: "gratis", bas: ["gratis"], rad: "Märkta som avgiftsfria", x: `${g} av ${n}`, r: pct(ra), kvot: a / ra, hog: true, lead: g >= 5 && a / ra >= 2.5,
+      t: [
+        () => `${g} av de ${n} laddstationerna ${ii} är märkta som avgiftsfria i kartan, ${pct(a)} mot ${pct(ra)} i landet. Kontrollera på plats, villkoren kan ha ändrats.`,
+        () => `${N} har ${n} registrerade laddstationer, och ${g} av dem är märkta som gratis att ladda vid, en ovanligt stor andel jämfört med rikets ${pct(ra)}.`,
+      ] });
+  }
+  {
+    const d = x.enheter.filter((e) => e.extra.dygnetRunt).length, a = andel(d, n), ra = andelRiket((e) => e.extra.dygnetRunt);
+    if (d >= 4) add({ id: "dygn", bas: ["dygnet-runt"], rad: "Märkta öppna dygnet runt", x: `${d} av ${n}`, r: pct(ra), kvot: a / ra, hog: true, lead: d >= 6 && a / ra >= 2.5,
+      t: [
+        () => `${d} av de ${n} laddstationerna ${ii} är uttryckligen märkta som öppna dygnet runt, ${pct(a)} mot ${pct(ra)} i landet.`,
+        () => `${N} har ${n} registrerade laddstationer, och ${pct(a)} av dem är märkta som öppna dygnet runt, ${ggr(a / ra)} gånger rikets andel.`,
+      ] });
+  }
+  if (dc.length >= 8) {
+    const t = dc.filter((e) => e.kedja === "Tesla").length, a = andel(t, dc.length), ra = andel(DC.filter((e) => e.kedja === "Tesla").length, DC.length);
+    if (t >= 3) add({ id: "tesla", bas: ["tesla-andel", "tesla"], rad: "Teslas andel av snabbladdarna", x: pct(a), r: pct(ra), kvot: a / ra, hog: true, lead: a / ra >= 2,
+      t: [
+        () => `Teslas Supercharger-platser är ${t} av de ${dc.length} snabbladdarna bland ${n} laddstationer ${ii}, ${pct(a)} mot ${pct(ra)} i landet.`,
+        () => `${N} har ${n} registrerade laddstationer, och Tesla står för ${pct(a)} av snabbladdarna där, ${ggr(a / ra)} gånger så stor andel som i riket.`,
+      ] });
+  }
+  {
+    const a = andel(dc.length, n), ra = dcAndelRiket, hog = a > ra;
+    if (dc.length >= 3 && (hog || n >= 30)) add({ id: "dcandel", bas: ["dc-hog", "dc-lag"], rad: "Andel snabbladdare", x: pct(a), r: pct(ra), kvot: hog ? a / ra : ra / a, hog, lead: (hog ? a / ra : ra / a) >= 1.5,
+      t: hog ? [
+        () => `${dc.length} av de ${n} laddstationerna ${ii} är snabbladdare, ${pct(a)} mot ${pct(ra)} i riket.`,
+        () => `${N} har ${n} registrerade laddstationer, och ovanligt många av dem laddar med likström: ${pct(a)} är snabbladdare, mot ${pct(ra)} i hela landet.`,
+      ] : [
+        () => `Bara ${dc.length} av de ${n} laddstationerna ${ii} är snabbladdare, ${pct(a)} mot ${pct(ra)} i riket; resten är för normalladdning.`,
+        () => `${N} har ${n} registrerade laddstationer, men snabbladdarna är få: ${pct(a)} av stationerna, jämfört med ${pct(ra)} i hela landet.`,
+      ] });
+  }
+  // Bara i tabellen (ingen formulering för svaret).
+  if (bilar?.elForra && palitlig(bilar)) {
+    const t = andel(bilar.el, bilar.elForra) - 1;
+    add({ id: "tillvaxt", bas: [], rad: `Ökning av elbilarna under ${ARTAL}`, x: pct(t), r: pct(tillvaxtRiket), kvot: t > tillvaxtRiket ? t / tillvaxtRiket : tillvaxtRiket / Math.max(t, 0.01), hog: t > tillvaxtRiket, lead: false, min: 1.5 });
+  }
+  if (bilar?.elNyreg && bilar.allaNyreg >= 300 && palitlig(bilar)) {
+    const a = andel(bilar.elNyreg, bilar.allaNyreg);
+    const hog = a > nyregRiket;
+    add({ id: "nyreg", bas: ["nyreg-hog", "nyreg-lag"], rad: `Elbilar av nyregistreringarna ${ARTAL}`, x: pct(a), r: pct(nyregRiket), kvot: hog ? a / nyregRiket : nyregRiket / a, hog, lead: true,
+      t: [
+        () => `${N} har ${n} registrerade laddstationer, och av de ${tal(bilar.allaNyreg)} personbilar som nyregistrerades där under ${ARTAL} var ${pct(a)} elbilar, mot ${pct(nyregRiket)} i hela landet.`,
+        () => `Elbilarna tar ${hog ? "större" : "mindre"} plats bland de nya bilarna ${ii} än i riket: ${tal(bilar.elNyreg)} av ${tal(bilar.allaNyreg)} nyregistreringar under ${ARTAL}, och kartan visar ${n} laddstationer.`,
+      ] });
+  }
+  {
+    const b = x.enheter.filter((e) => /\b(ICA|Coop|Lidl|Willys|Hemköp|City Gross|Netto|Maxi)\b/.test(e.namn)).length;
+    const rb = andelRiket((e) => /\b(ICA|Coop|Lidl|Willys|Hemköp|City Gross|Netto|Maxi)\b/.test(e.namn));
+    if (b >= 5) add({ id: "butik", bas: [], rad: "Vid matbutiker enligt namnet", x: `${b} av ${n}`, r: pct(rb), kvot: andel(b, n) / rb, hog: true, lead: false, min: 1 });
+  }
+  // Placering bland kommunerna (eller länen). Inget riksvärde att dela med, så kvoten är låg och placeringen öppnar
+  // bara sidor där inget mått avviker tydligt; den står alltid i tabellen när området ligger högt.
+  {
+    const alla = o.slag === "kommun" ? KAT.kommuner : KAT.lan;
+    const ord = o.slag === "kommun" ? "kommuner" : "län";
+    const rang = (f) => 1 + alla.filter((y) => f(y) > f(x)).length;
+    const plats = (k) => (k === 1 ? "1:a" : k === 2 ? "2:a" : `${k}:e`);
+    const rn = rang((y) => y.enheter.length), rd = rang((y) => y.dc.length), rh = rang((y) => y.hpc.length);
+    const gr = o.slag === "kommun" ? 15 : 5;
+    if (rn <= gr) ut.push({ id: "rang-n", bas: ["rang-dc", "rang-dc-1"], rad: "Placering, laddstationer", x: plats(rn), r: `av ${alla.length}`, kvot: 1.25 - rn / 100, hog: true, lead: true,
+      t: [
+        () => (rn === 1 ? `${N} har ${n} registrerade laddstationer, flest av alla ${ord} i Sverige.` : `${N} har ${n} registrerade laddstationer, fler än alla utom ${rn - 1 === 1 ? (o.slag === "kommun" ? "en kommun" : "ett län") : `${rn - 1} ${ord}`} i landet.`),
+        () => `Med ${n} registrerade laddstationer ligger ${N} på ${plats(rn)} plats bland Sveriges ${ord}, och ${dc.length} av stationerna är snabbladdare.`,
+        () => (rn === 1 ? `Inget ${o.slag === "kommun" ? "annan kommun" : "annat län"} har så många registrerade laddstationer som ${N}, ${n} stycken.` : `Bara ${rn - 1} ${ord} i Sverige har fler registrerade laddstationer än ${N}, som har ${n}, varav ${hpc.length} på 150 kW eller mer.`),
+      ] });
+    if (rd <= (o.slag === "kommun" ? 10 : 4) && dc.length) ut.push({ id: "rang-dc", bas: ["rang-dc", "rang-dc-1"], rad: "Placering, snabbladdare", x: plats(rd), r: `av ${alla.length}`, kvot: 1.22 - rd / 100, hog: true, lead: true,
+      t: [
+        () => `Av de ${n} laddstationerna ${ii} är ${dc.length} snabbladdare, ${rd === 1 ? `flest av alla ${ord}` : `fler än i alla utom ${rd - 1} ${ord}`} i landet.`,
+        () => `${N} har ${n} registrerade laddstationer, och med ${dc.length} snabbladdare ligger ${o.slag === "kommun" ? "kommunen" : "länet"} på ${plats(rd)} plats i Sverige räknat i snabbladdning.`,
+      ] });
+    if (rh <= (o.slag === "kommun" ? 10 : 4) && hpc.length) ut.push({ id: "rang-hpc", bas: [], rad: "Placering, 150 kW+", x: plats(rh), r: `av ${alla.length}`, kvot: 1.2 - rh / 100, hog: true, lead: true,
+      t: [
+        () => `${hpc.length} av de ${n} laddstationerna ${ii} klarar 150 kW eller mer, och bara ${rh - 1} ${ord} har fler sådana laddare.`,
+        () => `${N} har ${n} registrerade laddstationer, varav ${hpc.length} för minst 150 kW, vilket ger ${plats(rh)} plats bland landets ${ord}.`,
+      ] });
+  }
+  return ut.sort((a, b) => b.kvot - a.kvot);
+}
+
+const MATT = new Map(OMRADEN.map((o) => [o.id, matt(o)]));
+/** Svaret överst: måttet med störst kvot, med en formulering som används på högst två sidor. */
+const LEDARE = (() => {
+  const ut = new Map(), anv = new Map(); // "id:variant" -> antal sidor
+  const kand = OMRADEN.map((o) => ({ o, m: MATT.get(o.id).filter((m) => m.lead && m.t) })).filter((y) => y.m.length);
+  // Sidor med starkast avvikelse väljer först.
+  kand.sort((a, b) => b.m[0].kvot - a.m[0].kvot || a.o.id.localeCompare(b.o.id));
+  for (const { o, m } of kand) for (const mm of m) {
+    // Hög och låg avvikelse har olika formuleringar och räknas var för sig.
+    const nyck = (i) => `${mm.id}${mm.hog === false ? "-lag" : ""}:${i}`;
+    const v = mm.t.findIndex((_, i) => (anv.get(nyck(i)) ?? 0) < 2);
+    if (v < 0) continue;
+    anv.set(nyck(v), (anv.get(nyck(v)) ?? 0) + 1);
+    ut.set(o.id, { m: mm, text: mm.t[v](), bas: mm.bas });
+    break;
+  }
+  return ut;
+})();
+// Kandidater av samma slag som svaret överst upprepas inte i resten av sidans meningar.
+for (const [id, l] of LEDARE) KAND.set(id, KAND.get(id).filter((c) => !l.bas.includes(c.typ.replace(/^(kommun|lan)-/, ""))));
+MAX_PER_TYP = typTak(OMRADEN, (o) => KAND.get(o.id).map((c) => ({ typ: c.typ, vikt: c.v, text: c.m })), { andel: 0.03, nyckel: (o) => o.id }).tak;
+const VALDA = (() => {
+  // Fördelning med tak per typ (MAX_PER_TYP sidor). Steg för steg höjs nivån: varje sida som har färre än `niva`
+  // meningar försöker få en till. Är typen redan fullbelagd letar en utökande väg upp en sida som har typen och kan byta
+  // till en annan av sina egna kandidater med ledig plats (även i flera led). Ingen sida förlorar en mening på det,
+  // så sidor med få kandidater får sina meningar i stället för att de starkaste sidorna tar alla platser.
+  // Typen räknas utan prefix (kommun-/lan-); typer som ger samma mening med "över"/"under" räknas som en typ.
+  const bas = (t) => t.replace(/^(kommun|lan)-/, "").replace(/^vag-(?!glapp).*/, "vag").replace(/^(nyreg|per1000|dc-median)-(hog|lag)$/, "$1");
+  const kand = new Map(OMRADEN.map((o) => [o.id, [...KAND.get(o.id)].sort((a, b) => b.v - a.v || a.typ.localeCompare(b.typ))]));
+  const ok = new Map(OMRADEN.map((o) => [o.id, []]));
+  const hallare = new Map(); // bas-typ -> Set av sid-id
+  const har = (id, c) => ok.get(id).some((x) => bas(x.typ) === bas(c.typ));
+  const ledig = (b) => (hallare.get(b)?.size ?? 0) < MAX_PER_TYP;
+  const satt = (id, c) => { ok.get(id).push(c); const b = bas(c.typ); if (!hallare.has(b)) hallare.set(b, new Set()); hallare.get(b).add(id); };
+  const tabort = (id, b) => { const v = ok.get(id); v.splice(v.findIndex((x) => bas(x.typ) === b), 1); hallare.get(b).delete(id); };
+  // Försök ge sidan `id` en ny typ. `sett` hindrar att samma typ prövas två gånger i samma sökning.
+  function ge(id, sett, djup) {
+    const lista = kand.get(id).filter((c) => !har(id, c));
+    for (const c of lista) { const b = bas(c.typ); if (ledig(b)) { satt(id, c); return true; } }
+    if (djup <= 0) return false;
+    for (const c of lista) {
+      const b = bas(c.typ);
+      if (sett.has(b)) continue;
+      sett.add(b);
+      for (const q of [...(hallare.get(b) ?? [])].sort()) {
+        // q lämnar typen b om q kan få en annan typ i stället.
+        tabort(q, b);
+        hallare.get(b).add("__lås__"); // b hålls upptagen medan q söker ersättning
+        const klar = ge(q, sett, djup - 1);
+        hallare.get(b).delete("__lås__");
+        if (klar) { satt(id, c); return true; }
+        satt(q, kand.get(q).find((x) => bas(x.typ) === b));
       }
     }
+    return false;
   }
+  const ordning = [...OMRADEN].map((o) => o.id).sort((a, b) => kand.get(a).length - kand.get(b).length || a.localeCompare(b));
+  for (let niva = 1; niva <= MAX_PER_SIDA; niva++) for (const id of ordning) if (ok.get(id).length < niva) ge(id, new Set(), 4);
+  // Lediga platser som ingen utökande väg använde: starkaste kandidaten först, oavsett sida.
+  const rest = OMRADEN.flatMap((o) => kand.get(o.id).map((c) => ({ id: o.id, c }))).sort((x, y) => y.c.v - x.c.v || x.id.localeCompare(y.id));
+  for (const { id, c } of rest) if (ok.get(id).length < MAX_PER_SIDA && !har(id, c) && ledig(bas(c.typ))) satt(id, c);
   for (const v of ok.values()) v.sort((a, b) => b.v - a.v);
   return ok;
 })();
+
+/**
+ * Sidans svar överst: först måttet där området skiljer sig mest från riket (med antal laddstationer och platsens namn
+ * i en naturlig mening), sedan den starkaste av sidans övriga meningar.
+ */
+export const inledningFor = (x, slag) => {
+  const l = LEDARE.get(`${slag}:${x.slug}`), m = meningarFor(x, slag);
+  const forsta = l?.text ?? null;
+  return forsta ? [forsta, ...m.slice(0, 1)].join(" ") : null;
+};
+/** Alla mått för området mot riket, starkast avvikelse först (tabellen "Det som sticker ut"). */
+export const mattFor = (x, slag) => MATT.get(`${slag}:${x.slug}`) ?? [];
+/** Måttet som öppnar sidan (id), för att styra avsnittens ordning. */
+export const ledareFor = (x, slag) => LEDARE.get(`${slag}:${x.slug}`)?.m.id ?? null;
 
 /** Valda meningar för en kommun (med egen sida) eller ett län, starkast först. */
 export const meningarFor = (x, slag) => (VALDA.get(`${slag}:${x.slug}`) ?? []).map((c) => c.m);

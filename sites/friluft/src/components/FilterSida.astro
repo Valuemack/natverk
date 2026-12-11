@@ -1,7 +1,7 @@
 ---
 // Två urvalssidor: vindskydd med eldstad (typ="eld") och vindskydd vid sjö/hav (typ="vatten").
 import Sida from "./Sida.astro";
-import { VS, LAN, statistik, iLan, lanRubrik, lanUrl, harLansida, hrefFor, tal, pct, mText, medEld, vidVatten, versal, vattenOrd, kallrad, sjoarMedVs, kommunAv, kommunUrl, harKommunsida, vagLank, RIKET, avstand } from "../site.js";
+import { karta, konturSverige, VS, LAN, statistik, iLan, lanRubrik, lanUrl, harLansida, hrefFor, tal, pct, mText, medEld, vidVatten, versal, vattenOrd, kallrad, sjoarMedVs, kommunAv, kommunUrl, harKommunsida, vagLank, RIKET, avstand } from "../site.js";
 const { typ } = Astro.props;
 const eld = typ === "eld";
 const f = eld ? medEld : vidVatten;
@@ -11,22 +11,46 @@ const poang = (o) => (o.namngiven ? 4 : 0) + (o.parkering && o.parkering.m <= 50
 const perLan = lanRader.map((x) => ({ ...x, lista: iLan(x.l, "vindskydd").filter(f).sort((a, b) => poang(b) - poang(a) || a.namn.localeCompare(b.namn, "sv")).slice(0, 20) }));
 // vatten: sjöar med flest vindskydd; eld: kommuner med flest vindskydd med eld
 // Samma vattennamn räknas som ett vatten om platserna ligger inom 30 km från varandra (sjoarMedVs i site.js).
-const toppSjoar = eld ? [] : sjoarMedVs(urval).filter((x) => x.n >= 3).slice(0, 40);
+const allaSjoar = eld ? [] : sjoarMedVs(urval);
+const minstTre = allaSjoar.filter((x) => x.n >= 3).length;
+const toppSjoar = allaSjoar.filter((x) => x.n >= 3).slice(0, 40);
 const kom = new Map(); if (eld) for (const o of urval) kom.set(o.kommun, (kom.get(o.kommun) ?? 0) + 1);
-const toppKom = [...kom].sort((a, b) => b[1] - a[1]).slice(0, 25);
+// Topp 25, plus de som delar sista platsen.
+const komSort = [...kom].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "sv"));
+const toppKom = komSort.filter((x) => komSort.length <= 25 || x[1] >= komSort[24][1]);
 const hav = VS.filter((o) => !o.vatten && o.hav != null).length;
 const titel = eld ? `Vindskydd med eldstad – ${tal(urval.length)} vindskydd med eld intill` : `Vindskydd vid sjö och hav – ${tal(urval.length)} strandnära vindskydd`;
 const besk = eld ? `${tal(urval.length)} av Sveriges ${tal(VS.length)} vindskydd har eldstad eller grillplats intill. Län för län, med karta och vägbeskrivning till varje vindskydd.`
   : `${tal(urval.length)} vindskydd ligger högst 150 meter från sjö, vattendrag eller hav. Sjöarna med flest vindskydd och alla län, med vägbeskrivning.`;
 const url = eld ? "/vindskydd-med-eldstad/" : "/vindskydd-vid-sjo/";
+// --- eld: vindskydd utan egen eldstad men med grill inom 60 m, och vindskydd med eld nära parkering
+const lanNamn = (n) => lanRubrik({ namn: n });
+const rakna = (lista, f) => { const m = new Map(); for (const o of lista) m.set(f(o), (m.get(f(o)) ?? 0) + 1); return [...m].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "sv")); };
+const grillBara = eld ? urval.filter((o) => !o.eldstad).sort((a, b) => a.grillNara - b.grillNara || a.namn.localeCompare(b.namn, "sv")) : [];
+const grillLan = rakna(grillBara, (o) => o.lan);
+// Lika avstånd delar förstaplatsen (flera grillar ligger lika nära i kartdatan).
+const grillNarmast = grillBara.filter((o) => grillBara.length && o.grillNara === grillBara[0].grillNara);
+const eldPark = eld ? urval.filter((o) => o.parkering && o.parkering.m <= 100).sort((a, b) => a.parkering.m - b.parkering.m || a.namn.localeCompare(b.namn, "sv")) : [];
+const eldPark200 = eld ? urval.filter((o) => o.parkering && o.parkering.m <= 200).length : 0;
+const eldParkLan = rakna(eldPark, (o) => o.lan);
+const ejEldPark = eld ? VS.filter((o) => !f(o) && o.parkering && o.parkering.m <= 100).length : 0;
+// --- vatten: havet som närmaste vatten, sjö eller vattendrag, och en karta över sjöarna med flest vindskydd
+const havLista = eld ? [] : VS.filter((o) => !o.vatten && o.hav != null).sort((a, b) => a.hav - b.hav || a.namn.localeCompare(b.namn, "sv"));
+const havKom = rakna(havLista, (o) => o.kommun);
+const havLan = rakna(havLista, (o) => o.lan);
+const SJO = new Set(["lake", "sjö", "pond", "tarn", "reservoir", "oxbow", "lake;pond", "basin"]);
+const iSjo = eld ? 0 : urval.filter((o) => o.vatten && SJO.has(o.vatten.typ)).length;
+const iDrag = eld ? 0 : urval.filter((o) => o.vatten && !SJO.has(o.vatten.typ)).length;
+const sjoKarta = !eld && toppSjoar.length ? karta(konturSverige(), toppSjoar.map((x) => ({ lat: x.punkter.reduce((s, o) => s + o.lat, 0) / x.n, lon: x.punkter.reduce((s, o) => s + o.lon, 0) / x.n })), { bredd: 420, hojd: 900, marg: 8 }) : null;
+const sjoPunkt = (x) => { const [px, py] = sjoKarta.xy(x.punkter.reduce((s, o) => s + o.lat, 0) / x.n, x.punkter.reduce((s, o) => s + o.lon, 0) / x.n); return { px, py, r: Math.min(14, 3 + Math.sqrt(x.n) * 2) }; };
 ---
 <Sida titel={titel} beskrivning={besk} kalla={kallrad(eld ? "vindskydd med eldstad" : "vindskydd vid sjö och hav", urval)} smulor={[{ namn: "Start", href: "/" }, { namn: eld ? "Vindskydd med eldstad" : "Vindskydd vid sjö", href: url }]}>
   <h1>{eld ? "Vindskydd med eldstad" : "Vindskydd vid sjö och hav"}</h1>
   {eld
-    ? <p class="ingress">{tal(urval.length)} av Sveriges {tal(VS.length)} vindskydd har eld i direkt anslutning: {tal(VS.filter((o) => o.eldstad).length)} har en eldstad registrerad vid skyddet och resten har en grillplats högst 60 meter bort. Flest finns i {lanRubrik(lanRader[0].l)} ({tal(lanRader[0].m)}). Kom ihåg att eldningsförbud gäller även vid fasta eldstäder om beslutet säger det – <a href="/elda-vid-vindskydd/">så kollar du</a>.</p>
-    : <p class="ingress">{tal(urval.length)} vindskydd – {pct(urval.length, VS.length)} procent – ligger högst 150 meter från en namngiven sjö, ett vattendrag eller havet. {tal(hav)} av dem har havet som närmaste vatten. Sjön med flest vindskydd är {toppSjoar[0]?.namn} med {toppSjoar[0]?.n}.</p>}
+    ? <p class="ingress">Vindskydd med eldstad eller grillplats intill är {pct(urval.length, VS.length)} procent av alla – {tal(urval.length)} av Sveriges {tal(VS.length)} vindskydd har eld i direkt anslutning: {tal(VS.filter((o) => o.eldstad).length)} har en eldstad registrerad vid skyddet och resten har en grillplats högst 60 meter bort. Flest finns i {lanRubrik(lanRader[0].l)} ({tal(lanRader[0].m)}). Kom ihåg att eldningsförbud gäller även vid fasta eldstäder om beslutet säger det – <a href="/elda-vid-vindskydd/">så kollar du</a>.</p>
+    : <p class="ingress">Vindskydd vid sjö eller hav: {tal(urval.length)} av Sveriges {tal(VS.length)} vindskydd, {pct(urval.length, VS.length)} procent, ligger högst 150 meter från en namngiven sjö, ett vattendrag eller havet. {tal(hav)} av dem ligger vid havet och har ingen namngiven sjö eller å inom 150 meter. Sjön med flest vindskydd är {toppSjoar[0]?.namn} med {toppSjoar[0]?.n}.</p>}
 
-  <h2 id="lan">Per län</h2>
+  <h2 id="lan">{eld ? "Vindskydd med eldstad per län" : "Vindskydd vid vatten per län"}</h2>
   <div class="tabell"><table>
     <thead><tr><th>Län</th><th class="tal">{eld ? "Med eldplats" : "Vid vatten"}</th><th class="tal">Alla vindskydd</th><th class="tal">Andel</th></tr></thead>
     <tbody>{lanRader.map(({ l, n, m }) => <tr><td>{harLansida(l) ? <a href={`#${l.slug}`}>{lanRubrik(l)}</a> : lanRubrik(l)}</td><td class="tal">{m}</td><td class="tal">{n}</td><td class="tal">{pct(m, n)} %</td></tr>)}</tbody>
@@ -46,6 +70,55 @@ const url = eld ? "/vindskydd-med-eldstad/" : "/vindskydd-vid-sjo/";
       <thead><tr><th>Kommun</th><th class="tal">Med eldplats</th><th class="tal">Andel</th></tr></thead>
       <tbody>{toppKom.map(([k, m]) => { const x = kommunAv(k); const n = VS.filter((o) => o.kommun === k).length; return <tr><td>{x && harKommunsida(x) ? <a href={kommunUrl(x)}>{k}</a> : k}</td><td class="tal">{m}</td><td class="tal">{pct(m, n)} %</td></tr>; })}</tbody>
     </table></div>
+  </>}
+
+  {eld && grillBara.length > 0 && <>
+    <h2 id="grill">Vindskydd med grillplats eller grill högst 60 meter bort</h2>
+    <p>{tal(grillBara.length)} vindskydd saknar en registrerad eldstad vid själva skyddet men har en grillplats eller grill högst 60 meter bort. De räknas som vindskydd med eld i tabellerna ovan. Flest finns i {lanNamn(grillLan[0][0])} ({grillLan[0][1]}){grillLan[1] && <> och {lanNamn(grillLan[1][0])} ({grillLan[1][1]})</>}. {grillNarmast.length > 1 ? <>Närmast ligger grillen vid {grillNarmast.length} vindskydd, cirka {mText(grillBara[0].grillNara)} bort, bland dem {grillNarmast[0].namn} i {grillNarmast[0].kommun}.</> : <>Närmast är {grillBara[0].namn} i {grillBara[0].kommun}, där grillen ligger {mText(grillBara[0].grillNara)} från vindskyddet.</>} Avståndet räknas fågelvägen mellan punkterna i kartdatan.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Vindskydd</th><th>Kommun</th><th class="tal">Grill</th><th>Vatten</th></tr></thead>
+      <tbody>{grillBara.slice(0, 40).map((o) => <tr><td>{hrefFor(o) ? <a href={hrefFor(o)}>{o.namn}</a> : o.namn}</td><td>{o.kommun}</td><td class="tal">{mText(o.grillNara)}</td><td>{o.vatten ? o.vatten.namn : o.hav != null ? "havet" : "–"}</td></tr>)}</tbody>
+    </table></div>
+    {grillBara.length > 40 && <p class="notis">Visar 40 av {tal(grillBara.length)}.</p>}
+  </>}
+
+  {eld && eldPark.length > 0 && <>
+    <h2 id="parkering">Vindskydd med eldstad nära parkering</h2>
+    <p>Den som bär ved, grillkol eller tung packning vill ofta ha kort väg från bilen till elden. {tal(eldPark.length)} vindskydd med eldplats ligger högst 100 meter fågelvägen från en allmän parkering i kartdatan, och {tal(eldPark200)} ligger högst 200 meter bort. Bland vindskydden utan eldplats är det {tal(ejEldPark)} som har parkering inom 100 meter. Flest vindskydd med både eld och parkering inom 100 meter finns i {lanNamn(eldParkLan[0][0])} ({eldParkLan[0][1]}), följt av {lanNamn(eldParkLan[1][0])} ({eldParkLan[1][1]}) och {lanNamn(eldParkLan[2][0])} ({eldParkLan[2][1]}). Tabellen visar de 30 som ligger närmast en parkering.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Vindskydd</th><th>Kommun</th><th>Parkering</th><th class="tal">Avstånd</th><th>Väg</th></tr></thead>
+      <tbody>{eldPark.slice(0, 30).map((o) => <tr><td>{hrefFor(o) ? <a href={hrefFor(o)}>{o.namn}</a> : o.namn}</td><td>{o.kommun}</td><td>{o.parkering.namn ?? "parkering"}{o.parkering.avgift === true ? " (avgift)" : o.parkering.avgift === false ? " (gratis)" : ""}</td><td class="tal">{mText(o.parkering.m)}</td><td><a href={vagLank(o)} rel="nofollow noopener" target="_blank">Google Maps</a></td></tr>)}</tbody>
+    </table></div>
+    <div class="tabell"><table>
+      <thead><tr><th>Län</th><th class="tal">Eld och parkering inom 100 m</th></tr></thead>
+      <tbody>{eldParkLan.map(([n, m]) => <tr><td>{harLansida(n) ? <a href={lanUrl(LAN.find((x) => x.namn === n))}>{lanNamn(n)}</a> : lanNamn(n)}</td><td class="tal">{m}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {!eld && sjoKarta && <>
+    <h2 id="karta">Vindskydd vid sjö på karta</h2>
+    <p>Kartan visar de {toppSjoar.length} sjöar och vattendrag som har flest vindskydd vid stranden{minstTre > toppSjoar.length ? ` (${tal(minstTre)} har minst tre)` : ""}. Vänern, Vättern och de andra största sjöarna räknas som ett vatten även när vindskydden ligger på olika sidor av sjön. Ju större ring, desto fler vindskydd; punkten står i mitten av vindskydden vid vattnet. {iSjo > 0 && <>Av de strandnära vindskydden vid ett namngivet vatten ligger {tal(iSjo)} vid en sjö eller tjärn och {tal(iDrag)} vid en älv, å, kanal eller fors.</>} Varje enskilt vindskydd finns på sin läns- eller kommunsida, och kartan på startsidan kan filtrera fram de närmaste med ”Vid sjö eller hav”.</p>
+    <figure class="karta">
+      <svg viewBox={`0 0 ${sjoKarta.W} ${sjoKarta.H}`} role="img" aria-label="Karta över sjöarna med flest vindskydd i Sverige">
+        <path class="grans" d={sjoKarta.vag} fill-rule="evenodd" />
+        {toppSjoar.map((x) => { const q = sjoPunkt(x); return <g><title>{x.namn}: {x.n} vindskydd</title><circle class="pkt" cx={q.px.toFixed(1)} cy={q.py.toFixed(1)} r={q.r.toFixed(1)} /></g>; })}
+      </svg>
+      <figcaption><small>© OpenStreetMap-bidragsgivare</small></figcaption>
+    </figure>
+  </>}
+
+  {!eld && havLista.length > 0 && <>
+    <h2 id="havet">Vindskydd vid havet</h2>
+    <p>{tal(havLista.length)} vindskydd har havet som närmaste vatten, högst 150 meter från kustlinjen. Det är {pct(havLista.length, urval.length)} procent av de strandnära vindskydden – de flesta ligger alltså vid insjöar. Flest vid havet finns i {lanNamn(havLan[0][0])} ({havLan[0][1]}), {lanNamn(havLan[1][0])} ({havLan[1][1]}) och {lanNamn(havLan[2][0])} ({havLan[2][1]}). Kommunen med flest är {havKom[0][0]} med {havKom[0][1]}. {tal(havLista.filter(medEld).length)} av havsvindskydden har eldplats och {tal(havLista.filter((o) => o.parkering && o.parkering.m <= 500).length)} har parkering inom 500 meter.</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="tal">Vindskydd vid havet</th></tr></thead>
+      <tbody>{havKom.filter(([, n]) => n >= 2).map(([k, n]) => <tr><td>{kommunAv(k) && harKommunsida(kommunAv(k)) ? <a href={kommunUrl(kommunAv(k))}>{k}</a> : k}</td><td class="tal">{n}</td></tr>)}</tbody>
+    </table></div>
+    <div class="tabell"><table>
+      <thead><tr><th>Vindskydd vid havet</th><th>Kommun</th><th class="tal">Till havet</th><th>Eld</th><th>Väg</th></tr></thead>
+      <tbody>{havLista.filter((o) => o.namngiven).slice(0, 30).map((o) => <tr><td>{hrefFor(o) ? <a href={hrefFor(o)}>{o.namn}</a> : o.namn}</td><td>{o.kommun}</td><td class="tal">{mText(o.hav)}</td><td>{medEld(o) ? "ja" : "–"}</td><td><a href={vagLank(o)} rel="nofollow noopener" target="_blank">Google Maps</a></td></tr>)}</tbody>
+    </table></div>
+    <p class="notis">Tabellen visar de namngivna vindskydden närmast havet, högst 30.</p>
   </>}
 
   {perLan.map(({ l, m, lista }) => (

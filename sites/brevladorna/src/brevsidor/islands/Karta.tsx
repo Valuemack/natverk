@@ -17,6 +17,8 @@ type Props = {
   typ: "brevlada" | "ombud";
   antal: number;
   plats?: string;
+  /** Egen rubrik i stället för "<plats> på kartan" (antalet läggs till inom parentes). */
+  rubrik?: string;
   ram?: number[];
 };
 
@@ -37,7 +39,7 @@ function tolka(format: Props["format"], data: unknown[]): KartPunkt[] {
 const tal = (n: number) => n.toLocaleString("sv-SE");
 const ORD = { brevlada: { en: "brevlåda", flera: "brevlådor" }, ombud: { en: "plats för paket", flera: "platser för paket" } };
 
-export default function Karta({ src, format, typ, antal, plats, ram }: Props) {
+export default function Karta({ src, format, typ, antal, plats, rubrik: egenRubrik, ram }: Props) {
   const ruta = useRef<HTMLDivElement>(null);
   const yta = useRef<HTMLDivElement>(null);
   const styr = useRef<Promise<{ s: Kartstyrning; punkter: KartPunkt[] }> | null>(null);
@@ -143,7 +145,7 @@ export default function Karta({ src, format, typ, antal, plats, ram }: Props) {
   const ord = ORD[typ];
   // Kort rubrik (högst fem ord utöver siffrorna), så att den inte blir en mallmening på varje sida.
   const rubrik = antal
-    ? `${plats ? `${plats} på kartan` : "Kartan"} (${tal(antal)})`
+    ? `${egenRubrik ?? (plats ? `${plats} på kartan` : "Kartan")} (${tal(antal)})`
     : `Alla ${ord.flera} på kartan`;
   return (
     <section data-mall="gemensam" id="karta" aria-labelledby="karta-rubrik" className="mt-8">

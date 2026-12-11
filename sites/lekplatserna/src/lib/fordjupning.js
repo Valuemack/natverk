@@ -13,6 +13,7 @@ import { resolve } from "node:path";
 import { avstandKm, talText } from "@natverk/core/katalog.js";
 import { KAT, UTRUSTNING, utrustning, PARKERINGAR, LEKLAND, visaLekland } from "../site.js";
 import { iTest } from "./testsidor.js";
+import { NATURLEK } from "./naturlek.js";
 
 const las = (fil, tom) => { const p = resolve(process.cwd(), fil); return existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : tom; };
 export const TATORT_DATA = las("data/tatorter.json", { tatorter: [] });
@@ -357,10 +358,15 @@ export function narmastMed(e, u, maxKm = 15) {
 }
 
 /** Närmaste tema-/naturlekplats och lekland från en lekplats. */
+// 2026-12-11 (granskning omg 2): lekplatser som kommunerna själva beskriver som naturlekplatser (src/lib/naturlek.js,
+// samma koppling som på /naturlekplatser/) räknas också som tema-/naturlekplats i uppslaget "närmaste".
+const normN = (s) => s.toLowerCase().replace(/[^a-zåäö0-9]/g, "");
+const NATUR_KOPPLADE = new Set(NATURLEK.flatMap((n) => E.filter((e) => e.kommun === n.kommun && (n.match ? n.match.test(e.namn) : normN(e.namn) === normN(n.namn)))));
+export const arNaturBeskriven = (e) => NATUR_KOPPLADE.has(e);
 export function omgivning(e) {
   const i = INFO.get(e);
   if (e.lat == null) return null;
-  const tema = narmast(LEKG, e, 30, (q) => isTema(q) && q.namn !== e.namn && !dubblett(e, q, avstandKm(e, q)));
+  const tema = narmast(LEKG, e, 30, (q) => (isTema(q) || NATUR_KOPPLADE.has(q)) && q.namn !== e.namn && !dubblett(e, q, avstandKm(e, q)));
   const lek = LEKLAND_VISA.map((x) => ({ x, km: avstandKm(e, x) })).sort((a, b) => a.km - b.km)[0] ?? null;
   const iSammaTatort = i.tatort ? i.tatort.lek.filter((x) => x !== e && !dubblett(e, x, avstandKm(e, x))).map((x) => ({ e: x, km: avstandKm(e, x) })).filter((x) => x.km <= 3).sort((a, b) => a.km - b.km) : [];
   return { ...i, tema: tema && tema.km <= 40 ? { e: tema.p, km: tema.km } : null, lekland: lek && lek.km <= 60 ? lek : null, iSammaTatort };

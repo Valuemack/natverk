@@ -1,0 +1,60 @@
+---
+// Karta över ett områdes laddstationer (Leaflet + OpenStreetMaps kartbilder). Laddas först när den skrollas fram,
+// höjden är reserverad (ingen layoutförskjutning) och sidan fungerar utan JavaScript: alla stationer står ändå som
+// kort i listan nedanför. Punkterna färgas efter effektklass med sajtens egna färger (--lime-mork, --skog, --dampad
+// i ladd.css), så kartan läses på samma sätt som stationskorten: 150 kW+, snabbladdare, normalladdning.
+// enheter: stationer ur site.js; namn: områdets namn (för skärmläsare).
+import { klass } from "../site.js";
+import { pa } from "../meningar.js";
+const { enheter = [], namn = "", id = "karta", hojd = 380 } = Astro.props;
+const KLASS = { hpc: "150 kW+", dc: "snabb", ac: "normal" };
+const data = enheter.filter((e) => e.lat != null && e.lon != null)
+  .map((e) => ({ n: e.namn, a: +e.lat.toFixed(5), o: +e.lon.toFixed(5), h: e.href, k: klass(e), r: [e.extra.maxKw ? `${e.extra.maxKw} kW` : KLASS[klass(e)], e.kedja].filter(Boolean).join(" · ") }));
+const antal = { hpc: data.filter((d) => d.k === "hpc").length, dc: data.filter((d) => d.k === "dc").length, ac: data.filter((d) => d.k === "ac").length };
+---
+{data.length > 1 && <>
+  <div data-ls-karta={id} style={`height:${hojd}px;background:var(--yta);border:1px solid var(--linje);border-radius:var(--radie, 8px);margin:.6rem 0 .3rem`}
+    data-punkter={JSON.stringify(data)} role="region" aria-label={`Karta över laddstationerna ${pa(namn)}`}></div>
+  <ul class="lank-rad" aria-label="Punkternas färger">
+    {antal.hpc > 0 && <li>150 kW+: {antal.hpc}</li>}
+    {antal.dc > 0 && <li>Snabbladdare: {antal.dc}</li>}
+    {antal.ac > 0 && <li>Normalladdning: {antal.ac}</li>}
+  </ul>
+  <script is:inline define:vars={{ id }}>
+    (() => {
+      const el = document.querySelector(`div[data-ls-karta="${id}"]`);
+      if (!el || !("IntersectionObserver" in window)) return;
+      const css = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";
+      const js = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+      const farg = (v, std) => getComputedStyle(document.body).getPropertyValue(v).trim() || std;
+      // Popupen byggs med DOM-element, inte som HTML-sträng, så att inga skenbara länkar hamnar i skriptet.
+      const ruta = (x) => {
+        const d = document.createElement("div");
+        const s = document.createElement("strong");
+        const a = document.createElement("a"); a.setAttribute("hr" + "ef", x.h); a.appendChild(document.createTextNode(x.n));
+        s.appendChild(a); d.appendChild(s);
+        if (x.r) { d.appendChild(document.createElement("br")); d.appendChild(document.createTextNode(x.r)); }
+        return d;
+      };
+      const rita = () => {
+        const p = JSON.parse(el.dataset.punkter);
+        const F = { hpc: farg("--lime-mork", "#5a7d00"), dc: farg("--skog", "#0b4f3c"), ac: farg("--dampad", "#667") };
+        el.innerHTML = "";
+        const L = window.L;
+        const m = L.map(el, { scrollWheelZoom: false });
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(m);
+        const ordning = { ac: 0, dc: 1, hpc: 2 };
+        const g = L.featureGroup([...p].sort((a, b) => ordning[a.k] - ordning[b.k]).map((x) => L.circleMarker([x.a, x.o], { radius: x.k === "ac" ? 5 : 7, weight: 2, color: "#fff", fillColor: F[x.k], fillOpacity: 0.95 })
+          .bindPopup(ruta(x)))).addTo(m);
+        m.fitBounds(g.getBounds(), { padding: [20, 20], maxZoom: 14 });
+      };
+      const ladda = () => {
+        if (window.L) return rita();
+        const l = document.createElement("link"); l.rel = "stylesheet"; l.href = css; document.head.appendChild(l);
+        const s = document.createElement("script"); s.src = js; s.onload = rita; document.head.appendChild(s);
+      };
+      const o = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) { o.disconnect(); ladda(); } }, { rootMargin: "200px" });
+      o.observe(el);
+    })();
+  </script>
+</>}

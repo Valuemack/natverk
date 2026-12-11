@@ -2,6 +2,7 @@
 // Länssida: hubb för länet. Kommuner med egen sida får en rad; övriga kommuner står här som avsnitt (#kommun)
 // med alla sina stationer. Dessutom länets starkaste laddare, elbilar per kommun och kommuner utan laddstation.
 import Layout from "@natverk/core/Layout.astro";
+import "../../../ladd.css"; // egen formgivning för laddstationerna
 import { valjTitel } from "@natverk/core/seo.js";
 import Stil from "../../../components/Stil.astro";
 import StationKort from "../../../components/StationKort.astro";
@@ -11,23 +12,31 @@ import Effekt from "../../../components/Effekt.astro";
 import Operatorer from "../../../components/Operatorer.astro";
 import KortOm from "../../../components/KortOm.astro";
 import Tillgang from "../../../components/Tillgang.astro";
-import { meningarFor } from "../../../meningar.js";
+import Karta from "../../../components/Karta.astro";
+import Avvikelser from "../../../components/Avvikelser.astro";
+import { meningarFor, inledningFor, mattFor } from "../../../meningar.js";
 import { kallradOmrade, tackningsnotis } from "../../../kallrad.js";
 import { SITE, UPPDATERAD, KAT, RIKET, ELBILAR, VAGAR, arHpc, sorteraStationer, orterI, sumUttag, narmasteDc, tal, pct1, laddtidMin, tidText } from "../../../site.js";
 
-export const getStaticPaths = () => KAT.lan.map((l) => ({ params: { lan: l.slug }, props: { l } }));
+export const getStaticPaths = () => KAT.lan.filter((l) => !l.sammanslagen).map((l) => ({ params: { lan: l.slug }, props: { l } }));
 const { l } = Astro.props;
 const n = l.enheter.length;
 const meningar = meningarFor(l, "lan");
+const inledning = inledningFor(l, "lan") ?? `${l.namn} har ${n} registrerade laddstationer, varav ${l.dc.length} snabbladdare och ${l.hpc.length} på 150 kW eller mer.`;
+const matt = mattFor(l, "lan");
 const starkast = sorteraStationer(l.dc).filter((e) => e.extra.maxKw).slice(0, 12);
 const egna = l.kommuner.filter((k) => k.egenSida);
 const ovriga = l.kommuner.filter((k) => !k.egenSida);
 const titel = valjTitel(
   `Laddstationer i ${l.namn} – ${n} st, ${l.dc.length} snabbladdare`,
-  `Laddstationer ${l.kortForm} – ${n} st, ${l.dc.length} snabbladdare`,
   `Laddstationer i ${l.namn} – ${n} st`,
+  `Laddstationer ${l.kortForm} – ${n} st, ${l.dc.length} snabbladdare`,
 );
 const beskrivning = `${n} laddstationer för elbil i ${l.namn}, varav ${l.dc.length} snabbladdare och ${l.hpc.length} med 150 kW+. ${l.kommuner.length === 1 ? "Kommunen" : `Alla ${l.kommuner.length} kommuner`} med effekt, operatör och vägbeskrivning.`;
+// Orterna med flest registrerade laddstationer i länet (OSM:s närmaste ort), med länk till orten på kommunsidan
+// eller till kommunens avsnitt här.
+const ortRader = orterI(l.enheter).slice(0, 15).map((o) => { const e0 = o.st[0]; const k = KAT.kommuner.find((x) => x.namn === e0.kommun);
+  return { ...o, kommun: e0.kommun, href: k?.egenSida ? `${k.href}#ort-${o.slug}` : `#${k?.slug ?? ""}`, dc: o.st.filter((e) => e.extra.dc).length, kw: Math.max(0, ...o.st.map((e) => e.extra.maxKw ?? 0)) || null }; });
 const vagar = VAGAR.map((v) => ({ v, stopp: v.stopp.filter((s) => s.st.some((r) => r.e.lan === l.namn)) })).filter((x) => x.stopp.length);
 const rader = [...l.allaKommuner].sort((a, b) => (b.k?.enheter.length ?? 0) - (a.k?.enheter.length ?? 0) || a.namn.localeCompare(b.namn, "sv"));
 // Kortform ("Skåne") utom när den är samma som en kommuns namn ("Stockholm"), då skrivs länets fulla namn.
@@ -37,7 +46,7 @@ const kort = l.kortForm && !KAT.kommuner.some((k) => k.namn === l.kortForm) ? l.
   cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
   <Stil />
   <h1>Laddstationer i {l.namn}</h1>
-  {meningar.length > 0 && <p class="svar">{meningar.slice(0, 2).join(" ")}</p>}
+  {inledning && <p class="svar">{inledning}</p>}
   <KortOm x={l} slag="lan" />
   {l.kommuner.length === 1 && egna.length === 1 && <p class="ls-ruta">{l.namn} har bara en kommun. Alla laddstationer ort för ort, närmaste snabbladdare och jämförelsen med riket finns på sidan <a href={egna[0].href}>Laddstationer i {egna[0].namn}</a>.</p>}
   <Siffror rutor={[
@@ -57,13 +66,29 @@ const kort = l.kortForm && !KAT.kommuner.some((k) => k.namn === l.kortForm) ? l.
     </tr>)}</tbody>
   </table></div>
 
-  {meningar.length > 2 && <ul>{meningar.slice(2).map((m) => <li>{m}</li>)}</ul>}
+  {meningar.length > 1 && <ul>{meningar.slice(1).map((m) => <li>{m}</li>)}</ul>}
+
+  {matt.length > 0 && <>
+    <h2 id="sticker-ut">Utmärkande för {kort}</h2>
+    <Avvikelser rader={matt} namn={kort} />
+  </>}
+
+  <h2 id="karta">{kort}: laddstationer på kartan</h2>
+  <Karta enheter={l.enheter} namn={l.namn} />
 
   {starkast.length > 0 && <>
     <h2 id="snabbladdare">Kraftigaste snabbladdarna i {kort}</h2>
     <div class="tabell"><table class="ls-tabell">
       <thead><tr><th>Snabbladdare</th><th>Ort</th><th>Operatör</th><th class="num">kW</th><th class="num">10–80 %, 64 kWh</th></tr></thead>
       <tbody>{starkast.map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.ort ?? e.kommun}</td><td>{e.kedja ?? "–"}</td><td class="num">{e.extra.maxKw}</td><td class="num">ca {tidText(laddtidMin(64, e.extra.maxKw, 10, 80, 150))}</td></tr>)}</tbody>
+    </table></div>
+  </>}
+
+  {ortRader.length >= 3 && <>
+    <h2 id="orter">Orter med flest laddstationer</h2>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th>Ort</th><th>Kommun</th><th class="num">Stationer</th><th class="num">Snabb</th><th class="num">Högsta kW</th></tr></thead>
+      <tbody>{ortRader.map((o) => <tr><td><a href={o.href}>{o.namn}</a></td><td>{o.kommun}</td><td class="num">{o.st.length}</td><td class="num">{o.dc}</td><td class="num">{o.kw ?? "–"}</td></tr>)}</tbody>
     </table></div>
   </>}
 

@@ -1,7 +1,7 @@
 import { defineConfig } from "astro/config";
 import sitemap from "@astrojs/sitemap";
 import unikaKlasser from "@natverk/core/unika-klasser.mjs";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,9 +28,35 @@ function sammanslagningar() {
   };
 }
 
+// Granskning omgång 2 (2026-12-11): kärnmallen skriver "Den enda vårdcentral i X" i meta och "Vårdcentraler i X" i
+// H1 även när kommunen bara har en vårdcentral. packages/core ändras inte; i stället rättas de färdiga sidorna här,
+// utom de skyddade (src/data/skyddade.json och topp-skyddade.json), som behåller live-versionen.
+function enVardcentral() {
+  return {
+    name: "vardcentralen-en-vardcentral",
+    hooks: {
+      "astro:build:done": async ({ dir, logger }) => {
+        const rot = fileURLToPath(dir);
+        const las = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url), "utf8"));
+        const skydd = new Set([...Object.keys(las("./src/data/skyddade.json").sidor), ...las("./src/data/topp-skyddade.json").sidor]);
+        let n = 0;
+        for (const d of readdirSync(rot, { withFileTypes: true })) {
+          const fil = join(rot, d.name, "index.html");
+          if (!d.isDirectory() || skydd.has(`/${d.name}/`) || !existsSync(fil)) continue;
+          const html = readFileSync(fil, "utf8");
+          if (!html.includes('content="Den enda vårdcentral i ')) continue;
+          writeFileSync(fil, html.replaceAll('content="Den enda vårdcentral i ', 'content="Den enda vårdcentralen i ').replace('<h1 id="alla">Vårdcentraler i ', '<h1 id="alla">Vårdcentral i '));
+          n++;
+        }
+        logger.info(`${n} kommunsidor med en vårdcentral: meta och H1 i singular`);
+      },
+    },
+  };
+}
+
 export default defineConfig({
   site: "https://xn--vrdcentralen-tcb.nu",
   trailingSlash: "always",
   build: { format: "directory" },
-  integrations: [unikaKlasser(), sammanslagningar(), sitemap({ filter: (url) => !url.includes("/integritet/") })],
+  integrations: [unikaKlasser(), sammanslagningar(), enVardcentral(), sitemap({ filter: (url) => !url.includes("/integritet/") })],
 });

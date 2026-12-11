@@ -1,0 +1,49 @@
+---
+// Avstånd från bostäderna till närmaste skyddsrum, och tätort/landsbygd, ur SCB:s 1 km-rutor och tabeller 2025 (CC0).
+// Används på kommunsidorna. Siffrorna räknas i scripts/06-scb-harled.mjs.
+import { SCB, SCB_RUTOR, AVST_RANG, REGISTERDATUM, scbKommun, scbLan, iOrt, tal, pct, dec, datumText } from "../site.js";
+const { k, l, niva = 2 } = Astro.props;
+// niva 3: avsnitt på länssidan för en sammanslagen kommun (egna id med kommunens slug).
+const H = niva === 3 ? "h3" : "h2", idp = niva === 3 ? `${k.slug}-` : "";
+const s = scbKommun(k), sl = scbLan(l), r = SCB?.riket;
+const GR = [1, 2, 5, 10, 20];
+const km = (x) => (x < 1 ? "under 1 km" : `${dec(x, 1)} km`);
+// Kommunens egna skyddsrum räcker kortare än alla: visa raden bara där grannkommunernas skyddsrum gör skillnad.
+const egnaSkillnad = s && GR.find((g) => s.inom[g] - s.inomEgna[g] >= 0.02);
+const summa = (f) => Object.values(SCB?.kommuner ?? {}).reduce((a, x) => a + (x[f] ?? 0), 0);
+const riketFolk = summa("folk2025"), riketUtan = summa("utanTatort"), riketSma = summa("smaortBef"), riketAreal = summa("areal"), riket2002 = summa("folk2002");
+const forandr = (a, b) => (b ? (a - b) / b : 0);
+const lanNamn = l.kommuner.length > 1 ? l.namn : null;
+---
+{s && r && <>
+  <H id={`${idp}avstand`}>Avstånd till skyddsrum {iOrt(k.namn)}</H>
+  <div class="tabell"><table>
+    <thead><tr><th>Andel invånare</th><th class="num">{k.namn}</th>{lanNamn && <th class="num">{lanNamn}</th>}<th class="num">Sverige</th></tr></thead>
+    <tbody>
+      {GR.map((g) => <tr><td>Inom {g} km</td><td class="num">{pct(s.inom[g])}</td>{lanNamn && <td class="num">{pct(sl.inom[g])}</td>}<td class="num">{pct(r.inom[g])}</td></tr>)}
+      {egnaSkillnad && <tr><td>Inom {egnaSkillnad} km, bara egna</td><td class="num">{pct(s.inomEgna[egnaSkillnad])}</td>{lanNamn && <td class="num">{pct(sl.inomEgna[egnaSkillnad])}</td>}<td class="num">{pct(r.inomEgna[egnaSkillnad])}</td></tr>}
+      <tr><td>Äldre (65+), 2 km</td><td class="num">{pct(s.o65inom2)}</td>{lanNamn && <td class="num">{pct(sl.o65inom2)}</td>}<td class="num">{pct(r.o65inom2)}</td></tr>
+      <tr><td>Barn (0–14), 2 km</td><td class="num">{pct(s.u15inom2)}</td>{lanNamn && <td class="num">{pct(sl.u15inom2)}</td>}<td class="num">{pct(r.u15inom2)}</td></tr>
+      <tr><td>Medianavstånd</td><td class="num">{km(s.medianKm)}</td>{lanNamn && <td class="num">{km(sl.medianKm)}</td>}<td class="num">{km(r.medianKm)}</td></tr>
+      <tr><td>90 procent bor inom</td><td class="num">{km(s.p90Km)}</td>{lanNamn && <td class="num">{km(sl.p90Km)}</td>}<td class="num">{km(r.p90Km)}</td></tr>
+      <tr><td>Placering, 2 km</td><td class="num">{tal(AVST_RANG[k.kommunkod])} av 290</td>{lanNamn && <td class="num"></td>}<td class="num"></td></tr>
+      <tr><td>Längst bort</td><td class="num">{km(s.langstKm)}</td>{lanNamn && <td class="num">{km(sl.langstKm)}</td>}<td class="num">{km(r.langstKm)}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="nr-liten"><a href="/om/#avstand">Så räknas avståndet</a></p>
+
+  <H id={`${idp}landsbygd`}>Tätort och landsbygd {iOrt(k.namn)}</H>
+  <div class="tabell"><table>
+    <thead><tr><th></th><th class="num">{k.namn}</th><th class="num">Sverige</th></tr></thead>
+    <tbody>
+      <tr><td>Invånare 2025</td><td class="num">{tal(s.folk2025)}</td><td class="num">{tal(riketFolk)}</td></tr>
+      <tr><td>Förändring sedan 2002</td><td class="num">{pct(forandr(s.folk2025, s.folk2002), 1)}</td><td class="num">{pct(forandr(riketFolk, riket2002), 1)}</td></tr>
+      <tr><td>Bor utanför tätort</td><td class="num">{tal(s.utanTatort)} ({pct(s.utanTatort / s.folk2025)})</td><td class="num">{pct(riketUtan / riketFolk)}</td></tr>
+      <tr><td>Småorter</td><td class="num">{s.smaorter ? `${tal(s.smaorter)} med ${tal(s.smaortBef)} invånare` : "inga"}</td><td class="num">{pct(riketSma / riketFolk)} av invånarna</td></tr>
+      <tr><td>Invånare 65+</td><td class="num">{tal(s.o65)}</td><td class="num">{tal(r.o65)}</td></tr>
+      <tr><td>Barn 0–14</td><td class="num">{tal(s.u15)}</td><td class="num">{tal(r.u15)}</td></tr>
+      <tr><td>Landareal</td><td class="num">{tal(s.areal)} km²</td><td class="num">{tal(riketAreal)} km²</td></tr>
+      <tr><td>Invånare per km²</td><td class="num">{dec(s.tathet, 1)}</td><td class="num">{dec(riketFolk / riketAreal, 1)}</td></tr>
+    </tbody>
+  </table></div>
+</>}

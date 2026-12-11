@@ -1,4 +1,5 @@
 ---
+import "../../tand.css"; // egen formgivning för tandläkarpriser
 // Länssida: alla kommuner i länet med TLV:s lägsta/median/högsta pris för fyra behandlingar, och vad man betalar.
 // Varje kommun är ett avsnitt med ankare (#kommun) – kommunerna har för lite egen data för egna sidor.
 import Layout from "@natverk/core/Layout.astro";
@@ -9,13 +10,19 @@ import { betala } from "../../rakna.js";
 import { steKod } from "../../stod.js";
 import { LANFAKTA } from "../../lanfakta.js";
 import Klinikrader from "../../components/Klinikrader.astro";
+import Klinikavsnitt from "../../components/Klinikavsnitt.astro";
 import { kortAtgard, klinikerI, klinikerILan, FTV_LAN, motRef, procentText, webbVisning } from "../../kliniker.js";
 import { kortNamn } from "../../rakna.js";
 import { REGIONER, iReg } from "../../regioner.js";
 import { harTider, oppenSent, oppenHelg, KLINIK_BYGGD } from "../../kliniker.js";
+import { lanText } from "../../lantext.js";
+import { lanAvsnitt, kommunerILanet } from "../../lanunderlag.js";
 
 export const getStaticPaths = () => LAN.filter((l) => l.href).map((l) => ({ params: { lan: l.slug }, props: { l } }));
 const { l } = Astro.props;
+// Länets egen text (inledning och analys) och avsnittsordningen efter vad som sticker ut.
+const lt = lanText(l);
+const ordning = lanAvsnitt(l);
 const kps = l.kommuner.map((k) => kommunPris(k.namn));
 const medIndex = kps.filter((k) => k.index != null).sort((a, b) => a.index - b.index);
 const ovriga = kps.filter((k) => k.index == null);
@@ -56,6 +63,9 @@ const klinikOversikt = kommunNamn.map((namn) => {
   return { namn, antal: ks.length, ftv: ks.filter((x) => x.ftv).length, tider: ks.filter(harTider).length, sent: ks.filter(oppenSent).length, lor: ks.filter((x) => oppenHelg(x, "sat")).length, pris: ks.filter((x) => x.priser && !x.ftv).length };
 });
 const flest = [...klinikOversikt].sort((a, b) => b.antal - a.antal)[0];
+// Kommuner som delar högsta antalet mottagningar nämns alla.
+const flestAlla = klinikOversikt.filter((x) => x.antal === flest.antal).map((x) => x.namn);
+const totKommuner = kommunerILanet(l.kort);
 const endaFtv = klinikOversikt.filter((x) => x.antal === x.ftv).map((x) => x.namn);
 const utanMott = l.kommuner.map((k) => k.namn).filter((namn) => !klinikOversikt.some((x) => x.namn === namn));
 const son = lanKliniker.filter((x) => oppenHelg(x, "sun")).length;
@@ -67,13 +77,13 @@ const summa = (f) => klinikOversikt.reduce((s, x) => s + x[f], 0);
 const fran = (typ) => lanKliniker.filter((x) => x.kallor?.some((c) => c.typ === typ));
 const datumFor = (ks, typ) => [...new Set(ks.flatMap((x) => x.kallor.filter((c) => c.typ === typ).map((c) => c.datum)).filter(Boolean))].sort();
 const spannText = (d) => (d.length > 1 ? `${d[0]}–${d.at(-1)}` : d[0] ?? "");
-const k1177 = fran("1177"), kOsm = fran("osm"), kWebb = lanKliniker.filter((x) => x.priser && !x.ftv);
+const k1177 = fran("1177"), kOsm = fran("osm").filter((x) => !x.kallor.some((c) => c.typ === "1177")), kWebb = lanKliniker.filter((x) => x.priser && !x.ftv);
 const prisDatum = [...new Set(kWebb.flatMap((x) => Object.values(x.priser).map((p) => p.hamtad)).filter(Boolean))].sort();
 const pt = (t) => kWebb.filter((x) => x.prisTyp === t).length;
 const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100); return d === 0 ? "±0 %" : `${d > 0 ? "+" : "−"}${Math.abs(d)} %`; };
 ---
 <Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
-  beskrivning={`Vad kostar tandläkaren i ${l.namn}? Lägsta, median- och högsta pris i alla ${l.kommuner.length} kommuner för undersökning, fyllning, rotfyllning och krona. ✓ Billigast i länet ✓ Vad du betalar.`}
+  beskrivning={`Vad kostar tandläkaren i ${l.namn}? Lägsta, median- och högsta pris i ${l.kommuner.length < totKommuner ? `${l.kommuner.length} av länets ${totKommuner}` : `alla ${l.kommuner.length}`} kommuner för undersökning, fyllning, rotfyllning och krona. ✓ Billigast i länet ✓ Vad du betalar.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Billigast per kommun", href: "/billigast-tandlakare/" }, { namn: l.namn, href: l.href }]}>
   <h1>Tandläkarpriser i {l.namn}</h1>
   <Prisskylt poster={[
@@ -82,9 +92,16 @@ const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100);
     u.length && { etikett: `Billigast undersökning`, varde: kr(u[0].atgarder["101"].median), not: u[0].namn, framhav: true },
     kr800.length && { etikett: `Billigast krona`, varde: kr(kr800[0].atgarder["800"].median), not: kr800[0].namn },
   ].filter(Boolean)} />
-  {fakta.length > 0 && <div class="svar">{fakta.map((f) => <p>{f.text}</p>)}</div>}
+  {(lt || fakta.length > 0) && <div class="svar">{lt && <p>{lt.inledning}</p>}{fakta.map((f) => <p>{f.text}</p>)}</div>}
 
-  <h2 id="oversikt">Alla kommuner i {l.namn}</h2>
+  {lt && <>
+    <h2 id="analys">{lt.rubrik}</h2>
+    {lt.stycken.map((t) => <p set:html={t} />)}
+  </>}
+
+  {ordning.map((id) => <>
+    {id === "oversikt" && <>
+  <h2 id="oversikt">Tandläkarpriser i {l.namn.replace(/ län$/, " läns")} kommuner</h2>
   <div class="tabell"><table>
     <thead><tr><th>Kommun</th><th class="num">Under­sökning</th><th class="num">Fyllning</th><th class="num">Rot­fyllning</th><th class="num">Krona</th><th class="num"><a href="/billigast-tandlakare/#metod">Prisindex</a></th></tr></thead>
     <tbody>{[...medIndex, ...ovriga].map((k) => (
@@ -94,6 +111,8 @@ const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100);
     ))}</tbody>
   </table></div>
 
+    </>}
+    {id === "folktandvarden" && <>
   {ftvRader.length > 0 && <>
     <h2 id="folktandvarden">Folktandvårdens priser i {l.namn}</h2>
     <div class="tabell"><table>
@@ -102,6 +121,8 @@ const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100);
     </table></div>
   </>}
 
+    </>}
+    {id === "regioner" && <>
   {ftv ? <>
     <h2 id="regioner">Folktandvården {kort}: plats bland regionerna</h2>
     <dl class="fakta">
@@ -123,14 +144,16 @@ const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100);
     </table></div>
   </>}
 
+    </>}
+    {id === "kliniker" && <>
   {klinikOversikt.length > 0 && <>
-    <h2 id="kliniker">Tandvårdsmottagningar i {l.namn}</h2>
+    <h2 id="kliniker">{lt?.klinikRubrik ?? `Tandvårdsmottagningar i ${l.namn}`}</h2>
     <dl class="fakta">
       <dt>Mottagningar i registret</dt><dd>{summa("antal")}, varav {summa("ftv")} Folktandvården</dd>
       <dt>Öppet efter 17</dt><dd>{summa("sent")} av {summa("tider")}</dd>
       <dt>Öppet på lördag</dt><dd>{summa("lor")}</dd>
       {son > 0 && <><dt>Öppet på söndag</dt><dd>{son}</dd></>}
-      <dt>Flest mottagningar</dt><dd>{flest.namn} ({flest.antal})</dd>
+      <dt>Flest mottagningar</dt><dd>{flestAlla.length > 1 ? `${lista(flestAlla)} (${flest.antal} vardera)` : `${flest.namn} (${flest.antal})`}</dd>
       {endaFtv.length > 0 && <><dt>Bara Folktandvården</dt><dd>{lista(endaFtv)}</dd></>}
       {utanMott.length > 0 && <><dt>Ingen mottagning i registret</dt><dd>{lista(utanMott)}</dd></>}
     </dl>
@@ -140,11 +163,16 @@ const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100);
     </table></div>
   </>}
 
+    </>}
+    {id === "paket" && <>
   <h2 id="paket">Rotfyllning plus krona</h2>
   <div class="tabell"><table>
     <thead><tr><th>Kommun</th><th class="num">Median­pris 503 + 800</th><th class="num">Du betalar, 24–65 år</th></tr></thead>
     <tbody>{paket.map((p) => <tr><td><a href={`#${slug(p.k.namn)}`}>{p.k.namn}</a></td><td class="num">{kr(p.summa)}</td><td class="num">{kr(p.egen)}</td></tr>)}</tbody>
   </table></div>
+
+    </>}
+  </>)}
 
   <h2 id="kommuner">Kommun för kommun</h2>
   {kps.map((k) => (
@@ -158,12 +186,14 @@ const vs = (v, nr) => { const d = Math.round(((v - RIKS[nr]) / RIKS[nr]) * 100);
         ))}</tbody>
       </table></div>
       <Klinikrader kliniker={klinikerI(k.namn)} />
+      {klinikerI(k.namn).filter((x) => x.sammanslagen).map((x) => <Klinikavsnitt k={x} />)}
     </section>
   ))}
   {utanPris.map((namn) => (
     <section id={slug(namn)} class="kommun">
       <h3>Tandläkare i {namn}</h3>
       <Klinikrader kliniker={klinikerI(namn)} />
+      {klinikerI(namn).filter((x) => x.sammanslagen).map((x) => <Klinikavsnitt k={x} />)}
     </section>
   ))}
   <p class="kalla kallruta" id="kallor">Källor för {l.namn}: kommunpriserna är TLV:s sammanställning ur Tandpriskollen av mottagningarnas lägsta, median- och högsta pris i {KP_PERIOD} för {l.kommuner.length} kommuner i länet{luckor.length > 0 && ` (${luckor.join("; ")})`}, publicerad med TLV:s pressmeddelande 18 februari 2025;{" "}

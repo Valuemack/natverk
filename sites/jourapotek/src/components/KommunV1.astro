@@ -1,4 +1,5 @@
 ---
+import "../jour.css"; // egen formgivning för jourapotek
 // Kommunsida, våg 1 (SEO-plan 10.1 spår A/B): svaret först, varje apotek med hela veckan och helgdagar,
 // vart man vänder sig när det har stängt (apotek, vård och rådgivning), grannkommuner och – för Stockholm –
 // samlingssidan "Jourapotek i Stockholm". Bara avsnitt som har data för just den här kommunen visas.
@@ -19,6 +20,10 @@ import { TEST_STHLM_GRANNAR } from "../lib/vag1.js";
 import { cta } from "../lib/cta.js";
 import { tillSida } from "../lib/sammanslagning.js";
 import StadsdelAvsnitt from "./StadsdelAvsnitt.astro";
+import KommunDjup from "./KommunDjup.astro";
+import KommunExtra from "./KommunExtra.astro";
+import { harDjup } from "../lib/kommundjup.js";
+import { vinkel } from "../lib/vinkel.js";
 
 const { k } = Astro.props;
 const ap = k.medTider;
@@ -83,6 +88,10 @@ const status = ensam ? `${kortNamn(ensam, plats)}: ${veckoSammanfattning(ensam.o
   : sist ? `Sist öppet vardagar: ${klSlut(vSen)} · ${sist.namn}` : null;
 
 const ld = fa ? ap.filter((a) => a.gatuadress).map((a) => enhetLd({ ...a, href: `/${k.slug}/#${id(a)}`, postnummer: null }, SITE, "Pharmacy")) : [];
+// 2026-12-11 (testerna avslutade): fördjupningen som övriga kommunsidor har, nedanför våg 1-sidans svar. Titel, H1,
+// meta och svaret överst är oförändrade (skyddade sidor).
+const dj = harDjup(k);
+const vk = dj ? vinkel(k) : { meningar: [] };
 const vagbeskrivning = (a) => a.lat != null ? `https://www.google.com/maps/dir/?api=1&destination=${a.lat},${a.lon}` : kartLank(a);
 ---
 <Layout site={SITE} titel={titel} beskrivning={beskrivning}
@@ -189,6 +198,13 @@ const vagbeskrivning = (a) => a.lat != null ? `https://www.google.com/maps/dir/?
     </table></div>
   </>}
 
+  {vk.meningar.length > 0 && <>
+    <h2 id="sticker-ut">{vk.rubrik}</h2>
+    <p>{vk.meningar.map((x) => x.text).join(" ")}</p>
+  </>}
+  {dj && <KommunDjup k={k} del="jamforelse" />}
+  {dj && sthlmGranne && jamf.length > 0 && <p>{jamf.join(" ")}</p>}
+
   <SasongLank />
   <Annons plats="kommun-1" />
 
@@ -203,6 +219,10 @@ const vagbeskrivning = (a) => a.lat != null ? `https://www.google.com/maps/dir/?
     ))}</tbody>
   </table></div>
   <p class="kalla">Källa: kedjornas publicerade avvikande öppettider, sparade varje natt (ej publicerat = kedjan har inte lagt ut tiderna ännu).</p>
+
+  {dj && <KommunExtra k={k} />}
+  {dj && <KommunDjup k={k} del="veckan" />}
+  {dj && <KommunDjup k={k} del="tatorter" />}
 
   {!sthlm && stangtRader.length > 0 && <>
     <h2 id="nar-det-ar-stangt">Stängt i {plats}?</h2>
@@ -258,7 +278,7 @@ const vagbeskrivning = (a) => a.lat != null ? `https://www.google.com/maps/dir/?
     <p><a href="/sjukhusapotek/">Alla apotek vid sjukhus i Sverige</a></p>
   </>}
 
-  {sthlmGranne && jamf.length > 0 && <>
+  {!dj && sthlmGranne && jamf.length > 0 && <>
     <h2>Jämfört med länet och riket</h2>
     <p>{jamf.join(" ")}</p>
   </>}
@@ -286,7 +306,9 @@ const vagbeskrivning = (a) => a.lat != null ? `https://www.google.com/maps/dir/?
     </table></div>
   </>}
 
+  {dj && <KommunDjup k={k} del="registret" />}
+
   <Annons plats="kommun-2" />
-  <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas publicerade öppettider, uppdaterade varje natt.</p>
+  {dj ? <KommunDjup k={k} del="kallor" /> : <p class="kalla">Källa: Läkemedelsverkets register över öppenvårdsapotek och apotekskedjornas publicerade öppettider, uppdaterade varje natt.</p>}
   <OppetNuJour slot="skript" />
 </Layout>

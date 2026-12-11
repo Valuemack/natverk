@@ -3,6 +3,7 @@
 import DATA from "../data/kliniker.json";
 import FTV from "../data/ftv-prislistor.json";
 import { ref, slug, lanFor } from "./priser.js";
+import { malFor, ankareAv } from "./lib/sammanslagning.js";
 
 // Folktandvårdens kliniker får regionens prislista (lagras en gång per län i ftv-prislistor.json).
 // Prislistorna gäller allmäntandvård: specialist-, sjukhus- och jourmottagningar har andra priser och får ingen
@@ -11,6 +12,12 @@ const SPECIALIST = /eastmaninstitutet|specialist|käkkirurg|sjukhustandvård|oro
 export const ftvAllman = (k) => k.typ === "allmäntandvård" && !SPECIALIST.test(k.namn);
 for (const k of DATA.kliniker) if (k.prisTyp === "ftv" && !ftvAllman(k)) { k.prisTyp = null; k.priser = null; }
 for (const k of DATA.kliniker) if (k.prisTyp === "ftv" && !k.priser && FTV[k.lan]) k.priser =Object.fromEntries(Object.entries(FTV[k.lan].priser).map(([nr, p]) => [nr, { pris: p, url: FTV[k.lan].url, hamtad: FTV[k.lan].hamtad }]));
+// Sammanslagna kliniksidor (src/data/sammanslagningar.json): kliniken får ingen egen sida, och priserna visas i ett
+// avsnitt under kommunen på länssidan (ankaret i "till"). Länkar går direkt dit, aldrig via 301.
+for (const k of DATA.kliniker) {
+  const till = k.egenSida ? malFor(`/klinik/${k.slug}/`) : null;
+  if (till) { k.egenSida = false; k.sammanslagen = till; k.avsnittAnkare = ankareAv(till); }
+}
 export const KLINIKER = DATA.kliniker;
 export const KLINIK_STAT = DATA.statistik;
 export const KLINIK_BYGGD = DATA.byggd;
@@ -21,10 +28,13 @@ for (const k of KLINIKER) perKommun.set(k.kommun, [...(perKommun.get(k.kommun) ?
 export const klinikerI = (kommun) => perKommun.get(kommun) ?? [];
 export const klinikerILan = (kort) => KLINIKER.filter((k) => k.lan === kort);
 export const MED_SIDA = KLINIKER.filter((k) => k.egenSida);
+/** Kliniker vars prislista är ett eget avsnitt på länssidan (sammanslagna kliniksidor). */
+export const MED_AVSNITT = KLINIKER.filter((k) => k.sammanslagen);
 
 export const klinikAnkare = (k) => `k-${k.slug}`;
 export const klinikHref = (k) => {
   if (k.egenSida) return `/klinik/${k.slug}/`;
+  if (k.sammanslagen) return k.sammanslagen;
   const l = lanFor(k.lan);
   return l?.href ? `${l.href}#${klinikAnkare(k)}` : `/billigast-tandlakare/#${klinikAnkare(k)}`;
 };

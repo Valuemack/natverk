@@ -60,7 +60,8 @@ export const KAT = byggKatalog(RAA.filter((e) => e.kommun).map((e) => {
   const x = e.extra ?? {};
   const u = utrustning(e);
   // Poster utan namn (en del fick felaktigt sluggen "parkering-…" i källan) får namn efter orten.
-  const namn = e.namn ?? `${TYPNAMN[e.typ] ?? "Lekplats"} i ${e.ort ?? e.kommun}`;
+  // 2026-12-11: Karlstads register skriver ibland "Område 2 - Parkleken Karmen. Karmgatan 117A."; namnet är "Parkleken Karmen" (sluggen behålls).
+  const namn = e.namn ? e.namn.replace(/^Område \d+\s*-\s*([^.]+)\..*$/, "$1").trim() : `${TYPNAMN[e.typ] ?? "Lekplats"} i ${e.ort ?? e.kommun}`;
   const slug = e.namn ? e.slug : `lekplats-${e.id.replace(/\D/g, "")}`;
   return {
     ...e,
@@ -72,14 +73,33 @@ export const KAT = byggKatalog(RAA.filter((e) => e.kommun).map((e) => {
 // Sammanslagna lekplatser (lib/sammanslagning.js, ägarens beslut 2026-12-11): sidan byggs inte, och lekplatsens länk
 // (e.href) går till avsnittet med ankare på kommunsidan. Så pekar varje länk på sajten dit direkt, utan 301. egenSida
 // står kvar, så att listor, namn och urval på andra sidor är oförändrade utom länkmålet.
+// 2026-12-11 (ägarens ja "utan klick"): kommunsidor utan klick under 1 000 ord blir avsnitt på länssidan (ankare = kommunens
+// slug), och deras lekplatsavsnitt följer med (ankare "<kommun>-<lekplats>"). Alla 301 går direkt till slutmålet.
+const KOMMUN_RAD = new Map(AKTIVA.filter((r) => KAT.kommuner.some((k) => k.href === r.fran)).map((r) => [r.fran, r]));
+for (const k of KAT.kommuner) {
+  const r = KOMMUN_RAD.get(k.href);
+  if (!r) continue;
+  const l = KAT.lan.find((x) => x.slug === k.lanSlug);
+  if (!l || r.till !== `${l.href}#${k.slug}`) throw new Error(`Sammanslagningen ${r.fran} -> ${r.till} hittar inte länet`);
+  k.sammanslagen = true;
+}
 for (const r of AKTIVA) {
+  if (KOMMUN_RAD.has(r.fran)) continue;
   const e = KAT.enheter.find((x) => x.href === r.fran);
-  if (!e || r.till !== `/${e.kommunSlug}/#${e.slug}`) throw new Error(`Sammanslagningen ${r.fran} -> ${r.till} hittar inte lekplatsen`);
+  const k = e && KAT.kommuner.find((x) => x.slug === e.kommunSlug);
+  const mal = k?.sammanslagen ? `${KAT.lan.find((x) => x.slug === k.lanSlug).href}#${k.slug}-${e.slug}` : e ? `/${e.kommunSlug}/#${e.slug}` : null;
+  if (!e || r.till !== mal) throw new Error(`Sammanslagningen ${r.fran} -> ${r.till} hittar inte lekplatsen`);
   e.href = r.till;
   e.sammanslagen = true;
 }
+for (const k of KAT.kommuner) {
+  if (!k.sammanslagen) continue;
+  k.href = KOMMUN_RAD.get(k.href).till;
+  // Lekplatser utan egen sida hade ankare på kommunsidan; nu pekar de på kommunens avsnitt på länssidan.
+  for (const e of k.enheter) if (!e.sammanslagen && e.href?.startsWith(`/${k.slug}/#`)) e.href = k.href;
+}
 /** Sammanslagna lekplatser i en kommun (avsnitt med ankare på kommunsidan). */
-export const sammanslagnaI = (k) => k.enheter.filter((e) => AKTIVA.some((r) => r.till === e.href));
+export const sammanslagnaI = (k) => k.enheter.filter((e) => e.sammanslagen && AKTIVA.some((r) => r.till === e.href));
 
 export const SITE = {
   rost: ROST,

@@ -3,7 +3,7 @@ import type { Route } from "../../routes";
 import { articleLd, breadcrumbLd } from "../../lib/seo";
 import { KOMMUNER, harSida } from "../../components/brevlada/data";
 import { nytt } from "../../frys";
-import { ALLA, DATALAGE, LAN, NATIONELL, SEN_KOMMUNER, SEN_MIN_ANTAL, kommunPerKod, ladorI, lanUrl, senastTommda, sistaVardag, statistik } from "../../components/brevlada/data";
+import { ALLA, DATALAGE, LAN, NATIONELL, SEN_KOMMUNER, SEN_ALLA, SEN_MIN_ANTAL, kommunPerKod, ladorI, lanUrl, senastTommda, sistaVardag, statistik } from "../../components/brevlada/data";
 import { BK } from "../../components/brevlada/kallor";
 import { Attribution, BREVLADA, Fakta, Fragor, Kallor, Kl, MerOmBrevlador, Ram, START, SenastLista, Sidhuvud, Siffror, Staplar, Svar, lador, procent, tal } from "../../components/brevlada/ui";
 import { SenaKommuner, TIMME } from "./sen-tomning";
@@ -17,14 +17,14 @@ const DESC = "När töms brevlådan? Läs tiden på luckan rätt, se vilka klock
 function Sida() {
   const s = NATIONELL;
   const topp = senastTommda(ALLA, 15);
-  const senaTotalt = SEN_KOMMUNER.reduce((n, x) => n + x.lador.length, 0);
+  const senaTotalt = SEN_ALLA.reduce((n, x) => n + x.lador.length, 0);
   const vanl = s.vanligaste.slice(0, 6);
   const perLan = LAN.map((l) => ({ l, x: statistik(l.kommuner.flatMap((kod) => ladorI(kod))) })).filter((r) => r.x.antal);
   const kommunLank = (b: { kommunkod: string }) => { const k = kommunPerKod.get(b.kommunkod); return k ? { namn: k.namn, href: kommunHref(k) } : null; };
   return (
     <div className="max-w-3xl">
       <Sidhuvud smulor={[START, BREVLADA, { namn: "Tömningstider", href: PATH }]} h1={H1} />
-      <Svar datum={DATALAGE} kalla="PostNords brevlådelista, SVT och Dagens PS">
+      <Svar datum={DATALAGE} kalla="PostNords brevlådelista (januari 2026, tider uppdaterade hösten 2026), SVT och Dagens PS">
         <p>
           Brevlådan töms vid klockslaget som står på luckan, och bara de dagar luckan anger: vardagar, ibland lördag, aldrig söndag. Bland
           lådorna på kartan sker sista vardagstömningen före kl. 12 för {procent(s.fore12, s.medVardag)} procent, och kl. {vanl[0]?.tid} är
@@ -150,9 +150,9 @@ function Sida() {
       <section aria-labelledby="sena" id="sena-avsnitt" className="scroll-mt-4">
         <h2 id="sena" className="scroll-mt-4">Brevlåda med sen tömning, från kl. {TIMME}</h2>
         <p className="mt-2">
-          Hinner du inte till en låda förrän efter jobbet, leta efter en som töms sent. I {tal(SEN_KOMMUNER.length)} kommuner töms minst {SEN_MIN_ANTAL} lådor
-          kl. {TIMME} eller senare på vardagar, sammanlagt {lador(senaTotalt)}.{SEN_KOMMUNER[0] ? ` Flest sena lådor har ${SEN_KOMMUNER[0].k.namn}, med ${tal(SEN_KOMMUNER[0].lador.length)}.` : ""}
-          {topp[0] ? ` Sist i landet töms en låda kl. ${sistaVardag(topp[0])}.` : ""} Varje kommun i listan har ett avsnitt om sena lådor på sin sida.
+          Hinner du inte till en låda förrän efter jobbet, leta efter en som töms sent. I {tal(SEN_ALLA.length)} kommuner töms minst {SEN_MIN_ANTAL} lådor
+          kl. {TIMME} eller senare på vardagar, sammanlagt {lador(senaTotalt)}.{SEN_ALLA[0] ? ` Flest sena lådor har ${SEN_ALLA[0].k.namn}, med ${tal(SEN_ALLA[0].lador.length)}.` : ""}
+          {topp[0] ? ` Sist i landet töms en låda kl. ${sistaVardag(topp[0])}.` : ""} {SEN_ALLA.length > SEN_KOMMUNER.length ? `${tal(SEN_KOMMUNER.length)} av dem har egen sida med ett avsnitt om sena lådor och står i listan nedan.` : "Varje kommun i listan har ett avsnitt om sena lådor på sin sida."}
         </p>
         <SenaKommuner />
         <h3 id="senast">De {tal(topp.length)} sista tömningarna i Sverige</h3>

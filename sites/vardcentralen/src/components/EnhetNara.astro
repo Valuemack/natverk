@@ -1,0 +1,22 @@
+---
+// Närområdet runt mottagningen (lib/naromrade.js, 2026-12-11): akut, BVC, barnmorska, ungdomsmottagning,
+// provtagning, apotek med söndags-/kvällsöppet och hållplatser. Ordningen styrs av vad som sticker ut.
+import { naraRader, naraMening, NARA_HAMTAD } from "../lib/naromrade.js";
+import { naraBasMening } from "../lib/patient.js";
+import { valj } from "../lib/rubrik.js";
+const { enhet: e, pre = "" } = Astro.props;
+const R = naraRader(e);
+const M = naraMening(e);
+const MB = naraBasMening(e);
+const n = e.namn.replace(/,.*$/, "");
+const plats = e.ort ?? e.kommun;
+---
+{R.length >= 3 && <>
+  <h2 id={`${pre}naromrade`}>{valj(`${e.href}#n`, [`Akut, BVC och apotek nära ${n}`, `Runt ${n}: akut, BVC och apotek`, `Närmaste akut och BVC från ${n}`, `Vården runt ${n}`, `Mer vård nära ${plats}`, `BVC, barnmorska och provtagning nära ${n}`, `Akutmottagning och apotek nära ${n}`, `Det här finns nära ${n}`, `Närområdet runt ${n}`, `Akuten, BVC och hållplatser: ${n}`, `${plats}: vård och apotek runt mottagningen`, `Hållplatser och apotek vid ${n}`, `Vård i närheten av ${n}`])}</h2>
+  {(M || MB.length > 0) && <p>{[M?.m, ...MB].filter(Boolean).join(" ")}</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>Vad</th><th>Närmast</th><th class="num">Avstånd</th><th>Tider</th></tr></thead>
+    <tbody>{R.map((r) => <tr><td>{r.vad}</td><td>{r.namn}</td><td class="num">{r.avst}</td><td>{r.tid}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källor: 1177:s register per vårdtyp (hämtat {NARA_HAMTAD.vardtyper}; akutmottagningar som saknas där räknas inte), apotekens öppettider via Läkemedelsverkets register och kedjorna (hämtade {NARA_HAMTAD.apotek}), hållplatser © OpenStreetMap-bidragsgivare (ODbL, {NARA_HAMTAD.osm}). Avstånd fågelvägen.</p>
+</>}

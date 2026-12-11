@@ -3,11 +3,11 @@
 // stationer, största operatören och E-vägarna. Allt är namn och siffror ur datan för just det här området, så rutan
 // blir olika på varje sida (ingen mallmening). x = kommun eller län, slag = "kommun" | "lan".
 import { VAGAR, orterI, rakna, sorteraStationer, narmasteDc, tal, kmText } from "../site.js";
-const { x, slag } = Astro.props;
+const { x, slag, utanSnabb = false } = Astro.props; // utanSnabb: sidan har egen snabbladdartabell
 const n = x.enheter.length;
 const dc = sorteraStationer(x.dc);
 const plats = (e) => (slag === "lan" && x.kommuner.length > 1 ? e.kommun : e.ort ?? e.kommun);
-const snabb = dc.slice(0, 3);
+const snabb = utanSnabb ? [] : dc.slice(0, 3);
 const starkast = dc.find((e) => e.extra.maxKw);
 const orter = slag === "kommun" ? orterI(x.enheter) : [];
 const kommuner = slag === "lan" ? [...x.kommuner].sort((a, b) => b.enheter.length - a.enheter.length) : [];
@@ -18,7 +18,7 @@ const dygn = x.enheter.filter((e) => e.extra.dygnetRunt).length;
 ---
 <dl class="ls-fakta ls-kortom">
   {snabb.length > 0 && <div><dt>{dc.length > 3 ? `Snabbladdare (${dc.length}), bland annat` : "Snabbladdare"}</dt><dd>{snabb.map((e, i) => <>{i > 0 && "; "}<a href={e.href}>{e.namn}</a> ({plats(e)}{e.extra.maxKw ? `, ${e.extra.maxKw} kW` : ""})</>)}</dd></div>}
-  {starkast && !snabb.slice(0, 1).includes(starkast) && <div><dt>Kraftigast</dt><dd><a href={starkast.href}>{starkast.namn}</a>, {starkast.extra.maxKw} kW</dd></div>}
+  {starkast && !snabb.slice(0, 1).includes(starkast) && !utanSnabb && <div><dt>Kraftigast</dt><dd><a href={starkast.href}>{starkast.namn}</a>, {starkast.extra.maxKw} kW</dd></div>}
   {nd && <div><dt>Närmaste snabbladdare</dt><dd><a href={nd.e.href}>{nd.e.namn}</a> i {nd.e.ort ?? nd.e.kommun}, {kmText(nd.km)} fågelvägen</dd></div>}
   {orter.length > 1 && <div><dt>Flest stationer</dt><dd>{orter.slice(0, 3).map((o) => `${o.namn} ${o.st.length}`).join(", ")}</dd></div>}
   {kommuner.length > 1 && <div><dt>Flest stationer</dt><dd>{kommuner.slice(0, 3).map((k) => `${k.namn} ${k.enheter.length}`).join(", ")}</dd></div>}

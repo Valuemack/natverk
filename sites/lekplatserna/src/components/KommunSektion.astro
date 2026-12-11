@@ -1,0 +1,73 @@
+---
+// En kommun utan klick och under 1 000 ord som avsnitt på länssidan (ägarens ja "utan klick" 2026-12-11). Inget värde
+// försvinner: svaret, siffrorna, kommuntexterna, fördjupningen, omgång 3-avsnitten, alla lekplatser per ort och de
+// sammanslagna lekplatserna med egna ankare ("<kommun>-<lekplats>"). Rubrikerna ligger en nivå ned (H3/H4).
+import { KAT, UTRUSTNING, utrustning, sammanslagnaI } from "../site.js";
+import { kommunFakta } from "../lib/kommunfakta.js";
+import { avstandFakta, omgivning } from "../lib/fordjupning.js";
+import { dec, meter, talText } from "../lib/kommuntext.js";
+import { kolFakta, barnFakta, desoFakta, badFakta, resFakta } from "../lib/omg3.js";
+import { lanMening } from "../lib/lanmening.js";
+import KommunDjup from "./KommunDjup.astro";
+import KommunOmg3 from "./KommunOmg3.astro";
+import LekplatsAvsnitt from "./LekplatsAvsnitt.astro";
+const { k } = Astro.props;
+const f = { ...kommunFakta(k), ...avstandFakta(k) };
+const n = k.enheter.length;
+const sv = [f.harOfficiell ? "Kommunens eget register och öppna kartdata visar" : "Öppna kartdata visar", ` i ${k.namn}`];
+// Kompakt avsnitt (2026-12-11): kommunens siffror står i tabeller i stället för meningar, så att länssidan inte
+// upprepar samma meningstyper för varje kommun. Inga siffror från den gamla kommunsidan försvinner.
+const kol = kolFakta(k), barn = barnFakta(k), deso = desoFakta(k), bad = badFakta(k), res = resFakta(k);
+const pr = (x) => `${dec(x)} %`;
+const redTopp = (f.redskap ?? []).slice(0, 3).map((x) => `${UTRUSTNING[x.u].toLowerCase()} (${x.n})`).join(", ");
+const extra = [
+  f.ortLista.length > 0 && ["Flest lekplatser i", `${f.ortLista[0][0] === k.namn ? "centralorten" : f.ortLista[0][0]} (${f.ortLista[0][1]})`],
+  f.lanPlats > 0 && f.lanAntal > 1 && ["Rang i länet (per invånare)", `${f.lanPlats} av ${f.lanAntal}`],
+  f.plats > 0 && ["Rang i landet (per invånare)", `${f.plats} av ${f.antal}`],
+  f.ensam && f.ensam.km >= 1 && ["Mest avsides", `${f.ensam.e.namn}, ${meter(f.ensam.km)} till nästa`],
+  f.red >= 3 && redTopp && ["Vanligaste redskapen", redTopp],
+  f.ytKanda >= 3 && f.ytor?.[0] && ["Vanligaste underlaget", `${f.ytor[0][0]} (${f.ytor[0][1]} av ${f.ytKanda})`],
+  f.renov?.length > 0 && ["Senast upprustad", `${f.renov[0].e.namn} (${f.renov[0].ar})`],
+  f.lekland?.length > 0 && ["Lekland i kommunen", f.lekland.map((x) => x.namn ?? "namnlöst").join(", ")],
+  kol && kol.riket != null && ["Nöjda med utbudet (SCB)", `${pr(kol.V)} ${kol.Y}${kol.Y0 !== kol.Y ? `, ${pr(kol.V0)} ${kol.Y0}` : ""} (riket ${pr(kol.riket)})`],
+  barn && ["Barn 0–12 år per lekplats", `${Math.round(barn.per)} (riket ${Math.round(barn.riket)})`],
+  deso && ["Barn i DeSO utan lekplats", `${Math.round((100 * deso.barnUtan) / deso.barnTot)} % (${deso.utan} av ${deso.antal} områden)`],
+  deso?.storstUtan && deso.storstUtan.barn >= 50 && ["Största DeSO utan lekplats", `${deso.storstUtan.d} (${deso.storstUtan.barn.toLocaleString("sv-SE")} barn)${deso.storstUtan.nara ? `, ${deso.storstUtan.nara.e.namn} ${meter(deso.storstUtan.nara.km)}` : ""}`],
+  bad.geo > 0 && ["Nära badplats (500 m)", String(bad.antal)],
+  bad.antal > 0 && [`Närmast ${bad.rader[0].n.q.namn}`, `${bad.rader[0].e.namn}, ${meter(bad.rader[0].n.km)}`],
+  res.rader.length > 0 && ["Reservat nära lekplats (2 km)", String(res.rader.length)],
+  res.rader.length > 0 && [`Närmast ${res.rader[0].r.namn}`, `${res.rader[0].n.e.namn}, ${meter(res.rader[0].n.km)}`],
+].filter(Boolean);
+const inslagna = sammanslagnaI(k);
+const ovriga = k.enheter.filter((e) => !inslagna.includes(e));
+const perOrt = [...new Set(ovriga.map((e) => e.ort ?? k.namn))].sort((a, b) => a.localeCompare(b, "sv")).map((o) => [o, ovriga.filter((e) => (e.ort ?? k.namn) === o).sort((a, b) => a.namn.localeCompare(b.namn, "sv"))]);
+const grupper = (() => { const m = new Map(); for (const e of inslagna) { const t = omgivning(e)?.tatort; const nm = t?.namn ?? ""; if (!m.has(nm)) m.set(nm, { bef: t?.bef ?? -1, l: [] }); m.get(nm).l.push(e); }
+  return [...m.entries()].sort((a, b) => b[1].bef - a[1].bef).map(([t, x]) => [t, x.l.sort((a, b) => a.namn.localeCompare(b.namn, "sv"))]); })();
+const lank = (e) => (e.egenSida ? e.href : null);
+---
+<section id={k.slug}>
+  <h2>Lekplatser i {k.namn}</h2>
+  {lanMening(k) && <p>{lanMening(k)}</p>}
+  <div class="tabell"><table>
+    <caption>{k.namn} i siffror</caption>
+    <tbody>
+      <tr><th scope="row">Lekplatser</th><td class="num">{n}</td></tr>
+      {f.folk && <tr><th scope="row">Invånare (SCB)</th><td class="num">{talText(f.folk)}</td></tr>}
+      {f.per && <tr><th scope="row">Per 10 000 invånare</th><td class="num">{dec(f.per)} (riket {dec(f.riketPer)})</td></tr>}
+      {f.nnMedian != null && f.geo >= 3 && <tr><th scope="row">Typiskt avstånd till nästa</th><td class="num">{meter(f.nnMedian)}</td></tr>}
+      {f.red > 0 && <tr><th scope="row">Med kända redskap</th><td class="num">{f.red}</td></tr>}
+      <tr><th scope="row">Kommunens egen lekplatsdata</th><td class="num">{f.harOfficiell ? "Ja" : "Nej"}</td></tr>
+      {extra.map(([a, b]) => <tr><th scope="row">{a}</th><td>{b}</td></tr>)}
+    </tbody>
+  </table></div>
+  <KommunDjup k={k} niva="h3" pre={`${k.slug}-`} kompakt />
+  <KommunOmg3 k={k} niva="h3" pre={`${k.slug}-`} kompakt />
+  {perOrt.length > 0 && <>
+    <h3>Alla lekplatser i {k.namn}</h3>
+    {perOrt.map(([o, l]) => <p><strong>{o}:</strong> {l.map((e, i) => <>{i > 0 && ", "}{lank(e) ? <a href={lank(e)}>{e.namn}</a> : e.namn}{utrustning(e).length > 0 && ` (${utrustning(e).slice(0, 3).map((u) => UTRUSTNING[u].toLowerCase()).join(", ")})`}</>)}</p>)}
+  </>}
+  {grupper.map(([t, l]) => <>
+    <h3>{t === "" ? `Utanför tätorterna i ${k.namn}` : `Lekplatser i tätorten ${t}`}</h3>
+    {l.map((e) => <LekplatsAvsnitt e={e} niva="h4" ankare={e.href.split("#")[1]} />)}
+  </>)}
+</section>

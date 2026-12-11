@@ -1,9 +1,12 @@
 ---
 // Våg 1, spår A: fördjupning på enhetssidor med egna visningar i Search Console (lib/vag1.js).
 // Varje avsnitt visas bara när det finns data för just den här mottagningen.
-import { veckoSammanfattning } from "@natverk/core/katalog.js";
+import { veckoSammanfattning, avstandKm, kmText } from "@natverk/core/katalog.js";
 import { KAT } from "../site.js";
+import { valj } from "../lib/rubrik.js";
 import { info, kommunExtra, stat, lanStat, RIKET, NPE_PERIOD } from "../lib/kommun.js";
+import { timmarVecka, stangerSenast, oppnarTidigast, klText, timText } from "../lib/lage.js";
+import { oppetHelg, harOppettider } from "@natverk/core/katalog.js";
 import { noter, telefoner, etjanster, agarText, listningsKo, listningsUrl, tillganglighetUrl, narmastJour, avgift, regler, NATIONELL, KORT_HAMTAD, VAG1_HAMTAD, AVG_HAMTAD } from "../lib/vag1.js";
 
 const { enhet: e } = Astro.props;
@@ -35,7 +38,11 @@ const dropinText = N.dropin ?? (x.dropin === true
       ? `Bara för blodtryckskontroll (${x.dropin_blodtryck}). Läkar- och sjuksköterskebesök bokar du per telefon eller i e-tjänsterna.`
     : x.dropin === false
       ? `Nej, enligt 1177 har ${kort} ingen drop-in. Ring eller använd e-tjänsterna för att få en tid.`
-      : `${kort} anger inga drop-in-tider på 1177. Räkna med att du behöver ringa eller boka i e-tjänsterna.`);
+      : null);
+// Granskning omgång 2: utan drop-in-uppgift sa svaret överst redan att 1177 inte anger några tider. Här står i stället
+// närmaste mottagning med drop-in till läkare eller sjuksköterska (egen data), inte samma sak två gånger.
+const naraDropin = dropinText ? null : KAT.enheter.filter((y) => y !== e && y.extra?.dropin === true && y.extra?.dropin_strikt && y.lat != null && e.lat != null)
+  .map((y) => ({ y, km: avstandKm(e, y) })).sort((a, b) => a.km - b.km)[0] ?? null;
 const andraDropin = KAT.enheter.filter((y) => y !== e && y.extra?.dropin === true && y.kommunSlug === e.kommunSlug).slice(0, 4);
 
 // BVC, MVC och UMO på samma adress (1177:s register).
@@ -49,6 +56,43 @@ const sammaHus = minGata ? [["Barnavårdscentral (BVC)", X.bvc], ["Barnmorskemot
 const npe = info(e).npe;
 const L = lanStat(e.lan);
 const S = stat(kommun.enheter);
+
+// Omgång 3 (2026-12-11): de närmaste vårdcentralerna fågelvägen med egna nyckeltal ur 1177 och patientenkäten,
+// i stället för de allmänna mallstyckena som granskarna strök. Allt räknas per sida.
+const grannar = e.lat == null ? [] : KAT.enheter.filter((y) => y !== e && y.lat != null)
+  .map((y) => ({ y, km: avstandKm(e, y) })).sort((a, b) => a.km - b.km).slice(0, 5);
+const lor = (y) => (harOppettider(y) ? (oppetHelg(y, "sat") === true ? "ja" : "nej") : "–");
+const nar = (f) => grannar.find(({ y }) => f(y));
+const gLor = nar((y) => oppetHelg(y, "sat") === true);
+const gDrop = nar((y) => y.extra?.dropin === true);
+const minStang = stangerSenast(e);
+const gSen = nar((y) => stangerSenast(y) != null && minStang != null && stangerSenast(y) > minStang);
+const minNpe = npe0(e);
+const gNpe = minNpe == null ? null : grannar.filter(({ y }) => npe0(y) != null && npe0(y) > minNpe).sort((a, b) => npe0(b.y) - npe0(a.y))[0] ?? null;
+function npe0(y) { return info(y).npe?.till ?? null; }
+const drift = (y) => (y.extra?.huvudman === "privat" ? "privat" : y.extra?.huvudman === "region" ? "region" : "–");
+const nPriv = grannar.filter(({ y }) => y.extra?.huvudman === "privat").length;
+const nReg = grannar.filter(({ y }) => y.extra?.huvudman === "region").length;
+const v = (n, alt) => valj(`${e.href}#${n}`, alt);
+const grannText = grannar.length < 3 ? [] : [
+  gLor ? v(1, [`${gLor.y.namn} (${kmText(gLor.km)}) är den närmaste av dem som har öppet på lördagar enligt 1177.`,
+    `Lördagsöppet närmast: ${gLor.y.namn}, ${kmText(gLor.km)} härifrån.`,
+    `Behöver du en tid en lördag ligger ${gLor.y.namn} närmast, ${kmText(gLor.km)} bort.`])
+    : v(1, [`Ingen av de ${grannar.length} närmaste har lördagsöppet enligt 1177.`, `Lördagsöppet saknas hos alla ${grannar.length} grannar i tabellen.`]),
+  gDrop ? v(2, [`Drop-in finns närmast hos ${gDrop.y.namn}, ${kmText(gDrop.km)} bort.`, `${gDrop.y.namn} (${kmText(gDrop.km)}) är närmaste granne med drop-in.`, `Utan bokad tid kommer du närmast in hos ${gDrop.y.namn}, ${kmText(gDrop.km)} härifrån.`])
+    : v(2, [`Ingen av dem anger drop-in till läkare eller sjuksköterska.`, `Drop-in anger ingen av grannarna i 1177:s kontaktkort.`]),
+  minStang != null && (gSen ? v(3, [`${gSen.y.namn} håller öppet längre än ${kort} en vardag, till kl. ${klText(stangerSenast(gSen.y))} jämfört med kl. ${klText(minStang)}.`,
+      `Senare på vardagskvällen: ${gSen.y.namn} stänger kl. ${klText(stangerSenast(gSen.y))}, ${kort} kl. ${klText(minStang)}.`,
+      `Efter kl. ${klText(minStang)}, när ${kort} stänger, har ${gSen.y.namn} öppet till kl. ${klText(stangerSenast(gSen.y))}.`])
+    : v(3, [`Ingen av grannarna stänger senare en vardag än ${kort}, som har öppet till kl. ${klText(minStang)}.`, `Med stängning kl. ${klText(minStang)} har ${kort} öppet minst lika sent som alla grannar.`])),
+  minNpe != null && (gNpe ? v(4, [`I patientenkäten fick ${gNpe.y.namn} ${komma(npe0(gNpe.y))} för tillgänglighet, högst av grannarna och över ${kort}s ${komma(minNpe)}.`,
+      `Bäst tillgänglighetsbetyg bland grannarna har ${gNpe.y.namn}: ${komma(npe0(gNpe.y))}, mot ${komma(minNpe)} här.`,
+      `${gNpe.y.namn} får ${komma(npe0(gNpe.y))} för tillgänglighet i enkäten, ${kort} ${komma(minNpe)}.`])
+    : v(4, [`Ingen av grannarna med enkätsvar fick högre betyg för tillgänglighet än ${kort} (${komma(minNpe)}).`, `${kort} har med ${komma(minNpe)} högst tillgänglighetsbetyg i tabellen.`])),
+  grannar.length && v(5, [`Alla ${grannar.length} ligger inom ${kmText(grannar.at(-1).km)} fågelvägen; ${nReg} drivs av regionen och ${nPriv} privat.`,
+    `Den längst bort i tabellen ligger ${kmText(grannar.at(-1).km)} härifrån. Regionen driver ${nReg} av dem, privata vårdgivare ${nPriv}.`,
+    `${nPriv} av grannarna är privata och ${nReg} regiondrivna, och avståndet växer från ${kmText(grannar[0].km)} till ${kmText(grannar.at(-1).km)}.`]),
+].filter(Boolean);
 
 const kallor = [
   { namn: `1177 Hitta vård – kontaktkortet för ${kort}`, url: e.extra?.url_1177, datum: KORT_HAMTAD, text: "öppettider, telefontider, drop-in, e-tjänster, huvudman och praktisk information" },
@@ -66,18 +110,19 @@ const kallor = [
     <thead><tr><th>Linje</th><th>Nummer</th><th>Telefontid</th></tr></thead>
     <tbody>{tel.map((t) => <tr><td>{t.titel}</td><td><a href={`tel:${t.nummer.replace(/[^\d+]/g, "").replace(/^0/, "+46")}`}>{t.nummer}</a></td><td>{t.tider ?? "Ej angivet på 1177"}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Telefontiderna kommer från kontaktkortet på 1177 (hämtat {KORT_HAMTAD}).</p>
+  <p class="kalla">Källa: kontaktkortet på 1177, hämtat {KORT_HAMTAD}</p>
 </>}
 
 <h2 id="drop-in">Har {kort} drop-in?</h2>
-<p>{dropinText}</p>
+{dropinText && <p>{dropinText}</p>}
+{naraDropin && <dl class="fakta"><dt>Närmaste med drop-in</dt><dd>{naraDropin.y.egenSida ? <a href={naraDropin.y.href}>{naraDropin.y.namn}</a> : naraDropin.y.namn}, {kmText(naraDropin.km)}</dd></dl>}
 {andraDropin.length > 0 && x.dropin !== true && <p>I {kommun.namn} har {andraDropin.map((y, i) => <>{i > 0 && (i === andraDropin.length - 1 ? " och " : ", ")}<a href={y.href}>{y.namn}</a></>)} drop-in enligt 1177. Se också <a href="/drop-in/">alla vårdcentraler med drop-in</a>.</p>}
 
 {N.noter?.length > 0 && <>
   <h2 id="bra-att-veta">Bra att veta innan du går till {kort}</h2>
   <ul>{N.noter.map((t) => <li>{t}</li>)}</ul>
   {tillg && <p><a {...ext(tillg)}>Fysisk tillgänglighet för personer med funktionsnedsättning</a> (Tillgänglighetsdatabasen).</p>}
-  <p class="kalla">Sammanfattat med egna ord från mottagningens kontaktkort på 1177 (hämtat {KORT_HAMTAD}).</p>
+  <p class="kalla">Källa: kontaktkortet på 1177, hämtat {KORT_HAMTAD}</p>
 </>}
 
 {sammaHus.length > 0 && <>
@@ -91,13 +136,11 @@ const kallor = [
   {R.auto && <p>{R.auto}</p>}
   <ul>{R.punkter.map((p) => <li>{p}</li>)}</ul>
 </>}
-<p>Enligt hälso- och sjukvårdslagen får du byta vårdcentral högst två gånger på ett år, om regionen inte medger fler. {listUrl && <><a {...ext(listUrl)}>Lista dig på {kort} via 1177</a>. </>}Läs mer i guiden om att <a href="/byta-vardcentral/">byta vårdcentral</a>.</p>
-
-<h2 id="annan-vardcentral">Kan man gå till vilken vårdcentral som helst?</h2>
-<p>Ja, med vissa förbehåll. Patientlagen ger dig rätt att välja vårdcentral i hela landet, och enligt 1177 kan du tillfälligt söka vård på en annan vårdcentral än den du är listad på, till exempel på resa. Vårdgarantin gäller däremot hos den vårdcentral där du är listad.{A?.not && <> I {A.region} påverkar valet också priset: läkarbesöket kostar {A.lakare} kronor på din egen vårdcentral men 300 kronor på en annan.</>}</p>
+{/* Granskning omgång 2: de allmänna reglerna (byte två gånger per år, patientlagen) står i guiden, inte på varje sida. */}
+<p>{listUrl && <><a {...ext(listUrl)}>Lista dig på {kort} via 1177</a> · </>}<a href="/byta-vardcentral/">Byta vårdcentral</a></p>
 
 {A && <>
-  <h2 id="avgift">Vad kostar ett besök i {A.region}?</h2>
+  <h2 id="avgift">{valj(e.href, [`Vad kostar ett besök i ${A.region}?`, `Patientavgift hos ${kort}`, `Avgifter för ${kort} (${A.region})`])}</h2>
   <div class="tabell"><table>
     <tbody>
       <tr><th scope="row">Läkarbesök, vuxen</th><td>{A.lakare} kr{A.not && " (300 kr på annan vårdcentral än din egen)"}</td></tr>
@@ -112,8 +155,8 @@ const kallor = [
 
 {etj.length > 0 && <>
   <h2 id="e-tjanster">E-tjänster hos {kort} på 1177</h2>
-  <p>Inloggad på 1177.se kan du använda {etj.length} e-tjänster hos mottagningen:</p>
   <ul class="kolumner">{etj.map((t) => <li>{t}</li>)}</ul>
+  <p class="kalla">Källa: kontaktkortet på 1177 ({etj.length} e-tjänster, kräver inloggning)</p>
 </>}
 
 {npe && <>
@@ -121,12 +164,25 @@ const kallor = [
   <p>I Nationell patientenkät {NPE_PERIOD} gav {npe.svar} patienter mottagningen {komma(npe.till)} av 100 för tillgänglighet{npe.bem != null && <> och {komma(npe.bem)} för bemötande</>}. Snittet för tillgänglighet är {S.till != null ? komma(S.till) : "–"} i {kommun.namn}, {L.till != null ? komma(L.till) : "–"} i länet och {komma(RIKET.till)} i hela landet. <a href="/vardcentral-betyg/">Så läser du betygen</a>.</p>
 </>}
 
+{grannText.length > 0 && <>
+  <h2 id="grannar">{valj(e.href, [`Vårdcentraler nära ${kort}`, `Grannarna till ${kort}`, `${kort} jämförd med grannarna`, `Fem mottagningar närmast ${kort}`])}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Mottagning</th><th class="num">Avstånd</th><th class="num">Öppet per vecka</th><th class="num">Stänger senast</th><th>Lördag</th><th>Drop-in</th><th class="num">Tillgänglighet</th><th>Driftform</th><th>Boka direkt</th></tr></thead>
+    <tbody>
+      <tr><td><strong>{kort}</strong></td><td class="num">–</td><td class="num">{timText(timmarVecka(e))}</td><td class="num">{klText(minStang)}</td><td>{lor(e)}</td><td>{x.dropin === true ? "ja" : "nej"}</td><td class="num">{minNpe != null ? komma(minNpe) : "–"}</td><td>{drift(e)}</td><td>{info(e).boka ? "ja" : "nej"}</td></tr>
+      {grannar.map(({ y, km }) => <tr><td>{y.egenSida ? <a href={y.href}>{y.namn}</a> : y.namn}</td><td class="num">{kmText(km)}</td><td class="num">{timText(timmarVecka(y))}</td><td class="num">{klText(stangerSenast(y))}</td><td>{lor(y)}</td><td>{y.extra?.dropin === true ? "ja" : "nej"}</td><td class="num">{npe0(y) != null ? komma(npe0(y)) : "–"}</td><td>{drift(y)}</td><td>{info(y).boka ? "ja" : "nej"}</td></tr>)}
+    </tbody>
+  </table></div>
+  <p>{grannText.join(" ")}</p>
+  <p class="kalla">Källa: 1177:s kontaktkort (tider och drop-in, hämtat {KORT_HAMTAD}), Nationell patientenkät {NPE_PERIOD} via Vårdbetyg (CC BY 4.0). Avstånd fågelvägen.</p>
+</>}
+
 <h2 id="stangt">När {kort} har stängt</h2>
-<p>{N.jour ?? "Ring 1177 för sjukvårdsrådgivning dygnet runt. Där får du också veta vart du ska vända dig."} Vid livshotande tillstånd: 112.</p>
+<p>{N.jour && `${N.jour} `}Vid livshotande tillstånd: 112. Rådgivning: 1177.</p>
 {jour.length > 0 && <>
   <p>Närmaste jourmottagningar och närakuter i 1177:s register, räknat fågelvägen:</p>
   <ul>{jour.map((j) => <li><a {...ext(j.url)}>{j.namn}</a>, {j.kmText}{j.adress && j.adress !== "undefined" && `, ${j.adress}`}{j.telefon && j.telefon !== "1177" && ` (${j.telefon})`}</li>)}</ul>
-  <p>Många jourmottagningar vill att du ringer 1177 först. Läs mer om <a href="/akut-narakut-jourcentral/">akuten, närakut och jourcentral</a>.</p>
+  <p><a href="/akut-narakut-jourcentral/">Akuten, närakut eller jourcentral</a></p>
 </>}
 
 <h2 id="kallor">Källor för {kort}</h2>

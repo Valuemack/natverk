@@ -70,21 +70,16 @@ try {
 } catch (e) { console.log(`karta: hämtningen misslyckades (${e.message}) – behåller förra filen`); }
 
 // ---- Folkmängd per kommun (SCB, CC0) ----
-const SCB = "https://api.scb.se/OV0104/v1/doris/sv/ssd/BE/BE0101/BE0101A/BefolkningNy";
-const meta = await hamtaJson(SCB);
-const tider = meta.variables.find((v) => v.code === "Tid").values;
-const kommunKoder = meta.variables.find((v) => v.code === "Region").values.filter((k) => /^\d{4}$/.test(k));
+// Tabellen BefolkningNy (API v1) slutar på 2024. Folkmängden 31 december 2025 och senare finns i TAB628 (PxWeb API v2),
+// innehållet BE0101U2 "Folkmängd". Senaste året tas ur tabellens metadata.
+const PX = "https://statistikdatabasen.scb.se/api/v2/tables/TAB628";
+const meta = await hamtaJson(`${PX}/metadata?lang=sv`);
+const tider = Object.keys(meta.dimension.Tid.category.index);
+const kommunKoder = Object.keys(meta.dimension.Region.category.index).filter((k) => /^\d{4}$/.test(k));
 await vanta(1100);
-const fraga = {
-  query: [
-    { code: "Region", selection: { filter: "item", values: kommunKoder } },
-    { code: "ContentsCode", selection: { filter: "item", values: ["BE0101N1"] } },
-    { code: "Tid", selection: { filter: "item", values: [tider.at(-1)] } },
-  ],
-  response: { format: "json" },
-};
-const fm = await hamtaJson(SCB, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fraga) });
+const fm = await hamtaJson(`${PX}/data?lang=sv&valueCodes[Region]=${kommunKoder.join(",")}&valueCodes[Kon]=1%2B2&valueCodes[ContentsCode]=BE0101U2&valueCodes[Tid]=${tider.at(-1)}&outputFormat=json-stat2`);
+const regIdx = fm.dimension.Region.category.index;
 const folkmangd = {};
-for (const d of fm.data) folkmangd[d.key[0]] = (folkmangd[d.key[0]] ?? 0) + Number(d.values[0]);
-writeFileSync(join(RAW, "folkmangd.json"), JSON.stringify({ ar: tider.at(-1), folkmangd }));
+for (const [kod, i] of Object.entries(regIdx)) if (fm.value[i] != null) folkmangd[kod] = fm.value[i];
+writeFileSync(join(RAW, "folkmangd.json"), JSON.stringify({ ar: tider.at(-1), tabell: "SCB TAB628 (BE0101U2)", folkmangd }));
 console.log(`folkmängd: ${Object.keys(folkmangd).length} kommuner, år ${tider.at(-1)}`);

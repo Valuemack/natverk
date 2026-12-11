@@ -1,14 +1,17 @@
 ---
 // Operatörssida: egen inledning och priser från operatörens prissida, effekt, spridning per län och alla stationer per län.
 import Layout from "@natverk/core/Layout.astro";
+import "../../../ladd.css"; // egen formgivning för laddstationerna
 import { valjTitel } from "@natverk/core/seo.js";
 import Stil from "../../../components/Stil.astro";
 import StationKort from "../../../components/StationKort.astro";
 import Siffror from "../../../components/Siffror.astro";
 import Effekt from "../../../components/Effekt.astro";
+import Karta from "../../../components/Karta.astro";
+import Tillgang from "../../../components/Tillgang.astro";
 import { OPFAKTA, PRIS_LAST } from "../../../operatorfakta.js";
 import { OSM, uppgiftslage } from "../../../kallrad.js";
-import { SITE, UPPDATERAD, DATA_DATUM, KAT, OP_MED_SIDA, VAGAR, sorteraStationer, tal, rakna } from "../../../site.js";
+import { SITE, UPPDATERAD, DATA_DATUM, KAT, OP_MED_SIDA, VAGAR, ST, sorteraStationer, tal, rakna, laddtidMin, tidText } from "../../../site.js";
 
 export const getStaticPaths = () => OP_MED_SIDA.map((o) => ({ params: { op: o.slug }, props: { o } }));
 const { o } = Astro.props;
@@ -17,23 +20,42 @@ const intro = f.intro(o);
 const perLan = KAT.lan.map((l) => ({ l, st: sorteraStationer(o.stationer.filter((e) => e.lan === l.namn)) })).filter((x) => x.st.length).sort((a, b) => b.st.length - a.st.length);
 const storsta = [...o.stationer].filter((e) => e.extra.uttag).sort((a, b) => b.extra.uttag - a.extra.uttag || (b.extra.maxKw ?? 0) - (a.extra.maxKw ?? 0)).slice(0, 8);
 const vagar = VAGAR.map((v) => ({ v, stopp: v.stopp.filter((s) => s.st.some((r) => r.e.kedja === o.namn)) })).filter((x) => x.stopp.length);
-const kommunTopp = rakna(o.stationer, (e) => e.kommun).slice(0, 10).map(([namn, c]) => {
+const kommunTopp = rakna(o.stationer, (e) => e.kommun).slice(0, 20).map(([namn, c]) => {
   const k = KAT.kommuner.find((x) => x.namn === namn);
   return { namn, c, k, dc: o.stationer.filter((e) => e.kommun === namn && e.extra.dc).length };
 });
 const u = uppgiftslage(o.stationer);
+// Operatören jämförd med alla registrerade laddstationer i Sverige (samma OSM-uttag).
+const KORT_RE = /^(cards|credit_cards|debit_cards|visa|visa_debit|mastercard|contactless|apple_pay|google_pay)$/;
+const med = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
+const jmf = (st) => {
+  const n = st.length, dcs = st.filter((e) => e.extra.dc), mu = st.filter((e) => e.extra.uttag);
+  const pr = (f) => `${tal((100 * st.filter(f).length) / n, n >= 100 ? 0 : 1)} %`;
+  return [
+    ["Andel snabbladdare", pr((e) => e.extra.dc)],
+    ["Andel 150 kW+", pr((e) => e.extra.maxKw >= 150)],
+    ["Median för snabbladdarnas effekt", dcs.some((e) => e.extra.maxKw) ? `${med(dcs.filter((e) => e.extra.maxKw).map((e) => e.extra.maxKw))} kW` : "–"],
+    ["Angivna uttag per station", mu.length ? tal(mu.reduce((s, e) => s + e.extra.uttag, 0) / mu.length, 1) : "–"],
+    ["Betalkort eller kontaktlöst angivet", pr((e) => (e.extra.betalning ?? []).some((b) => KORT_RE.test(b)))],
+    ["Märkta öppna dygnet runt", pr((e) => e.extra.dygnetRunt)],
+    ["Bara för kunder", pr((e) => e.extra.kund)],
+    ["Effekt ej angiven", pr((e) => !e.extra.maxKw)],
+  ];
+};
+const jmfOp = jmf(o.stationer), jmfAlla = jmf(ST);
+const dcLista = sorteraStationer(o.dc);
 const prisKalla = f.pris?.url ? { url: f.pris.url, namn: f.pris.url.includes("aimocharge") ? "Aimo Charge" : `${o.namn}s prissida`, moms: !(f.pris.utanMoms || !f.pris.rader.length) } : null;
 const visa = o.namn === "Tesla" ? "Tesla Supercharger" : o.namn;
-const titel = valjTitel(
+const titel = f.titel ? f.titel(o) : valjTitel(
   `${visa} laddstationer – ${o.antal} st i Sverige${f.pris?.rader.length ? ", pris per kWh" : ""}`,
   `${visa} – ${o.antal} laddstationer i Sverige`,
 );
-const beskrivning = `${o.antal} laddstationer från ${o.namn} i ${perLan.length} län, varav ${o.dc.length} snabbladdare${o.maxKw ? ` upp till ${o.maxKw} kW` : ""}.${f.pris?.rader.length ? " Priser per kWh enligt operatören." : ""} Alla platser med vägbeskrivning.`;
+const beskrivning = `${o.namn === "OKQ8" ? "OKQ8 laddning: " : ""}${o.antal} laddstationer från ${visa} i ${perLan.length} län och ${o.kommuner} kommuner, varav ${o.dc.length} snabbladdare${o.maxKw ? ` upp till ${o.maxKw} kW` : ""}.${f.pris?.rader.length ? " Priser per kWh enligt operatören." : ""} Karta och alla platser med vägbeskrivning.`;
 ---
 <Layout site={SITE} titel={titel} beskrivning={beskrivning} smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Operatörer", href: "/operatorer/" }, { namn: o.namn, href: o.href }]} uppdaterad={UPPDATERAD}
   cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
   <Stil />
-  <h1>{visa}: laddstationer i Sverige</h1>
+  <h1>{f.h1 ?? `${visa}: laddstationer i Sverige`}</h1>
   {intro[0] && <p class="svar">{intro[0]}</p>}
   <Siffror rutor={[
     { etikett: "laddstationer", tal: tal(o.antal), not: `${o.kommuner} kommuner` },
@@ -52,6 +74,9 @@ const beskrivning = `${o.antal} laddstationer från ${o.namn} i ${perLan.length}
     <p>{f.pris.not}</p>
     <p class="ls-ruta"><a href="/laddkostnad/">Jämför priserna mellan operatörerna</a></p>
   </>}
+
+  <h2 id="karta">{visa} laddstationer på kartan</h2>
+  <Karta enheter={o.stationer} namn={o.namn} />
 
   <h2 id="lan">{o.namn} per län</h2>
   <div class="tabell"><table class="ls-tabell">
@@ -83,8 +108,27 @@ const beskrivning = `${o.antal} laddstationer från ${o.namn} i ${perLan.length}
     </table></div>
   </>}
 
+  <h2 id="jamfort">{o.namn} jämfört med alla</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th></th><th class="num">{o.namn}</th><th class="num">Alla i Sverige</th></tr></thead>
+    <tbody>{jmfOp.map(([namn, v], i) => <tr><td>{namn}</td><td class="num">{v}</td><td class="num">{jmfAlla[i][1]}</td></tr>)}</tbody>
+  </table></div>
+
+  {dcLista.length > 0 && dcLista.length <= 60 && <>
+    <h2 id="snabbladdare">Snabbladdare hos {o.namn}</h2>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th>Station</th><th>Kommun</th><th class="num">kW</th><th class="num">Uttag</th><th class="num">10–80 %, 64 kWh</th></tr></thead>
+      <tbody>{dcLista.map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.kommun}</td><td class="num">{e.extra.maxKw ?? "–"}</td><td class="num">{e.extra.uttag ?? "–"}</td><td class="num">{e.extra.maxKw ? `ca ${tidText(laddtidMin(64, e.extra.maxKw, 10, 80, 150))}` : "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla"><a href="/laddtid/#tabell">Så räknas laddtiden</a></p>
+  </>}
+
   <h2 id="effekt">Effekt och kontakter</h2>
   <Effekt enheter={o.stationer} namn={o.namn} />
+
+  <h2 id="tillgang">Tillgång och betalning</h2>
+  <Tillgang enheter={o.stationer} namn={o.namn} />
+  <p class="kalla"><a href="/om/#tillgang">Om uppgifterna</a></p>
 
   <h2 id="stationer">Alla {o.namn}s laddstationer</h2>
   {perLan.map(({ l, st }) => <section class="ls-avsnitt" id={l.slug}>

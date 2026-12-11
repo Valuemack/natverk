@@ -3,7 +3,7 @@
 import Sida from "../components/Sida.astro";
 import {
   SITE, TOTALT, KOMMUNER, KOMMUNSIDOR, ORTER, MIN_KOMMUN, MIN_ORT, REGISTERDATUM, HAMTAD, FOLKMANGD_AR, MCF_KARTA, KRISINFO, SK16,
-  TATORTER, I_TATORT, SR15, SCB_TATORT, tal, pct, datumText,
+  TATORTER, I_TATORT, SR15, SCB_TATORT, tal, pct, datumText, ALLA, rutaAv, SCB, SCB_RUTOR, SCB_REGSO, SCB_VILLKOR, SAMMANSLAGNINGAR,
 } from "../site.js";
 const dataset = {
   "@context": "https://schema.org", "@type": "Dataset",
@@ -14,6 +14,20 @@ const dataset = {
   isBasedOn: [MCF_KARTA, "https://www.scb.se/", "https://www.openstreetmap.org/copyright"],
 };
 const adressAndel = TOTALT.medAdress / TOTALT.antal;
+// Hur komplett registret är, fält för fält (räknat ur samma data som sidorna).
+const N = ALLA.length;
+const falt = [
+  ["Läge (koordinater)", ALLA.filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lon)).length],
+  ["Fastighetsbeteckning", ALLA.filter((s) => s.fastighet).length],
+  ["Gatuadress", ALLA.filter((s) => s.adress).length],
+  ["Teknisk regel (byggregel)", ALLA.filter((s) => s.regel).length],
+  ["Luftrenare", ALLA.filter((s) => s.luft).length],
+];
+const begr = ALLA.filter((s) => s.begransad);
+const begrSlut = begr.filter((s) => s.begrTom).length;
+const utanTatort = N - I_TATORT;
+// Antal rutfiler som verktyget kan hämta (en per ruta med minst ett skyddsrum).
+const RUTOR = new Set(ALLA.map((x) => rutaAv(x.lat, x.lon))).size;
 ---
 <Sida titel="Om närmasteskyddsrum.se – källor, licens och metod"
   beskrivning={`Så tar närmasteskyddsrum.se fram skyddsrummen: ${tal(TOTALT.antal)} skyddsrum ur Myndigheten för civilt försvars öppna register, uppdaterat ${datumText(REGISTERDATUM)}.`}
@@ -22,13 +36,16 @@ const adressAndel = TOTALT.medAdress / TOTALT.antal;
   <p class="svar">närmasteskyddsrum.se gör det öppna registret över Sveriges skyddsrum lätt att använda på mobilen: närmaste skyddsrum från där du står, med gatuadress och vägbeskrivning, och alla skyddsrum kommun för kommun. Sajten är <strong>oberoende</strong> och inte en myndighet, kommun eller region.</p>
 
   <h2>Vem driver sajten?</h2>
-  <p>närmasteskyddsrum.se är en privat och oberoende tjänst i ett litet nätverk av nyttosajter som bygger på öppna data. Sajten använder inte Myndigheten för civilt försvars logotyp, färger eller civilförsvarets symbol som egen identitet, Råd om vad du ska göra vid kris återger vi från myndigheterna med länk; där vi lägger till egna praktiska tips, som i packlistans tipskolumn, står det tydligt.</p>
+  <p>närmasteskyddsrum.se är en privat och oberoende tjänst i ett litet nätverk av nyttosajter som bygger på öppna data. Sajten använder inte Myndigheten för civilt försvars logotyp, färger eller civilförsvarets symbol som egen identitet. Råd om vad du ska göra vid kris återger vi från myndigheterna med länk; där vi lägger till egna praktiska tips, som i packlistans tipskolumn, står det tydligt.</p>
 
   <h2 id="kallor">Källor</h2>
   <ul>
     <li><strong>Skyddsrumsregistret</strong> – Myndigheten för civilt försvar (MCF, tidigare MSB). Hämtas från myndighetens öppna INSPIRE-nedladdningstjänst: skyddsrumsnummer, fastighetsbeteckning, antal platser, status och läge. Senaste version: {datumText(REGISTERDATUM)} (hämtad {datumText(HAMTAD)}).</li>
     <li><strong>Skyddsrumskartan</strong> – samma register i MCF:s öppna kartdatatjänst bakom <a href={MCF_KARTA} rel="noopener">mcf.se/skyddsrumskarta</a>, som också har gatuadress, teknisk regel, luftrenare och datum för tillfälliga begränsningar. Kopplas på skyddsrumsnummer. Gatuadress finns för {pct(adressAndel, 1)} av skyddsrummen; saknas den visar vi fastighetsbeteckningen.</li>
-    <li><strong>Folkmängd</strong> – SCB, folkmängd per kommun 31 december {FOLKMANGD_AR} (CC0).</li>
+    <li><strong>Folkmängd</strong> – SCB, folkmängd per kommun 31 december {FOLKMANGD_AR} (tabell TAB628, CC0), och för jämförelsen bakåt 31 december 2002.</li>
+    <li><strong>Befolkning per kvadratkilometer</strong> – SCB, <a href={SCB_RUTOR} rel="noopener">befolkning per 1 km-ruta</a> 31 december 2025: invånare, kön och femårsklasser per ruta (öppna geodata, CC0).</li>
+    <li><strong>Statistikområden</strong> – SCB, <a href={SCB_REGSO} rel="noopener">regionala statistikområden (RegSO) 2025</a> med gränser och folkmängd 31 december 2025 (tabell TAB6574, CC0).</li>
+    <li><strong>Tätort och landsbygd</strong> – SCB, folkmängd i och utanför tätort 2025 (TAB6897), landareal och invånare per km² (TAB628) och småorter 2025, alla CC0.</li>
     <li><strong>Tätorter</strong> – SCB, statistiska tätorter {SCB_TATORT.ar}: namn, folkmängd 31 december {SCB_TATORT.ar} och tätortsgräns (öppna geodata, CC0).</li>
     <li><strong>Skyddsrumstätorter</strong> – Myndigheten för civilt försvars tekniska regler <a href={SR15.url} rel="noopener">Skyddsrum SR 15</a> (2025-12-15), bilaga A, med de 140 orter som myndigheten fastställt som skyddsrumstätorter.</li>
     <li><strong>Kommungränser och stadsdelar</strong> – © OpenStreetMap-bidragsgivare, <a href="https://www.openstreetmap.org/copyright" rel="nofollow">ODbL 1.0</a>.</li>
@@ -36,7 +53,7 @@ const adressAndel = TOTALT.medAdress / TOTALT.antal;
   </ul>
 
   <h2 id="licens">Licens</h2>
-  <p>Myndigheten för civilt försvars metadata för skyddsrumsdatat i Geodataportalen anger att det inte finns några begränsningar för allmänhetens tillgång och att inga villkor gäller för användningen. Datat är märkt som öppna data och värdefull datamängd. Vi anger ändå alltid källa och datum.</p>
+  <p>SCB:s öppna data och geodata får användas fritt enligt <a href={SCB_VILLKOR} rel="noopener">SCB:s villkor (CC0)</a>; vi anger ändå SCB som källa. Från referensåret 2025 lägger SCB in en liten, kontrollerad slumpmässig osäkerhet i sina tal för att skydda enskilda personer, så små tal kan avvika något. Myndigheten för civilt försvars metadata för skyddsrumsdatat i Geodataportalen anger att det inte finns några begränsningar för allmänhetens tillgång och att inga villkor gäller för användningen. Datat är märkt som öppna data och värdefull datamängd. Vi anger ändå alltid källa och datum.</p>
 
   <h2 id="metod">Metod</h2>
   <ul>
@@ -48,14 +65,33 @@ const adressAndel = TOTALT.medAdress / TOTALT.antal;
     <li><strong>Specialskyddsrum:</strong> {tal(KOMMUNER.reduce((a, k) => a + k.skyddsrum.filter((s) => s.special).length, 0))} av skyddsrummen är specialskyddsrum i registret. De är märkta i tabellerna; registret anger inte vem de är avsedda för.</li>
     <li id="tatorter"><strong>Tätorter:</strong> ett skyddsrum räknas till en tätort när dess läge i registret ligger innanför SCB:s tätortsgräns. Vi använder förenklade gränser (ungefär 50–90 meters noggrannhet), så ett skyddsrum precis vid gränsen kan hamna fel. {tal(I_TATORT)} av {tal(TOTALT.antal)} skyddsrum ligger i någon av SCB:s {tal(TATORTER.length)} tätorter. "Får plats" för en tätort är platserna innanför gränsen delat med tätortens folkmängd. Saknar tätorten skyddsrum visar vi det närmaste, räknat fågelvägen från tätortens mittpunkt. En tätort som SCB slagit ihop av flera orter (till exempel Sundsvall och Timrå) räknas som skyddsrumstätort om något av namnen finns i bilaga A. Orter i bilaga A som inte är egna tätorter hos SCB, som Solna eller Nacka, kopplas till kommunen med samma namn; Boo till Nacka och Trångsund till Huddinge.</li>
     <li><strong>Avstånd:</strong> fågelvägen. Vägbeskrivningen öppnas i Google Maps med skyddsrummets koordinater.</li>
+    <li id="avstand"><strong>Hur långt invånarna har till ett skyddsrum:</strong> varje befolkad ruta på en kvadratkilometer i SCB:s rutstatistik läggs i den kommun där rutans mitt ligger (enligt SCB:s statistikområden), och vi mäter fågelvägen från rutans mitt till närmaste skyddsrum i registret, även om det ligger i en grannkommun. Alla som bor i rutan räknas på samma avstånd. Rutorna är en kilometer stora, så avståndet kan vara upp till cirka 700 meter fel för den enskilda bostaden, och vi redovisar därför inga klasser under en kilometer. Medianavståndet är avståndet som hälften av invånarna har kortare än. {SCB && <>Rutorna täcker {tal(SCB.riket.bef)} invånare; {tal(SCB.befIVatten)} invånare i {tal(SCB.rutorIVatten)} rutor vid kusten, vars mitt ligger i vatten, läggs i närmaste område.</>}</li>
+    <li id="statistikomraden"><strong>SCB-områden på stadsdelssidorna:</strong> skyddsrummen läggs i det av SCB:s regionala statistikområden där de ligger, och platserna jämförs med områdets folkmängd. Statistikområdena har egna gränser som inte följer stadsdelens; tabellen visar de områden som har minst ett av stadsdelens skyddsrum och hur många av dem som hör till stadsdelen.</li>
+    <li><strong>Sammanslagna sidor:</strong> {tal(SAMMANSLAGNINGAR.length - 1)} små kommuner och stadsdelar, där det inte finns tillräckligt med uppgifter för en egen sida, är avsnitt på länssidan respektive kommunsidan. De gamla adresserna leder dit.</li>
     <li><strong>Utmärkande meningar:</strong> på kommun-, stadsdels- och länssidor skriver vi bara meningar om det som sticker ut jämfört med länet eller riket, räknat ur samma data.</li>
     <li><strong>Uppdatering:</strong> registret uppdateras dagligen hos MCF. Vi hämtar det och bygger om sajten automatiskt; datumet för registret står på varje sida.</li>
   </ul>
+
+  <h2 id="verktyget">Så räknar verktyget fram närmaste skyddsrum</h2>
+  <p>Sverige är indelat i rutor på en halv grad latitud gånger en halv grad longitud, och skyddsrummen i varje ruta ligger i en egen liten fil, {tal(RUTOR)} filer för hela landet. När du trycker på Använd min position läser webbläsaren av din position och hämtar bara filerna för rutan där du står och rutorna runt omkring. Hittas färre än tio skyddsrum vidgas sökningen, i högst tre steg. Avståndet till varje skyddsrum räknas sedan i din egen telefon som fågelvägen längs jordytan, och de tio närmaste visas med adress, antal platser och en länk till vägbeskrivning. Din position skickas alltså aldrig till oss; vår server ser bara att en rutfil har hämtats. Knappen Från … på kommun- och stadsdelssidorna gör samma sak från mitten av kommunen eller stadsdelen, räknat som medelvärdet av skyddsrummens lägen där.</p>
+
+  <h2 id="komplett">Hur komplett är registret?</h2>
+  <p>Alla uppgifter finns inte för alla skyddsrum. Tabellen visar hur många av de {tal(N)} skyddsrummen i versionen från {datumText(REGISTERDATUM)} som har varje uppgift. Där gatuadressen saknas skriver vi fastighetsbeteckningen, och där byggregeln saknas står "uppgift saknas" i kommunens tabeller i stället för en gissning.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Uppgift</th><th class="num">Skyddsrum</th><th class="num">Andel</th></tr></thead>
+    <tbody>{falt.map(([n, c]) => <tr><td>{n}</td><td class="num">{tal(c)}</td><td class="num">{pct(c / N, 1)}</td></tr>)}
+      <tr><td>Tillfällig begränsning</td><td class="num">{tal(begr.length)}</td><td class="num">{pct(begr.length / N, 1)}</td></tr>
+      <tr><td>– varav med slutdatum för begränsningen</td><td class="num">{tal(begrSlut)}</td><td class="num">{pct(begr.length ? begrSlut / begr.length : 0, 1)}</td></tr>
+      <tr><td>Utanför SCB:s tätortsgränser</td><td class="num">{tal(utanTatort)}</td><td class="num">{pct(utanTatort / N, 1)}</td></tr>
+    </tbody>
+  </table></div>
+  <p>Registret ändras hela tiden. När vi hämtade det den 21 november 2026 innehöll det 63 369 skyddsrum; versionen från 8 december 2026 hade 63 315, och därför hämtades allt på nytt. Antalet i en kommun kan alltså ändras mellan två uppdateringar av registret.</p>
 
   <h2>Det vi inte vet</h2>
   <ul>
     <li>Om ett skyddsrum är iordningställt, öppet eller tillgängligt. Det avgörs av fastighetsägaren och myndigheterna vid höjd beredskap.</li>
     <li>Varför ett skyddsrum har tillfällig begränsning – registret anger bara status och datum.</li>
+    <li>När ett enskilt skyddsrum senast kontrollerades och hur ofta det ska kontrolleras. Registret har ingen sådan uppgift, och kontrollintervallet framgår varken av lagen (2026:440) eller av SR 15 i den form vi har läst dem.</li>
     <li>Vid kris: följ <a href={KRISINFO} rel="noopener">krisinformation.se</a>, Sveriges Radio P4 och din kommun. Vid fara för liv: ring 112.</li>
   </ul>
 

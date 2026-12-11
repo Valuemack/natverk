@@ -9,3 +9,5 @@ const kor = (skript, cwd) => {
 };
 kor("scripts/run-all.mjs", "../apoteken");
 kor("scripts/historik.mjs", ".");
+// Läkemedelsverkets register: apoteksombud och försäljningsställen för receptfria läkemedel (behåller förra datan vid fel).
+kor("scripts/lv-register.mjs", ".");

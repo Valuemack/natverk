@@ -1,0 +1,21 @@
+---
+// Ortens egen text (src/data/orttexter.js): skriven för orten utifrån vad som sticker ut i dess mätningar och prognoser.
+// Siffror och datum slås upp i datan (lib/orttext.js), så att texten alltid stämmer med tabellerna.
+// Stycken om prognoserna (PROGNOS_STYCKEN) visas inte här utan under "När kommer pollenprognosen för X?" (OrtPrognos).
+import { ORTTEXTER, PROGNOS_STYCKEN, KONTROLLER } from "../data/orttexter.js";
+import { fyll, kontrollera } from "../lib/orttext.js";
+
+const { region: r } = Astro.props;
+const t = ORTTEXTER[r.slug];
+for (const k of KONTROLLER[r.slug] ?? []) kontrollera(k, r);
+const flytt = new Set(PROGNOS_STYCKEN[r.slug] ?? []);
+const delar = t ? t.delar.map((d, i) => ({ rubrik: d.rubrik ? fyll(d.rubrik, r) : null, id: d.id,
+  stycken: d.stycken.filter((_, j) => !flytt.has(`${i}.${j}`)).map((s) => fyll(s, r)) })).filter((d) => d.stycken.length) : [];
+---
+{t && <>
+  <h2 id="i-korthet">{fyll(t.rubrik, r)}</h2>
+  {delar.map((d) => <>
+    {d.rubrik && <h3 id={d.id}>{d.rubrik}</h3>}
+    {d.stycken.map((s) => <p set:html={s} />)}
+  </>)}
+</>}

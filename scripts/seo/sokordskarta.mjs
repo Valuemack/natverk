@@ -9,6 +9,7 @@
 // Saknas analysfil för en sajt hämtas 90 dagar fråga×sida via scripts/seo/gsc.mjs (cache i .hemligt/analys/).
 // Användning: node scripts/seo/sokordskarta.mjs [mapp ...]
 import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync } from "node:fs";
+import { tillampaRattelser, lasRattelser } from "./_rattelser.mjs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homedir } from "node:os";
@@ -508,6 +509,8 @@ const konflikter = [...global.values()].filter((g) => g.sajter.size >= 2).map((g
 for (const r of resultat) {
   r.karta.konflikt_mellan_sajter = konflikter.filter((k) => k.sajter.includes(r.cfg.domän)).map(({ ord, sajter }) => ({ ord, sajter }));
   const dir = join(ROT, "sites", r.cfg.mapp, "seo"); mkdirSync(dir, { recursive: true });
+  // Manuella rättelser (sites/<mapp>/seo/sokordskarta-rattelser.json) läggs på efter varje körning, se _rattelser.mjs.
+  tillampaRattelser(r.karta, lasRattelser(ROT, r.cfg.mapp));
   writeFileSync(join(dir, "sokordskarta.json"), JSON.stringify(r.karta, null, 1));
 }
 

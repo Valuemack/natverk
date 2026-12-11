@@ -7,3 +7,26 @@ export const kortNamn = (e) => e.namn.replace(/,.*$/, "");
 const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 /** Väljer bland formuleringarna (null/false hoppas över) med sidans adress som frö. */
 export const valj = (fro, alt) => { const a = alt.filter(Boolean); return a.length ? a[hash(fro) % a.length] : null; };
+
+/**
+ * Rubriken över läget när mottagningen är ensam i sin tätort (granskning omgång 2, 2026-12-11): "{namn} är ensam i
+ * {ort}" stod på cirka 300 sidor. Nu en av många formuleringar som bygger på tätortens egna uppgifter, fast per sida.
+ */
+export const ensamRubrik = (fro, namn, t, tal, apoNamn) => valj(`${fro}#ensam`, [
+  `${t.namn}: en vårdcentral på ${tal(t.folk)} invånare`,
+  `Vårdcentralen i ${t.namn}`,
+  `${namn} och tätorten ${t.namn}`,
+  `Enda mottagningen i ${t.namn}`,
+  `${t.namn} har bara ${namn}`,
+  `Tätorten runt ${namn}`,
+  `Läget i ${t.namn}`,
+  `Så ligger ${namn} till i ${t.namn}`,
+  `Grannskapet kring ${namn}`,
+  `${t.namn} och dess vårdcentral`,
+  `${tal(t.folk)} invånare, en vårdcentral: ${t.namn}`,
+  `Invånarna i ${t.namn} och ${namn}`,
+  apoNamn && `${namn} och ${apoNamn}`,
+  `Ensam vårdcentral i ${t.namn}`,
+  `Omgivningen: ${t.namn}`,
+  `${namn} i tätorten`,
+]);

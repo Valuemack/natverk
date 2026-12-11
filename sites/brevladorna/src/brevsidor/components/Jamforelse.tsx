@@ -137,7 +137,7 @@ export function BrevladaJamforelse({ k }: { k: Kommun }) {
     const egna = l.filter((b) => b.daglig && b.tomning.vardag);
     const inne = egna.map((b) => ({ b, km: km(mitt, b) })).sort((a, b) => a.km - b.km)[0];
     const ute = inne ? null : narmastUtanfor(k, DAGLIGA, mitt);
-    if (inne) rader.push([egna.length === 1 ? "Enda dagliga" : "Daglig, centralt", <><VarLada b={inne.b} />, kl. {sistaTid(inne.b.tomning.vardag)}</>]);
+    if (inne) rader.push([egna.length === 1 ? "Enda dagliga" : "Centrumnära daglig", <><VarLada b={inne.b} />, kl. {sistaTid(inne.b.tomning.vardag)}</>]);
     else if (ute) rader.push(["Närmaste dagliga låda", <><VarLada b={ute.b} kommun={ute.kommun} />, {kmText(ute.km)} km, kl. {sistaTid(ute.b.tomning.vardag)}</>]);
   }
 
@@ -177,9 +177,18 @@ export function OmbudJamforelse({ k }: { k: Kommun }) {
     // Ett intervall som börjar 00:00 är kvällen innan som fortsätter efter midnatt, inte en öppning.
     const forst = (iv: (readonly [string, string])[]) => iv.find((x) => x[0] !== "00:00")?.[0] ?? "";
     const tidig = vardag.filter((y) => forst(y.iv)).sort((a, b) => forst(a.iv).localeCompare(forst(b.iv)))[0];
-    const sen = [...vardag].sort((a, b) => b.iv[b.iv.length - 1][1].localeCompare(a.iv[a.iv.length - 1][1]))[0];
+    // Stängning i minuter efter måndagens midnatt: ett slut före starten (07:00-02:00) och 24:00 som fortsätter 00:00 på
+    // tisdagen räknas in i natten (granskningen 2026-12-11: "24:00" stod mot "02:00" på samma sida).
+    const min = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+    const slut = (y: (typeof vardag)[number]) => {
+      let e = Math.max(...y.iv.map(([a, b]) => (min(b) <= min(a) ? min(b) + 24 * 60 : min(b))));
+      if (e >= 24 * 60) { const f = [...(y.x.oppettider?.tue ?? "").matchAll(/(\d{2}:\d{2})-(\d{2}:\d{2})/g)].find((m) => m[1] === "00:00" && m[2] !== "24:00"); if (f) e = 24 * 60 + min(f[2]); }
+      return e;
+    };
+    const sen = [...vardag].sort((a, b) => slut(b) - slut(a))[0];
+    const e = slut(sen), hh = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
     if (tidig) rader.push(["Öppnar först", <span data-lista="platser">måndag kl. {forst(tidig.iv)}: {namn(tidig.x)}</span>]);
-    rader.push(["Stänger sist", <span data-lista="platser">måndag kl. {sen.iv[sen.iv.length - 1][1]}: {namn(sen.x)}</span>]);
+    rader.push(["Stänger sist", <span data-lista="platser">{e > 24 * 60 ? `natten mot tisdag kl. ${hh(e)}` : e === 24 * 60 ? "måndag vid midnatt" : `måndag kl. ${hh(e)}`}: {namn(sen.x)}</span>]);
   }
 
   // Orter

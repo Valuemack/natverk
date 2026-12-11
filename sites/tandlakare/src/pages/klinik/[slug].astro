@@ -1,4 +1,5 @@
 ---
+import "../../tand.css"; // egen formgivning för tandläkarpriser
 // Kliniksida – bara för kliniker med en egen publicerad prislista (minst fyra åtgärder, inte en delad kedjelista).
 // Sidan består av klinikens egna data: priser mot referenspris och kommunmedian, egenkostnad, öppettider, kontakt.
 // Ingen löptext som upprepas mellan kliniker: bara rubriker, tabeller och källrader.
@@ -11,9 +12,12 @@ import { steKod } from "../../stod.js";
 import { kortAtgard, MED_SIDA, KLINIKER, klinikerI, klinikHref, klinikAnkare, oppetRader, motRef, procentText, webbVisning, webbHref } from "../../kliniker.js";
 import { ftvPris, REGIONER, regionPris } from "../../regioner.js";
 import { KOMMUNATGARDER } from "../../priser.js";
+import { klinikText } from "../../kliniktext.js";
 
 export const getStaticPaths = () => MED_SIDA.map((k) => ({ params: { slug: k.slug }, props: { k } }));
 const { k } = Astro.props;
+// Klinikens egen text (bara kliniker där det finns något utmärkande att skriva om).
+const kt = klinikText(k);
 const rader = Object.entries(k.priser).map(([nr, p]) => ({ nr, ...p, ref: ref(nr) })).filter((x) => x.ref?.allman).sort((a, b) => a.nr.localeCompare(b.nr));
 const kp = kommunPris(k.kommun);
 // Folktandvårdens median över regionerna för samma kod (minst tio regioner med fast pris).
@@ -45,14 +49,15 @@ const hamtad = rader.map((x) => x.hamtad).sort().at(-1);
   beskrivning={`${k.namn} i ${ort}: ${rader.length} priser från klinikens egen prislista jämförda med TLV:s referenspris och kommunens medianpris. Öppettider och kontakt.`}
   smulor={[{ namn: "Start", href: "/" }, l?.href ? { namn: l.namn, href: l.href } : { namn: "Billigast per kommun", href: "/billigast-tandlakare/" }, { namn: k.namn, href: `/klinik/${k.slug}/` }]}>
   <h1>{k.namn}: priser</h1>
-  <p class="ingress">{k.gatuadress ? `${k.gatuadress}, ` : ""}{ort}{k.typ !== "allmäntandvård" ? ` · ${k.typ}` : ""}</p>
+  <div class="ingress">{k.gatuadress ? `${k.gatuadress}, ` : ""}{ort}{k.typ !== "allmäntandvård" ? ` · ${k.typ}` : ""}</div>
+  {kt && <div class="svar"><p>{kt.inledning}</p></div>}
   <Prisskylt poster={[
     ...viktiga.map((nr, i) => ({ etikett: k.priser[nr].benamning ?? kortNamn(nr), varde: kr(k.priser[nr].pris), not: `referenspris ${kr(ref(nr).allman)}`, framhav: i === 0 })),
     { etikett: "Mot referenspriset", varde: `${over} över · ${under} under`, not: lika ? `${lika} lika` : "" },
   ]} />
   <p class="kalla">Källa: klinikens egen prislista ({urls.map((u, i) => <>{i > 0 && ", "}<a href={u} rel="nofollow">{webbVisning(u)}</a></>)}), hämtad {hamtad}; referenspriser TLV 2026.</p>
 
-  <h2 id="priser">Klinikens priser</h2>
+  <h2 id="priser">Tandläkarpriser hos {k.namn}</h2>
   <div class="tabell"><table>
     <thead><tr><th>Kod</th><th>Åtgärd</th><th class="num">Kliniken</th><th class="num">Referens­pris</th><th class="num">Skillnad</th><th class="num">Kommun­median</th><th class="num">Folktand­vården, riket</th><th class="num">Referens­pris 2027</th><th class="num">Du betalar*</th><th class="num">67+*</th></tr></thead>
     <tbody>{rader.map((x) => (
@@ -60,6 +65,12 @@ const hamtad = rader.map((x) => x.hamtad).sort().at(-1);
     ))}</tbody>
   </table></div>
   <p class="kalla">Källa*: egen beräkning till klinikens pris som periodens första behandling – 40 år efter 300 kr i allmänt tandvårdsbidrag, 70 år före bidraget (<sup>1–5</sup> = tandposition 1–5); kommunmedian från TLV, {KP_PERIOD}; Folktandvården, riket = median av regionernas prislistor 2026; referenspris från {REF_NASTA} enligt TLV; se <a href="/hogkostnadsskydd-tandvard/">högkostnadsskyddet</a>.</p>
+
+  {kt && <>
+    <h2 id="analys">{kt.rubrik}</h2>
+    {kt.stycken.map((t) => <p set:html={t} />)}
+    <p class="kalla">Källa: klinikens prislista, hämtad {hamtad}; TLV:s referenspriser 2026 och från {REF_NASTA}; Folktandvårdens prislista för {l?.namn ?? k.lan}; TLV, Tandpriskollen, {KP_PERIOD}; egenkostnad beräknad med högkostnadsskyddet för en 40-åring som periodens första behandling, efter 300 kr i allmänt tandvårdsbidrag.</p>
+  </>}
 
   {motFtv.length > 0 && <>
     <h2 id="folktandvarden">{k.namn} mot Folktandvården i {l?.namn ?? k.lan}</h2>

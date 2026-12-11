@@ -31,7 +31,7 @@ export const ombudPunkt = (o: Ombud): KartPunkt => {
 const filnamn = (p: string) => p.replace(/^\//, "").replace(/\//g, "__");
 
 type Props =
-  | { sida: string; typ: "brevlada" | "ombud"; punkter: KartPunkt[]; plats: string }
+  | { sida: string; typ: "brevlada" | "ombud"; punkter: KartPunkt[]; plats: string; rubrik?: string }
   | { sida: string; typ: "brevlada" | "ombud"; alla: true };
 
 /** Kartan. `punkter` för en kommun eller ett län, eller `alla` för hela landet (nära mig-sidorna). */
@@ -44,5 +44,5 @@ export function KartaRuta(p: Props) {
   KARTOR.set(p.sida, p.punkter);
   const lat = p.punkter.map((x) => x[0]), lon = p.punkter.map((x) => x[1]);
   const ram = [Math.min(...lon), Math.min(...lat), Math.max(...lon), Math.max(...lat)];
-  return <O namn="Karta" props={{ src: `/data/karta/${filnamn(p.sida)}.json`, format: "karta", typ: p.typ, antal: p.punkter.length, plats: p.plats, ram }} />;
+  return <O namn="Karta" props={{ src: `/data/karta/${filnamn(p.sida)}.json`, format: "karta", typ: p.typ, antal: p.punkter.length, plats: p.plats, ...(p.rubrik ? { rubrik: p.rubrik } : {}), ram }} />;
 }

@@ -4,32 +4,50 @@ import Sida from "../components/Sida.astro";
 import { websiteLd } from "@natverk/core/seo.js";
 import {
   SITE, VS, STUGOR, GRILL, LAN, LANSIDOR, KOMMUNER, LEDER, OMRADEN, RIKET, statistik, iLan, iKommun, iOmrade, lanRubrik, lanUrl, harLansida,
-  tal, pct, mText, kmTal, karta, konturSverige, kallrad, sjoarMedVs, medEld, OBJEKT, KOMMUNSIDOR, kommunUrl,
+  tal, pct, mText, kmTal, karta, konturSverige, kallrad, sjoarMedVs, medEld, OBJEKT, KOMMUNSIDOR, kommunUrl, narTag,
 } from "../site.js";
 const k = karta(konturSverige(), [], { bredd: 420, hojd: 900, marg: 8 });
 const lanRader = [...LAN].sort((a, b) => a.namn.localeCompare(b.namn, "sv")).map((l) => ({ l, s: statistik(iLan(l)) }));
 const kommunVal = KOMMUNER.filter((x) => x.lat != null && iKommun(x).some((o) => o.typ !== "grillplats")).sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
-const toppKommuner = [...KOMMUNSIDOR].map((x) => ({ x, n: iKommun(x, "vindskydd").length })).sort((a, b) => b.n - a.n).slice(0, 12);
+// Topp 12, plus de som delar sista platsen.
+const komAlla = [...KOMMUNSIDOR].map((x) => ({ x, n: iKommun(x, "vindskydd").length })).sort((a, b) => b.n - a.n || a.x.namn.localeCompare(b.x.namn, "sv"));
+const toppKommuner = komAlla.filter((y) => komAlla.length <= 12 || y.n >= komAlla[11].n);
 const lanTopp = [...lanRader].sort((a, b) => b.s.n - a.s.n)[0];
 const kommunTopp = toppKommuner[0];
 const avgiftVs = VS.filter((o) => o.avgift === true).length;
-const tagNara = VS.filter((o) => o.hallplats?.slag === "tåg" && o.hallplats.m <= 2000 && !/rastplats/i.test(o.hallplats.namn ?? "")).length;
+const tagNara = VS.filter(narTag).length;
 // Guidehubben: siffrorna räknas på samma sätt som på respektive guide.
-const sjoTopp = sjoarMedVs()[0];
+// Länsjämförelser för guidehubben (län med minst 20 vindskydd): störst och minst andel.
+const lanJmf = lanRader.filter((x) => x.s.n >= 20);
+const ytter = (f) => { const s = [...lanJmf].sort((a, b) => f(b) - f(a)); return [s[0], s[s.length - 1]]; };
+const [vMax, vMin] = ytter((x) => x.s.vatten / x.s.n);
+const [eMax, eMin] = ytter((x) => x.s.eld / x.s.n);
+const [rMax] = ytter((x) => x.s.reservat / x.s.n);
+const [hMax] = ytter((x) => x.s.hall1000 / x.s.n);
 const eldstadVid = VS.filter((o) => o.eldstad).length;
 const eldLanTopp = [...LAN].map((l) => ({ l, m: iLan(l, "vindskydd").filter(medEld).length })).sort((a, b) => b.m - a.m)[0];
 const sov = VS.filter((o) => o.sovplatser).map((o) => o.sovplatser).sort((a, b) => a - b);
 const sovMedian = sov[Math.floor(sov.length / 2)];
 const vedVs = VS.filter((o) => o.ved).length;
+// Landsdelarna: samma statistik som länssidorna, summerad per landsdel (län enligt SCB:s indelning).
+const NORRLAND = ["Gävleborgs län", "Västernorrlands län", "Jämtlands län", "Västerbottens län", "Norrbottens län"];
+const SVEALAND = ["Stockholms län", "Uppsala län", "Södermanlands län", "Västmanlands län", "Örebro län", "Värmlands län", "Dalarnas län"];
+const delAv = (lan) => (NORRLAND.includes(lan) ? "Norrland" : SVEALAND.includes(lan) ? "Svealand" : "Götaland");
+const delar = ["Götaland", "Svealand", "Norrland"].map((d) => ({ d, s: statistik(OBJEKT.filter((o) => delAv(o.lan) === d)), fjall: STUGOR.filter((o) => delAv(o.lan) === d && o.undertyp === "alpine_hut").length }));
+const delMest = (f) => [...delar].sort((a, b) => f(b) - f(a))[0];
+const nordligast = VS.reduce((a, o) => (o.lat > a.lat ? o : a));
+const sydligast = VS.reduce((a, o) => (o.lat < a.lat ? o : a));
+const lanLd = { "@context": "https://schema.org", "@type": "ItemList", name: "Vindskydd per län", numberOfItems: LANSIDOR.length,
+  itemListElement: [...LANSIDOR].sort((a, b) => a.namn.localeCompare(b.namn, "sv")).map((l, i) => ({ "@type": "ListItem", position: i + 1, name: `Vindskydd i ${lanRubrik(l)}`, url: `${SITE.url}${lanUrl(l)}` })) };
 const titel = `Vindskydd nära dig – karta över ${tal(VS.length)} vindskydd i Sverige`;
 const besk = `Hitta närmaste vindskydd på karta: ${tal(VS.length)} vindskydd i hela Sverige. Filtrera på eldstad, sjö, parkering och hållplats och få vägbeskrivning direkt.`;
 ---
-<Sida titel={titel} beskrivning={besk} jsonld={[websiteLd(SITE)]} kalla={kallrad("kartan och tabellerna", OBJEKT)} bred>
+<Sida titel={titel} beskrivning={besk} jsonld={[websiteLd(SITE), lanLd]} kalla={kallrad("kartan och tabellerna", OBJEKT)} bred>
   <h1>Vindskydd nära dig</h1>
   <p class="ingress">Kartan visar <strong>{tal(VS.length)} vindskydd</strong> och {tal(STUGOR.length)} raststugor och kåtor i hela Sverige. {tal(RIKET.eld)} av vindskydden har eldstad eller grillplats intill och {tal(RIKET.vatten)} ligger vid en sjö, ett vattendrag eller havet. Välj din position eller en kommun så visas de närmaste med vägbeskrivning.</p>
 
   <section class="verktyg" id="karta" aria-labelledby="verktyg-rubrik">
-    <h2 id="verktyg-rubrik">Hitta närmaste vindskydd</h2>
+    <h2 id="verktyg-rubrik">Karta över vindskydd i Sverige – hitta närmaste vindskydd</h2>
     <div class="rad">
       <button type="button" class="knapp" id="vs-pos">Använd min position</button>
       <label>eller välj kommun <select id="vs-kommun"><option value="">– välj –</option>{kommunVal.map((x) => <option value={`${x.lat},${x.lon}`}>{x.namn}</option>)}</select></label>
@@ -58,6 +76,13 @@ const besk = `Hitta närmaste vindskydd på karta: ${tal(VS.length)} vindskydd i
     <tbody>{lanRader.map(({ l, s }) => <tr><td>{harLansida(l) ? <a href={lanUrl(l)}>{lanRubrik(l)}</a> : lanRubrik(l)}</td><td class="tal">{tal(s.n)}</td><td class="tal">{tal(s.eld)}</td><td class="tal">{tal(s.vatten)}</td><td class="tal">{tal(s.stugor)}</td><td class="tal">{tal(s.grill)}</td></tr>)}</tbody>
   </table></div>
 
+  <h2 id="landsdelar">Vindskydd i Götaland, Svealand och Norrland</h2>
+  <p>Vindskydden är förvånansvärt jämnt fördelade över landet: {delar.map((x, i) => <>{i > 0 && (i === delar.length - 1 ? " och " : ", ")}{tal(x.s.n)} i {x.d}</>)}. Skillnaderna syns i vad som finns runt dem. {delMest((x) => x.s.stugor).d} har {tal(delMest((x) => x.s.stugor).s.stugor)} raststugor, kåtor och obemannade stugor, varav {tal(delMest((x) => x.s.stugor).fjall)} fjällstugor, medan de andra två landsdelarna har {delar.filter((x) => x !== delMest((y) => y.s.stugor)).map((x) => tal(x.s.stugor)).join(" respektive ")}. Andelen vindskydd vid en märkt vandringsled är högst i {delMest((x) => x.s.led / x.s.n).d} ({pct(delMest((x) => x.s.led / x.s.n).s.led, delMest((x) => x.s.led / x.s.n).s.n)} procent), och andelen inne i naturreservat eller nationalpark är högst i {delMest((x) => x.s.reservat / x.s.n).d} ({pct(delMest((x) => x.s.reservat / x.s.n).s.reservat, delMest((x) => x.s.reservat / x.s.n).s.n)} procent). Det sydligaste vindskyddet i kartdatan är {sydligast.namn} i {sydligast.kommun} och det nordligaste {nordligast.namn} i {nordligast.kommun}.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Landsdel</th><th class="tal">Vindskydd</th><th class="tal">Med eld</th><th class="tal">Vid vatten</th><th class="tal">Vid led</th><th class="tal">I skyddad natur</th><th class="tal">Hållplats ≤ 1 km</th><th class="tal">Stugor/kåtor</th></tr></thead>
+    <tbody>{delar.map(({ d, s }) => <tr><td>{d}</td><td class="tal">{tal(s.n)}</td><td class="tal">{pct(s.eld, s.n)} %</td><td class="tal">{pct(s.vatten, s.n)} %</td><td class="tal">{pct(s.led, s.n)} %</td><td class="tal">{pct(s.reservat, s.n)} %</td><td class="tal">{pct(s.hall1000, s.n)} %</td><td class="tal">{tal(s.stugor)}</td></tr>)}</tbody>
+  </table></div>
+
   <h2>Kommuner med flest vindskydd</h2>
   <ul class="rutnat">{toppKommuner.map(({ x, n }) => <li><a href={kommunUrl(x)}>{x.namn}<small>{n} vindskydd</small></a></li>)}</ul>
 
@@ -75,13 +100,13 @@ const besk = `Hitta närmaste vindskydd på karta: ${tal(VS.length)} vindskydd i
     <li><a href="/elda-vid-vindskydd/">Elda vid vindskydd<small>eldningsförbud och regler</small></a></li>
   </ul>
   <h3><a href="/vindskydd-vid-sjo/">Vindskydd vid sjö och hav</a></h3>
-  <p>Guiden svarar på vilka vindskydd som ligger vid vatten och vilka sjöar som har flest. {tal(RIKET.vatten)} av {tal(VS.length)} vindskydd, {pct(RIKET.vatten, VS.length)} procent, ligger högst 150 meter från en namngiven sjö, ett vattendrag eller havet, och {tal(RIKET.hav)} av dem har havet som närmaste vatten.{sjoTopp && <> Flest vindskydd har {sjoTopp.namn} med {sjoTopp.n}.</>} Sidan listar sjöarna med minst tre vindskydd och upp till 20 strandnära vindskydd per län, med vägbeskrivning.</p>
+  <p>Sjöarna med flest vindskydd, en karta över dem och upp till 20 strandnära vindskydd per län med vägbeskrivning.{vMax && <> Mellan länen skiljer det mycket: i {lanRubrik(vMax.l)} ligger {pct(vMax.s.vatten, vMax.s.n)} procent av vindskydden vid vatten, i {lanRubrik(vMin.l)} {pct(vMin.s.vatten, vMin.s.n)} procent.</>}</p>
   <h3><a href="/vindskydd-med-eldstad/">Vindskydd med eldstad</a></h3>
-  <p>Guiden svarar på var du kan göra upp eld direkt vid skyddet. {tal(eldstadVid)} vindskydd har en eldstad registrerad vid skyddet och ytterligare {tal(RIKET.eld - eldstadVid)} har en grillplats högst 60 meter bort.{eldLanTopp && <> Flest finns i {lanRubrik(eldLanTopp.l)} ({tal(eldLanTopp.m)}).</>} Sidan har en tabell per län och de 25 kommuner som har flest vindskydd med eld.</p>
+  <p>Tabeller per län och kommun över var det finns eldstad eller grill direkt vid skyddet, och vilka som har både eld och parkering nära.{eMax && <> Störst andel med eld intill har {lanRubrik(eMax.l)}, {pct(eMax.s.eld, eMax.s.n)} procent, och minst {lanRubrik(eMin.l)}, {pct(eMin.s.eld, eMin.s.n)} procent.</>}</p>
   <h3><a href="/sova-i-vindskydd/">Sova i vindskydd</a></h3>
-  <p>Guiden svarar på vad Naturvårdsverkets vägledning om allemansrätten säger om att övernatta, ha hund med sig och sova i naturreservat. Av de {tal(sov.length)} vindskydd som har antalet sovplatser angivet i kartdatan är medianen {sovMedian} platser, och {tal(RIKET.reservat)} vindskydd ligger i ett naturreservat eller en nationalpark där föreskrifterna kan begränsa övernattning. Guiden listar också vindskydd nära en tågstation och lederna med flest vindskydd för den som vill sova flera nätter i rad.</p>
+  <p>Vad Naturvårdsverkets vägledning om allemansrätten säger om att övernatta, ha hund med sig och sova i naturreservat, med en tabell över vindskydd där närmaste hållplats är en tågstation och lederna med flest vindskydd för den som vill sova flera nätter i rad.{rMax && <> Inne i skyddad natur ligger störst andel vindskydd i {lanRubrik(rMax.l)}: {pct(rMax.s.reservat, rMax.s.n)} procent.</>}</p>
   <h3><a href="/elda-vid-vindskydd/">Elda vid vindskydd</a></h3>
-  <p>Guiden svarar på vem som beslutar om eldningsförbud, om ett förbud gäller fasta eldstäder och vad allemansrätten säger om ved. Ved är angiven vid {tal(vedVs)} vindskydd i kartdatan, och i hela landet finns {tal(GRILL.length)} kartlagda grillplatser i naturen. Guiden visar andelen vindskydd med eldplats per län och de skyddade områden som har flest vindskydd med eldplats.</p>
+  <p>Vem som beslutar om eldningsförbud, om ett förbud gäller fasta eldstäder och vad allemansrätten säger om ved – med andelen vindskydd med eldplats per län och de skyddade områden som har flest.{hMax && <> Utan bil är det lättast i {lanRubrik(hMax.l)}, där {pct(hMax.s.hall1000, hMax.s.n)} procent av vindskydden har buss eller tåg inom en kilometer.</>}</p>
 
   <h2 id="fragor">Snabba svar om vindskydd i Sverige</h2>
   <h3>Hur många vindskydd finns det?</h3>
@@ -93,7 +118,7 @@ const besk = `Hitta närmaste vindskydd på karta: ${tal(VS.length)} vindskydd i
   <h3>Kan man boka ett vindskydd?</h3>
   <p>Kartdatan har ingen uppgift om bokning, och Naturvårdsverkets vägledning har ingen regel om vem som har företräde till ett vindskydd. I kartdatan är {tal(avgiftVs)} vindskydd märkta med avgift; där gäller förvaltarens villkor, som brukar stå på en skylt eller förvaltarens webbplats.</p>
   <h3>Vilka vindskydd når man utan bil?</h3>
-  <p>{tal(RIKET.hall1000)} vindskydd har en buss- eller tåghållplats inom en kilometer fågelvägen, och {tal(tagNara)} ligger högst två kilometer från en tågstation. Kryssa i ”Hållplats inom 1 km” i kartan ovan, eller se tabellen över vindskydd nära tåg i guiden om att sova i vindskydd.</p>
+  <p>{tal(RIKET.hall1000)} vindskydd har en buss- eller tåghållplats inom en kilometer fågelvägen, och för {tal(tagNara)} är närmaste hållplats en tågstation högst två kilometer bort. Kryssa i ”Hållplats inom 1 km” i kartan ovan, eller se tabellen över vindskydd nära tåg i guiden om att sova i vindskydd.</p>
 
   <h2>Vad räknas som vindskydd här?</h2>
   <p>Ett vindskydd är en enkel byggnad med tak och tre väggar, öppen åt ena hållet – ofta mot en eldstad. Hit räknar vi allt som är kartlagt som vindskydd eller väderskydd i OpenStreetMap och som inte är privat. Raststugor, grillkåtor och obemannade stugor har väggar runt om och visas separat. Platserna läggs in av frivilliga kartläggare, så det kan finnas vindskydd som saknas och enstaka som har rivits. Hur vi räknar står på <a href="/om/">sidan om vindskydden.se</a>.</p>

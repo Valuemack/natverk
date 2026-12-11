@@ -19,6 +19,11 @@ const KRAW = las("data/kommuner.json");
 const ORTTYP = existsSync(resolve(process.cwd(), "data/orttyp.json")) ? las("data/orttyp.json") : {};
 const EFTER = existsSync(resolve(process.cwd(), "seo/efterfragan.json")) ? las("seo/efterfragan.json") : { kommuner: [], orter: [] };
 
+// SCB:s befolkning per 1 km-ruta och statistikområden (RegSO) 2025, CC0: små härledda värden ur scripts/06-scb-harled.mjs.
+export const SCB = existsSync(resolve(process.cwd(), "data/scb.json")) ? las("data/scb.json") : null;
+export const SCB_RUTOR = "https://www.scb.se/hitta-statistik/regional-statistik-och-kartor/geodata/oppna-geodata/statistik-pa-rutor/";
+export const SCB_REGSO = "https://www.scb.se/hitta-statistik/regional-statistik-och-kartor/regionala-indelningar/regso/";
+export const SCB_VILLKOR = "https://scb.se/om-scb/om-scb.se-och-anvandningsvillkor/";
 export const REGISTERDATUM = RAW.registerdatum;
 export const HAMTAD = RAW.hamtad;
 export const FOLKMANGD_AR = KRAW.folkmangdAr;
@@ -30,7 +35,7 @@ export const SITE = {
   tema: "skydd",
   tagline: "Skyddsrum nära dig – med adress och vägbeskrivning",
   tjanstText: "Oberoende tjänst – bygger på Myndigheten för civilt försvars öppna skyddsrumsregister",
-  kallor: ["Myndigheten för civilt försvar (MCF): skyddsrumsregistret", "SCB: folkmängd per kommun", "© OpenStreetMap-bidragsgivare (ODbL): kommungränser och stadsdelar"],
+  kallor: ["Myndigheten för civilt försvar (MCF): skyddsrumsregistret", "SCB: folkmängd per kommun, befolkning per km-ruta och statistikområden 2025 (CC0)", "© OpenStreetMap-bidragsgivare (ODbL): kommungränser och stadsdelar"],
   namn: "Närmaste skyddsrum",
   visningsnamn: "närmasteskyddsrum.se",
   url: "https://xn--nrmasteskyddsrum-vnb.se",
@@ -80,7 +85,13 @@ export const iOrt = (namn) => `${PA.test(namn) ? "på" : "i"} ${namn}`;
 export const iHela = (namn) => `${PA.test(namn) ? "på" : "i"} hela ${namn}`;
 export const vagLank = (s) => `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`;
 /** Gatuadress om registret har en, annars fastighetsbeteckningen. */
-export const plats = (s) => s.adress ?? s.fastighet ?? `skyddsrum nr ${s.nr}`;
+// Adresser som registret skriver med versaler ("SL MÖRBY CENTRUM") skrivs med vanlig skiftläge; korta förkortningar (SL) behålls.
+const versaler = (t) => (t && t.length > 6 && t === t.toUpperCase() && /[A-ZÅÄÖ]{3}/.test(t)
+  ? t.split(" ").map((w) => (w.length <= 2 ? w : w[0] + w.slice(1).toLowerCase())).join(" ") : t);
+export const plats = (s) => versaler(s.adress) ?? s.fastighet ?? `skyddsrum nr ${s.nr}`;
+/** Registret har 42 poster med 1 plats (ett kodvärde, SR 15 5:21 kräver minst 30 platser för nya). De räknas inte som "minsta". */
+export const MIN_VERKLIG = 10;
+export const minstaSkyddsrum = (sr) => [...sr].filter((s) => s.platser >= MIN_VERKLIG).sort((a, b) => a.platser - b.platser || a.nr.localeCompare(b.nr))[0] ?? null;
 export const median = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
 
 // ---------- Tekniska regler (byggnormer) i registret ----------
@@ -127,6 +138,11 @@ for (const s of ALLA) (perKommun.get(s.kommunkod) ?? perKommun.set(s.kommunkod, 
 const sokta = new Set(EFTER.kommuner);
 /** Kommuner med minst så här många skyddsrum (och sökefterfrågan) får egen sida; övriga blir avsnitt på länssidan. */
 export const MIN_KOMMUN = 5;
+// Sammanslagningar med 301 (ägarens beslut 2026-12-11, src/data/sammanslagningar.json): sidan byggs inte, länkar går
+// direkt till målet och 301-raderna skrivs vid bygget (astro.config.mjs). Gotlands län har en enda kommun, så länssidan
+// är kommunsidan; små kommuner blir avsnitt på länssidan och små stadsdelar avsnitt på kommunsidan.
+export const SAMMANSLAGNINGAR = las("src/data/sammanslagningar.json");
+const SAMMAN = new Map(SAMMANSLAGNINGAR.map((r) => [r.fran, r.till]));
 
 export const KOMMUNER = KRAW.kommuner.map((k) => {
   const sr = (perKommun.get(k.kommunkod) ?? []).sort((a, b) => b.platser - a.platser || a.nr.localeCompare(b.nr));
@@ -138,7 +154,8 @@ export const KOMMUNER = KRAW.kommuner.map((k) => {
   return {
     ...k, slug: s, skyddsrum: sr, tackning, lat, lon,
     median: median(sr.map((x) => x.platser)),
-    egenSida: sr.length >= MIN_KOMMUN && (sokta.size === 0 || sokta.has(k.namn.toLowerCase())),
+    egenSida: sr.length >= MIN_KOMMUN && (sokta.size === 0 || sokta.has(k.namn.toLowerCase())) && !SAMMAN.has(`/${s}/`),
+    sammanslagen: SAMMAN.has(`/${s}/`),
   };
 }).sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
 
@@ -159,10 +176,6 @@ for (const k of KOMMUNER) {
   k.lanRank = iLan.indexOf(k) + 1;
   k.lanAntal = iLan.length;
 }
-// Sammanslagningar med 301 (ägarens beslut 2026-12-11, src/data/sammanslagningar.json): sidan byggs inte, länkar går
-// direkt till målet och public/_redirects har 301-raderna. Gotlands län har en enda kommun, så länssidan är kommunsidan.
-const SAMMANSLAGNINGAR = las("src/data/sammanslagningar.json");
-const SAMMAN = new Map(SAMMANSLAGNINGAR.map((r) => [r.fran, r.till]));
 /** Sant om länet har egen sida (inte sammanslagen med en kommunsida). */
 export const lanEgenSida = (l) => !SAMMAN.has(`/lan/${l.slug}/`);
 /** Sökväg till länets innehåll: länssidan, eller avsnittet på kommunsidan som länssidan slagits ihop med. */
@@ -185,6 +198,8 @@ for (const k of KOMMUNER) {
   for (const o of k.orter) {
     o.egenSida = k.egenSida && o.namn !== "Övriga" && o.namn !== k.namn && o.antal >= MIN_ORT && o.antal < 0.8 * k.antal
       && sokOrt.has(o.namn.toLowerCase()) && !["kommuner", "lan", "om"].includes(o.slug);
+    o.sammanslagen = SAMMAN.has(`/${k.slug}/${o.slug}/`);
+    if (o.sammanslagen) o.egenSida = false;
     o.lat = o.skyddsrum.reduce((a, s) => a + s.lat, 0) / o.antal;
     o.lon = o.skyddsrum.reduce((a, s) => a + s.lon, 0) / o.antal;
     o.median = median(o.skyddsrum.map((s) => s.platser));
@@ -317,3 +332,15 @@ export function rutor() {
   }
   return m;
 }
+
+// SCB-värden per kommun och län (null om data/scb.json saknas).
+export const scbKommun = (k) => SCB?.kommuner?.[k.kommunkod] ?? null;
+export const scbLan = (l) => SCB?.lan?.[l.kommuner[0]?.kommunkod.slice(0, 2)] ?? null;
+// Placering bland 290 kommuner efter andel invånare inom 2 km från ett skyddsrum (1 = störst andel).
+export const AVST_RANG = (() => {
+  if (!SCB) return {};
+  const l = Object.entries(SCB.kommuner).sort((a, b) => b[1].inom[2] - a[1].inom[2]);
+  return Object.fromEntries(l.map(([kod], i) => [kod, i + 1]));
+})();
+// Statistikområden (RegSO) som har minst ett av ortens skyddsrum.
+export const regsoForOrt = (o) => (SCB?.regso?.[o.kommun.kommunkod] ?? []).filter((r) => r.orter[o.namn]).sort((a, b) => b.orter[o.namn] - a.orter[o.namn]);

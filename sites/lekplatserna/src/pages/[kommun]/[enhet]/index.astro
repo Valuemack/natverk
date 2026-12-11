@@ -13,8 +13,15 @@ import { SITE, KAT, UPPDATERAD, UTRUSTNING, utrustning, underlag, PARKERINGAR, c
 import { ENHET } from "../../../lib/vag1.js";
 import { iTest } from "../../../lib/testsidor.js";
 import EnhetDjup from "../../../components/EnhetDjup.astro";
+import EnhetOmg3 from "../../../components/EnhetOmg3.astro";
+import EnhetNara from "../../../components/EnhetNara.astro";
 import { narmastMed } from "../../../lib/fordjupning.js";
 import SKYDDADE from "../../../lib/skyddade.json";
+import { enhetSvar, redskapLista } from "../../../lib/enhetsvar.js";
+import { metaAv } from "../../../lib/meta.js";
+import { ENHET_EXTRA } from "../../../lib/enhetextra.js";
+import { INFO } from "../../../lib/fordjupning.js";
+import { meter } from "../../../lib/kommuntext.js";
 
 // Kommunbeskrivningar som står likadant på många lekplatser säger inget om just den här och visas inte.
 const BESK_ANTAL = new Map();
@@ -30,7 +37,11 @@ const T = ENHET[`${e.kommunSlug}/${e.slug}`] ?? null;
 const kommun = KAT.kommuner.find((k) => k.slug === e.kommunSlug);
 const lan = KAT.lan.find((l) => l.slug === kommun.lanSlug);
 const u = utrustning(e);
-const nara = narmaste(e, KAT.enheter, 5, (y) => y.egenSida || utrustning(y).length > 0, 10);
+// 2026-12-11: lekplatser som i registret bara heter som orten ("Kvänum", "Tråvad") visas som "Lekplatsen i Kvänum"
+// i listan, så att rubriken säger vad det är. Gatunamn finns inte i datan för dem.
+const visNamn = (y) => (y.namn === y.ort || y.namn === y.kommun || (y.namn === y.ort?.split(" ")[0])) && !/lek|park/i.test(y.namn) ? `Lekplatsen i ${y.namn}` : y.namn;
+const naraRa = narmaste(e, KAT.enheter, 5, (y) => y.egenSida || utrustning(y).length > 0, 10);
+const nara = naraRa.map((x) => ({ ...x, enhet: { ...x.enhet, namn: visNamn(x.enhet) } }));
 // Utanför testerna (2026-12-09): fördjupning (EnhetDjup). Sedan 2026-12-10 är lekplatssidorna utanför testerna.
 const test = iTest(e.href);
 // Parkering inom 700 m och närmaste lekplats med populära redskap som den här saknar.
@@ -76,26 +87,45 @@ const fakta = [
 ].filter(Boolean);
 // e.skilj (från katalogen) skiljer lekplatser som annars får samma namn och ort.
 const tn = e.skilj ? `${e.namn}, ${e.skilj}` : e.namn;
-const titel = T?.titel ?? [`${tn}, ${plats} – ${typ} och redskap`, `${tn} i ${e.kommun} – redskap och läge`, `${tn}, ${e.kommun} – redskap`, `${tn} – ${e.typ} i ${e.kommun}`].find((t) => t.length <= 60) ?? tn;
-const h1 = T?.h1 ?? ((NAMN_ANTAL.get(e.namn) ?? 0) > 1 ? `${tn}, ${e.kommun}` : e.namn);
+const skyddad = SKYDDADE.sidor.includes(e.href);
+const X = ENHET_EXTRA[e.href] ?? null;
+const titel = T?.titel ?? X?.titel ?? [...(u.length || skyddad ? [] : [`${tn}, ${plats} – läge och karta`, `${tn} i ${e.kommun} – läge och karta`]), `${tn}, ${plats} – ${typ} och redskap`, `${tn} i ${e.kommun} – redskap och läge`, `${tn}, ${e.kommun} – redskap`, `${tn} – ${e.typ} i ${e.kommun}`].find((t) => t.length <= 60) ?? tn;
 const visaBesk = x.beskrivning && (BESK_ANTAL.get(x.beskrivning) ?? 0) < 5;
 // 2026-12-10: på sidor som inte är skyddade (src/lib/skyddade.json) blir svaret en mening där lekplatsens egna redskap
 // ingår, i stället för två meningar där den första ("X är en lekplats i Y.") stod likadant på var tredje sida.
-const skyddad = SKYDDADE.sidor.includes(e.href);
+// 2026-12-11 (skribent): på sidor som inte är skyddade bär H1 också orten och kommunen (folk söker "<lekplats> <ort>"),
+// utom när orten redan står i namnet. Skyddade sidor och testsidorna behåller sin H1.
+const iNamn = (s) => !!s && e.namn.toLowerCase().includes(s.toLowerCase());
+const platsH1 = e.ort && e.ort !== e.kommun && !iNamn(e.ort) ? `${e.ort} i ${e.kommun}` : iNamn(e.kommun) || iNamn(e.ort) ? "" : e.kommun;
+const h1 = T?.h1 ?? X?.h1 ?? (skyddad
+  ? ((NAMN_ANTAL.get(e.namn) ?? 0) > 1 ? `${tn}, ${e.kommun}` : e.namn)
+  : `${tn}${platsH1 ? ` i ${platsH1}` : (NAMN_ANTAL.get(e.namn) ?? 0) > 1 ? `, ${e.kommun}` : ""}`);
 const redLista = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
 const enMening = !T && !skyddad && u.length > 0;
-const redskapText = u.length > 0 ? `Här finns ${u.slice(0, 6).map((v) => UTRUSTNING[v].toLowerCase()).join(", ")}${u.length > 6 ? ` och ${u.length - 6} sorters redskap till` : ""}.` : "";
+const redskapText = u.length > 0 ? `Här finns ${u.slice(0, 6).map((v) => UTRUSTNING[v].toLowerCase()).join(", ")}${u.length > 6 ? (u.length === 7 && !skyddad ? " och ett redskap till" : ` och ${u.length - 6} sorters redskap till`) : ""}.` : "";
 const ld = { "@context": "https://schema.org", "@type": "Playground", name: e.namn, address: { "@type": "PostalAddress", streetAddress: e.gatuadress ?? undefined, addressLocality: e.ort ?? e.kommun, addressRegion: e.lan, addressCountry: "SE" }, geo: { "@type": "GeoCoordinates", latitude: e.lat, longitude: e.lon }, isAccessibleForFree: true };
+// Meta: skyddade sidor och testsidorna behåller sin gamla text; övriga byggs av hela satser med sidans egna siffror (lib/meta.js).
+const metaGammal = `${e.namn} i ${plats}: ${u.length ? `${u.slice(0, 5).map((v) => UTRUSTNING[v].toLowerCase()).join(", ")}` : Typ.toLowerCase()}.${tillg ? ` ✓ ${tillg}` : ""} ✓ Vägbeskrivning ✓ Närmaste lekplatser.`.slice(0, 158);
+const inf = INFO.get(e) ?? {};
+const metaText = X?.meta ?? (T || skyddad ? metaGammal : metaAv([
+  `${tn} i ${plats}: ${u.length ? u.map((v) => UTRUSTNING[v].toLowerCase()).join(", ") : Typ.toLowerCase()}.`,
+  u.length > 5 && `${u.length} sorters redskap.`,
+  u.length === 1 && "Ett redskap registrerat.",
+  inf.nn && `Närmaste andra lekplats ${meter(inf.nn.km)} bort.`,
+  tillg && `${tillg}.`,
+  inf.hall && inf.hall.km <= 0.5 && `Hållplats ${meter(inf.hall.km)} bort.`,
+  inf.toa && inf.toa.km <= 0.5 && `Toalett ${meter(inf.toa.km)} bort.`,
+  inf.park && `Parkering ${meter(inf.park.km)} bort.`,
+  "Karta och vägbeskrivning.",
+]));
 const kallRad = x.officiell_kalla ? `${e.kommun} kommuns lekplatsregister (${x.officiell_licens && x.officiell_licens !== "ej angiven" ? x.officiell_licens : "öppna data"})${(e.kallor ?? []).includes("OpenStreetMap") ? " och öppna kartdata" : ""}` : "öppna kartdata, där redskap ibland saknas";
 ---
 <Layout site={SITE} titel={titel}
-  beskrivning={`${e.namn} i ${plats}: ${u.length ? `${u.slice(0, 5).map((v) => UTRUSTNING[v].toLowerCase()).join(", ")}` : Typ.toLowerCase()}.${tillg ? ` ✓ ${tillg}` : ""} ✓ Vägbeskrivning ✓ Närmaste lekplatser.`.slice(0, 158)}
+  beskrivning={metaText}
   smulor={[{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: kommun.namn, href: kommun.href }, { namn: e.namn, href: e.href }]}
   jsonld={[ld]} uppdaterad={UPPDATERAD} cta={ctaEnhet(e, T?.status)}>
   <h1>{h1}</h1>
-  {enMening ? <p class="svar">
-    {e.namn} är en {e.typ} i <strong>{plats}</strong>{x.tema && <> med temat <strong>{x.tema.toLowerCase()}</strong>,</>} med {redLista([...u.slice(0, 6).map((v) => UTRUSTNING[v].toLowerCase()), ...(u.length > 6 ? [`${u.length - 6} sorters redskap till`] : [])])}.
-  </p> : T ? <p class="svar">{T.ingress}{!T.redskapFranKommun && <> {redskapText}</>}</p> : <p class="svar">
+  {X?.svar ? <p class="svar">{X.svar}{redskapText && " "}{redskapText}</p> : enMening ? <p class="svar">{enhetSvar(e) ?? `${e.namn} är en ${e.typ} i ${plats} med ${redskapLista(u)}.`}</p> : T ? <p class="svar">{T.ingress}{!T.redskapFranKommun && <> {redskapText}</>}</p> : <p class="svar">
     {e.namn} är en {e.typ} i <strong>{plats}</strong>{x.tema && <> med temat <strong>{x.tema.toLowerCase()}</strong></>}.{redskapText && " "}{redskapText}
   </p>}
   <div class="knappar"><a class="knapp" href={kartLank(e)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a>{e.webb && <a class="knapp sekundar" href={e.webb} rel="nofollow noopener" target="_blank">Kommunens sida</a>}</div>
@@ -108,6 +138,11 @@ const kallRad = x.officiell_kalla ? `${e.kommun} kommuns lekplatsregister (${x.o
   </>}
 
   {T && <Fakta avsnitt={T.avsnitt} />}
+  {X?.stycken && <>
+    <h2>{X.rubrik}</h2>
+    {X.stycken.map((t) => <p>{t}</p>)}
+    <p class="kalla">Källa: <a href={X.kalla[1]} rel="noopener">{X.kalla[0]}</a>, läst {X.kalla[2]}.</p>
+  </>}
 
   <h2>Fakta</h2>
   <dl class="fakta">{fakta.map((f) => <><dt>{f.namn}</dt><dd>{f.varde}</dd></>)}</dl>
@@ -115,7 +150,7 @@ const kallRad = x.officiell_kalla ? `${e.kommun} kommuns lekplatsregister (${x.o
   <Annons plats="enhet-1" />
 
   {nara.length > 0 && <>
-    <h2>Lekplatser i närheten</h2>
+    <h2>{skyddad ? "Lekplatser i närheten" : u.length ? "Närmaste lekplatser med kända redskap" : "Lekplatser i närheten"}</h2>
     <EnhetLista enheter={nara} />
   </>}
 
@@ -127,7 +162,9 @@ const kallRad = x.officiell_kalla ? `${e.kommun} kommuns lekplatsregister (${x.o
     </table></div>
   </>}
 
-  {!test && <EnhetDjup e={e} utesluten={nara.map((n) => n.enhet)} />}
+  {!test && <EnhetDjup e={e} utesluten={naraRa.map((n) => n.enhet)} />}
+  {!test && <EnhetOmg3 e={e} />}
+  {!test && <EnhetNara e={e} utesluten={naraRa.map((n) => n.enhet)} />}
 
   {parkNara.length > 0 && <>
     <h2>Parkering nära {e.namn}</h2>

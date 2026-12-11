@@ -1,0 +1,45 @@
+---
+// Efter stängning i kommunen (2026-12-11): meningar och tabell ur lib/kommunextra.js. Bara det som sticker ut för just
+// den här kommunen visas; tabellen visar för varje dagtyp när sista apoteket stänger och närmaste med längre öppet.
+import { efterStangning, LV_HAMTAD, TLV_KALLA } from "../lib/kommunextra.js";
+import { klSlut, senastVardag } from "../site.js";
+import { dagText } from "@natverk/core/katalog.js";
+import { medOrt } from "../lib/lika.js";
+
+const { k } = Astro.props;
+const e = efterStangning(k);
+const kmT = (km) => (km < 10 ? `${km.toFixed(1).replace(".", ",")} km` : `${Math.round(km)} km`);
+const dagNyckel = { Vardagar: null, Lördag: "sat", Söndag: "sun" };
+const tid = (r) => { const d = dagNyckel[r.dag]; return d ? dagText(r.alt.a.oppettider[d]).toLowerCase() : `till ${klSlut(senastVardag(r.alt.a))}`; };
+---
+{e && <>
+  <h2 id="efter-stangning">{e.rubrik}</h2>
+  {e.stycken.map((s) => <p>{s}</p>)}
+  {e.rader.some((r) => r.alt) && <div class="tabell"><table>
+    <thead><tr><th>Dag</th><th>Sist i {k.namn}</th><th>Närmast med längre öppet</th><th class="num">Avstånd</th><th>Öppet</th></tr></thead>
+    <tbody>{e.rader.map((r) => <tr><td>{r.dag}</td><td>{r.sist}</td>
+      {r.alt ? <><td><a href={`/${r.alt.a.kommunSlug}/`}>{medOrt(r.alt.a)}</a></td><td class="num">{kmT(r.alt.km)} {r.alt.mot}</td><td>{tid(r)}</td></> : <td colspan="3">–</td>}</tr>)}</tbody>
+  </table></div>}
+  {e.avstand && <>
+    <h2 id="avstand">Avstånd till apotek i {k.namn}</h2>
+    {e.rut.length > 0 && <p>{e.rut.join(" ")}</p>}
+    <div class="tabell"><table>
+      <thead><tr><th>Andel av invånarna</th><th class="num">Något apotek</th><th class="num">Kvällsöppet (20 eller senare)</th><th class="num">Söndagsöppet</th></tr></thead>
+      <tbody>{e.avstand.rader.map((r) => <tr><td>{r.etikett}</td><td class="num">{r.alla} %</td><td class="num">{r.kvall} %</td><td class="num">{r.son} %</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: SCB, befolkning per 1 km-ruta 31 december 2025 (CC0), {e.avstand.folk.toLocaleString("sv-SE")} invånare i {k.namn}; fågelvägen från rutans mitt till närmaste apotek med de öppettider kedjorna publicerat.</p>
+  </>}
+  {(e.lv.length > 0 || e.ombud.length > 0 || e.otc?.antal > 0) && <>
+    <h2 id="ombud-receptfritt">Ombud och receptfritt i {k.namn}</h2>
+    {e.lv.length > 0 && <p>{e.lv.join(" ")}</p>}
+    {e.ombud.length > 0 && <div class="tabell"><table>
+      <thead><tr><th>Apoteksombud</th><th>Postort</th><th>Ombud sedan</th><th>Närmaste apotek</th></tr></thead>
+      <tbody>{e.ombud.map((o) => <tr><td>{o.namn}<br /><small>{o.gatuadress}</small></td><td>{o.ort}</td><td>{o.fran ?? "–"}</td><td>{o.apotekIOrt ? "i samma ort" : o.nar ? `${kmT(o.nar.km)} ${o.nar.mot}, ${medOrt(o.nar.a)}` : "–"}</td></tr>)}</tbody>
+    </table></div>}
+    {e.otc?.antal > 0 && <div class="tabell"><table>
+      <thead><tr><th>Postort</th><th class="num">Säljer receptfritt</th><th>Butiker</th><th>Apotek i orten</th></tr></thead>
+      <tbody>{e.otc.orter.slice(0, 15).map((o) => <tr><td>{o.ort}</td><td class="num">{o.antal}</td><td>{o.namn.slice(0, 4).join(", ")}{o.namn.length > 4 ? " …" : ""}</td><td>{o.apotek ? "ja" : "nej"}</td></tr>)}</tbody>
+    </table></div>}
+    <p class="kalla">Källa: Läkemedelsverket, registren över apoteksombud och försäljningsställen för receptfria läkemedel (öppna data), hämtade {LV_HAMTAD}{e.glesbygd.length > 0 && TLV_KALLA && <>, och <a href={TLV_KALLA.url} rel="nofollow noopener">TLV, Återrapportering av glesbygdsbidraget för verksamhetsåret 2024</a></>}. Avstånd fågelvägen från postortens tätort (SCB).</p>
+  </>}
+</>}

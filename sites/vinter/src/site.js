@@ -30,12 +30,31 @@ export const STATIONER = D.stationer;
     grupp.slice(1).forEach((s, i) => { s.namn = `${s.namn} automatstation${grupp.length > 2 ? ` ${i + 1}` : ""}`; });
   }
 }
+// Vinterns första snö räknas bara när stationen har mätt obrutet sedan hösten: första mätningen senast 1 oktober och inget
+// uppehåll på mer än sju dygn fram till första snön (eller till i dag). Annars kan en lucka se ut som "första snön" –
+// t.ex. en station vars serie börjar mitt i november med snö redan på marken. Då blir uppgiften "saknas".
+export const SASONG_START = `${+UPPDATERAD.slice(5, 7) >= 8 ? UPPDATERAD.slice(0, 4) : +UPPDATERAD.slice(0, 4) - 1}-10-01`;
+const LUCKA_MAX = 7;
+for (const s of STATIONER) {
+  if (!s.sasong || !s.serie?.length) continue;
+  const slut = s.sasong.forstaSno ?? s.senaste?.datum ?? UPPDATERAD;
+  const v = s.serie.filter(([d]) => d >= `${SASONG_START.slice(0, 4)}-08-01` && d <= slut);
+  let obruten = v.length > 0 && v[0][0] <= SASONG_START;
+  for (let i = 1; i < v.length && obruten; i++) if ((Date.parse(v[i][0]) - Date.parse(v[i - 1][0])) / 864e5 > LUCKA_MAX) obruten = false;
+  if (!obruten) s.sasong = { ...s.sasong, forstaSno: null, okand: true };
+}
+/** Har vi en säker uppgift om vinterns första snö (eller att den inte kommit) för stationen? */
+export const forstaKand = (s) => !!s.sasong && !s.sasong.okand;
 export const LAN_KARTA = D.lanKarta ?? [];
 const stationById = new Map(STATIONER.map((s) => [s.id, s]));
 export const station = (id) => stationById.get(id);
 /** Stationer med mätning de senaste tre dygnen. */
 export const AKTUELLA = STATIONER.filter((s) => s.aktuell);
-export const MED_SNO = AKTUELLA.filter((s) => s.senaste.cm >= 1).sort((a, b) => b.senaste.cm - a.senaste.cm || a.namn.localeCompare(b.namn, "sv"));
+/** Stationer som mätte på senaste gemensamma mätdagen (UPPDATERAD). Alla antal, placeringar och "i morse"-uppgifter
+ *  räknas på det här urvalet, så att talen aldrig blandar mätdagar. */
+export const dagens = (s) => !!s.aktuell && s.senaste?.datum === UPPDATERAD;
+export const DAGENS = AKTUELLA.filter(dagens);
+export const MED_SNO = DAGENS.filter((s) => s.senaste.cm >= 1).sort((a, b) => b.senaste.cm - a.senaste.cm || a.namn.localeCompare(b.namn, "sv"));
 export const MED_STAT = STATIONER.filter((s) => s.stat);
 export const [P0, P1] = D.meta.statistikPeriod ?? [1996, 2026];
 
@@ -44,13 +63,20 @@ export const kommunBySlug = new Map(KOMMUNER.map((k) => [k.slug, k]));
 export const kommunAvNamn = (namn) => KOMMUNER.find((k) => k.namn === namn);
 
 // ---------------------------------------------------------------- orter med egen sida
-export const PLATSER = P.platser.map((p) => ({ ...p, s: station(p.stationId) })).filter((p) => p.s);
+// Sammanslagna orter (ägarens beslut 2026-12-11, src/data/sammanslagningar.json): ingen egen sida, i stället ett avsnitt
+// med ankare på länssidan och 301 dit (skrivs vid bygget, se astro.config.mjs). Länkar går direkt till mål#ankare.
+export const SAMMANSLAGNINGAR = JSON.parse(readFileSync(resolve(process.cwd(), "src", "data", "sammanslagningar.json"), "utf8"));
+const MAL = new Map(SAMMANSLAGNINGAR.map((x) => [x.fran.replace(/^\/|\/$/g, ""), x.till]));
+const ALLA_PLATSER = P.platser.map((p) => ({ ...p, s: station(p.stationId) })).filter((p) => p.s);
+export const SAMMANSLAGNA = ALLA_PLATSER.filter((p) => MAL.has(p.slug)).map((p) => ({ ...p, till: MAL.get(p.slug), ankare: MAL.get(p.slug).split("#")[1] }));
+export const PLATSER = ALLA_PLATSER.filter((p) => !MAL.has(p.slug));
+const sammanByStation = new Map(SAMMANSLAGNA.map((p) => [p.stationId, p]));
 export const UTAN_STATION = P.utanStation ?? [];
 export const AUTOCOMPLETE_DATUM = "2026-12-09";
 const platsByStation = new Map(PLATSER.map((p) => [p.stationId, p]));
 /** Sidan (om någon) som visar den här stationen. */
 export const platsFor = (s) => platsByStation.get(s.id) ?? null;
-export const platsHref = (s) => { const p = platsFor(s); return p ? `/${p.slug}/` : null; };
+export const platsHref = (s) => { const p = platsFor(s); return p ? `/${p.slug}/` : sammanByStation.get(s.id)?.till ?? null; };
 
 export const LAN = [...new Set(KOMMUNER.map((k) => k.lan).filter(Boolean))].sort((a, b) => a.localeCompare(b, "sv")).map((namn) => {
   const kort = namn.replace(/\s+län$/i, "").replace(/s$/, "");
@@ -114,8 +140,24 @@ export const HALV_NU = MAN_NU * 2 + (DAG_NU > 15 ? 1 : 0);
 export const halvText = (h) => `${h % 2 ? "16" : "1"}–${h % 2 ? [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][h >> 1] : 15} ${MANADER[h >> 1]}`;
 export const JULTID = MAN_NU === 10 || MAN_NU === 11;
 export const JULAR = MAN_NU === 0 ? +UPPDATERAD.slice(0, 4) - 1 : +UPPDATERAD.slice(0, 4);
-/** Normalt snödjup (median alla dagar) och andel dagar med snö för den här tiden på vintern. */
-export const normalNu = (s) => s.stat?.halvmanad?.[HALV_NU] ?? null;
+/** En "normal" kräver minst så här många fullständigt mätta vintrar; kortare serier ger skenstatistik. */
+export const MIN_VINTRAR_NORMAL = 10;
+export const langSerie = (s) => (s?.stat?.antalSasonger ?? 0) >= MIN_VINTRAR_NORMAL;
+/** Normalt snödjup (median alla dagar) och andel dagar med snö för den här tiden på vintern. Bara för långa serier. */
+export const normalNu = (s) => (langSerie(s) ? s.stat?.halvmanad?.[HALV_NU] ?? null : null);
+/** Varifrån normalvärdena för stationen kommer: stationen själv om serien är lång, annars närmaste station med lång
+ *  serie (se nedan). null om ingen finns. */
+const NORMAL_KALLA = new Map();
+export function normalKalla(s) {
+  if (langSerie(s)) return { s, km: 0, egen: true };
+  if (NORMAL_KALLA.has(s.id)) return NORMAL_KALLA.get(s.id);
+  // Först inom 40 km och 200 m höjdskillnad; finns ingen sådan, inom 70 km och 250 m (avståndet står alltid på sidan).
+  const kand = STATIONER.filter((x) => x.id !== s.id && langSerie(x) && x.stat.halvmanad)
+    .map((x) => ({ s: x, km: avstandKm(s, x), dh: Math.abs((x.hojd ?? 0) - (s.hojd ?? 0)), egen: false })).sort((a, b) => a.km - b.km);
+  const r = kand.find((x) => x.km <= 40 && x.dh <= 200) ?? kand.find((x) => x.km <= 70 && x.dh <= 250) ?? null;
+  NORMAL_KALLA.set(s.id, r);
+  return r;
+}
 /** Avvikelse i cm mot det normala för perioden (null om något saknas). */
 export const avvikelse = (s) => { const n = normalNu(s); return s.aktuell && n ? s.senaste.cm - n.medianCm : null; };
 /** Värde n dagar före senaste mätningen (ur serien). */
@@ -124,9 +166,9 @@ export function vardeFore(s, dagar) {
   const t = new Date(Date.parse(s.senaste.datum) - dagar * 864e5).toISOString().slice(0, 10);
   return s.serie.find(([d]) => d === t)?.[1] ?? null;
 }
-/** Rang (1 = mest snö) bland aktuella stationer i en grupp. */
+/** Rang (1 = mest snö) bland stationer i gruppen som mätte på senaste mätdagen. */
 export function rang(s, grupp) {
-  const a = grupp.filter((x) => x.aktuell).sort((x, y) => y.senaste.cm - x.senaste.cm);
+  const a = grupp.filter(dagens).sort((x, y) => y.senaste.cm - x.senaste.cm);
   const i = a.findIndex((x) => x.id === s.id);
   // Ingen placering för barmark: alla stationer utan snö delar då sista platsen och siffran säger inget.
   if (i < 0 || !(s.senaste.cm >= 1)) return null;
@@ -150,3 +192,24 @@ export const SKIDORTER = KOMMUNER.flatMap((k) => k.anlaggningar.filter((a) => a.
   const n = narmasteStationer(a, 1, (s) => s.aktuell)[0];
   return { ...a, kommun: k.namn, kommunSlug: k.slug, lan: k.lan, s: n?.s ?? null, kmStation: n ? Math.round(n.km) : null };
 })).sort((a, b) => b.liftar - a.liftar || a.namn.localeCompare(b.namn, "sv"));
+
+// ---------------------------------------------------------------- vit jul: ett enda urval för alla medianer
+/** Stationer med minst så här många mätta julaftnar räknas i alla vit jul-medianer (län, landet, /vit-jul/). */
+export const VIT_JUL_MIN = 15;
+export const vitJulUrval = (grupp) => grupp.filter((s) => s.stat?.vitJul?.ar >= VIT_JUL_MIN);
+export const vitJulMedian = (grupp) => { const v = vitJulUrval(grupp).map((s) => s.stat.vitJul.andel); return v.length ? Math.round(median(v)) : null; };
+const VJ_LAN = new Map(LAN.map((l) => [l.namn, vitJulMedian(l.stationer)]));
+/** Vit jul-median för ett län (samma tal på /vit-jul/, länssidan och ortssidorna). */
+export const vitJulLan = (lanNamn) => VJ_LAN.get(lanNamn) ?? null;
+export const VIT_JUL_RIKET = vitJulMedian(STATIONER);
+
+/** Kortar en metabeskrivning till högst max tecken: vid en meningsgräns om det går (minst 110 tecken kvar),
+ *  annars vid ett ordmellanrum. Kapar aldrig mitt i ett ord. */
+export function kapa(t, max = 158) {
+  if (t.length <= max) return t;
+  const b = t.slice(0, max + 1);
+  const m = b.lastIndexOf(". ");
+  if (m >= 110) return b.slice(0, m + 1);
+  const o = b.slice(0, max - 1).lastIndexOf(" ");
+  return b.slice(0, o).replace(/[\s,;:–-]+$/, "") + "…";
+}

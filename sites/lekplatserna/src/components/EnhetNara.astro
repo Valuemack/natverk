@@ -1,0 +1,110 @@
+---
+// Utbyggnad av de skyddade lekplatssidorna (2026-12-11): bara belagda uppgifter i tabeller. Barnen i DeSO-områdena
+// runt lekplatsen (SCB), fler lekplatser inom 1,5 km med redskap, vilka redskap som finns inom 1 km, badplatser och
+// naturreservat (HaV, Naturvårdsregistret), hållplatser, toaletter och grillplatser (öppna kartdata), tätorten (SCB)
+// och invånarnas omdöme i kommunen (Kolada). Avsnitt utan underlag visas inte.
+import { avstandKm } from "@natverk/core/katalog.js";
+import { KAT, UTRUSTNING, utrustning } from "../site.js";
+import { omgivning, km1, NARHET_DATA, GRILL_DATA } from "../lib/fordjupning.js";
+import { DESO, BR, kolFakta } from "../lib/omg3.js";
+import { dec } from "../lib/kommuntext.js";
+const { e, utesluten = [] } = Astro.props;
+const o = e.lat != null ? omgivning(e) : null;
+const tal = (n) => n.toLocaleString("sv-SE");
+const lank = (x) => (x.egenSida ? x.href : null);
+const ute = new Set([e, ...utesluten]);
+const fler = (o?.iSammaTatort ?? []).filter((x) => !ute.has(x.e)).slice(0, 10);
+for (const x of fler) ute.add(x.e);
+const runt = e.lat == null ? [] : KAT.enheter.filter((x) => x.lat != null && x !== e).map((x) => ({ x, km: avstandKm(e, x) })).filter((y) => y.km <= 1.5).sort((a, b) => a.km - b.km);
+const sett = new Set([`${e.namn}|${e.lat?.toFixed(3)}`]);
+const unik = (y) => { const n = `${y.x.namn}|${y.x.lat.toFixed(3)}`; return !sett.has(n) && sett.add(n); };
+const egnaRader = runt.filter((y) => !ute.has(y.x) && unik(y)).slice(0, 20);
+const inom1 = runt.filter((y) => y.km <= 1);
+const redskap = Object.keys(UTRUSTNING).map((u) => {
+  const l = inom1.filter((y) => y.x.extra?.utrustning?.includes(u));
+  return { u, n: l.length, forst: l[0] ?? null };
+}).filter((r) => r.n > 0).sort((a, b) => b.n - a.n);
+// DeSO-områden vars mittpunkt ligger inom 2 km.
+const deso = e.lat == null ? [] : Object.entries(DESO.deso).map(([d, [, barn, folk, lek, lat, lon]]) => ({ d, barn, folk, lek, km: avstandKm(e, { lat, lon }) }))
+  .filter((x) => x.km <= 2).sort((a, b) => a.km - b.km).slice(0, 6);
+const desoSum = deso.reduce((s, x) => ({ barn: s.barn + x.barn, lek: s.lek + x.lek }), { barn: 0, lek: 0 });
+const nar = (lista, max, n) => (e.lat == null ? [] : lista.map((p) => ({ p, km: avstandKm(e, p) })).filter((x) => x.km <= max).sort((a, b) => a.km - b.km).slice(0, n));
+const bad = nar(BR.bad, 5, 3), res = nar(BR.res, 3, 3);
+const P = (a) => ({ lat: a[0], lon: a[1] });
+const hall = e.lat == null ? [] : NARHET_DATA.hallplatser.map((h) => ({ h, km: avstandKm(e, P(h)) })).filter((x) => x.km <= 1).sort((a, b) => a.km - b.km).slice(0, 4);
+const toa = e.lat == null ? [] : NARHET_DATA.toaletter.map((h) => ({ h, km: avstandKm(e, P(h)) })).filter((x) => x.km <= 2).sort((a, b) => a.km - b.km).slice(0, 3);
+const grill = nar(GRILL_DATA.poster, 2, 3);
+const k = KAT.kommuner.find((x) => x.slug === e.kommunSlug);
+const kol = k ? kolFakta(k) : null;
+const t = o?.tatort;
+const tatTopp = t ? [...t.lek].filter((x) => x !== e).sort((a, b) => utrustning(b).length - utrustning(a).length).filter((x) => utrustning(x).length).slice(0, 3) : [];
+const jaNej = (v) => (v === 1 ? "ja" : v === 0 ? "nej" : "okänt");
+// Redskap i tabellerna: de tre ovanligaste först och antalet, så att långa listor inte upprepas från sida till sida.
+const FREKV = new Map(); for (const x of KAT.enheter) for (const u of utrustning(x)) FREKV.set(u, (FREKV.get(u) ?? 0) + 1);
+const red = (x) => { const l = utrustning(x).sort((a, b) => (FREKV.get(a) ?? 0) - (FREKV.get(b) ?? 0)); return l.length ? `${l.slice(0, 3).map((u) => UTRUSTNING[u].toLowerCase()).join(", ")}${l.length > 3 ? ` (${l.length} st)` : ""}` : "–"; };
+---
+{deso.length > 0 && <>
+  <h2 id="barn-runt">Barn runt {e.namn}</h2>
+  <div class="tabell"><table>
+    <caption>DeSO-områden inom 2 km</caption>
+    <thead><tr><th>DeSO</th><th class="num">Avstånd</th><th class="num">Barn 0–14</th><th class="num">Invånare</th><th class="num">Lekplatser</th></tr></thead>
+    <tbody>
+      {deso.map((x) => <tr><td>{x.d}</td><td class="num">{km1(x.km)}</td><td class="num">{tal(x.barn)}</td><td class="num">{tal(x.folk)}</td><td class="num">{x.lek}</td></tr>)}
+      <tr><td>Summa</td><td></td><td class="num">{tal(desoSum.barn)}</td><td class="num">{tal(deso.reduce((s, x) => s + x.folk, 0))}</td><td class="num">{desoSum.lek}</td></tr>
+    </tbody>
+  </table></div>
+</>}
+
+{egnaRader.length > 0 && <>
+  <h2 id="inom-1-5-km">Fler lekplatser inom 1,5 km</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Lekplats</th><th class="num">Avstånd</th><th>Ort</th><th>Redskap</th></tr></thead>
+    <tbody>{egnaRader.map(({ x, km }) => <tr><td>{lank(x) ? <a href={lank(x)}>{x.namn}</a> : x.namn}</td><td class="num">{km1(km)}</td><td>{x.ort ?? x.kommun}</td><td>{red(x)}</td></tr>)}</tbody>
+  </table></div>
+</>}
+
+{redskap.length > 1 && <>
+  <h2 id="redskap-1-km">Redskap inom 1 km</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Redskap</th><th class="num">Lekplatser</th><th>Närmast</th></tr></thead>
+    <tbody>{redskap.map((r) => <tr><td>{UTRUSTNING[r.u]}</td><td class="num">{r.n}</td><td>{r.forst.x.namn}, {km1(r.forst.km)}</td></tr>)}</tbody>
+  </table></div>
+</>}
+
+{(bad.length > 0 || res.length > 0) && <>
+  <h2 id="bad-natur">Badplatser och naturreservat</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Plats</th><th>Slag</th><th class="num">Avstånd</th><th>Uppgift</th></tr></thead>
+    <tbody>
+      {bad.map(({ p, km }) => <tr><td>{p.namn}</td><td>{p.typ ?? "badplats"}</td><td class="num">{km1(km)}</td><td>{p.klass ? `${p.klass} (${p.klassAr})` : "–"}</td></tr>)}
+      {res.map(({ p, km }) => <tr><td>{p.namn}</td><td>naturreservat</td><td class="num">{km1(km)}</td><td>{[p.bildat && `bildat ${p.bildat}`, p.ha ? `${Math.round(p.ha)} ha` : null].filter(Boolean).join(", ") || "–"}</td></tr>)}
+    </tbody>
+  </table></div>
+</>}
+
+{(hall.length > 0 || toa.length > 0 || grill.length > 0) && <>
+  <h2 id="service">Hållplats, toalett och grill</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Vad</th><th>Namn eller uppgift</th><th class="num">Avstånd</th></tr></thead>
+    <tbody>
+      {hall.map(({ h, km }) => <tr><td>{h[3] === "buss" ? "Busshållplats" : h[3] === "spårvagn" ? "Spårvagnshållplats" : "Station"}</td><td>{h[2] ?? "namnlös"}</td><td class="num">{km1(km)}</td></tr>)}
+      {toa.map(({ h, km }) => <tr><td>Offentlig toalett</td><td>avgift {jaNej(h[2])}, rullstol {jaNej(h[3])}{h[4] === 1 ? ", skötbord" : ""}</td><td class="num">{km1(km)}</td></tr>)}
+      {grill.map(({ p, km }) => <tr><td>Grillplats</td><td>{p.namn ?? "namnlös"}</td><td class="num">{km1(km)}</td></tr>)}
+    </tbody>
+  </table></div>
+</>}
+
+{t && <>
+  <h2 id="tatorten">Tätorten {t.namn}</h2>
+  <div class="tabell"><table>
+    <tbody>
+      <tr><th scope="row">Invånare 2025</th><td class="num">{tal(t.bef)}</td></tr>
+      <tr><th scope="row">Lekplatser i tätorten</th><td class="num">{t.lek.length}</td></tr>
+      <tr><th scope="row">Invånare per lekplats</th><td class="num">{tal(Math.round(t.bef / Math.max(1, t.lek.length)))}</td></tr>
+      {tatTopp.map((x) => <tr><th scope="row">{x.namn}</th><td>{red(x)}</td></tr>)}
+      {kol && k && <tr><th scope="row"><a href={`${k.href}#omdome`}>Nöjda i {e.kommun}</a> ({kol.Y})</th><td class="num">{dec(kol.V)} %</td></tr>}
+    </tbody>
+  </table></div>
+</>}
+
+{(deso.length > 0 || egnaRader.length > 0 || t) && <p class="kalla">Källa: SCB (DeSO 2025, tätorter 2025, CC0) · Havs- och vattenmyndigheten · Naturvårdsregistret (CC0) · öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL), {NARHET_DATA.osmDatum} · Kolada (RKA), N00590, CC BY 4.0 · avstånd fågelvägen</p>}

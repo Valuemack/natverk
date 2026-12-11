@@ -1,6 +1,8 @@
 ---
 // Snabbladdare för elbil i Sverige: effektklasser, största snabbladdningsplatserna, per län och alla med 300 kW+.
 import Layout from "@natverk/core/Layout.astro";
+import "../../ladd.css"; // egen formgivning för laddstationerna
+import Karta from "../../components/Karta.astro";
 import Stil from "../../components/Stil.astro";
 import Siffror from "../../components/Siffror.astro";
 import StationKort from "../../components/StationKort.astro";
@@ -15,6 +17,11 @@ const utanDc = KAT.kommuner.filter((k) => k.dc.length === 0).length;
 const medKw = DC.filter((e) => e.extra.maxKw);
 const median = [...medKw].map((e) => e.extra.maxKw).sort((a, b) => a - b)[Math.floor(medKw.length / 2)];
 const cha = DC.filter((e) => e.extra.kontakter.chademo).length;
+// Snabbladdarna per effektsteg (frågan "hur många kW har en snabbladdare", flyttad hit från /laddtid/ 2026-12-11).
+const DC_STEG = [[40, 99, "40–99 kW"], [100, 149, "100–149 kW"], [150, 249, "150–249 kW"], [250, 349, "250–349 kW"], [350, 1000, "350 kW eller mer"]];
+const dcSteg = DC_STEG.map(([fran, till, namn]) => ({ fran: Math.max(fran, 50), namn, n: medKw.filter((e) => e.extra.maxKw >= fran && e.extra.maxKw <= till).length }));
+const dcLag = ST.filter((e) => e.extra.dcLag).length;
+const tid = (b, kw) => tidText(laddtidMin(b, kw, 10, 80, 150));
 ---
 <Layout site={SITE} titel={`Snabbladdare för elbil – ${tal(DC.length)} st i Sverige, ${tal(HPC.length)} med 150 kW+`}
   beskrivning={`${tal(DC.length)} snabbladdare för elbil i Sverige, varav ${HPC.length} med 150 kW eller mer och ${n300.length} med 300 kW+. Största laddplatserna, per län och kommun, med vägbeskrivning.`}
@@ -22,7 +29,7 @@ const cha = DC.filter((e) => e.extra.kontakter.chademo).length;
   cta={{ huvud: { text: "Närmaste snabbladdare", geo: "/narmaste.json" } }}>
   <Stil />
   <h1>Snabbladdare för elbil i Sverige</h1>
-  <p class="svar">Av {tal(ST.length)} registrerade laddstationer laddar <strong>{tal(DC.length)}</strong> med likström. {tal(HPC.length)} är registrerade för minst 150 kW och {n300.length} för 300 kW eller mer. Medianen bland snabbladdarna med angiven effekt är {median} kW.</p>
+  <p class="svar">Snabbladdare för elbil i Sverige är <strong>{tal(DC.length)}</strong> av de {tal(ST.length)} registrerade laddstationerna, alltså de som laddar med likström. {tal(HPC.length)} är registrerade för minst 150 kW och {n300.length} för 300 kW eller mer. Medianen bland snabbladdarna med angiven effekt är {median} kW.</p>
   <Siffror rutor={[
     { etikett: "snabbladdare (DC)", tal: tal(DC.length), fyll: DC.length / ST.length },
     { etikett: "150 kW eller mer", tal: tal(HPC.length), fyll: HPC.length / ST.length },
@@ -31,7 +38,7 @@ const cha = DC.filter((e) => e.extra.kontakter.chademo).length;
   ]} />
 
   <h2 id="vad">Vad räknas som snabbladdare?</h2>
-  <p>En snabbladdare laddar bilen med likström (DC) direkt till batteriet, i stället för via bilens inbyggda laddare som vid växelström. Vi räknar en station som snabbladdare när den har en kontakt för likström (CCS, CHAdeMO eller Teslas egen) eller en registrerad effekt på minst 40 kW. Hur fort bilen laddar avgörs av det lägsta av laddarens och bilens maxeffekt, och effekten sjunker när batteriet närmar sig fullt.</p>
+  <p>En snabbladdare laddar bilen med likström (DC) direkt till batteriet, i stället för via bilens inbyggda laddare som vid växelström. Vi räknar en station som snabbladdare när den har en kontakt för likström (CCS, CHAdeMO eller Teslas egen) och inte är registrerad för under 40 kW, eller när den har en registrerad effekt på minst 50 kW. {tal(dcLag)} stationer har ett likströmsuttag men är registrerade för under 40 kW, oftast 20–22 kW; de räknas som normalladdning, eftersom 22 kW inte är snabbladdning. Hur fort bilen laddar avgörs av det lägsta av laddarens och bilens maxeffekt, och effekten sjunker när batteriet närmar sig fullt.</p>
   <div class="tabell"><table class="ls-tabell">
     <thead><tr><th>Laddarens effekt</th><th class="num">Stationer</th><th class="num">64 kWh, 10–80 %</th></tr></thead>
     <tbody>
@@ -43,6 +50,17 @@ const cha = DC.filter((e) => e.extra.kontakter.chademo).length;
     </tbody>
   </table></div>
   <p class="kalla">Källa: egen beräkning för en bil med 64 kWh batteri som tar emot 150 kW, se <a href="/laddtid/">laddtid</a>.</p>
+
+  <h2 id="kw">Hur många kW har en snabbladdare?</h2>
+  <p>Hälften av de {tal(medKw.length)} snabbladdarna med angiven effekt i Sverige är registrerade för {tal(median)} kW eller mer. Spridningen är stor: från äldre laddare på 50 kW, där ett stopp tar över en timme, till laddare på 350 kW och mer, där bilen själv blir begränsningen.</p>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Snabbladdarens effekt</th><th class="num">Snabbladdare</th><th class="num">Andel</th><th class="num">Tid 10–80 %, 64 kWh, bil som tar 150 kW</th></tr></thead>
+    <tbody>{dcSteg.map((x) => <tr><td>{x.namn}</td><td class="num">{tal(x.n)}</td><td class="num">{procent(x.n, medKw.length)} %</td><td class="num">från {tid(64, x.fran)}</td></tr>)}</tbody>
+  </table></div>
+  <p>Från 150 kW och uppåt blir tiden densamma i tabellen, eftersom räkneexemplet gäller en bil som tar emot högst 150 kW. Mer om hur tiden räknas finns i <a href="/laddtid/">guiden om laddtid</a>.</p>
+
+  <h2 id="karta">Snabbladdare på kartan</h2>
+  <Karta enheter={DC} namn="Sverige" hojd={460} />
 
   <h2 id="storsta">De största snabbladdningsplatserna</h2>
   <p>Här räknas stationer som ligger inom 250 meter från varandra som en plats, eftersom flera operatörer ofta finns vid samma rastplats eller köpcentrum. Antalet uttag är summan av de kontakter som registrerats.</p>

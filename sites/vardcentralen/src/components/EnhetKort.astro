@@ -4,11 +4,18 @@
 // Avsnitt utan text visas inte. Rubrikerna bär mottagningens namn och varierar (lib/rubrik.js).
 import { UPPDATERAD } from "../site.js";
 import { kortTexter } from "../lib/kortet.js";
-import { kortDatum } from "../lib/unik.js";
+import { kortEget } from "../lib/kortfakta.js";
+import { kortDatum, last } from "../lib/unik.js";
 import { kortNamn, valj } from "../lib/rubrik.js";
 
 const { enhet: e } = Astro.props;
 const T = kortTexter(e, UPPDATERAD);
+// Granskning omgång 2 (2026-12-11): kortets texter återges inte längre ordagrant (dubblettinnehåll mot 1177) utan som
+// egna faktarader (lib/kortfakta.js). Avsnitt där inget går att läsa ut säkert visas inte.
+// Skyddade sidor (klick, skyddade.json m.fl.) behåller citaten tills vidare, så att de inte blir tunnare än live.
+const citat = last(e);
+const F = citat ? null : kortEget(e, T);
+const har = F && (F.tillf.har || F.vaccin.har || F.hitta.har || F.bra.har);
 const k = kortNamn(e);
 const datum = kortDatum(e);
 const url = e.extra?.url_1177 ?? null;
@@ -16,7 +23,7 @@ const ext = (u) => ({ href: u, rel: "nofollow noopener", target: "_blank" });
 const giltig = T?.till && T.till < "2030" ? `${T.fran ?? ""}–${T.till}` : T?.fran ? `från ${T.fran}` : null;
 const f = e.href;
 ---
-{T && <>
+{citat && T && <>
   {T.tillf.length > 0 && <>
     <h2 id="aktuellt">{valj(f, [`Aktuellt från ${k}`, `${k} meddelar på 1177`, `Just nu hos ${k}`])}</h2>
     {giltig && <p class="kalla">Gäller enligt 1177: {giltig}</p>}
@@ -36,4 +43,29 @@ const f = e.href;
     <blockquote>{T.bra.map((s) => <p>{s}</p>)}</blockquote>
   </>}
   <p class="kalla">Källa: mottagningens egna uppgifter i {url ? <a {...ext(url)}>kontaktkortet på 1177</a> : "kontaktkortet på 1177"}{datum && `, hämtat ${datum}`}</p>
+</>}
+{har && <>
+  {F.tillf.har && <>
+    <h2 id="aktuellt">{valj(f, [`Aktuellt från ${k}`, `${k} meddelar på 1177`, `Just nu hos ${k}`])}</h2>
+    {giltig && <p class="kalla">Gäller enligt 1177: {giltig}</p>}
+    {F.tillf.text.map((x) => <p>{x}</p>)}
+    {F.tillf.rader.length > 0 && <dl class="fakta">{F.tillf.rader.map((r) => <><dt>{r.namn}</dt><dd>{r.varde}</dd></>)}</dl>}
+  </>}
+  {F.vaccin.har && <>
+    <h2 id="vaccination">{valj(f, [`Vaccination hos ${k}`, `Vaccinera dig hos ${k}`, `${k} och vaccination`])}</h2>
+    {F.vaccin.text.map((x) => <p>{x}</p>)}
+    {F.vaccin.rader.length > 0 && <dl class="fakta">{F.vaccin.rader.map((r) => <><dt>{r.namn}</dt><dd>{r.varde}</dd></>)}</dl>}
+    <p><a href="/influensavaccin/">Influensavaccin</a> · <a href="/tbe-vaccin/">TBE-vaccin</a></p>
+  </>}
+  {F.hitta.har && <>
+    <h2 id="hitta-hit">{valj(f, [`Hitta till ${k}`, `Vägen till ${k}`, `Hitta hit: ${k}`, `Hitta in till ${k}`])}</h2>
+    {F.hitta.text.map((x) => <p>{x}</p>)}
+    {F.hitta.rader.length > 0 && <dl class="fakta">{F.hitta.rader.map((r) => <><dt>{r.namn}</dt><dd>{r.varde}</dd></>)}</dl>}
+  </>}
+  {F.bra.har && <>
+    <h2 id="bra-att-veta">{valj(f, [`Bra att veta: ${k}`, `${k} informerar`, `Innan du besöker ${k}`, `Praktiskt hos ${k}`])}</h2>
+    {F.bra.text.map((x) => <p>{x}</p>)}
+    {F.bra.rader.length > 0 && <dl class="fakta">{F.bra.rader.map((r) => <><dt>{r.namn}</dt><dd>{r.varde}</dd></>)}</dl>}
+  </>}
+  <p class="kalla">Källa: mottagningens egna uppgifter i {url ? <a {...ext(url)}>kontaktkortet på 1177</a> : "kontaktkortet på 1177"}, återberättade med egna ord{datum && `, hämtat ${datum}`}</p>
 </>}

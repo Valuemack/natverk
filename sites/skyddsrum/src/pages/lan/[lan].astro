@@ -8,17 +8,25 @@ import Nyckeltal from "../../components/Nyckeltal.astro";
 import Tatorter from "../../components/Tatorter.astro";
 import Storlek from "../../components/Storlek.astro";
 import Kallrad from "../../components/Kallrad.astro";
-import { utmarkandeLan, utmarkandeLanKommuner } from "../../lib/utmarkande.js";
+import Karta from "../../components/Karta.astro";
+import AvstandLan from "../../components/AvstandLan.astro";
+import { utmarkandeLan, utmarkandeLanKommuner, utmarkandeKommunFull } from "../../lib/utmarkande.js";
+import Avstand from "../../components/Avstand.astro";
+import { scbLan, SCB_RUTOR } from "../../site.js";
 import { SCB_TATORT, lista, SR15, SR15_KOMMUN, kommunMedKod, iOrt, LAN, ALLA, REGISTERDATUM, FOLKMANGD_AR, TACKNING_SVERIGE, REGEL_AR, tal, pct, datumText, kommunHref, ortHref, narmast, kmText, plats, regelText,
-  PERIODER, periodAndelar, RIKET, ORTER, median, MCF_KARTA, SK16, FOLK_SVERIGE, LUFT_STATUS, lanEgenSida, lanHref } from "../../site.js";
+  PERIODER, periodAndelar, RIKET, ORTER, median, KOMMUNER, MCF_KARTA, SK16, FOLK_SVERIGE, LUFT_STATUS, lanEgenSida, lanHref } from "../../site.js";
 
 export function getStaticPaths() {
   return LAN.filter(lanEgenSida).map((l) => ({ params: { lan: l.slug }, props: { l } }));
 }
 const { l } = Astro.props;
+// Län som heter som en kommun (Stockholm, Uppsala, Jönköping, Kalmar, Örebro): rubrikerna skriver hela länsnamnet,
+// så att länssidan inte tävlar med kommunsidan om "skyddsrum i Stockholm".
+const rubNamn = KOMMUNER.some((k) => k.namn === l.kortnamn) ? l.namn : l.kortnamn;
 const reg = datumText(REGISTERDATUM);
 const rader = [...l.kommuner].sort((a, b) => b.tackning - a.tackning);
 const max = Math.max(...rader.map((k) => k.tackning), 0.01);
+const scbL = scbLan(l);
 const sma = l.kommuner.filter((k) => !k.egenSida && k.antal > 0);
 const utan = l.kommuner.filter((k) => k.antal === 0);
 const meningar = utmarkandeLan(l);
@@ -63,9 +71,14 @@ const mitt = { lat: l.skyddsrum.reduce((a, s) => a + s.lat, 0) / l.antal, lon: l
   <Nyckeltal tal={[
     [tal(l.antal), "skyddsrum"], [tal(l.platser), "platser"], [pct(l.tackning), `av ${tal(l.folk)} invånare`], [`${l.rank} av ${LAN.length}`, "län, platser/invånare"],
   ]} />
-  <Narmaste rubrik={`Närmaste skyddsrum i ${l.kortnamn}`} start={{ namn: l.namn, lat: +mitt.lat.toFixed(4), lon: +mitt.lon.toFixed(4) }} />
+  <h2>Karta: skyddsrum i {rubNamn}</h2>
+  <Karta skyddsrum={l.skyddsrum} tatorter={storaT} namn={l.namn} />
+
+  <Narmaste rubrik={`Närmaste skyddsrum i ${rubNamn}`} start={{ namn: l.namn, lat: +mitt.lat.toFixed(4), lon: +mitt.lon.toFixed(4) }} />
 
   {meningar.length > 1 && <ul>{meningar.slice(1).map((m) => <li>{m}</li>)}</ul>}
+
+  <AvstandLan l={l} rubrik={`Avstånd till skyddsrum i ${rubNamn}`} />
 
   <h2>Kommunerna i {l.namn}</h2>
   <div class="tabell"><table>
@@ -114,7 +127,7 @@ const mitt = { lat: l.skyddsrum.reduce((a, s) => a + s.lat, 0) / l.antal, lon: l
   </>}
 
   {sr15.length > 0 && <>
-    <h2>Skyddsrumstätorter i {l.kortnamn}</h2>
+    <h2>Skyddsrumstätorter i {rubNamn}</h2>
     <ul class="nr-kolumner">{sr15.map(({ n, k }) => <li><a href={kommunHref(k)}>{n}</a>{n !== k.namn && <span class="nr-liten"> ({k.namn})</span>}</li>)}</ul>
     <p class="nr-liten"><a href="/sa-fungerar-ett-skyddsrum/#skyddsrumstatorter">Vad en skyddsrumstätort är</a></p>
   </>}
@@ -129,14 +142,14 @@ const mitt = { lat: l.skyddsrum.reduce((a, s) => a + s.lat, 0) / l.antal, lon: l
   </table></div>
   {ortSidor.length > 0 && <p>Stadsdelar med egen sida i {l.kortnamn}: {ortSidor.map((o, i) => <>{i > 0 && " · "}<a href={ortHref(o)}>{o.namn}</a> <span class="nr-liten">({o.kommun.namn}, {tal(o.antal)})</span></>)}</p>}
 
-  <h2>Byggregler i {l.kortnamn}</h2>
+  <h2>Byggregler i {rubNamn}</h2>
   <div class="tabell"><table>
     <thead><tr><th>Regel (gällde)</th><th class="num">Skyddsrum</th><th class="num">Andel i länet</th><th class="num">Andel i riket</th></tr></thead>
     <tbody>{regler.map((r) => <tr><td>{regelText(r)}</td><td class="num">{tal(l.skyddsrum.filter((x) => x.regel === r).length)}</td><td class="num">{pct(rk(l.skyddsrum, r))}</td><td class="num">{pct(rk(ALLA, r))}</td></tr>)}</tbody>
   </table></div>
 
   {luft.length > 0 && <>
-    <h2>Luftrening i {l.kortnamn}</h2>
+    <h2>Luftrening i {rubNamn}</h2>
     <div class="tabell"><table>
       <thead><tr><th>Luftrenare</th><th class="num">Skyddsrum</th><th class="num">Andel i länet</th><th class="num">Andel i riket</th><th>Status</th></tr></thead>
       <tbody>{luft.map(([n, c]) => <tr><td>{n}</td><td class="num">{tal(c)}</td><td class="num">{pct(c / l.antal)}</td><td class="num">{pct(ALLA.filter((s) => s.luft === n).length / ALLA.length)}</td><td>{LUFT_STATUS[n] ?? "–"}</td></tr>)}</tbody>
@@ -144,12 +157,12 @@ const mitt = { lat: l.skyddsrum.reduce((a, s) => a + s.lat, 0) / l.antal, lon: l
   </>}
 
   {begr.length > 0 && <>
-    <h2>Tillfällig begränsning i {l.kortnamn}</h2>
+    <h2>Tillfällig begränsning i {rubNamn}</h2>
     <p class="nr-liten">{tal(begr.length)} av {tal(l.antal)} skyddsrum · {pct(begr.length / l.antal, 1)} (riket {pct(RIKET.begr, 1)}){begr.length > MAX_BEGR ? ` · de ${MAX_BEGR} största visas` : ""}</p>
     <Lista skyddsrum={begr.slice(0, MAX_BEGR)} visaKommun />
   </>}
 
-  <h2>Skyddsrummens storlek i {l.kortnamn}</h2>
+  <h2>Skyddsrummens storlek i {rubNamn}</h2>
   <Storlek skyddsrum={l.skyddsrum} jamfor={[["Andel Sverige", ALLA]]} />
   <p class="nr-liten"><a href="/sa-fungerar-ett-skyddsrum/#storlek">Storleksregler i SR 15</a></p>
 
@@ -159,6 +172,14 @@ const mitt = { lat: l.skyddsrum.reduce((a, s) => a + s.lat, 0) / l.antal, lon: l
       <Nyckeltal tal={[[tal(k.antal), "skyddsrum"], [tal(k.platser), "platser"], [pct(k.tackning), `av ${tal(k.folkmangd)} invånare`]]} />
       {lkMening.has(k.kommunkod) && <p>{lkMening.get(k.kommunkod)}</p>}
       <Lista skyddsrum={k.skyddsrum} visaOrt />
+      {k.sammanslagen && <>
+        {utmarkandeKommunFull(k).length > 0 && <ul>{utmarkandeKommunFull(k).map((c) => <li>{c.m}</li>)}</ul>}
+        {k.tatorter.length > 0 && <>
+          <h3>Tätorter {iOrt(k.namn)}</h3>
+          <Tatorter tatorter={k.tatorter} kommunkod={k.kommunkod} kalla={false} />
+        </>}
+        <Avstand k={k} l={l} niva={3} />
+      </>}
     </section>
   ))}
 
@@ -177,6 +198,7 @@ const mitt = { lat: l.skyddsrum.reduce((a, s) => a + s.lat, 0) / l.antal, lon: l
     [`skyddsrumskartan: adress, byggregel och luftrenare`, MCF_KARTA],
     [`byggreglernas årtal: handboken SK 16`, SK16],
     `folkmängd ${tal(l.folk)}: SCB 31 december ${FOLKMANGD_AR}`,
+    scbL ? [`avstånd för ${tal(scbL.bef)} invånare i ${tal(scbL.rutor)} rutor: SCB, befolkning per 1 km-ruta 2025 (CC0)`, SCB_RUTOR] : null,
     l.tatorter.length ? `${tal(l.tatorter.length)} tätorter: SCB:s tätorter ${SCB_TATORT.ar}` : null,
     sr15.length ? [`${tal(sr15.length)} skyddsrumstätorter: SR 15, bilaga A`, SR15.url] : null,
     `stadsdels- och ortnamn: OpenStreetMap`,

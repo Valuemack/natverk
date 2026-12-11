@@ -276,7 +276,7 @@ export const ORT_MENINGAR = (() => {
 // Fördjupning 2026-12-09: mätperiod, mögelsporer, grannorter, rekorddagar och fler utvalda meningar.
 
 /** Var proverna från varje mätort analyseras. Källa: NRM, "Mätstationer och laboratorium" (uppdaterad 2026-02-24, hämtad 2026-12-09). */
-export const LAB_KALLA = { namn: "Naturhistoriska riksmuseet – Mätstationer och laboratorium", url: "https://www.nrm.se/natur--och-miljoovervakning/pollenovervakning/pollenrapporten/matstationer-och-laboratorium", hamtad: "2026-12-09" };
+export const LAB_KALLA = { namn: "Naturhistoriska riksmuseet – Mätstationer och laboratorium", url: "https://www.nrm.se/natur--och-miljoovervakning/pollenovervakning/pollenrapporten/matstationer-och-laboratorium", hamtad: "2026-12-11" };
 const LAB_GBG = "Pollenlaboratoriet, Göteborgs universitet", LAB_STH = "Palynologiska laboratoriet, Naturhistoriska riksmuseet", LAB_UME = "Miljöarkeologiska laboratoriet, Umeå universitet";
 export const LAB = {
   goteborg: LAB_GBG, malmo: LAB_GBG, kristianstad: LAB_GBG, hassleholm: LAB_GBG, "brakne-hoby": LAB_GBG, skovde: LAB_GBG, ostersund: LAB_GBG,
@@ -327,7 +327,7 @@ export const ORT_DJUP = (() => {
   // Mest björkpollen över en hel säsong (median över åren).
   if (bj) {
     const l = REGIONER.map((r) => ({ r, s: summaMedian(r, bj) })).filter((x) => x.s != null).sort((a, b) => b.s - a.s);
-    if (l.length > 1) satt(l[0].r, "slagen", `Ingen mätort${fler(l[0].r, (r) => raSumma(r, bj), { t: bj, v: l[0].s }) ? " av dem med tre mätår" : ""} fick mer björkpollen under en säsong än ${l[0].r.namn}: summan av dygnsvärdena låg i mitten av åren på ${tal(Math.round(l[0].s))} korn/m³, mot ${tal(Math.round(l[1].s))} i ${l[1].r.namn} som kom tvåa.`);
+    if (l.length > 1) satt(l[0].r, "slagen", `Ingen mätort${fler(l[0].r, (r) => raSumma(r, bj), { t: bj, v: l[0].s }) ? " av dem med tre mätår" : ""} fick mer björkpollen under en säsong än ${l[0].r.namn}: medianen för säsongssumman var ${tal(Math.round(l[0].s))} korn/m³, mot ${tal(Math.round(l[1].s))} i ${l[1].r.namn} som kom tvåa.`);
     // Störst skillnad mellan ett stort och ett litet björkår (minst 500 korn det minsta året, så att mätbortfall inte räknas).
     const sv = REGIONER.map((r) => { const k = kalenderFor(r, bj); const a = (k?.ar ?? []).filter((x) => x.summa >= 500).sort((p, q) => p.summa - q.summa);
       return a.length >= 2 ? { r, min: a[0], max: a.at(-1), kvot: a.at(-1).summa / a[0].summa } : null; }).filter(Boolean).sort((a, b) => b.kvot - a.kvot);
@@ -336,7 +336,7 @@ export const ORT_DJUP = (() => {
   // Mest tallpollen (ger sällan allergi men syns som gult damm).
   if (tall) {
     const l = REGIONER.map((r) => ({ r, s: summaMedian(r, tall) })).filter((x) => x.s != null).sort((a, b) => b.s - a.s);
-    if (l[0]) satt(l[0].r, "slagen", `Tallen släpper mer pollen här än vid någon annan ${fler(l[0].r, (r) => raSumma(r, tall), { t: tall, v: l[0].s }) ? "av orterna med tre mätår" : "mätort"}, i mitten av åren ${tal(Math.round(l[0].s))} korn/m³ under säsongen. Enligt Naturhistoriska riksmuseet är allergi mot tallpollen ovanlig, men mängderna kan täcka ytor utomhus med gult damm.`);
+    if (l[0]) satt(l[0].r, "slagen", `Tallen släpper mer pollen här än vid någon annan ${fler(l[0].r, (r) => raSumma(r, tall), { t: tall, v: l[0].s }) ? "av orterna med tre mätår" : "mätort"}, med en säsongssumma på ${tal(Math.round(l[0].s))} korn/m³ som median. Enligt Naturhistoriska riksmuseet är allergi mot tallpollen ovanlig, men mängderna kan täcka ytor utomhus med gult damm.`);
   }
   // Flest dagar med höga halter av ek respektive bok.
   for (const [t, ord] of [[ek, "ekpollen"], [bok, "bokpollen"]]) {
@@ -364,8 +364,8 @@ export const ORT_DJUP = (() => {
     const sena = st.filter((x) => x.d >= 31).length; // första mätdagen i februari eller senare
     satt(st[0].r, "matning", nyar.length
       ? `I ${st[0].r.namn} finns mätvärden redan från årets första dag ${lista(nyar)}, och räknat över alla år kommer mätningarna här i gång tidigast av alla orter. På ${sena} av de ${st.length} orter som mätt alla tre åren kommer mätningarna i gång först i februari eller senare.`
-      : `Mätningarna i ${st[0].r.namn} kommer i gång tidigast av alla orter, i mitten av åren runt ${dagTillText(st[0].d)}. På ${sena} av de ${st.length} orter som mätt alla tre åren startar de först i februari eller senare.`);
-    satt(st.at(-1).r, "matning", `Fällan i ${st.at(-1).r.namn} startar senast av alla mätorter, i mitten av åren runt ${dagTillText(st.at(-1).d)}.`); }
+      : `Mätningarna i ${st[0].r.namn} kommer i gång tidigast av alla orter, som median den ${dagTillText(st[0].d)}. På ${sena} av de ${st.length} orter som mätt alla tre åren startar de först i februari eller senare.`);
+    satt(st.at(-1).r, "matning", `Fällan i ${st.at(-1).r.namn} startar senast av alla mätorter, som median den ${dagTillText(st.at(-1).d)}.`); }
   // Största skillnaden i björkstart ett enskilt år mot den närmaste mätorten (år då båda orterna har giltiga data). Åren skrivs ut.
   if (bj) {
     const g = REGIONER.map((r) => { const n = grannar(r, 1)[0], a = kalenderFullFor(r, bj), b = n && kalenderFullFor(n.r, bj);

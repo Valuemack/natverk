@@ -8,7 +8,7 @@ import { BRING_DATUM, DATALAGE as OMBUD_DATALAGE } from "./postombud/data";
 const lista = (x: string[]) => (x.length <= 1 ? x.join("") : `${x.slice(0, -1).join(", ")} och ${x[x.length - 1]}`);
 
 export function Kallruta({ ladDatum, ombud = false, lokala = [], tatorter = false }: { ladDatum: string; ombud?: boolean; lokala?: string[]; tatorter?: boolean }) {
-  const delar: string[] = [`PostNords brevlådelista (dataläge ${datumSv(ladDatum)}) för lådornas plats och tömningstider`];
+  const delar: string[] = [`PostNords brevlådelista (januari 2026, tömningstider uppdaterade hösten 2026, sammanställd ${datumSv(ladDatum)}) för lådornas plats och tömningstider`];
   if (tatorter) delar.push("SCB:s tätorter för invånare och tätortsgränser");
   if (ombud) delar.push(`Brings lista över utlämningsställen${BRING_DATUM ? ` (hämtad ${datumSv(BRING_DATUM)})` : ""} och, för övriga nätverk, © OpenStreetMap-bidragsgivare (ODbL, hämtad ${datumSv(OMBUD_DATALAGE)}) för postombuden`);
   const lok = [...new Set(lokala)].sort((a, b) => a.localeCompare(b, "sv"));

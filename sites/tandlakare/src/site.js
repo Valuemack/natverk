@@ -22,7 +22,7 @@ export const SITE = {
   meny: [
     { namn: "Räkna ut", href: "/#kalkylator" },
     { namn: "Alla priser", href: "/priser/" },
-    { namn: "Billigast", href: "/billigast-tandlakare/" },
+    { namn: "Billigaste tandläkaren per kommun", href: "/billigast-tandlakare/" },
     { namn: "Högkostnadsskydd", href: "/hogkostnadsskydd-tandvard/" },
     { namn: "67 år och äldre", href: "/tandvard-67-ar/" },
   ],

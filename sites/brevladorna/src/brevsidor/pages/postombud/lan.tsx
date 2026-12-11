@@ -15,6 +15,9 @@ import { KartaRuta, ombudPunkt } from "../../components/KartaRuta";
 import { RegionaltLan } from "../../components/Lokalt";
 import { Fakta } from "../../components/brevlada/ui";
 import { LanOmbudTatorter } from "../../components/postombud/lanTatorter";
+import { skyddad } from "../../frys";
+import { url } from "../../lib/seo";
+import { KOMMUNER as BL_KOMMUNER, ladorI, statistik, harSida as blHarSida, lanUrl as blLanUrl } from "../../components/brevlada/data";
 
 const och = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} och ${a[a.length - 1]}` : a[0] ?? "");
 const arBox = (o: Ombud) => o.typ === "paketbox";
@@ -24,14 +27,14 @@ const perNatverk = (l: Ombud[]) => {
   return [...m].sort((a, b) => b[1] - a[1]);
 };
 
-export function KommunAvsnitt({ k }: { k: Kommun }) {
+export function KommunAvsnitt({ k, forst = false }: { k: Kommun; forst?: boolean }) {
   const l = ombudI(k.kommunkod);
   const r = rakna(l);
   const g = grannar(k, 3).map((x) => ({ x, n: ombudI(x.kommunkod).length }));
   const nat = Object.entries(r.perNatverk).sort((a, b) => b[1] - a[1]).map(([n, c]) => (n === "Annat" ? `utan fraktbolag ${c}` : `${NATVERK_NAMN[n]} ${c}`));
   return (
     <section aria-labelledby={`kommun-${k.slug}`} className="mt-8">
-      <h3 id={`kommun-${k.slug}`} className="scroll-mt-4 text-xl">{k.namn} ({tal(l.length)})</h3>
+      <h3 id={`kommun-${k.slug}`} className="scroll-mt-4 text-xl">{forst ? `Postombud i ${k.namn} kommun` : k.namn} ({tal(l.length)})</h3>
       <Fakta rader={[
         l.length ? ["Fraktbolag", <span data-lista="platser">{nat.join(" · ")}</span>] : ["Punkter", "inga ännu"],
         l.length ? ["Kända tider", r.medTider ? tal(r.medTider) : "inga"] : null,
@@ -123,6 +126,27 @@ function TiderAvsnitt({ l, alla }: { l: Lan; alla: Ombud[] }) {
   );
 }
 
+/** Brevlådorna i samma län, ur PostNords brevlådelista: för brev med frimärke behövs inget ombud. Bara siffror, inga mallmeningar. */
+function BrevladorILanet({ l }: { l: Lan }) {
+  const ks = BL_KOMMUNER.filter((k) => k.lanSlug === l.slug);
+  const s = statistik(ks.flatMap((k) => ladorI(k.kommunkod)));
+  if (!s.antal) return null;
+  const egna = ks.filter(blHarSida).sort((a, b) => b.antalBrevlador - a.antalBrevlador);
+  const href = blLanUrl(l.slug);
+  return (
+    <section aria-labelledby="brevlador-lan" className="prosa">
+      <h2 id="brevlador-lan">Brevlådor i {l.namn}</h2>
+      <Fakta rubrik={`Brevlådor i ${l.namn}`} rader={[
+        ["Lådor", tal(s.antal)],
+        ["Töms varje vardag", tal(s.dagliga)],
+        s.senaste ? ["Sista vardagstömning", `kl. ${s.senaste}`] : null,
+        egna.length ? ["Egen brevlådesida", <span data-lista="platser">{och(egna.slice(0, 4).map((k) => k.namn))}{egna.length > 4 ? ` och ${tal(egna.length - 4)} till` : ""}</span>] : null,
+      ]} />
+      <p><a href={href}>Brevlådesidan för {l.namn}</a></p>
+    </section>
+  );
+}
+
 function Sida({ l }: { l: Lan }) {
   const ks = kommunerI(l);
   const alla = ks.flatMap((k) => ombudI(k.kommunkod));
@@ -144,7 +168,9 @@ function Sida({ l }: { l: Lan }) {
       <Brodsmulor smulor={smulor} />
       <Sidhuvud h1={`Postombud i ${l.namn}`} />
       <Svar>
-        <p>{l.namn}: {platser(r.totalt)} för paket i {ks.length === 1 ? "en kommun" : `${ks.length} kommuner`}.</p>
+        <p>{skyddad(url(lanPath(l)))
+          ? <>{l.namn}: {platser(r.totalt)} för paket i {ks.length === 1 ? "en kommun" : `${ks.length} kommuner`}.</>
+          : <>{l.namn}: {tal(r.totalt)} postombud och paketskåp{r.foretagscenter ? " (med PostNord Inlämning)" : ""} i {ks.length === 1 ? "en kommun" : `${ks.length} kommuner`}.</>}</p>
         <Fakta rubrik={`Postombud i ${l.namn}`} rader={[
           ["Butiksombud", tal(r.ombud)],
           ["Paketskåp", tal(r.paketbox)],
@@ -181,7 +207,7 @@ function Sida({ l }: { l: Lan }) {
       </section>
 
       <section aria-labelledby="natverk" className="prosa">
-        <h2 id="natverk">Fraktbolagen</h2>
+        <h2 id="natverk">{nat.length ? `Ombud i ${l.namn}: ${och(nat.map(([n]) => (n === "Schenker" ? "DSV/Schenker" : NATVERK_NAMN[n] ?? n)))}` : "Fraktbolagen"}</h2>
         <Fakta rader={[
           ombudNat[0] ? ["Vanligast, butik", `${NATVERK_NAMN[ombudNat[0][0]]} (${ombudNat[0][1]} av ${tal(r.ombud + r.foretagscenter)})`] : null,
           boxNat[0] ? ["Skåpen", <span data-lista="platser">{boxNat.slice(0, 3).map(([n, c]) => `${NATVERK_NAMN[n]} ${c}`).join(" · ")}</span>] : null,
@@ -193,11 +219,13 @@ function Sida({ l }: { l: Lan }) {
       <TiderAvsnitt l={l} alla={alla} />
       <LanOmbudTatorter l={l} />
 
+      <BrevladorILanet l={l} />
+
       <RegionaltLan lan={l.namn} koder={ks.map((k) => k.kommunkod)} sida="postombud" />
       {utanSida.length > 0 && (
         <section aria-labelledby="ovriga">
           <h2 id="ovriga">Övriga kommuner</h2>
-          {utanSida.map((k) => <KommunAvsnitt key={k.slug} k={k} />)}
+          {utanSida.map((k, i) => <KommunAvsnitt key={k.slug} k={k} forst={i === 0 && ombudI(k.kommunkod).length >= 10} />)}
         </section>
       )}
 

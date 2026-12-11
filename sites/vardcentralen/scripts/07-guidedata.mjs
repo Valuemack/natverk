@@ -26,7 +26,10 @@ function kommunFranText(...t) {
   for (const w of ord) { const kod = ortKommun.get(w); if (kod) return kommuner.find((k) => k.kod === kod) ?? null; }
   return null;
 }
-const placera = (h) => { const k = kommunFor(h.Latitude ?? h.lat, h.Longitude ?? h.lon) ?? kommunFranText(h.Heading ?? h.namn ?? '', h.Address ?? h.adress ?? ''); return { namn: h.Heading ?? h.namn, kommun: k?.namn ?? null, lan: lanFor(k), hsa: h.HsaId ?? h.hsa }; };
+// 2026-12-11 (faktagranskning): när 1177-adressen slutar på en annan kommun i samma län än koordinaterna pekar ut
+// vinner adressen. Närakut Haga (Karolinska vägen 39, Solna) ligger på kommungränsen och hamnade annars i Stockholm.
+const kommunFranAdress = (a) => { const s = String(a ?? '').split(',').map((x) => x.trim()).at(-1)?.toLowerCase(); return s ? kommuner.find((k) => k.namn.toLowerCase() === s) ?? null : null; };
+const placera = (h) => { const kk = kommunFor(h.Latitude ?? h.lat, h.Longitude ?? h.lon); const ka = kommunFranAdress(h.Address ?? h.adress); const k = (ka && kk && ka.kod !== kk.kod && lanFor(ka) === lanFor(kk) ? ka : kk) ?? kommunFranText(h.Heading ?? h.namn ?? '', h.Address ?? h.adress ?? ''); return { namn: h.Heading ?? h.namn, kommun: k?.namn ?? null, lan: lanFor(k), hsa: h.HsaId ?? h.hsa }; };
 
 // Närakut och jourmottagning (1177-vårdtyper), sammanslaget utan dubbletter.
 const nar = readJson(path.join(RAW_DIR, '1177-narakut.json'));

@@ -5,7 +5,7 @@ import type { Route } from "../../routes";
 import type { Kommun, Ombud } from "../../data/types";
 import { Brodsmulor } from "../../components/Brodsmulor";
 import { breadcrumbLd } from "../../lib/seo";
-import { DATALAGE, KOMMUNER, aldersSpann, grannar, harSida, kommunPath, kommunUrl, lanPath, ombudI, rakna } from "../../components/postombud/data";
+import { DATALAGE, KOMMUNER, aldersSpann, brevladaUrl, grannar, harSida, kommunPath, kommunUrl, lanPath, ombudI, rakna } from "../../components/postombud/data";
 import { DAGAR, NATVERK_NAMN, dagText, intervall, visningsnamn } from "../../components/postombud/tid";
 import { GruppLista, K, PTS, Kallista, Lankar, NATVERKSSIDOR, POSTOMBUD, START, SOKSIDOR, Sidhuvud, Uppdaterad, Svar, Tabell, grupper, placeLd, platser, tal } from "../../components/postombud/ui";
 import { Fakta } from "../../components/brevlada/ui";
@@ -130,7 +130,7 @@ function Sida({ k }: { k: Kommun }) {
       </Svar>
       <Uppdaterad datum={DATALAGE} />
 
-      <KartaRuta sida={kommunPath(k)} typ="ombud" punkter={l.map(ombudPunkt)} plats={`${k.namn} kommun`} />
+      <KartaRuta sida={kommunPath(k)} typ="ombud" punkter={l.map(ombudPunkt)} plats={`Postombud i ${k.namn}`} />
 
       <OmbudJamforelse k={k} />
 
@@ -148,6 +148,8 @@ function Sida({ k }: { k: Kommun }) {
 
       <p className="mt-6">
         <a href="/postombud#nara-mig" className="inline-flex min-h-11 items-center rounded-lg bg-primary px-4 font-semibold text-primary-foreground hover:opacity-90">Närmast mig</a>
+        {/* Brev med frimärke behöver inget ombud: kommunens brevlådesida (sökningar som "brevlåda <ort>" landar annars här). */}
+        <a href={brevladaUrl(k)} className="ml-3 inline-flex min-h-11 items-center rounded-lg border border-border bg-card px-4 font-semibold hover:bg-secondary">Brevlådor i {k.namn}</a>
       </p>
 
       {g.map((x) => (

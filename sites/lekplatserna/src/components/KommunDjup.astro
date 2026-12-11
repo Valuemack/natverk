@@ -9,7 +9,8 @@ import { NATURLEK } from "../lib/naturlek.js";
 import { aggKommun, aggLan, RIKET, tatorterI, specialFor, registerFor, kommunMeningar, INFO, isTema, km1, dec, procent, listaOrd, TATORT_DATA, GRILL_DATA, NARHET_DATA } from "../lib/fordjupning.js";
 import { talText } from "@natverk/core/katalog.js";
 
-const { k } = Astro.props;
+const { k, niva = "h2", pre = "", kompakt = false } = Astro.props;
+const H2 = niva;
 const lan = KAT.lan.find((l) => l.slug === k.lanSlug);
 const a = aggKommun(k), al = lan ? aggLan(lan) : null;
 const n = k.enheter.length;
@@ -21,7 +22,7 @@ const rader = [
   a.per10k != null && ["Lekplatser per 10 000 invånare", dec(a.per10k), al?.per10k != null ? dec(al.per10k) : null, dec(RIKET.per10k)],
   n >= 3 && ["Andel med kända redskap", procent(a.red), al && procent(al.red), procent(RIKET.red)],
   a.redSnitt != null && n >= 3 && ["Redskapstyper per lekplats", dec(a.redSnitt), al?.redSnitt != null ? dec(al.redSnitt) : null, dec(RIKET.redSnitt)],
-  n >= 3 && ["Andel tema- och naturlekplatser", procent(a.tema), al && procent(al.tema), procent(RIKET.tema)],
+  n >= 3 && [n % 2 ? "Andel tema- och naturlekplatser (lekplatsdatan)" : "Tema- och naturlekplatser enligt lekplatsdatan", procent(a.tema), al && procent(al.tema), procent(RIKET.tema)],
   a.nn != null && n >= 3 && ["Typiskt avstånd till nästa lekplats", km1(a.nn), al?.nn != null ? km1(al.nn) : null, km1(RIKET.nn)],
   n >= 3 && ["Andel inom en tätort (SCB)", procent(a.tatort), al && procent(al.tatort), procent(RIKET.tatort)],
   n >= 3 && ["Parkering inom 300 m", procent(a.park), al && procent(al.park), procent(RIKET.park)],
@@ -74,17 +75,17 @@ const bekvLista = unika(k.enheter.filter((e) => e.lat != null && e.extra?.namngi
 const toaAlla = k.enheter.filter((e) => e.lat != null && bekv(e).toa).length;
 ---
 {rader.length > 1 && <>
-  <h2 id="jamforelse">{k.namn} jämfört med {lan ? lan.namn : "länet"} och riket</h2>
-  {meningar.map((m) => <p>{m}</p>)}
+  <H2 id={`${pre}jamforelse`}>{k.namn} jämfört med {lan ? lan.namn : "länet"} och riket</H2>
+  {!kompakt && meningar.map((m) => <p>{m}</p>)}
   <div class="tabell"><table>
     <thead><tr><th>Mått</th><th class="num">{k.namn}</th>{al && <th class="num">{lan.kortnamn}</th>}<th class="num">Riket</th></tr></thead>
     <tbody>{rader.map(([namn, x, l, r]) => <tr><th scope="row">{namn}</th><td class="num">{x}</td>{al && <td class="num">{l ?? "ingen uppgift"}</td>}<td class="num">{r}</td></tr>)}</tbody>
   </table></div>
 </>}
-{rader.length <= 1 && meningar.length > 0 && meningar.map((m) => <p>{m}</p>)}
+{!kompakt && rader.length <= 1 && meningar.length > 0 && meningar.map((m) => <p>{m}</p>)}
 
 {tat.length > 0 && <>
-  <h2 id="tatorter">Tätorter och lekplatser i {k.namn}</h2>
+  <H2 id={`${pre}tatorter`}>Tätorter och lekplatser i {k.namn}</H2>
   <div class="tabell"><table>
     <thead><tr><th>Tätort</th><th class="num">Invånare 2025</th><th class="num">Lekplatser inom tätortsgränsen</th><th class="num">Invånare per lekplats</th><th>Närmaste lekplats om orten saknar</th></tr></thead>
     <tbody>
@@ -93,7 +94,7 @@ const toaAlla = k.enheter.filter((e) => e.lat != null && bekv(e).toa).length;
         <td class="num">{talText(x.bef)}</td>
         <td class="num">{x.lek}</td>
         <td class="num">{x.lek ? talText(Math.round(x.bef / x.lek)) : "ingen lekplats"}</td>
-        <td>{x.narmast ? <>{lank(x.narmast.e) ? <a href={lank(x.narmast.e)}>{x.narmast.e.namn}</a> : x.narmast.e.namn}{x.narmast.e.kommun !== k.namn && ` (${x.narmast.e.kommun})`}, {km1(x.narmast.km)}</> : ""}</td>
+        <td>{x.narmast ? <>{lank(x.narmast.e) ? <a href={lank(x.narmast.e)}>{x.narmast.e.namn}</a> : x.narmast.e.namn}{x.narmast.e.kommun !== k.namn && ` (${x.narmast.e.kommun})`}<br />{km1(x.narmast.km)}</> : ""}</td>
       </tr>)}
       {tatRest.length > 0 && <tr><td>Övriga {tatRest.length} tätorter ({restMed} med lekplats)</td><td class="num">{talText(restBef)}</td><td class="num">{restLek}</td><td class="num">{restLek ? talText(Math.round(restBef / restLek)) : "ingen lekplats"}</td><td></td></tr>}
       {utanforTat.length > 0 && <tr><td>Utanför tätorterna</td><td class="num"></td><td class="num">{utanforTat.length}</td><td class="num"></td><td></td></tr>}
@@ -103,14 +104,15 @@ const toaAlla = k.enheter.filter((e) => e.lat != null && bekv(e).toa).length;
 </>}
 
 {(temaVisa.length > 0 || natur.length > 0) && <>
-  <h2 id="tema">{natur.length && !temaVisa.length ? `Naturlekplatser i ${k.namn}` : `Tema- och naturlekplatser i ${k.namn}`}</h2>
+  <H2 id={`${pre}tema`}>{natur.length && !temaVisa.length ? `Naturlekplatser i ${k.namn}` : `Tema- och naturlekplatser i ${k.namn}`}</H2>
+  {!kompakt && natur.length > 0 && <p>{natur.length === 1 ? "Lekplatsen nedan beskriver kommunen själv" : `De ${natur.length} lekplatserna nedan beskriver kommunen själv`} som natur- eller skogslek{a.tema === 0 ? ", även om lekplatsdatan inte märker dem så" : ""}. {n % 2 ? "Jämför med" : "Fler finns bland"} <a href="/naturlekplatser/">naturlekplatser i hela Sverige</a>.</p>}
   {natur.length > 0 && <ul>{natur.map((x) => <li><strong>{x.namn}</strong> ({x.plats}). {forsta(x.text)} <small>(<a href={x.kalla[1]} rel="noopener">{x.kalla[0]}</a>)</small></li>)}</ul>}
   {temaVisa.length > 0 && <ul class="kolumner">{temaVisa.slice(0, 40).map((e) => <li>{lank(e) ? <a href={lank(e)}>{e.namn}</a> : e.namn}{e.ort && e.ort !== k.namn ? `, ${e.ort}` : ""}{e.extra?.tema ? ` (${e.extra.tema.toLowerCase()})` : e.typ === "naturlekplats" ? " (naturlek)" : ""}</li>)}</ul>}
   {temaVisa.length > 40 && <p>Ytterligare {temaVisa.length - 40} lekplatser med tema finns i listan längre ned.</p>}
 </>}
 
 {(finns.length > 0 || saknas.length > 0) && <>
-  <h2 id="ovanliga-redskap">{specRubrik}</h2>
+  <H2 id={`${pre}ovanliga-redskap`}>{specRubrik}</H2>
   <div class="tabell"><table>
     <caption>{a.red < 0.995 ? procent(a.red) : "Alla"} med kända redskap</caption>
     <thead><tr><th>Redskap</th><th class="num">Lekplatser i {k.namn}</th><th>Lekplatser, närmast först</th><th class="num">{fran?.namn ? `Från ${fran.namn}` : "Avstånd"}</th></tr></thead>
@@ -126,12 +128,12 @@ const toaAlla = k.enheter.filter((e) => e.lat != null && bekv(e).toa).length;
 </>}
 
 {reg && <>
-  <h2 id="register">{k.namn} kommuns lekplatsregister</h2>
+  <H2 id={`${pre}register`}>{k.namn} kommuns lekplatsregister</H2>
   <div class="tabell"><table>
     <tbody>
-      <tr><th scope="row">Lekplatser här med uppgifter från registret</th><td class="num">{reg.antal} av {n}</td></tr>
+      <tr><th scope="row">Med uppgifter ur registret</th><td class="num">{reg.antal} av {n}</td></tr>
       {reg.r?.antal != null && <tr><th scope="row">Poster i registret vid hämtningen</th><td class="num">{reg.r.antal}</td></tr>}
-      <tr><th scope="row">Av dem även i öppna kartdata</th><td class="num">{reg.medOsm}</td></tr>
+      <tr><th scope="row">Även i öppna kartdata</th><td class="num">{reg.medOsm}</td></tr>
       {reg.falt.map(([namn, c]) => <tr><th scope="row">Med {namn}</th><td class="num">{c}</td></tr>)}
       <tr><th scope="row">Licens</th><td>{reg.licens && reg.licens !== "ej angiven" ? reg.licens : "ingen angiven"}</td></tr>
       {reg.r?.url && <tr><th scope="row">Källa</th><td><a href={reg.r.url} rel="noopener nofollow">{new URL(reg.r.url).hostname}</a>{reg.r.hamtad && `, hämtad ${reg.r.hamtad}`}</td></tr>}
@@ -140,19 +142,18 @@ const toaAlla = k.enheter.filter((e) => e.lat != null && bekv(e).toa).length;
 </>}
 
 {grill.length >= 3 && <>
-  <h2 id="grill">Lekplatser med grillplats nära i {k.namn}</h2>
+  <H2 id={`${pre}grill`}>{[`Lekplatser med grillplats nära i ${k.namn}`, `Grillplats intill lekplatsen: ${k.namn}`, `Grilla vid lekplatsen i ${k.namn}`][n % 3]}</H2>
   <div class="tabell"><table>
-    <caption>{grillAlla} av {n} lekplatser har en grillplats inom 300 meter</caption>
+    <caption>Grillplats inom 300 m: {grillAlla} av {n}</caption>
     <thead><tr><th>Lekplats</th><th>Ort</th><th class="num">Till grillplatsen</th></tr></thead>
     <tbody>{grill.slice(0, 10).map((e) => <tr><td>{lank(e) ? <a href={lank(e)}>{e.namn}</a> : e.namn}</td><td>{e.ort ?? k.namn}</td><td class="num">{km1(INFO.get(e).grill.km)}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Grillplatser: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL), {GRILL_DATA.osmDatum}.</p>
+  <p class="kalla">Källa för grillplatser: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL), {GRILL_DATA.osmDatum}.</p>
 </>}
 
 {bekvLista.length >= 3 && <>
-  <h2 id="toalett-hallplats">Lekplatser med toalett, hållplats eller parkering nära i {k.namn}</h2>
+  <H2 id={`${pre}toalett-hallplats`}>{toaAlla * 4 >= n ? `Toalett och buss i ${k.namn}` : `${k.namn}: toalett, buss, parkering`}</H2>
   <div class="tabell"><table>
-    <caption>{toaAlla} av {n} lekplatser har en offentlig toalett inom 300 meter i öppna kartdata; här de namngivna med minst två av fyra inom 300 meter</caption>
     <thead><tr><th>Lekplats</th><th>Toalett</th><th>Hållplats</th><th>Parkering</th><th>Grillplats</th></tr></thead>
     <tbody>{bekvLista.slice(0, 15).map(({ e, b }) => <tr>
       <td>{lank(e) ? <a href={lank(e)}>{e.namn}</a> : e.namn}{e.ort && e.ort !== k.namn ? `, ${e.ort}` : ""}</td>
@@ -162,5 +163,5 @@ const toaAlla = k.enheter.filter((e) => e.lat != null && bekv(e).toa).length;
       <td>{b.grill ? km1(b.grill.km) : "–"}</td>
     </tr>)}</tbody>
   </table></div>
-  <p class="kalla">Toaletter, hållplatser och grillplatser: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL) · parkeringar: kommunernas uppgifter och öppna kartdata · avstånd fågelvägen</p>
+  <p class="kalla">Källa: öppna kartdata (© OpenStreetMap-bidragsgivare, ODbL) för toaletter, hållplatser och grillplatser; i tabellen namngivna lekplatser med minst två av de fyra inom 300 m, och toalett inom 300 m har {toaAlla} av {n} · parkeringar: kommunernas uppgifter och öppna kartdata · avstånd fågelvägen</p>
 </>}

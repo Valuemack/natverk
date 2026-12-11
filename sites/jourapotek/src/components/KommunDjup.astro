@@ -25,6 +25,11 @@ const vc = visa("vard") ? vardcentralerI(k) : [];
 const jour = visa("vard") ? jourNara(k) : { egna: [], andra: [] }, akut = visa("vard") ? akutNara(k) : { egna: [], andra: [] };
 const datum = (s) => (s ? s : "uppgift saknas");
 const tatMed = d.tatorter.filter((t) => t.nar);
+// 2026-12-11: rubrikerna följer det som sticker ut (helgstängt, söndagsstängt; tätorten längst från apotek).
+const timDag = (x) => d.perDag.find((y) => y.d === x)?.timmar ?? 0;
+const veckaRubrik = !d.perDag.length ? `Veckan i ${k.namn}` : !timDag("sat") && !timDag("sun") ? `Helgstängt i ${k.namn}` : !timDag("sun") ? `Söndagsstängt i ${k.namn}` : `Veckan i ${k.namn}`;
+const langst = [...tatMed].sort((p, q) => q.nar.km - p.nar.km)[0];
+const tatRubrik = tatMed.length === 1 ? "Centralorten och närmaste apotek" : langst && langst.nar.km >= 12 ? `Längst till apotek: ${langst.namn}` : "Tätorterna och närmaste apotek";
 // 2026-12-10: en samlad källruta sist på sidan i stället för en källrad under varje avsnitt (granskning: källrader var
 // sajtens vanligaste upprepade meningar). Bara källor för avsnitt som faktiskt visas på sidan räknas upp.
 const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).length > 0 || ["egna", "andra"].some((x) => jourNara(k)[x].length || akutNara(k)[x].length) } : null;
@@ -40,7 +45,7 @@ const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).
 
 {merDel && <>
   {visa("veckan") && d.perDag.length > 0 && <>
-    <H id={`${prefix}veckan`}>Veckan i {k.namn}</H>
+    <H id={`${prefix}veckan`}>{veckaRubrik}</H>
     <div class="tabell"><table>
       <thead><tr><th>Dag</th><th class="num">Öppna apotek</th><th class="num">Timmar med minst ett öppet</th></tr></thead>
       <tbody>{d.perDag.map((x) => <tr data-dag={x.d}><td>{Stor(DAGNAMN_LITEN[x.d])}</td><td class="num">{x.antal} av {ap.length}</td><td class="num">{timText(x.timmar)} h</td></tr>)}</tbody>
@@ -56,7 +61,7 @@ const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).
   </>}
 
   {visa("tatorter") && tatMed.length > 0 && <>
-    <H id={`${prefix}tatorter`}>Tätorterna och närmaste apotek</H>
+    <H id={`${prefix}tatorter`}>{tatRubrik}</H>
     {d.tatortMeningar.map((m) => <p>{m}</p>)}
     <div class="tabell"><table>
       <thead><tr><th>Tätort{d.tatorterAntal > d.tatorter.length ? ` (${d.tatorter.length} största av ${d.tatorterAntal})` : ""}</th><th class="num">Invånare</th><th>Närmaste apotek</th><th>Närmaste kvällsöppna (20 eller senare)</th><th>Närmaste söndagsöppna</th></tr></thead>

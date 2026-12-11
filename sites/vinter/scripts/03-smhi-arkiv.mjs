@@ -32,6 +32,54 @@ function sasongsdag(iso) {
 const sasongAv = (iso) => { const [y, m] = iso.split("-").map(Number); return m >= 8 ? y : y - 1; };
 const median = (a) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const h = s.length >> 1; return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2; };
 
+/** Mått ur hela arkivet (2026-12-11): största ökningen av snödjupet på ett dygn, längsta obrutna snötäcke och
+ *  snödagar per decennium. Bara dagar i följd räknas (en lucka bryter), och en ökning räknas bara om snön ligger kvar
+ *  dagen efter (minst 70 % av djupet) och är högst 100 cm – annars är det troligen ett felvärde. */
+export function arkivmatt(serie) {
+  const d = [...serie.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const dag = (iso) => Date.parse(iso) / 864e5;
+  let okning = null, tacke = null, lopp = null;
+  const okningPerVinter = new Map(), tackePerVinter = new Map();
+  const vinter = new Map(); // säsong -> { vinterdagar, mandagar, snodagar }
+  for (let i = 0; i < d.length; i++) {
+    const [iso, v] = d[i], s = sasongAv(iso), man = Number(iso.slice(5, 7)) - 1;
+    let w = vinter.get(s); if (!w) vinter.set(s, (w = { vinterdagar: 0, mandagar: Array(12).fill(0), snodagar: 0 }));
+    w.mandagar[man]++; if (man >= 9 || man <= 3) w.vinterdagar++; if (v >= 0.01) w.snodagar++;
+    const foreg = d[i - 1], nasta = d[i + 1];
+    const iFoljd = foreg && dag(iso) - dag(foreg[0]) === 1;
+    if (iFoljd) {
+      const o = v - foreg[1];
+      const haller = nasta && dag(nasta[0]) - dag(iso) === 1 && nasta[1] >= 0.7 * v;
+      if (o >= 0.01 && o <= 1.0 && haller) {
+        if (!okning || o > okning.m) okning = { m: o, datum: iso };
+        if (!okningPerVinter.has(s) || o > okningPerVinter.get(s)) okningPerVinter.set(s, o);
+      }
+    }
+    if (v >= 0.01) {
+      if (lopp && iFoljd && foreg[1] >= 0.01) { lopp.dagar++; lopp.till = iso; }
+      else lopp = { dagar: 1, fran: iso, till: iso, s };
+      if (!tacke || lopp.dagar > tacke.dagar) tacke = { ...lopp };
+      if ((tackePerVinter.get(lopp.s) ?? 0) < lopp.dagar) tackePerVinter.set(lopp.s, lopp.dagar);
+    } else lopp = null;
+  }
+  // Samma täckningskrav som statistiken: 170 vinterdagar och 20 dagar i var och en av dec–mars.
+  const goda = [...vinter.entries()].filter(([, w]) => w.vinterdagar >= 170 && [11, 0, 1, 2].every((m) => w.mandagar[m] >= 20));
+  const perDec = new Map();
+  for (const [s, w] of goda) { const dc = Math.floor(s / 10) * 10; if (!perDec.has(dc)) perDec.set(dc, []); perDec.get(dc).push(w.snodagar); }
+  const godaS = goda.map(([s]) => s);
+  const medOkning = godaS.map((s) => okningPerVinter.get(s)).filter((x) => x != null);
+  const medTacke = godaS.map((s) => tackePerVinter.get(s) ?? 0);
+  return {
+    storstaOkning: okning ? { cm: Math.round(okning.m * 100), datum: okning.datum } : null,
+    okningMedianCm: medOkning.length >= 5 ? Math.round(median(medOkning) * 100) : null,
+    langstaTacke: tacke ? { dagar: tacke.dagar, fran: tacke.fran, till: tacke.till } : null,
+    tackeMedianDagar: medTacke.length >= 5 ? Math.round(median(medTacke)) : null,
+    vintrarArkiv: goda.length,
+    decennier: [...perDec.entries()].filter(([, a]) => a.length >= 5).sort((a, b) => a[0] - b[0])
+      .map(([dc, a]) => ({ dec: dc, vintrar: a.length, snodagar: Math.round(median(a)) })),
+  };
+}
+
 export function statistik(serie) {
   const perManad = Array.from({ length: 12 }, () => ({ dagar: 0, snodagar: 0, djup: [] }));
   // Halvmånader (0 = 1–15 jan, 1 = 16–31 jan …): andel dagar med snö och mediandjup alla dagar.
@@ -106,6 +154,7 @@ export function statistik(serie) {
     halvmanad: halv.map((h) => h.dagar >= 60 ? { andelSno: Math.round((h.sno / h.dagar) * 100), medianCm: Math.round(median(h.djup) * 100), p90Cm: Math.round([...h.djup].sort((a, b) => a - b)[Math.floor(h.djup.length * 0.9)] * 100), dagar: h.dagar } : null),
     toppArkiv: [...maxPerSasong.values()].sort((a, b) => b.m - a.m).slice(0, 5).map((x) => ({ cm: Math.round(x.m * 100), datum: x.datum })),
     sasongerArkiv: maxPerSasong.size,
+    ...arkivmatt(serie),
   };
 }
 
@@ -113,7 +162,8 @@ let hamtade = 0, fel = 0;
 for (const s of stationer) {
   const fil = path.join(MAPP, `${s.id}.json`);
   // Sparad statistik från före 2026-12-09 saknar dagar10 m.fl. och räknas om en gång.
-  if (alderTimmar(fil) < maxAlderDygn * 24 && "dagar10" in (lasJson(fil) ?? {})) continue;
+  // Sparad statistik från före 2026-12-11 saknar arkivmåtten (storstaOkning m.fl.) och räknas om en gång.
+  if (alderTimmar(fil) < maxAlderDygn * 24 && "dagar10" in (lasJson(fil) ?? {}) && "storstaOkning" in (lasJson(fil) ?? {})) continue;
   try {
     const txt = await hamta(`https://opendata-download-metobs.smhi.se/api/version/1.0/parameter/8/station/${s.id}/period/corrected-archive/data.csv`, { text: true });
     const serie = txt ? lasCsv(txt) : new Map();

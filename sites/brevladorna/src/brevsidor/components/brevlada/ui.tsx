@@ -6,6 +6,9 @@ import { BK, type Kalla } from "./kallor";
 import { geoLank, tidText, sistaTid, dagarText } from "./tid";
 
 export type Smula = { namn: string; href: string };
+/** Källan för lådorna: PostNords lista (utlämnad 8 januari 2026). 442 lådor har tömningstider som uppdaterats hösten 2026 och
+ *  skiljer sig från listan; alla tider och räkningar på sajten använder de uppdaterade tiderna (granskningen 2026-12-11). */
+export const LISTKALLA = "PostNords brevlådelista (januari 2026), tömningstider uppdaterade hösten 2026";
 export const START: Smula = { namn: "Hem", href: "/" };
 export const BREVLADA: Smula = { namn: "Brevlåda", href: "/brevlada" };
 
@@ -43,7 +46,7 @@ export function Sidhuvud({ smulor, h1 }: { smulor: Smula[]; h1: string; datum?: 
 }
 
 /** Svarsrutan högst upp: första stycket börjar med sökordet och svarar direkt. Under den: datum och källa. */
-export function Svar({ children, datum, kalla = "PostNords brevlådelista" }: { children: ReactNode; datum?: string; kalla?: string | null }) {
+export function Svar({ children, datum, kalla = LISTKALLA }: { children: ReactNode; datum?: string; kalla?: string | null }) {
   return (
     <>
       <div className="mt-6 rounded-xl border-l-4 border-accent bg-card p-5 shadow-sm" role="note" aria-label="Sammanfattning">
@@ -52,7 +55,7 @@ export function Svar({ children, datum, kalla = "PostNords brevlådelista" }: { 
       {/* Bara en kort källrad. Hur uppgifterna tas fram står på /om (ägarens beslut 2026-12-02). */}
       {datum && (
         <p data-mall="gemensam" className="mt-2 text-sm text-muted-foreground">
-          Källa: {kalla ?? "PostNords brevlådelista"}, <time dateTime={datum}>{datumSv(datum)}</time> · <a className="underline underline-offset-2" href="/om">Om uppgifterna</a>
+          Källa: {kalla ?? LISTKALLA}, sammanställd <time dateTime={datum}>{datumSv(datum)}</time> · <a className="underline underline-offset-2" href="/om">Om uppgifterna</a>
         </p>
       )}
     </>
@@ -223,7 +226,7 @@ export function Staplar({ rader, rubrik }: { rader: { etikett: string; antal: nu
 export function Attribution({ datum }: { datum: string }) {
   return (
     <p data-mall="gemensam" className="mt-6 text-sm text-muted-foreground">
-      Källa: PostNords brevlådelista, dataläge {datumSv(datum)}. <a className="underline underline-offset-2" href="/om">Om uppgifterna</a>
+      Källa: {LISTKALLA}, sammanställd {datumSv(datum)}. <a className="underline underline-offset-2" href="/om">Om uppgifterna</a>
     </p>
   );
 }

@@ -217,11 +217,12 @@ export const SITE = {
     { namn: "Björk", href: "/pollen/bjork/" },
     { namn: "Gräs", href: "/pollen/gras/" },
     { namn: "Alla orter", href: "/#orter" },
-    { namn: "Pollenallergi", href: "/guider/" },
+    { namn: "Pollenallergi", href: "/pollenallergi/" },
     { namn: "Om", href: "/om/" },
   ],
   sidfot: [
     { namn: "Om pollenläget.se", href: "/om/" },
+    { namn: "Guider om pollen", href: "/guider/" },
     { namn: "Källor och licenser", href: "/om/#kallor" },
     { namn: "Integritet och cookies", href: "/integritet/" },
   ],

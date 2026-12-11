@@ -14,6 +14,7 @@ import { FOLKMANGD } from "@natverk/core/folkmangd.js";
 import { KOMMUNER, VARDAGAR, senastVardag, tidigastVardag, oppetDag, klSlut, kl, lista } from "../site.js";
 import { harDjup, nyckeltalFor, timText, timmarVecka } from "./kommundjup.js";
 import { fryst } from "./frys.js";
+import { TEST_KOMMUNER } from "./vag1.js";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -225,7 +226,8 @@ const KAND = new Map(SIDOR.map((k) => [k, kandidater(k)]));
 const stf = resolve(process.cwd(), "seo-test.json");
 const GRUPPSIDOR = new Set((existsSync(stf) ? JSON.parse(readFileSync(stf, "utf8")) : [])
   .flatMap((g) => [...(g.test ?? []), ...(g.kontroll ?? [])]).map((u) => u.replace(/^https?:\/\/[^/]+/, "")));
-const sen = (k) => (GRUPPSIDOR.has(`/${k.slug}/`) ? 1 : 0);
+// Testkommunerna i våg 1 (egen mall till 2026-12-11) kommer sist, efter kontrollsidorna som har vinkeln live sedan 2026-12-11.
+const sen = (k) => (TEST_KOMMUNER.has(k.slug) ? 2 : GRUPPSIDOR.has(`/${k.slug}/`) ? 1 : 0);
 const VALDA = (() => {
   const alla = [...KAND].flatMap(([k, xs]) => xs.map((x) => ({ k, ...x })))
     .sort((p, q) => sen(p.k) - sen(q.k) || q.vikt - p.vikt || (p.k.slug < q.k.slug ? -1 : p.k.slug > q.k.slug ? 1 : 0) || (p.typ < q.typ ? -1 : 1));
@@ -261,6 +263,7 @@ export function ordning(k, finns, { forst = [], sist = [] } = {}) {
     veckan: (v.tack ?? 0) + (v.lunch ?? 0) / 2,
     apoteken: 0.35,
     helg: 0.3,
+    extra: 0.28, // efter stängning (lib/kommunextra.js)
     tatorter: 0.25,
     stangt: 0.2,
     registret: 0.1,

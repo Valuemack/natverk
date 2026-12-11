@@ -1,4 +1,5 @@
 ---
+import "../tand.css"; // egen formgivning för tandläkarpriser
 // Allmänt och särskilt tandvårdsbidrag 2026. Regler: Försäkringskassan; 66-åringarna 2026: Försäkringskassan och regeringen.
 import Layout from "@natverk/core/Layout.astro";
 import Prisskylt from "../components/Prisskylt.astro";
@@ -7,6 +8,7 @@ import { kr, ref } from "../priser.js";
 import { STOD, atbBelopp } from "../stod.js";
 import { betala } from "../rakna.js";
 import { REGIONER, UTAN_LISTA, iReg } from "../regioner.js";
+import { KLINIKER, klinikHref } from "../kliniker.js";
 
 const grupper = [
   { namn: "Fyller 19 år eller yngre", alder: 19, not: "Avgiftsfri tandvård i regionen" },
@@ -23,13 +25,18 @@ const kMed = betala({ koder: ["800"], alder: 40, bidrag: 300 }), kUtan = betala(
 // Hur stor del av Folktandvårdens undersökning som bidraget täcker i varje region.
 const tackning = REGIONER.filter((r) => r.priser["101"]).map((r) => ({ r, u: r.priser["101"], h: r.priser["111"] ?? null, a300: Math.round((300 / r.priser["101"]) * 100), a600: Math.round((600 / r.priser["101"]) * 100) })).sort((a, b) => a.u - b.u);
 const tMin = tackning[0], tMax = tackning.at(-1);
+// Privata kliniker som publicerar ett pris för just basundersökningen 101 (inte en egen benämning).
+const privata = KLINIKER.filter((k) => k.prisTyp !== "ftv" && k.priser?.["101"] && !k.priser["101"].benamning).map((k) => ({ k, u: k.priser["101"].pris })).sort((a, b) => a.u - b.u || a.k.namn.localeCompare(b.k.namn, "sv"));
+const pMin = privata[0], pMax = privata.at(-1);
+const pLika = privata.filter((x) => x.u === u).length, pOver = privata.filter((x) => x.u > u).length;
+const pHamtad = [...new Set(privata.map((x) => x.k.priser["101"].hamtad))].sort().at(-1);
 const titel = "Tandvårdsbidrag 2026 – belopp, spara och särskilt bidrag";
 ---
 <Layout site={SITE} titel={titel} cta={CTA} uppdaterad={UPPDATERAD}
   beskrivning="Allmänt tandvårdsbidrag 2026: 300 eller 600 kr per år beroende på ålder, går att spara ett år. Särskilt tandvårdsbidrag: 1 000 kr per halvår. ✓ Tabell per ålder ✓ Räkneexempel."
   smulor={[{ namn: "Start", href: "/" }, { namn: "Tandvårdsbidrag", href: "/tandvardsbidrag/" }]}>
   <h1>Tandvårdsbidrag 2026</h1>
-  <p class="svar">Det <strong>allmänna tandvårdsbidraget</strong> är <strong>600 kr</strong> om du fyller 20–23 år eller 67 år och äldre, och <strong>300 kr</strong> om du fyller 24–65 år. Under 2026 får även den som fyller 66 år 600 kr. Bidraget kan sparas ett år. Den som har vissa sjukdomar eller funktionsnedsättningar kan dessutom få <strong>särskilt tandvårdsbidrag</strong> på {kr(STOD.stbBelopp)} per halvår.</p>
+  <p class="svar">Tandvårdsbidrag 2026: det <strong>allmänna tandvårdsbidraget</strong> är <strong>600 kr</strong> om du fyller 20–23 år eller 67 år och äldre, och <strong>300 kr</strong> om du fyller 24–65 år. Under 2026 får även den som fyller 66 år 600 kr. Bidraget kan sparas ett år. Den som har vissa sjukdomar eller funktionsnedsättningar kan dessutom få <strong>särskilt tandvårdsbidrag</strong> på {kr(STOD.stbBelopp)} per halvår.</p>
   <Prisskylt poster={[
     { etikett: "20–23 år", varde: kr(600) },
     { etikett: "24–65 år", varde: kr(300) },
@@ -45,6 +52,10 @@ const titel = "Tandvårdsbidrag 2026 – belopp, spara och särskilt bidrag";
   </table></div>
   <p class="kalla">Källa: Försäkringskassan. Åldern räknas som den ålder du fyller under kalenderåret. Med sparat bidrag = årets bidrag plus förra årets, om du inte använde det (beloppet förra året kan ha varit ett annat). Nytt bidrag läggs till den 1 juli.</p>
 
+  <h3 id="gratis-25">Är tandvården gratis när man är 25?</h3>
+  <p>Nej. Sedan den 1 januari 2025 är tandvården avgiftsfri till och med det år du fyller {STOD.avgiftsfriTill} – åldersgränsen sänktes då från 23 år. Fyller du 25 under året betalar du själv, med hjälp av {kr(atbBelopp(25))} i allmänt tandvårdsbidrag och högkostnadsskyddet. En basundersökning till referenspris, {kr(u)}, kostar dig då {kr(betala({ koder: ["101"], alder: 25 }))}.</p>
+  <p class="kalla">Källa: <a href="https://www.1177.se/Regler-och-rattigheter/Tandvard-nar-man-ar-over-20-ar---statligt-tandvardsstod/" rel="nofollow">1177, Tandvård när man är över 20 år</a>; regeringens proposition 2023/24:158 (sänkt åldersgräns för avgiftsfri tandvård); Försäkringskassan.</p>
+
   <h2 id="anvanda">Så använder du bidraget</h2>
   <p>Du behöver inte ansöka. Ett nytt bidrag läggs till den 1 juli varje år, och kliniken drar av det direkt från priset när du betalar, om du inte redan har använt det. Det gäller hos alla vårdgivare som är anslutna till det statliga tandvårdsstödet, både privata och Folktandvården. Bidraget kan användas till undersökningar, förebyggande vård och behandling.</p>
   <p>Beloppet dras av innan högkostnadsskyddet beräknas. För en tandkrona (800) till referenspris, som periodens första behandling, betalar en 40-åring {kr(kMed)} med bidraget och {kr(kUtan)} utan – skillnaden blir {kr(kUtan - kMed)} och inte hela bidraget, eftersom bidraget minskar det belopp som högkostnadsskyddet räknar på.</p>
@@ -53,13 +64,21 @@ const titel = "Tandvårdsbidrag 2026 – belopp, spara och särskilt bidrag";
   <p>Ett bidrag som inte används kan sparas ett år. Då kan du använda två bidrag vid samma besök året efter. Längre än så går det inte att spara: ett sparat bidrag som inte heller används året därpå försvinner.</p>
   <p>Det passar den som går på undersökning vartannat år. En basundersökning hos tandläkare har referenspriset {kr(u)} under 2026; med ett bidrag på 300 kr betalar en 40-åring {kr(ettBidrag)}, med två bidrag {kr(tvaBidrag)}. Hos tandhygienist, där referenspriset är {kr(h)}, blir det {kr(h - 600)} med två bidrag.</p>
 
-  <h2 id="regioner">Så långt räcker bidraget hos Folktandvården</h2>
+  <h2 id="regioner">Tandvårdsbidraget mot priset hos Folktandvården</h2>
   <p>Folktandvårdens pris för en basundersökning hos tandläkare (101) skiljer {kr(tMax.u - tMin.u)} mellan regionerna, så bidraget räcker olika långt. Med 300 kr i bidrag betalar en 40-åring {kr(tMin.u - 300)} {iReg(tMin.r.kort)} men {kr(tMax.u - 300)} {iReg(tMax.r.kort)}. Den som fyller 67 eller mer, och har 600 kr, får {tMin.a600} procent av undersökningen betald {iReg(tMin.r.kort)} och {tMax.a600} procent {iReg(tMax.r.kort)}.</p>
   <div class="tabell"><table>
     <thead><tr><th>Region</th><th class="num">Under­sökning 101</th><th class="num">Du betalar med 300 kr</th><th class="num">Med 600 kr</th><th class="num">Bidraget täcker (300 / 600 kr)</th><th class="num">Tand­hygienist 111</th></tr></thead>
     <tbody>{tackning.map((t) => <tr><td>{t.r.href ? <a href={t.r.href}>{t.r.kort}</a> : t.r.kort}</td><td class="num">{kr(t.u)}</td><td class="num">{kr(t.u - 300)}</td><td class="num">{kr(t.u - 600)}</td><td class="num">{t.a300} % / {t.a600} %</td><td class="num">{kr(t.h)}</td></tr>)}</tbody>
   </table></div>
   <p class="kalla">Källa: Folktandvårdens gällande prislistor för allmäntandvård ({tackning.length} regioner, hämtade {REGIONER[0].hamtad}; länk till varje lista på <a href="/priser/undersokning/#regioner">undersökningssidan</a>){UTAN_LISTA.length ? `; ${UTAN_LISTA.join(", ")} publicerar ingen prislista` : ""}. Undersökningen ensam ligger under {kr(STOD.karens)} och ger ingen ersättning från högkostnadsskyddet.</p>
+
+  <h2 id="privata">Tandvårdsbidragets värde hos privata kliniker</h2>
+  <p>Bidraget är lika stort var du än går, men priset det dras från är det inte. Av de {privata.length} privata kliniker i vår sammanställning som publicerar ett pris för basundersökning hos tandläkare (101) tar {pLika} exakt referenspriset {kr(u)} och {pOver} mer. Lägst pris har <a href={klinikHref(pMin.k)}>{pMin.k.namn}</a> i {pMin.k.kommun}, {kr(pMin.u)}, där en 40-åring betalar {kr(pMin.u - 300)} efter bidraget. Högst har <a href={klinikHref(pMax.k)}>{pMax.k.namn}</a> i {pMax.k.kommun}, {kr(pMax.u)}, och där blir det {kr(pMax.u - 300)}. Med två bidrag, 600 kr, är det {kr(pMin.u - 600)} respektive {kr(pMax.u - 600)}.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Klinik</th><th>Kommun</th><th class="num">Under­sökning 101</th><th class="num">Med 300 kr</th><th class="num">Med 600 kr</th></tr></thead>
+    <tbody>{privata.map((x) => <tr><td><a href={klinikHref(x.k)}>{x.k.namn}</a></td><td>{x.k.kommun}</td><td class="num">{kr(x.u)}</td><td class="num">{kr(x.u - 300)}</td><td class="num">{kr(x.u - 600)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: klinikernas egna prislistor, hämtade {pHamtad}; bara kliniker som anger ett pris för åtgärd 101. Referenspris TLV 2026.</p>
 
   <h2 id="sarskilt">Särskilt tandvårdsbidrag (STB)</h2>
   <p>Det särskilda tandvårdsbidraget är {kr(STOD.stbBelopp)} per halvår och betalas ut från det år du fyller 20. Det är till för personer med vissa sjukdomar eller funktionsnedsättningar som ökar risken för problem i munnen, och kan användas till undersökning och förebyggande vård, men enligt TLV:s föreskrift också till behandling av tandlossning (340–343) och till vissa sjukdomsbehandlande åtgärder (311–314). Bidraget kommer den 1 januari och den 1 juli och kan inte sparas från ett halvår till nästa.</p>

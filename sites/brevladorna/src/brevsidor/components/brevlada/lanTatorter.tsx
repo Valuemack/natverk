@@ -88,7 +88,7 @@ function kandidater(l: Lan): Kand[] {
   const helt = o.filter((x) => x.lador >= 3 && x.dagliga === x.lador);
   if (helt.length >= 2) ut.push({ typ: "alla-dagliga", v: 1 + helt.length / 2, m: `I ${lista(helt.slice(0, 4).map(ortK))}${helt.length > 4 ? ` och ${tal(helt.length - 4)} orter till` : ""} töms varenda låda varje vardag.` });
   const sena = o.filter((x) => x.sen && x.sen >= "16:00" && x !== storst && (!storst.sen || x.sen > storst.sen));
-  if (sena.length && storst.sen) ut.push({ typ: "sen-utanfor", v: 2, m: `Den sista tömningen i ${storst.namn} sker kl. ${storst.sen}. Senare än så töms en låda i ${lista(sena.slice(0, 3).map((x) => `${ortK(x)} kl. ${x.sen}`))}.` });
+  if (sena.length && storst.sen) ut.push({ typ: "sen-utanfor", v: 2, m: `Den sista tömningen i tätorten ${storst.namn} sker kl. ${storst.sen}. Senare än så töms en låda i ${lista(sena.slice(0, 3).map((x) => `${ortK(x)} kl. ${x.sen}`))}.` });
   return ut;
 }
 

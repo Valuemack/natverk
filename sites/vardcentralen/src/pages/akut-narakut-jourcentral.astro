@@ -1,11 +1,16 @@
 ---
+import "../vard.css"; // egen formgivning för vårdcentralen.nu
 import { CTA_AKUT } from "../lib/cta.js";
 // Lång guide: akuten, närakut eller jourcentral – vart ska man vända sig? Egen data: 1177 Hitta vård
 // (vårdtyperna Jourmottagning och Närakut) per län och kommun, plus katalogens vårdcentraler.
 // Fakta granskade mot 1177.se 2026-11-25 (källor längst ned). Ingen medicinsk rådgivning.
 import Guide from "@natverk/core/Guide.astro";
 import { SITE, KAT } from "../site.js";
-import { G, PUBLICERAD, DATA_DATUM, lanRader, tal, invPer } from "../lib/guide.js";
+import { G, PUBLICERAD, lanRader, tal, invPer } from "../lib/guide.js";
+// Faktagranskning 2026-12-11: datumen är datans, inte guidens publiceringsdag (DATA_DATUM 2026-11-25 var inaktuellt).
+// Jourregistret är hämtat G.hamtat.jour; öppettiderna är katalogens (data/enheter.json).
+const JOUR_DATUM = G.hamtat?.jour ?? PUBLICERAD;
+import { harOppettider, oppetHelg, tolkaIntervall, DAGAR, veckoSammanfattning } from "@natverk/core/katalog.js";
 
 const J = G.narakutEllerJour;
 const rader = lanRader((lan) => {
@@ -13,17 +18,32 @@ const rader = lanRader((lan) => {
   const kommuner = [...new Set(lista.map((e) => e.kommun).filter(Boolean))].sort((a, b) => a.localeCompare(b, "sv"));
   return { n: lista.length, kommuner };
 }).sort((a, b) => b.n - a.n || a.namn.localeCompare(b.namn, "sv"));
+const KAT_DATUM = KAT.enheter.map((e) => e.uppdaterad).filter(Boolean).sort().at(-1) ?? JOUR_DATUM;
 const kommunHref = Object.fromEntries(KAT.kommuner.map((k) => [k.namn, k.href]));
 const flest = rader[0];
 const stockholm = rader.find((r) => r.namn === "Stockholms län");
 const totalFolk = rader.reduce((s, r) => s + (r.folk ?? 0), 0);
 const namnad = J.lista.filter((e) => /närakut/i.test(e.namn)).length;
 
+// Skribenten 2026-12-11 (lucka i sökordskartan: "kvälls och helgmottagning", 1 600 sökningar i månaden): vilka
+// vårdcentraler som har kvälls- eller helgöppet enligt öppettiderna i katalogen (1177 Hitta vård), per län.
+const medTider = KAT.enheter.filter(harOppettider);
+const senast = (e) => Math.max(0, ...DAGAR.slice(0, 5).flatMap((d) => (tolkaIntervall(e.oppettider[d]) ?? []).map(([, b]) => b)));
+const lor = medTider.filter((e) => oppetHelg(e, "sat") === true), son = medTider.filter((e) => oppetHelg(e, "sun") === true);
+const kvall = medTider.filter((e) => senast(e) >= 19 * 60);
+const kvallHelg = [...new Set([...lor, ...son, ...kvall])].sort((a, b) => a.lan.localeCompare(b.lan, "sv") || a.namn.localeCompare(b.namn, "sv"));
+const kvLan = [...new Set(kvallHelg.map((e) => e.lan))].map((lan) => ({ lan, l: kvallHelg.filter((e) => e.lan === lan) })).sort((a, b) => b.l.length - a.l.length || a.lan.localeCompare(b.lan, "sv"));
+const utanKvLan = [...new Set(medTider.map((e) => e.lan))].filter((l) => !kvLan.some((x) => x.lan === l)).sort((a, b) => a.localeCompare(b, "sv"));
+const kl = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}${m % 60 ? `.${String(m % 60).padStart(2, "0")}` : ""}`;
+const helgText = (e) => { const d = ["sat", "sun"].filter((x) => oppetHelg(e, x) === true); return d.length ? veckoSammanfattning(Object.fromEntries(d.map((x) => [x, e.oppettider[x]]))) : "–"; };
+const procKv = Math.round((100 * kvallHelg.length) / medTider.length);
+
 const avsnitt = [
   { id: "vart", rubrik: "Vart ska du vända dig? En snabb guide" },
   { id: "112", rubrik: "När ska du ringa 112?" },
   { id: "akuten", rubrik: "Akutmottagningen på sjukhuset" },
   { id: "narakut", rubrik: "Närakut, jourcentral och jouröppen vårdcentral" },
+  { id: "kvall-helg", rubrik: "Kvälls- och helgmottagning på vårdcentralen" },
   { id: "lan", rubrik: "Jour och närakut per län" },
   { id: "1177", rubrik: "Ring 1177 när du är osäker" },
   { id: "psykisk", rubrik: "Akut psykisk ohälsa" },
@@ -34,7 +54,7 @@ const fragor = [
   { fraga: "Ska jag åka till akuten eller vårdcentralen?", svar: "Vid sjukdom eller besvär är vårdcentralen nästan alltid rätt första kontakt. Akutmottagningen på sjukhuset är till för allvarliga olycksfall och plötslig svår sjukdom. Ring 112 om det är livshotande och 1177 om du är osäker." },
   { fraga: "Vad är skillnaden mellan närakut och akutmottagning?", svar: "En närakut eller jourcentral tar emot besvär som inte kan vänta till vårdcentralens vanliga öppettider, ofta kvällar och helger. Akutmottagningen finns på sjukhus, har öppet dygnet runt och är till för allvarliga tillstånd." },
   { fraga: "Vad är en jourcentral?", svar: "Jourcentral är ett vanligt namn på en jouröppen mottagning, alltså en vårdcentral eller mottagning med öppet kvällar och helger för akuta besvär som inte kan vänta. På 1177 heter vårdtypen jourmottagning. Ofta behöver du ringa innan du åker." },
-  { fraga: "Hur många närakuter och jourcentraler finns det?", svar: `1177 Hitta vård listar ${tal(J.antal)} jour- och närakutmottagningar i Sverige (${DATA_DATUM}). Flest finns i ${flest.namn} (${flest.n} st), men det beror delvis på att regionerna registrerar sina mottagningar på olika sätt.` },
+  { fraga: "Hur många närakuter och jourcentraler finns det?", svar: `1177 Hitta vård listar ${tal(J.antal)} jour- och närakutmottagningar i Sverige (${JOUR_DATUM}). Flest finns i ${flest.namn} (${flest.n} st), men det beror delvis på att regionerna registrerar sina mottagningar på olika sätt.` },
   { fraga: "När ska man ringa 112?", svar: "Ring 112 om någon plötsligt blir allvarligt sjuk eller har varit med om en allvarlig olycka, till exempel vid tecken på stroke eller vid stark bröstsmärta som inte går över inom 15 minuter. Kör inte själv till akuten om du känner dig allvarligt sjuk." },
   { fraga: "Måste jag ringa innan jag åker till närakuten?", svar: "Det skiljer sig mellan mottagningar. Enligt 1177 behöver du oftast ringa innan du besöker en jouröppen mottagning. Ring mottagningen eller 1177, så får du veta om du ska komma och vart." },
   { fraga: "Är det dyrare att gå till akuten?", svar: "Avgifterna bestäms av varje region och kan skilja sig mellan vårdcentral, närakut och akutmottagning. Besöken räknas in i högkostnadsskyddet för öppen vård. Se din regions avgifter på 1177.se." },
@@ -46,7 +66,7 @@ const beskrivning = `Akuten, närakut, jourcentral eller vårdcentral? Så välj
 <Guide site={SITE} cta={CTA_AKUT} titel={titel} beskrivning={beskrivning} h1="Akuten, närakut eller jourcentral?"
   svar={`Ring <strong>112</strong> vid allvarlig olycka eller plötslig svår sjukdom. Är det inte livshotande är <strong>vårdcentralen</strong> nästan alltid rätt första kontakt. Kan besväret inte vänta till vardagen tar en <strong>närakut eller jourcentral</strong> emot på kvällar och helger, ofta efter att du ringt först. Osäker? Ring <strong>1177</strong> dygnet runt.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Akut, närakut eller jour", href: "/akut-narakut-jourcentral/" }]}
-  publicerad={PUBLICERAD} uppdaterad={PUBLICERAD} granskad="2026-11-25" avsnitt={avsnitt} fragor={fragor}
+  publicerad={PUBLICERAD} uppdaterad={JOUR_DATUM} granskad="2026-12-11" avsnitt={avsnitt} fragor={fragor}
   relaterat={[
     { namn: "Vårdcentraler med drop-in", href: "/drop-in/", text: "Kom utan att boka tid" },
     { namn: "Hitta vårdcentral nära dig", href: "/", text: "Öppet nu och närmaste vårdcentral" },
@@ -101,6 +121,18 @@ const beskrivning = `Akuten, närakut, jourcentral eller vårdcentral? Så välj
   <h3>Skillnaden mot drop-in på vårdcentralen</h3>
   <p>Drop-in betyder att vårdcentralen tar emot utan bokad tid under vissa tider på dagen. Det är inte samma sak som jour. Vi listar <a href="/drop-in/">vårdcentralerna som har drop-in</a> med tiderna, så att du kan se om din vårdcentral kan ta emot dig samma dag innan du söker dig till jouren.</p>
   <p>Av de {tal(J.antal)} mottagningar som 1177 listar som jour- eller närakutmottagning har {namnad} ordet närakut i namnet. Resten heter till exempel jourcentral, jourläkarmottagning eller är vårdcentraler med jouröppettider.</p>
+
+  <h2 id="kvall-helg">Kvälls- och helgmottagning på vårdcentralen</h2>
+  <p>De flesta vårdcentraler har bara öppet dagtid på vardagar. Av de {tal(medTider.length)} vårdcentraler som vi har öppettider för har {kvallHelg.length} ({procKv} procent) någon form av kvälls- eller helgmottagning: {kvall.length} har öppet till klockan 19 eller senare minst en vardag, {lor.length} har öppet på lördagar och {son.length} på söndagar. På en del av dem gäller helgtiderna enligt 1177 bara en viss del av verksamheten, till exempel en lättakut, så läs kommentaren på mottagningens sida och ring gärna innan du åker.</p>
+  <p>{kvLan[0] && <>Flest finns i {kvLan[0].lan} ({kvLan[0].l.length} st){kvLan[1] && <> och {kvLan[1].lan} ({kvLan[1].l.length})</>}.</>} {utanKvLan.length > 0 && <>I {utanKvLan.length === 1 ? utanKvLan[0] : `${utanKvLan.slice(0, -1).join(", ")} och ${utanKvLan.at(-1)}`} har ingen vårdcentral kvälls- eller helgöppet enligt 1177; där är det jourmottagningen eller närakuten i tabellen längre ned som gäller.</>}</p>
+  {kvLan.map(({ lan, l }) => <>
+    <h3>{lan}: {l.length === 1 ? "1 vårdcentral" : `${l.length} vårdcentraler`} med kvälls- eller helgöppet</h3>
+    <div class="tabell"><table>
+      <thead><tr><th>Vårdcentral</th><th>Kommun</th><th>Stänger senast en vardag</th><th>Helg</th></tr></thead>
+      <tbody>{l.map((e) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td>{kommunHref[e.kommun] ? <a href={kommunHref[e.kommun]}>{e.kommun}</a> : e.kommun}</td><td>{senast(e) ? kl(senast(e)) : "–"}</td><td>{helgText(e)}</td></tr>)}</tbody>
+    </table></div>
+  </>)}
+  <p class="kalla">Källa: öppettiderna i kontaktkorten på 1177 Hitta vård, så som katalogen läste dem {KAT_DATUM}. Kvällsöppet = öppet till minst 19 en vardag. Helgdagar och storhelger kan ha andra tider.</p>
 
   <h2 id="lan">Jour och närakut per län</h2>
   <p>Tabellen visar hur många mottagningar som är registrerade som jourmottagning eller närakut i 1177 Hitta vård, och i vilka kommuner de ligger. Siffrorna har vi räknat fram själva genom att placera varje mottagning i rätt kommun med SCB:s kommungränser. Tänk på att regionerna registrerar mottagningarna på olika sätt. Region Örebro län har till exempel registrerat de flesta av sina vårdcentraler med jouröppettider som jourmottagning, medan andra regioner bara registrerar ett fåtal stora närakuter. Ett högt antal betyder alltså inte automatiskt bättre tillgång.</p>

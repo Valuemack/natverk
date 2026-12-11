@@ -72,10 +72,11 @@ export const EFFEKTKLASSER = [
   { id: "300", namn: "300 kW eller mer", test: (e) => e.extra.maxKw >= 300 },
   { id: "150", namn: "150–299 kW", test: (e) => e.extra.maxKw >= 150 && e.extra.maxKw < 300 },
   { id: "50", namn: "50–149 kW", test: (e) => e.extra.maxKw >= 50 && e.extra.maxKw < 150 },
-  { id: "dc", namn: "Snabbladdare, effekt ej angiven", test: (e) => e.extra.dc && !(e.extra.maxKw >= 50) },
-  { id: "22", namn: "12–22 kW (växelström)", test: (e) => !e.extra.dc && e.extra.maxKw > 11 && e.extra.maxKw <= 22 },
+  { id: "40", namn: "Snabbladdare 40–49 kW", test: (e) => e.extra.dc && e.extra.maxKw >= 40 && e.extra.maxKw < 50 },
+  { id: "dc", namn: "Snabbladdare, effekt ej angiven", test: (e) => e.extra.dc && e.extra.maxKw == null },
+  { id: "22", namn: "12–39 kW (normalladdning)", test: (e) => !e.extra.dc && e.extra.maxKw > 11 },
   { id: "11", namn: "upp till 11 kW", test: (e) => !e.extra.dc && e.extra.maxKw != null && e.extra.maxKw <= 11 },
-  { id: "ac", namn: "Normalladdning, effekt ej angiven", test: (e) => !e.extra.dc && (e.extra.maxKw == null || e.extra.maxKw > 22) },
+  { id: "ac", namn: "Normalladdning, effekt ej angiven", test: (e) => !e.extra.dc && e.extra.maxKw == null },
 ];
 
 // ------------------------------------------------------------------ katalog
@@ -135,6 +136,14 @@ for (const l of KAT.lan) {
     return s;
   }, {}) : null;
 }
+// Sammanslagna sidor med 301 (ägarens beslut 2026-12-11): frånsidan byggs inte och alla länkar går direkt till målet.
+export const SAMMANSLAGNINGAR = JSON.parse(readFileSync(resolve("src/data/sammanslagningar.json"), "utf8"));
+const sammanslagen = new Map(SAMMANSLAGNINGAR.map((r) => [r.fran, r.till]));
+for (const l of KAT.lan) {
+  const till = sammanslagen.get(`/lan/${l.slug}/`);
+  if (till) { l.sammanslagen = true; l.href = till; }
+}
+for (const k of KAT.kommuner) if (!k.egenSida && sammanslagen.has(`/lan/${k.lanSlug}/`)) throw new Error(`${k.namn} saknar egen sida men länet ${k.lanSlug} är sammanslaget`);
 export const KOMMUNER_MED_SIDA = KAT.kommuner.filter((k) => k.egenSida);
 export const DC = ST.filter((e) => e.extra.dc);
 export const HPC = ST.filter(arHpc);
@@ -176,9 +185,12 @@ export const PLATSER = (() => {
 // Egen sida: minst 30 registrerade stationer och belagd sökefterfrågan (seo/sokord.md, avsnitt 4).
 // Göteborg Energi (58) finns bara i Göteborg och står där; en egen sida skulle upprepa kommunsidan.
 const OP_SIDA = new Set(["Mer", "Vattenfall InCharge", "E.ON Drive", "Recharge", "Tesla", "OKQ8", "Ionity", "ICA", "Eviny", "Virta", "Aimo Park", "Circle K"]);
+const OP_PUBLICERAD = new Set(["Aimo Park", "Circle K", "E.ON Drive", "Eviny", "ICA", "Ionity", "Mer", "OKQ8", "Recharge", "Tesla", "Vattenfall InCharge", "Virta"]);
 export const OPERATORER = rakna(ST, (e) => e.kedja).filter(([namn]) => namn && namn !== "null").map(([namn, n]) => {
   const st = ST.filter((e) => e.kedja === namn);
-  const sida = OP_SIDA.has(namn) && n >= 30;
+  // En publicerad operatörssida tas aldrig bort av sig själv när antalet sjunker (Circle K: 31 → 29 när två
+  // stavningar av samma station slogs ihop 2026-12-11); borttagning kräver ägarens beslut.
+  const sida = OP_SIDA.has(namn) && (n >= 30 || (OP_PUBLICERAD.has(namn) && n >= 20));
   return { namn, slug: slug(namn), antal: n, stationer: st, dc: st.filter((e) => e.extra.dc), hpc: st.filter(arHpc), sida, href: sida ? `/operatorer/${slug(namn)}/` : null, lan: rakna(st, (e) => e.lan),
     kommuner: new Set(st.map((e) => e.kommun)).size, maxKw: Math.max(0, ...st.map((e) => e.extra.maxKw ?? 0)) || null, uttag: sumUttag(st),
     ccs: kontaktAntal(st, "ccs"), cha: kontaktAntal(st, "chademo"), tesla: kontaktAntal(st, "tesla"),

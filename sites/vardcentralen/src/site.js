@@ -4,6 +4,7 @@ import { laddaKatalog, veckoSammanfattning } from "@natverk/core/katalog.js";
 import { dropinKlass, dropinTider, raderText } from "./lib/dropin.js";
 import { kort } from "./lib/vag1.js";
 import { MAL } from "./lib/sammanslagning.js";
+import { stadaAdress } from "./lib/adress.js";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -28,7 +29,9 @@ export const KAT = laddaKatalog("data/enheter.json", {
     const x = k.dropin === null && x0.dropin === true && !kort(e0)
       ? x0
       : { ...x0, dropin: k.dropin === true ? true : k.dropin === false ? false : null, dropin_endast_provtagning: k.dropin === false && k.prov.length > 0, dropin_tider: dropinTider(e0) ?? (k.prov.length ? x0.dropin_tider : null), dropin_strikt: k.strikt, dropin_prov: k.dropin === false && k.prov.length ? raderText(k.prov) : null, dropin_okand: k.dropin === "okand" ? raderText(k.okand) : null, dropin_blodtryck: k.dropin === false && !k.prov.length && k.blodtryck.length ? raderText(k.blodtryck) : null };
-    const e = { ...e0, extra: x };
+    // Adressfältet städat (lib/adress.js): våning, vägbeskrivning eller postnummer i gatuadressen.
+    const A = stadaAdress(e0.gatuadress, kort(e0));
+    const e = { ...e0, ...(A ? { gatuadress: A.gatuadress } : {}), extra: A?.vaning ? { ...x, vaning: A.vaning } : x };
     const dropin = k.vard.length ? raderText(k.vard) : null;
     return {
       ...e,
@@ -41,6 +44,7 @@ export const KAT = laddaKatalog("data/enheter.json", {
         x.dropin === false && !x.dropin_endast_provtagning && k.stangd && { namn: "Drop-in", varde: "Tillfälligt stängd enligt 1177" },
         x.dropin === false && !x.dropin_endast_provtagning && !x.dropin_blodtryck && !k.stangd && { namn: "Drop-in", varde: "Nej, boka tid" },
         x.dropin_okand && { namn: "Drop-in", varde: `Tider utan angiven inriktning på 1177: ${x.dropin_okand}` },
+        A?.vaning && { namn: "Våning", varde: A.vaning.replace(/^\w/, (c) => c.toUpperCase()) },
         x.narakut && { namn: "Närakut", varde: "Ja" },
         x.listning === true && { namn: "Lista dig", varde: "Ja, via 1177" },
         x.url_1177 && { namn: "1177", varde: lank(x.url_1177, "Kontaktkort och e-tjänster på 1177.se") },
@@ -52,8 +56,10 @@ export const KAT = laddaKatalog("data/enheter.json", {
 // Sammanslagna mottagningar (lib/sammanslagning.js, 2026-12-11): sidan byggs inte längre och varje länk till den
 // går direkt till avsnittet på kommunsidan. egenSida står kvar, så att listorna länkar namnet till avsnittet
 // (EnhetLista ger då inget eget id; avsnittet har ankaret). sidHref = den gamla adressen.
+const KAT_EN_PER_KOMMUN = new Map(KAT.kommuner.map((k) => [k.slug, k.enheter.length]));
 for (const e of KAT.enheter) {
   if (e.egenSida && MAL.has(e.href)) { e.sidHref = e.href; e.href = MAL.get(e.href); e.sammanslagen = true; }
+  if (e.sammanslagen && KAT_EN_PER_KOMMUN.get(e.kommunSlug) === 1) e.ensamSammanslagen = true;
 }
 
 export const SITE = {

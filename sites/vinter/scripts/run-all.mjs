@@ -11,6 +11,7 @@ const steg = [
   ["scripts/02-smhi-senaste.mjs"],
   ["scripts/03-smhi-arkiv.mjs"], // räknar bara om stationer äldre än 30 dygn
   ...(process.argv.includes("--utan-osm") ? [] : [["--max-old-space-size=4096", "scripts/04-osm-pister.mjs"]]), // hoppar över om < 6 dygn
+  ["scripts/05-smhi-klimat.mjs"], // temperatur och nederbörd runt ortssidornas stationer, räknas om var 30:e dag
   ["scripts/10-build.mjs"],
   ["scripts/11-platser.mjs"], // orter med efterfrågan och egen station → data/platser.json
 ];

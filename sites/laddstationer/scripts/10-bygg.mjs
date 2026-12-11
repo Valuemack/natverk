@@ -27,9 +27,9 @@ const KOMMUNER = ADMIN.elements.filter((e) => e.tags?.admin_level === "7").map((
   poly: polygonOf(e),
 }));
 for (const k of KOMMUNER) k.lan = lanKod[k.kod?.slice(0, 2)] || null;
-function locate(lat, lon) {
+function locate(lat, lon, strikt = false) {
   let hit = KOMMUNER.find((k) => k.poly && k.poly.contains(lat, lon));
-  if (!hit) {
+  if (!hit && !strikt) {
     let bd = Infinity;
     for (const k of KOMMUNER) if (k.poly?.inBBox(lat, lon, 0.1)) { const d = k.poly.distanceM(lat, lon); if (d < bd) { bd = d; hit = k; } }
     if (bd >= 500) hit = null;
@@ -40,15 +40,28 @@ const PW = { city: 2, town: 1.5, village: 1, suburb: 1, hamlet: 0.6, quarter: 0.
 const HUVUD = new Set(["city", "town", "village", "suburb"]);
 const pg = new Grid(0.1);
 for (const p of PLACES.elements) if (p.tags?.name && PW[p.tags.place]) pg.add(p.lat, p.lon, { name: p.tags["name:sv"] || p.tags.name, place: p.tags.place, lat: p.lat, lon: p.lon });
-function narmasteOrt(lat, lon) {
-  let best = null, bs = Infinity;
+// Ortens kommun (punkt-i-polygon, utan reserv vid gränsen); null för orter utanför Sverige.
+const ortKommun = (p) => (p.kommun === undefined ? (p.kommun = locate(p.lat, p.lon, true)?.kommun ?? null) : p.kommun);
+function ortKandidater(lat, lon) {
+  const ut = [];
   for (const p of pg.near(lat, lon, 1)) {
     const d = distM(lat, lon, p.lat, p.lon);
     const s = HUVUD.has(p.place) ? d / PW[p.place] : d < 2000 ? d * 3 : Infinity;
-    if (s < bs && d < 12000) { bs = s; best = p; }
+    if (s < Infinity && d < 12000) ut.push([s, p]);
   }
-  return best?.name ?? null;
+  return ut.sort((a, b) => a[0] - b[0]).map(([, p]) => p);
 }
+// Närmaste ort i samma kommun som stationen (en ort på andra sidan kommungränsen ger fel ort på kommunsidan).
+const ORTNAMN = new Map();
+for (const p of PLACES.elements) if (p.tags?.name && PW[p.tags.place]) { const n = (p.tags["name:sv"] || p.tags.name).toLowerCase(); if (!ORTNAMN.has(n)) ORTNAMN.set(n, []); ORTNAMN.get(n).push(p); }
+// Ett litet bostadsområde som heter som en känd tätort på annat håll (kvarteret "Åhus" i Trelleborg) läses som tätorten.
+const forvaxlas = (p) => !HUVUD.has(p.place) && (ORTNAMN.get(p.name.toLowerCase()) ?? []).some((q) => ["city", "town"].includes(q.tags.place) && distM(p.lat, p.lon, q.lat, q.lon) > 30000);
+function narmasteOrt(lat, lon, kommun) {
+  const k = ortKandidater(lat, lon).filter((p) => !forvaxlas(p));
+  return (kommun ? k.find((p) => ortKommun(p) === kommun) : k[0])?.name ?? null;
+}
+// addr:city godtas om en ort med det namnet ligger inom 30 km, eller om namnet inte finns som ort alls (postort).
+const rimligOrt = (namn, lat, lon) => { const l = ORTNAMN.get(namn.toLowerCase()); return !l || l.some((p) => distM(lat, lon, p.lat, p.lon) < 30000); };
 const fixCase = (s) => (s === s.toUpperCase() || s === s.toLowerCase() ? s.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : s);
 
 // Gator (för namn på stationer utan namn)
@@ -66,7 +79,8 @@ function narmasteGata(lat, lon, max = 120) {
 // ---------------------------------------------------------------- operatörer
 // Normaliserat operatörsnamn (bara fakta: vem som driver stationen). Inga loggor eller färger används.
 const OPERATORER = [
-  [/tesla/i, "Tesla"], [/ionity/i, "Ionity"], [/circle ?k/i, "Circle K"], [/okq8|q8/i, "OKQ8"], [/preem/i, "Preem"],
+  [/tesla/i, "Tesla"], [/ionity/i, "Ionity"], [/ci[rk]c?(le|kle|kel)[ -]?k/i, "Circle K"], [/^evi?n[iy]y?|^evniy/i, "Eviny"],
+  [/kraftringen/i, "Kraftringen"], [/briggen/i, "Fastighets AB Briggen"], [/^c4 (energi|elnät)/i, "C4 Energi"], [/okq8|q8/i, "OKQ8"], [/preem/i, "Preem"],
   [/st ?1\b/i, "St1"], [/ingo\b/i, "Ingo"], [/\bmer\b|mer sverige|mer sweden/i, "Mer"], [/recharge|fortum/i, "Recharge"],
   [/vattenfall|incharge/i, "Vattenfall InCharge"], [/e\.?on/i, "E.ON Drive"], [/allego/i, "Allego"], [/clever/i, "Clever"],
   [/fastned/i, "Fastned"], [/instavolt/i, "InstaVolt"], [/ellevio/i, "Ellevio"], [/göteborg energi|goteborg energi/i, "Göteborg Energi"],
@@ -94,6 +108,8 @@ const KONTAKTER = {
   schuko: ["socket:schuko", "socket:typee"],
 };
 const antal = (v) => { if (v == null) return 0; if (/^yes$/i.test(v)) return 1; const n = parseInt(v, 10); return Number.isFinite(n) && n > 0 ? n : 0; };
+// Effekt över 400 kW per station är inte rimlig för en laddpunkt i datan (troligen anläggningens totala effekt).
+const MAX_RIMLIG_KW = 400;
 const kw = (v) => {
   if (!v) return null;
   let max = null;
@@ -117,10 +133,14 @@ function laddInfo(t) {
     if (n) kontakter[typ] = n;
   }
   for (const k of ["charging_station:output", "output", "maxpower", "charging:output"]) { const p = kw(t[k]); if (p) maxKw = Math.max(maxKw ?? 0, p); }
-  if (kontakter.ccs || kontakter.chademo || kontakter.tesla) dc = true;
-  if (maxKw != null && maxKw >= 40) dc = true;
-  if (dc && maxKw != null && maxKw < 40 && !(kontakter.ccs || kontakter.chademo || kontakter.tesla)) dc = false;
-  return { kontakter, maxKw: maxKw ? Math.round(maxKw) : null, dc };
+  // Snabbladdare = likström med minst 40 kW eller okänd effekt. Ett likströmsuttag registrerat för under 40 kW
+  // (oftast 20–22 kW) räknas som normalladdning med flaggan dcLag; enbart Typ 2 på 43 kW är växelström.
+  const dcKontakt = !!(kontakter.ccs || kontakter.chademo || kontakter.tesla);
+  const dcLag = dcKontakt && maxKw != null && maxKw < 40;
+  if (dcKontakt && !dcLag) dc = true;
+  if (!dcKontakt && maxKw != null && maxKw >= 50) dc = true;
+  if (maxKw != null && maxKw > MAX_RIMLIG_KW) maxKw = null;
+  return { kontakter, maxKw: maxKw ? Math.round(maxKw) : null, dc, dcLag };
 }
 
 // ---------------------------------------------------------------- bygg stationer
@@ -136,14 +156,19 @@ for (const el of LADD.elements) {
   // Laddare för lastbilar (namn eller operatör med "lastbil") hör inte till en sajt för elbilsladdning.
   if (/lastbil/i.test(`${t.name ?? ""} ${t.operator ?? ""} ${t.network ?? ""}`)) { stat.ejBil++; continue; }
   if (t.motorcar === "no" || ((t.bicycle === "yes" || t.scooter === "yes" || t.motorcycle === "yes") && t.motorcar !== "yes" && !bilKontakt)) { stat.ejBil++; continue; }
-  const loc = locate(c.lat, c.lon);
+  let loc = locate(c.lat, c.lon);
+  // Utanför alla kommungränser men nära en: godtas bara om närmaste ort också ligger i Sverige (kaj, strand),
+  // inte om den ligger på andra sidan riksgränsen (Torne älv, norska gränsen).
+  if (loc && !locate(c.lat, c.lon, true)) { const o = ortKandidater(c.lat, c.lon)[0]; const g = t["addr:street"] || narmasteGata(c.lat, c.lon) || ""; if (/^(FI|NO|DK)$/i.test(t["addr:country"] ?? "") || (o && !ortKommun(o)) || /(tie|katu|kuja|polku|väylä|veien|vegen)$/i.test(g)) loc = null; }
   if (!loc) { stat.utanforSverige++; continue; }
-  const ort = t["addr:city"] ? fixCase(t["addr:city"].trim()) : narmasteOrt(c.lat, c.lon);
+  const stad = t["addr:city"] ? fixCase(t["addr:city"].trim()) : null;
+  const ort = stad && rimligOrt(stad, c.lat, c.lon) ? stad : narmasteOrt(c.lat, c.lon, loc.kommun);
   const gata = t["addr:street"] ? [t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(" ") : null;
   const op = operator(t);
   const narGata = gata ? null : narmasteGata(c.lat, c.lon);
   const platsOrd = t["addr:street"] || narGata || ort || loc.kommun;
-  const egetNamn = t.name && !/^(laddstation|laddstolpe|charging station|ladestasjon|elbilsladdning|laddplats)$/i.test(t.name.trim()) ? t.name.trim() : null;
+  const rentNamn = t.name ? t.name.trim().replace(/,\s*(Sweden|Sverige)$/i, "") : null;
+  const egetNamn = rentNamn && !/^(laddstation|laddstolpe|charging station|ladestasjon|elbilsladdning|laddplats)$/i.test(rentNamn) ? rentNamn : null;
   let namn = egetNamn;
   if (!namn) {
     const bas = op ? (op === "Tesla" && info.dc ? "Tesla Supercharger" : op) : "Laddstation";
@@ -172,6 +197,7 @@ for (const el of LADD.elements) {
       kontakter: info.kontakter,
       maxKw: info.maxKw,
       dc: info.dc,
+      dcLag: info.dcLag || undefined,
       uttag,
       avgift: t.fee === "yes" ? true : t.fee === "no" ? false : null,
       kund: t.access === "customers",
@@ -188,6 +214,15 @@ for (const el of LADD.elements) {
   });
 }
 
+// Samma operatör med olika skiftläge eller skiljetecken ("Höganäs energi", "Ronneby Miljö&Teknik") räknas som en:
+// vanligaste stavningen vinner, vid lika den som börjar med versal.
+{
+  const nyck = (n) => n.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const grupper = new Map();
+  for (const s of ut) if (s.kedja) { const k = nyck(s.kedja); if (!grupper.has(k)) grupper.set(k, new Map()); const g = grupper.get(k); g.set(s.kedja, (g.get(s.kedja) ?? 0) + 1); }
+  const kanon = new Map([...grupper].map(([k, g]) => [k, [...g].sort((a, b) => b[1] - a[1] || (/^\p{Lu}/u.test(b[0]) - /^\p{Lu}/u.test(a[0])) || a[0].localeCompare(b[0]))[0][0]]));
+  for (const s of ut) if (s.kedja) { const n = kanon.get(nyck(s.kedja)); if (n !== s.kedja) { s.namn = s.namn.replace(`(${s.kedja})`, `(${n})`); s.kedja = n; } }
+}
 // Dubbletter: samma operatör inom 40 m slås ihop (nod + yta för samma plats är vanligt).
 const dg = new Grid(0.002);
 const borta = new Set();

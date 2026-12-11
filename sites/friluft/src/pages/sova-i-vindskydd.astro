@@ -1,7 +1,7 @@
 ---
 // Guide: sova/övernatta i vindskydd. Regler med källa (Naturvårdsverket), resten är vår egen statistik.
 import Sida from "../components/Sida.astro";
-import { VS, STUGOR, typNamn, versal, notering, LAN, RESERVAT, RIKET, statistik, iLan, iOmrade, lanRubrik, lanUrl, harLansida, tal, pct, mText, kmTal, omradeSidaAv, hrefFor, medEld, LEDER, MIN_LED, META, datumText } from "../site.js";
+import { VS, STUGOR, typNamn, versal, notering, LAN, RESERVAT, RIKET, statistik, iLan, iOmrade, lanRubrik, lanUrl, harLansida, tal, pct, mText, kmTal, omradeSidaAv, hrefFor, medEld, LEDER, MIN_LED, META, datumText, narTag } from "../site.js";
 const NV = "https://www.naturvardsverket.se/amnesomraden/allemansratten/";
 const NV_TALT = "https://www.naturvardsverket.se/amnesomraden/allemansratten/sa-gor-vi-allemansratt/taltning";
 const NV_FAQ = "https://www.naturvardsverket.se/vagledning-och-stod/allemansratten/fragor-och-svar";
@@ -14,7 +14,7 @@ const avgift = VS.filter((o) => o.avgift === true).length;
 const forvaltare = VS.filter((o) => o.operator).length;
 const lanRader = [...LAN].sort((a, b) => a.namn.localeCompare(b.namn, "sv")).map((l) => ({ l, s: statistik(iLan(l)) })).filter((x) => x.s.n > 0);
 const np = RESERVAT.filter((r) => r.typ === "nationalpark").map((r) => ({ r, vs: iOmrade(r, "vindskydd").length, st: iOmrade(r, "stuga").length })).filter((x) => x.vs + x.st > 0).sort((a, b) => b.vs - a.vs || b.st - a.st);
-const tag = VS.filter((o) => o.hallplats?.slag === "tåg" && o.hallplats.m <= 2000 && !/rastplats/i.test(o.hallplats.namn ?? "")).sort((a, b) => a.hallplats.m - b.hallplats.m);
+const tag = VS.filter(narTag).sort((a, b) => a.hallplats.m - b.hallplats.m);
 // Platser med angivet antal sovplatser (vindskydd och stugor), flest först.
 // Fjällstugor/fjällstationer (ofta bemannade och bokningsbara) räknas inte hit.
 const sovRader = [...VS, ...STUGOR].filter((o) => o.sovplatser && o.undertyp !== "alpine_hut").sort((a, b) => b.sovplatser - a.sovplatser || a.namn.localeCompare(b.namn, "sv"));
@@ -23,26 +23,26 @@ const sovStora = sovRader.filter((o) => o.typ === "vindskydd" && o.sovplatser >=
 const ejSova = VS.filter((o) => /(inte|ej|inget)\s+(\w+\s+){0,3}(sova|övernatt)|går ej att övernatta|not possible to sleep/i.test(o.beskrivning ?? ""));
 const toa = VS.filter((o) => o.toalett).length;
 const titel = "Sova i vindskydd – vad gäller enligt allemansrätten?";
-const besk = "Får man sova i vindskydd? Så säger Naturvårdsverket om övernattning, tält, hund och naturreservat – plus statistik över Sveriges vindskydd och tips inför natten.";
+const besk = `Får man sova i vindskydd? Det här säger Naturvårdsverket om övernattning, hund och naturreservat – och var ${tal(sovRader.length)} platser med sovplatser finns.`;
 ---
 <Sida titel={titel} beskrivning={besk} smulor={[{ namn: "Start", href: "/" }, { namn: "Sova i vindskydd", href: "/sova-i-vindskydd/" }]}>
   <h1>Sova i vindskydd</h1>
-  <p class="ingress">Naturvårdsverkets vägledning om allemansrätten tar inte upp fasta vindskydd särskilt. Det som är beskrivet är övernattning i tält: något enstaka dygn, långt från bostadshus och med hänsyn till markägaren. Samma hänsyn är en bra utgångspunkt i ett vindskydd. Förvaltaren kan ha egna regler på en skylt, och i naturreservat och nationalparker gäller områdets föreskrifter.</p>
+  <p class="ingress">Att sova i vindskydd ute i naturen går i regel bra, om du gör som allemansrätten säger om tältning: Naturvårdsverket anger något enstaka dygn – en eller två nätter som tumregel – långt från bostadshus och med hänsyn till markägaren. Vägledningen nämner inte fasta vindskydd särskilt, så tältningens regler är den närmaste jämförelsen. Förvaltaren kan ha egna regler på en skylt, och i naturreservat och nationalparker gäller områdets föreskrifter.</p>
 
-  <h2 id="allemansratten">Vad allemansrätten säger om övernattning</h2>
+  <h2 id="allemansratten">Får man sova i vindskydd? Det säger allemansrätten</h2>
   <p>Naturvårdsverket beskriver allemansrätten som en möjlighet att röra sig fritt i naturen, och påpekar att <a href={NV_FAQ} rel="nofollow noopener" target="_blank">allemansrätten är ingen lag</a>. Gränserna sätts av andra lagar, till exempel brottsbalken, och av föreskrifter i skyddade områden. För övernattning är tältningen den regel som är tydligast beskriven: du får <a href={NV_TALT} rel="nofollow noopener" target="_blank">tälta något enstaka dygn i naturen</a>, och en eller två nätter anges som en bra tumregel. Det är en tumregel, inte en gräns i lag.</p>
   <p>Ett vindskydd i skog och mark är byggt för att användas av förbipasserande, men ägs alltid av någon – markägaren, kommunen, en stiftelse eller en förening. I kartdatan har {tal(forvaltare)} av Sveriges {tal(VS.length)} vindskydd en angiven förvaltare. Där en förvaltare har satt upp egna regler, till exempel om bokning eller hur länge man får stanna, står det oftast på en skylt vid vindskyddet eller på förvaltarens webbplats. Naturvårdsverkets vägledning innehåller ingen regel om att man skulle ha företräde till ett vindskydd eller hur man delar det med andra.</p>
   <p>Den som spänner upp en egen presenning mellan träden gör enligt Naturvårdsverket något som <a href={NV_FAQ} rel="nofollow noopener" target="_blank">närmast liknar tältning</a>, och det går bra något enstaka dygn. Att bygga ett eget vindskydd av nedfallna träd kräver däremot markägarens medgivande, eftersom träden tillhör markägaren.</p>
 
-  <h2 id="hansyn">Avstånd, grupper och hänsyn</h2>
+  <h2 id="hansyn">Regler och hänsyn i vindskyddet: avstånd, grupper och skräp</h2>
   <ul>
     <li><strong>Avstånd till hus.</strong> Naturvårdsverket råder dig att välja en plats långt från bostadshus. Något exakt avstånd i meter anges inte – det beror på terrängen och på om du syns och hörs från huset.</li>
     <li><strong>Grupper.</strong> Två eller tre tält under något enstaka dygn ryms i allemansrätten. Är ni en stor grupp med många tält behöver ni fråga markägaren. Ett vindskydd har sällan plats för fler än några personer – av de {tal(sov.length)} vindskydd där antalet sovplatser är angivet i kartdatan är medianen {sovMedian} platser.</li>
-    <li><strong>Skräp.</strong> Ta med skräp och matrester hem. Naturvårdsverket påminner om att matrester inte ska lämnas i naturen, bland annat på grund av risken för afrikansk svinpest.</li>
+    <li><strong>Skräp.</strong> Ta med skräp och matrester hem.</li>
     <li><strong>Avgift.</strong> Nästan alla vindskydd är gratis. I kartdatan är {avgift} vindskydd märkta med avgift.</li>
   </ul>
 
-  <h2 id="naturreservat">Naturreservat och nationalparker</h2>
+  <h2 id="naturreservat">Får man övernatta i vindskydd i naturreservat och nationalparker?</h2>
   <p>Allemansrätten gäller även i skyddade områden, men den kan vara <a href={NV_SKYDD} rel="nofollow noopener" target="_blank">begränsad eller i vissa fall utökad</a>. I vissa naturreservat och nationalparker får man inte tälta alls, eller bara på bestämda platser. Föreskrifterna står på skyltarna vid entréerna och hos länsstyrelsen eller kommunen som förvaltar området; för nationalparkerna finns de samlade hos Naturvårdsverket.</p>
   <p>{tal(RIKET.reservat)} av Sveriges vindskydd ligger inne i ett naturreservat eller en nationalpark – {pct(RIKET.reservat, RIKET.n)} procent. Kontrollera områdets regler innan du planerar att sova där.</p>
   {np.length > 0 && <>
@@ -54,7 +54,7 @@ const besk = "Får man sova i vindskydd? Så säger Naturvårdsverket om överna
   </>}
 
   <h2 id="hund">Med hund i vindskyddet</h2>
-  <p>Mellan 1 mars och 20 augusti ska du ha extra uppsikt över hunden, och i marker där det finns vilt får den <a href={NV_HUND} rel="nofollow noopener" target="_blank">inte springa lös</a>. Naturvårdsverket påpekar att orden koppeltvång och kopplingstvång inte finns i lagstiftningen; regeln står i lagen om tillsyn över hundar och katter. Enligt Naturvårdsverket ska hunden som regel vara kopplad i nationalparkerna året runt; läs föreskrifterna för den park du besöker.</p>
+  <p>Mellan 1 mars och 20 augusti ska du ha extra uppsikt över hunden, och i marker där det finns vilt får den <a href={NV_HUND} rel="nofollow noopener" target="_blank">inte springa lös</a>. Naturvårdsverket påpekar att orden koppeltvång och kopplingstvång inte finns i lagstiftningen, utom i rennäringslagen; regeln står i lagen om tillsyn över hundar och katter. I alla nationalparker ska hunden alltid vara kopplad. I några parker får hund dessutom bara vistas på vissa leder eller under vissa perioder, bland annat Abisko, Vadvetjåkka, Pieljekaise, Muddus, Padjelanta, Sarek och Stora Sjöfallet, och till Gotska Sandön får inga husdjur alls tas iland. Läs föreskrifterna för den park du besöker.</p>
 
   <h2 id="eld">Eld vid vindskyddet</h2>
   <p>{tal(RIKET.eld)} av vindskydden har en eldstad vid skyddet eller en grillplats inom 60 meter. Allemansrätten ger dig ingen självklar rätt att elda, och vid eldningsförbud gäller förbudet även i skyddade områden. Läs mer i guiden <a href="/elda-vid-vindskydd/">Elda vid vindskydd</a> och hos <a href={NV_ELD} rel="nofollow noopener" target="_blank">Naturvårdsverket</a>.</p>
@@ -64,7 +64,7 @@ const besk = "Får man sova i vindskydd? Så säger Naturvårdsverket om överna
   <ul>
     <li><strong>Den öppna sidan.</strong> Ett vindskydd är öppet åt ena hållet, ofta mot eldstaden. Vrider vinden kan regn och rök dra in, så ett isolerande liggunderlag och en vindtät sovsäck gör stor skillnad.</li>
     <li><strong>Vatten.</strong> {tal(RIKET.vatten)} vindskydd ligger högst 150 meter från en sjö, ett vattendrag eller havet. Bara {tal(VS.filter((o) => o.dricksvatten).length)} är märkta med dricksvatten i kartdatan, så ta med eget.</li>
-    <li><strong>Hitta dit.</strong> Hälften av vindskydden med en parkering i närheten har parkeringen närmare än {mText(RIKET.parkMedian)} fågelvägen, och {tal(RIKET.hall1000)} vindskydd har en buss- eller tåghållplats inom en kilometer. Varje kort på sajten har en knapp för vägbeskrivning i Google Maps.</li>
+    <li><strong>Hitta dit.</strong> Medianavståndet från ett vindskydd till närmaste parkering är cirka {mText(RIKET.parkMedian)} fågelvägen, och {tal(RIKET.hall1000)} vindskydd har en buss- eller tåghållplats inom en kilometer. Varje kort på sajten har en knapp för vägbeskrivning i Google Maps.</li>
     <li><strong>Om någon redan är där.</strong> Det finns ingen regel om vem som har företräde. Fråga om det går att dela, eller fortsätt till nästa – på varje kommunsida ser du de närmaste på kartan.</li>
   </ul>
 
@@ -83,7 +83,7 @@ const besk = "Får man sova i vindskydd? Så säger Naturvårdsverket om överna
   <p class="notis">Visar {Math.min(40, sovRader.length)} av {sovRader.length} platser med angivna sovplatser.</p>
 
   <h2 id="tag">Vindskydd nära en tågstation</h2>
-  <p>Den som vill sova ute utan bil kan utgå från en järnvägsstation. I kartdatan ligger {tag.length} vindskydd högst två kilometer fågelvägen från en station eller hållplats för tåg. Här är de {Math.min(tag.length, 30)} som ligger närmast. Kontrollera tidtabellen hos trafikbolaget, eftersom alla stationer inte trafikeras varje dag.</p>
+  <p>Den som vill sova ute utan bil kan utgå från en järnvägsstation. I kartdatan har {tag.length} vindskydd en tågstation som närmaste hållplats, högst två kilometer bort fågelvägen. Vindskydd med en busshållplats närmare än stationen finns inte med, och stationer på museibanor utan reguljär trafik (Pershyttan och Munkedals hamn) är borttagna. Här är de {Math.min(tag.length, 30)} som ligger närmast. Kontrollera tidtabellen hos trafikbolaget, eftersom alla stationer inte trafikeras varje dag.</p>
   <div class="tabell"><table>
     <thead><tr><th>Vindskydd</th><th>Kommun</th><th>Station</th><th class="tal">Avstånd</th><th>Eld</th></tr></thead>
     <tbody>{tag.slice(0, 30).map((o) => <tr><td>{hrefFor(o) ? <a href={hrefFor(o)}>{o.namn}</a> : o.namn}</td><td>{o.kommun}</td><td>{o.hallplats.namn ?? "–"}</td><td class="tal">{mText(o.hallplats.m)}</td><td>{medEld(o) ? "ja" : "–"}</td></tr>)}</tbody>
@@ -101,6 +101,6 @@ const besk = "Får man sova i vindskydd? Så säger Naturvårdsverket om överna
   <h2 id="kallor">Källor</h2>
   <ul class="kallista">
     <li>Naturvårdsverket: <a href={NV} rel="nofollow noopener" target="_blank">Allemansrätten</a>, <a href={NV_TALT} rel="nofollow noopener" target="_blank">Tältning</a> (granskad 19 juni 2025), <a href={NV_HUND} rel="nofollow noopener" target="_blank">Hundar i naturen</a> (granskad 23 juni 2025), <a href={NV_SKYDD} rel="nofollow noopener" target="_blank">Skyddade områden</a> (granskad 19 juni 2025), <a href={NV_FAQ} rel="nofollow noopener" target="_blank">Frågor och svar om allemansrätten</a> (granskad 27 januari 2026). Lästa 9 december 2026.</li>
-    <li>Statistiken och tabellerna på den här sidan: {tal(VS.length)} vindskydd och {tal(STUGOR.length)} stugor och kåtor, varav {tal(sovRader.length)} med angivna sovplatser och {tal(tag.length)} högst två kilometer från en station för tåg, kommer från OpenStreetMap, uttaget {datumText(META.osm_datum)} (© OpenStreetMap-bidragsgivare, ODbL); gränserna för naturreservaten och de {tal(np.length)} nationalparkerna i tabellen kommer från Naturvårdsverkets naturvårdsregister, hämtat {datumText(META.nvr_datum)} (CC0). Bearbetat av vindskydden.se; <a href="/om/#metod">så räknar vi</a>.</li>
+    <li>Statistiken och tabellerna på den här sidan: {tal(VS.length)} vindskydd och {tal(STUGOR.length)} stugor och kåtor, varav {tal(sovRader.length)} med angivna sovplatser och {tal(tag.length)} med en tågstation som närmaste hållplats inom två kilometer, kommer från OpenStreetMap, uttaget {datumText(META.osm_datum)} (© OpenStreetMap-bidragsgivare, ODbL); gränserna för naturreservaten och de {tal(np.length)} nationalparkerna i tabellen kommer från Naturvårdsverkets naturvårdsregister, hämtat {datumText(META.nvr_datum)} (CC0). Bearbetat av vindskydden.se; <a href="/om/#metod">så räknar vi</a>.</li>
   </ul>
 </Sida>

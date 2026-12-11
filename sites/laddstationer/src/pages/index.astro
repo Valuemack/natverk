@@ -2,6 +2,7 @@
 // Startsida: verktyget (närmaste laddstation med filter, eller välj kommun), läget i Sverige, län och kommuner,
 // vägar, operatörer och guider.
 import Layout from "@natverk/core/Layout.astro";
+import "../ladd.css"; // egen formgivning för laddstationerna
 import { websiteLd } from "@natverk/core/seo.js";
 import Hitta from "../components/Hitta.astro";
 import Stil from "../components/Stil.astro";
@@ -17,11 +18,27 @@ const ccs = kontaktAntal(ST, "ccs"), typ2 = kontaktAntal(ST, "typ2");
 const b = RIKET.bilar;
 const dcKommuner = [...KAT.kommuner].sort((a, b) => b.dc.length - a.dc.length || b.hpc.length - a.hpc.length).slice(0, 10);
 const klasser = EFFEKTKLASSER.map((k) => ({ ...k, n: ST.filter(k.test).length }));
+const KORT_RE = /^(cards|credit_cards|debit_cards|visa|visa_debit|mastercard|contactless|apple_pay|google_pay)$/;
+const st = META.statistik ?? {};
+// Laddstationerna efter vad föraren letar efter (samma urval som kartan; uppgifterna om tillgång är frivilliga i OSM).
+const typer = [
+  ["Snabbladdare (likström)", DC.length, "/snabbladdare/"],
+  ["varav 150 kW eller mer", HPC.length, "/snabbladdare/#300-kw"],
+  ["Normalladdning med Typ 2", ST.filter((e) => !e.extra.dc && e.extra.kontakter.typ2).length, "/kontakter/#typ2"],
+  ["Märkta öppna dygnet runt", ST.filter((e) => e.extra.dygnetRunt).length, null],
+  ["Märkta som bara för kunder", ST.filter((e) => e.extra.kund).length, null],
+  ["Märkta som avgiftsfria", ST.filter((e) => e.extra.avgift === false).length, "/laddkostnad/#gratis"],
+  ["Kortbetalning eller kontaktlöst angivet", ST.filter((e) => (e.extra.betalning ?? []).some((b) => KORT_RE.test(b))).length, "/laddkostnad/#regler"],
+];
+const datasetLd = { "@context": "https://schema.org", "@type": "Dataset", name: "Laddstationer för elbil i Sverige", url: `${SITE.url}/`,
+  description: `${n} laddstationer för elbil i Sverige ur OpenStreetMap, med effekt, kontakter och operatör per kommun och län.`,
+  license: "https://opendatacommons.org/licenses/odbl/1-0/", isBasedOn: "https://www.openstreetmap.org/", dateModified: DATA_DATUM,
+  spatialCoverage: { "@type": "Place", name: "Sverige" }, creator: { "@type": "Organization", name: SITE.organisation } };
 const EM_STATIONER = 10695; // Energimyndigheten, publika laddstationer november 2026 (sidan uppdaterad 2026-12-07)
 ---
 <Layout site={SITE} titel={`Laddstationer för elbil – hitta närmaste, ${tal(DC.length)} snabbladdare`}
   beskrivning={`Hitta närmaste laddstation för elbil: ${tal(n)} laddstationer i ${KAT.kommuner.length} kommuner, ${tal(DC.length)} snabbladdare och ${HPC.length} med 150 kW+. Filtrera på CCS, Typ 2 och effekt.`}
-  jsonld={[websiteLd(SITE)]} uppdaterad={UPPDATERAD}
+  jsonld={[websiteLd(SITE), datasetLd]} uppdaterad={UPPDATERAD}
   cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
   <Stil />
   <h1>Laddstationer för elbil i Sverige</h1>
@@ -41,6 +58,14 @@ const EM_STATIONER = 10695; // Energimyndigheten, publika laddstationer november
   <p>Energimyndigheten räknade {tal(EM_STATIONER)} publika laddstationer i november 2026. Här visas {tal(n)} stationer ur OpenStreetMap, vilket motsvarar ungefär {procent(n, EM_STATIONER)} % av Energimyndighetens antal. Operatörernas egna appar kan visa laddare som saknas här. Läs mer under <a href="/om/#tackning">källor och täckning</a>.</p>
   <p>Typ 2 finns på {tal(typ2)} stationer och är standard för normalladdning. CCS, som nästan alla nya elbilar snabbladdar med, finns på {tal(ccs)}.</p>
   <p class="kalla ls-kallrad">Källor för hela landet: {tal(n)} laddstationer i {OSM}, uttag {DATA_DATUM}, kvar av {tal(META.statistik?.totalt ?? n)} objekt märkta som laddstation efter att privata, dubbletter och laddare för andra fordon än bilar tagits bort; elbilar och laddhybrider ur {ELBILAR.kalla}{ELBILAR.hamtad ? `, läst ${ELBILAR.hamtad}` : ""}, personbilar i trafik vid utgången av {ELBILAR.ar} räknade i ägarens hemkommun; {tal(EM_STATIONER)} publika laddstationer enligt Energimyndigheten, statistik november 2026. <a href="/om/#tackning">Täckning och metod</a>.</p>
+
+  <h2 id="laddstation-elbil">Laddstation för elbil: vad räknas här?</h2>
+  <p>En laddstation är här en plats med en eller flera publika laddare för personbil, så som den är registrerad i OpenStreetMap. Uttaget den {DATA_DATUM} innehöll {tal(st.totalt ?? n)} objekt märkta som laddstation i Sverige. Av dem togs {tal(st.privata ?? 0)} privata bort, {tal(st.ejBil ?? 0)} som är till för andra fordon än bilar, till exempel elcyklar, och {tal(st.dubbletter ?? 0)} dubbletter där samma station var inlagd två gånger. Kvar blev {tal(n)}. Varje laddstation står på sin kommunsida, eller på länssidan för kommuner med färre än 20 stationer.</p>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Laddstation för elbil efter typ</th><th class="num">Stationer</th><th class="num">Andel</th></tr></thead>
+    <tbody>{typer.map(([namn, antal, href]) => <tr><td>{href ? <a href={href}>{namn}</a> : namn}</td><td class="num">{tal(antal)}</td><td class="num">{procent(antal, n)} %</td></tr>)}</tbody>
+  </table></div>
+  <p>Uppgifterna om öppettider, kundplatser, avgift och betalning är frivilliga i kartan. En station utan uppgiften kan alltså vara öppen dygnet runt eller ta kort ändå; låga andelar betyder oftast att uppgiften saknas.</p>
 
   <h2 id="lan">Laddstationer per län</h2>
   <div class="tabell"><table class="ls-tabell">

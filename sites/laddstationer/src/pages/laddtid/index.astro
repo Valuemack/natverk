@@ -1,6 +1,7 @@
 ---
 // Guide: hur lång tid det tar att ladda elbilen, med räknare och tabell per batteri och laddare.
 import Layout from "@natverk/core/Layout.astro";
+import "../../ladd.css"; // egen formgivning för laddstationerna
 import Stil from "../../components/Stil.astro";
 import Raknare from "../../components/Raknare.astro";
 import { OSM } from "../../kallrad.js";
@@ -9,24 +10,26 @@ const batterier = [40, 64, 82, 100];
 const laddare = [[2.3, "Vanligt uttag, 2,3 kW"], [3.7, "Laddbox 1-fas, 3,7 kW"], [11, "Laddbox/stolpe, 11 kW"], [50, "Snabbladdare 50 kW"], [150, "Snabbladdare 150 kW"], [300, "Snabbladdare 300 kW"]];
 const tid = (bat, kw, fran, till) => tidText(laddtidMin(bat, kw, fran, till, 150));
 const ac11 = ST.filter((e) => !e.extra.dc && e.extra.maxKw != null && e.extra.maxKw <= 11).length;
-const ac22 = ST.filter((e) => !e.extra.dc && e.extra.maxKw > 11 && e.extra.maxKw <= 22).length;
+const ac22 = ST.filter((e) => !e.extra.dc && !e.extra.dcLag && e.extra.maxKw > 11 && e.extra.maxKw <= 22).length;
 const dc50 = DC.filter((e) => e.extra.maxKw >= 40 && e.extra.maxKw < 100).length;
 const dc150 = DC.filter((e) => e.extra.maxKw >= 150).length;
 const median = (a) => { const b = a.filter((v) => v).sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : null; };
 const perLan = KAT.lan.map((l) => ({ l, n: l.dc.length, med: median(l.dc.map((e) => e.extra.maxKw)), hpc: l.hpc.length })).sort((a, b) => (b.med ?? 0) - (a.med ?? 0) || b.hpc / b.n - a.hpc / a.n);
+const dcMedKw = DC.filter((e) => e.extra.maxKw);
+const dcMedian = median(dcMedKw.map((e) => e.extra.maxKw));
 const perVag = VAGAR.map((v) => ({ v, med: median(v.stopp.map((s) => s.maxKw)), hpc: v.stopp.filter((s) => s.maxKw >= 150).length }));
 ---
 <Layout site={SITE} titel="Hur lång tid tar det att ladda en elbil? Laddtid per laddare"
-  beskrivning={`Laddtid för elbil: ${tid(64, 150, 10, 80)} på 150 kW och ${tid(64, 11, 10, 80)} på 11 kW för ett 64 kWh-batteri (10–80 %). Räknare och tabell för olika batterier och laddare.`}
+  beskrivning={`Hur lång tid tar det att ladda en elbil? ${tid(64, 150, 10, 80)} på 150 kW och ${tid(64, 11, 10, 80)} på 11 kW för 64 kWh (10–80 %). Räknare och tabell per laddare.`}
   smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Laddtid", href: "/laddtid/" }]} uppdaterad={UPPDATERAD}
   cta={{ huvud: { text: "Närmaste snabbladdare", geo: "/narmaste.json" } }}>
   <Stil />
   <h1>Hur lång tid tar det att ladda en elbil?</h1>
-  <p class="svar">En elbil med 64 kWh batteri laddar från 10 till 80 procent på ungefär <strong>{tid(64, 150, 10, 80)}</strong> vid en snabbladdare på 150 kW, om bilen tar emot den effekten. Med en laddbox på 11 kW tar samma laddning cirka <strong>{tid(64, 11, 10, 80)}</strong>, och i ett vanligt eluttag cirka {tid(64, 2.3, 10, 80)}.</p>
+  <p class="svar">Hur lång tid det tar att ladda en elbil beror mest på laddarens och bilens effekt: med 64 kWh batteri går det från 10 till 80 procent på ungefär <strong>{tid(64, 150, 10, 80)}</strong> vid en snabbladdare på 150 kW, om bilen tar emot den effekten. Med en laddbox på 11 kW tar samma laddning cirka <strong>{tid(64, 11, 10, 80)}</strong>, och i ett vanligt eluttag cirka {tid(64, 2.3, 10, 80)}.</p>
 
   <Raknare kw={150} />
 
-  <h2 id="tabell">Laddtid från 10 till 80 procent</h2>
+  <h2 id="tabell">Laddtid för elbil från 10 till 80 procent</h2>
   <div class="tabell"><table class="ls-tabell">
     <thead><tr><th>Laddare</th>{batterier.map((b) => <th class="num">{b} kWh</th>)}</tr></thead>
     <tbody>{laddare.map(([kw, namn]) => <tr><td>{namn}</td>{batterier.map((b) => <td class="num">{tid(b, kw, 10, 80)}</td>)}</tr>)}</tbody>
@@ -46,6 +49,9 @@ const perVag = VAGAR.map((v) => ({ v, med: median(v.stopp.map((s) => s.maxKw)), 
   <p>Laddtiden bestäms av det lägsta av tre tak: laddarens effekt, bilens största laddeffekt och hur fullt batteriet redan är. En bil som tar emot högst 100 kW laddar inte snabbare på en 300 kW-laddare än på en 150 kW-laddare. Vid växelström är det bilens inbyggda laddare som begränsar, så en publik Typ 2-stolpe på 22 kW ger ofta samma tid som en laddbox på 11 kW.</p>
   <p>Av laddstationerna i Sverige är {tal(ac11)} registrerade för upp till 11 kW och {tal(ac22)} för 12–22 kW. Bland snabbladdarna har {tal(dc50)} en effekt på 40–99 kW och {tal(dc150)} minst 150 kW ({procent(dc150, DC.length)} % av snabbladdarna). Se <a href="/snabbladdare/">alla snabbladdare</a>.</p>
 
+  <h2 id="snabbladdning">Snabbladdning av elbil: tid vid snabbladdarna</h2>
+  <p>Hälften av de {tal(dcMedKw.length)} snabbladdarna med angiven effekt i Sverige är registrerade för {tal(dcMedian)} kW eller mer. Vid en snabbladdare på 50 kW tar en laddning från 10 till 80 procent av ett 64 kWh-batteri {tid(64, 50, 10, 80)}, vid 100 kW {tid(64, 100, 10, 80)} och vid 150 kW eller mer {tid(64, 150, 10, 80)} för en bil som tar emot högst 150 kW. En bil som klarar mer, till exempel 250 kW, laddar snabbare vid de kraftigaste laddarna. Hur många snabbladdare som finns i varje effektsteg står på sidan <a href="/snabbladdare/#kw">Hur många kW har en snabbladdare?</a></p>
+
   <h2 id="lan">Laddtid vid snabbladdarna i ditt län</h2>
   <p>Hur lång tid ett snabbladdningsstopp tar beror på vilka laddare som finns där du är. Tabellen visar den mediana registrerade effekten bland länets snabbladdare och hur lång tid det skulle ta att ladda en bil med 64 kWh batteri från 10 till 80 procent på en sådan laddare, räknat med samma modell som tabellerna ovan.</p>
   <div class="tabell"><table class="ls-tabell">
@@ -60,7 +66,7 @@ const perVag = VAGAR.map((v) => ({ v, med: median(v.stopp.map((s) => s.maxKw)), 
   </table></div>
   <p class="kalla ls-kallrad">Källa för laddarnas effekt: {OSM}, uttag {DATA_DATUM}, där {tal(ST.filter((e) => e.extra.maxKw).length)} av {tal(ST.length)} stationer och {tal(DC.filter((e) => e.extra.maxKw).length)} av {tal(DC.length)} snabbladdare har en angiven effekt. Tiderna är egen beräkning med modellen ovan, median per län räknas på länets snabbladdare med angiven effekt, och median per stopp avser den kraftigaste laddaren vid varje stopp.</p>
 
-  <h2 id="hemma">Ladda hemma i vanligt eluttag?</h2>
+  <h2 id="hemma">Hur lång tid tar det att ladda en elbil hemma i vanligt eluttag?</h2>
   <p>I ett vanligt vägguttag (Schuko) går det långsamt: runt 2,3 kW ger ungefär 23 kWh på tio timmar, vilket räcker till cirka 13 mil med en förbrukning på 1,8 kWh per mil. Elsäkerhetsverket avråder från att ladda elbilen regelbundet i ett vanligt vägguttag, eftersom uttaget inte är gjort för lång tids hög belastning och det över tid kan ge brandrisk. Verket rekommenderar en korrekt installerad laddbox.</p>
   <p class="kalla">Källa: <a href="https://elsakerhetsverket.se/privatpersoner/din-elanlaggning/bygga-och-renovera/installation-av-elbilsladdare" rel="nofollow noopener">Elsäkerhetsverket, installation av elbilsladdare</a>, uppdaterad 2026-10-19, läst 2026-12-09.</p>
   <p>Vad laddningen kostar, hemma och på olika operatörers snabbladdare, står i <a href="/laddkostnad/">guiden om laddkostnad</a>.</p>

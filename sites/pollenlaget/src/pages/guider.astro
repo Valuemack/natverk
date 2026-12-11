@@ -1,4 +1,5 @@
 ---
+import "../pollen.css"; // egen formgivning för pollenläget
 // Hubbsida för de långa guiderna om pollenslag och pollenallergi.
 import Layout from "@natverk/core/Layout.astro";
 import { SITE, KALLA, KALLA_HTML } from "../site.js";
@@ -7,23 +8,32 @@ import { TYPER, LICENS_SA, KALLA_NRM, mmdd } from "../site.js";
 import { raderDatum, ytterlagen, AR_TEXT } from "../lib/guide.js";
 import { RANKING } from "../lib/fakta.js";
 import { TYP_FAKTA_SLAG } from "../lib/typfakta.js";
+import PrognosSlag from "../components/PrognosSlag.astro";
+import PROG from "../data/prognosarkiv.json";
 
 // Översikt över alla pollenslag ur pollenkalendern: tidigaste och senaste typiska säsongsstart och var flest dagar med höga halter uppmättes.
 const GUIDEHREF = new Set(GUIDER.map((g) => g.href));
 const slag = TYPER.map((t) => { const rd = raderDatum(t); if (!rd.length) return { t, n: 0 };
   const y = ytterlagen(rd), mest = [...rd].sort((a, b) => b.k.dagar_over_mattlig_snitt - a.k.dagar_over_mattlig_snitt)[0];
-  return { t, n: rd.length, y, mest, guide: GUIDEHREF.has(`/pollen/${t.slug}/`) || t.slug === "al" };
+  const nagon = rd.filter((x) => (x.k.ar ?? []).some((a) => !a.bortfall && a.dagar_over_mattlig > 0)).map((x) => x.r.namn);
+  return { t, n: rd.length, y, mest, nagon, guide: GUIDEHREF.has(`/pollen/${t.slug}/`) || t.slug === "al" };
 }).sort((a, b) => (a.y?.forst.k.typisk_start ?? "99").localeCompare(b.y?.forst.k.typisk_start ?? "99"));
 const utan = TYPER.filter((t) => TYP_FAKTA_SLAG.includes(t.slug));
 
+// Första meningen (granskning omg 2, seo): primärordet "pollenslag" med svaret ur prognosarkivet.
+const PAR = PROG._meta.ar;
+const progDagar = (slug) => Object.values(PROG.orter).reduce((n, a) => n + Object.values(a).reduce((m, x) => m + (x.dagarHog?.[slug] ?? 0), 0), 0);
+const progRang = TYPER.map((t) => ({ t, d: progDagar(t.slug) })).sort((a, b) => b.d - a.d);
+const lst = (l) => l.length > 1 ? `${l.slice(0, -1).join(", ")} och ${l.at(-1)}` : l[0] ?? "";
+const forstaMening = `Av de ${TYPER.length} pollenslag som Naturhistoriska riksmuseet gör prognoser för gav ${lst(progRang.slice(0, 3).map((x) => x.t.namn.toLowerCase()))} flest prognosdagar med höga halter ${PAR[0]}–${PAR.at(-1)}, medan ${lst(progRang.filter((x) => !x.d).map((x) => x.t.namn.toLowerCase()))} inte gav någon.`;
 const allergi = GUIDER.filter((g) => g.grupp === "allergi"), pollen = GUIDER.filter((g) => g.grupp === "pollen");
 import { CTA } from "../lib/cta.js";
 ---
-<Layout site={SITE} titel="Guider om pollen och pollenallergi"
-  beskrivning="Guider om pollenallergi, korsallergi och receptfri allergimedicin, och om björk-, gräs-, hassel-, al-, gråbo- och ambrosiapollen med säsong per ort."
+<Layout site={SITE} titel="Pollenslag och pollenallergi – alla guider"
+  beskrivning="Alla pollenslag i korthet: säsong, orter och prognosdagar med höga halter 2024–2026, plus guider om pollenallergi, korsallergi och allergimedicin."
   smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }]} uppdaterad="2026-12-09" cta={CTA}>
-  <h1>Guider om pollen och pollenallergi</h1>
-  <p class="svar">Här finns våra längre guider. Allergiguiderna bygger på 1177, Läkemedelsverket och Astma- och Allergiförbundet. Pollenguiderna bygger på Naturhistoriska riksmuseets mätningar på 23 orter. Sidorna ger information, inte personliga råd. Ring 1177 för sjukvårdsrådgivning och 112 vid akuta besvär.</p>
+  <h1>Guider om pollenslag och pollenallergi</h1>
+  <p class="svar">{forstaMening} Här finns våra längre guider. Allergiguiderna bygger på 1177, Läkemedelsverket och Astma- och Allergiförbundet. Pollenguiderna bygger på Naturhistoriska riksmuseets mätningar på 23 orter. Sidorna ger information, inte personliga råd. Ring 1177 för sjukvårdsrådgivning och 112 vid akuta besvär.</p>
 
   <h2>Pollenallergi</h2>
   <div class="kort">{allergi.map((g) => <a href={g.href}><strong>{g.namn}</strong><small>{g.text}</small></a>)}</div>
@@ -39,9 +49,11 @@ import { CTA } from "../lib/cta.js";
       <td>{x.y ? <>{mmdd(x.y.forst.k.typisk_start, false)} <small>({x.y.forstNamn})</small></> : "–"}</td>
       <td>{x.y ? <>{mmdd(x.y.sist.k.typisk_start, false)} <small>({x.y.sistNamn})</small></> : "–"}</td>
       <td class="num">{x.n}</td>
-      <td>{x.mest && x.mest.k.dagar_over_mattlig_snitt > 0 ? <>{x.mest.r.namn} <small>({x.mest.k.dagar_over_mattlig_snitt} per år)</small></> : "inga"}</td></tr>)}</tbody>
+      <td>{x.mest && x.mest.k.dagar_over_mattlig_snitt > 0 ? <>{x.mest.r.namn} <small>({x.mest.k.dagar_over_mattlig_snitt} per år)</small></> : x.nagon?.length ? <>under 1 per år <small>({x.nagon.join(", ")})</small></> : "inga"}</td></tr>)}</tbody>
   </table></div>
   <p class="kalla">Källa: pollenkalendern, median {AR_TEXT} ur uppmätta halter från {KALLA_NRM} (<Fragment set:html={LICENS_SA} />); höga halter = över NRM:s gräns för måttliga halter för pollenslaget.</p>
+
+  <PrognosSlag />
 
   <h2 id="trad">Pollenslag utan egen lång guide</h2>
   <p>För {utan.map((t, i) => <>{i > 0 && (i === utan.length - 1 ? " och " : ", ")}<a href={`/pollen/${t.slug}/`}>{t.namn.toLowerCase()}</a></>)} finns kortare sidor med säsong per ort, rekorddagar och fakta om växten från Naturhistoriska riksmuseet. Ek och al kan ge besvär för den som är allergisk mot björk, medan allergi mot gran- och tallpollen är ovanlig.</p>

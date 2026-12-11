@@ -25,7 +25,7 @@ export function SenTomningAvsnitt({ k, sen }: { k: Kommun; sen: Brevlada[] }) {
   const d = sen.filter((b) => b.daglig).length;
   return (
     <section aria-labelledby="sen-tomning" id="sen-tomning-avsnitt" className="scroll-mt-4">
-      <h2 id="sen-tomning" className="scroll-mt-4">Sen tömning i {k.namn}</h2>
+      <h2 id="sen-tomning" className="scroll-mt-4">Sen tömning: brevlådor i {k.namn}</h2>
       <Fakta rubrik={`Sen tömning i ${k.namn}`} rader={[
         [`Från ${TIMME}`, `${lador(sen.length)} (${procent(sen.length, s.medVardag)} %)`],
         ["Senast", `kl. ${sistaVardag(forstaLada)}, ${vidText(forstaLada)}${forstaLada.ort && forstaLada.ort !== k.namn ? ` i ${forstaLada.ort}` : ""}`],

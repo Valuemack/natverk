@@ -1,0 +1,20 @@
+---
+// Avstånd till närmaste skyddsrum per kommun i ett län (SCB:s 1 km-rutor 2025, CC0).
+import { SCB, SCB_RUTOR, scbKommun, scbLan, kommunHref, tal, pct, dec } from "../site.js";
+const { l, rubrik } = Astro.props;
+const sl = scbLan(l), r = SCB?.riket;
+const rader = l.kommuner.map((k) => ({ k, s: scbKommun(k) })).filter((x) => x.s).sort((a, b) => b.s.inom[2] - a.s.inom[2]);
+const km = (x) => (x < 1 ? "under 1 km" : `${dec(x, 1)} km`);
+---
+{sl && r && rader.length > 1 && <>
+  <h2 id="avstand">{rubrik}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th class="num">Inom 1 km</th><th class="num">Inom 2 km</th><th class="num">Inom 5 km</th><th class="num">Inom 20 km</th><th class="num">Median</th></tr></thead>
+    <tbody>
+      {rader.map(({ k, s }) => <tr><td><a href={kommunHref(k)}>{k.namn}</a></td><td class="num">{pct(s.inom[1])}</td><td class="num">{pct(s.inom[2])}</td><td class="num">{pct(s.inom[5])}</td><td class="num">{pct(s.inom[20])}</td><td class="num">{km(s.medianKm)}</td></tr>)}
+      <tr><td><strong>{l.namn}</strong></td><td class="num">{pct(sl.inom[1])}</td><td class="num">{pct(sl.inom[2])}</td><td class="num">{pct(sl.inom[5])}</td><td class="num">{pct(sl.inom[20])}</td><td class="num">{km(sl.medianKm)}</td></tr>
+      <tr><td>Sverige</td><td class="num">{pct(r.inom[1])}</td><td class="num">{pct(r.inom[2])}</td><td class="num">{pct(r.inom[5])}</td><td class="num">{pct(r.inom[20])}</td><td class="num">{km(r.medianKm)}</td></tr>
+    </tbody>
+  </table></div>
+  <p class="nr-liten"><a href="/om/#avstand">Så räknas avståndet</a></p>
+</>}

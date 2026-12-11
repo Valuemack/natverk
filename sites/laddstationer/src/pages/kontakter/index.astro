@@ -1,10 +1,11 @@
 ---
 // Guide: laddkontakterna CCS, Typ 2, CHAdeMO, Teslas egen och Schuko – vad de används till och hur vanliga de är per län.
 import Layout from "@natverk/core/Layout.astro";
+import "../../ladd.css"; // egen formgivning för laddstationerna
 import Stil from "../../components/Stil.astro";
 import Siffror from "../../components/Siffror.astro";
 import { OSM } from "../../kallrad.js";
-import { SITE, UPPDATERAD, DATA_DATUM, KAT, ST, DC, OPERATORER, EFFEKTKLASSER, kontaktAntal, tal, procent } from "../../site.js";
+import { SITE, UPPDATERAD, DATA_DATUM, KAT, ST, DC, OPERATORER, KOMMUNER_MED_SIDA, kontaktAntal, tal, procent } from "../../site.js";
 const k = (typ) => kontaktAntal(ST, typ);
 const kDc = (typ) => kontaktAntal(DC, typ);
 const lan = [...KAT.lan].sort((a, b) => b.enheter.length - a.enheter.length);
@@ -17,22 +18,26 @@ const perKontakt = ["ccs", "chademo", "tesla"].map((t) => { const st = DC.filter
 const chaCcs = DC.filter((e) => e.extra.kontakter.chademo && e.extra.kontakter.ccs).length;
 const hpcCcs = DC.filter((e) => e.extra.kontakter.ccs && e.extra.maxKw >= 150);
 const NAMN = { ccs: "CCS", chademo: "CHAdeMO", tesla: "Teslas kontakt" };
+// Kommuner med egen sida: snabbladdare med CCS och CHAdeMO, och stationer med Typ 2. Sorterat på snabbladdare med CCS.
+const kommunKontakt = [...KOMMUNER_MED_SIDA].map((x) => ({ x, ccs: kontaktAntal(x.dc, "ccs"), cha: kontaktAntal(x.dc, "chademo"), typ2: kontaktAntal(x.enheter, "typ2") }))
+  .sort((a, b) => b.ccs - a.ccs || b.typ2 - a.typ2 || a.x.namn.localeCompare(b.x.namn, "sv"));
+const utanCha = kommunKontakt.filter((y) => y.cha === 0 && y.x.dc.length >= 3);
 const utanKontakt = ST.filter((e) => Object.keys(e.extra.kontakter).length === 0).length;
 ---
 <Layout site={SITE} titel="CCS, Typ 2 eller CHAdeMO? Laddkontakter för elbil förklarade"
-  beskrivning={`Vilken kontakt har din elbil? CCS finns på ${tal(k("ccs"))} laddstationer, Typ 2 på ${tal(k("typ2"))} och CHAdeMO på ${tal(k("chademo"))}. Så skiljer de sig, och var de finns per län.`}
+  beskrivning={`Laddkontakter för elbil: CCS finns på ${tal(k("ccs"))} laddstationer, Typ 2 på ${tal(k("typ2"))} och CHAdeMO på ${tal(k("chademo"))}. Så skiljer de sig, per län och kommun.`}
   smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Kontakter", href: "/kontakter/" }]} uppdaterad={UPPDATERAD}
   cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
   <Stil />
   <h1>Laddkontakter: CCS, Typ 2 och CHAdeMO</h1>
-  <p class="svar">Nästan alla elbilar som säljs i Sverige har <strong>Typ 2</strong> för normalladdning med växelström och <strong>CCS</strong> för snabbladdning med likström. CCS-kontakten är en Typ 2 med två extra stift under, så bilen har ett enda uttag för båda. <strong>CHAdeMO</strong> finns kvar på en del snabbladdare för äldre bilar, främst Nissan Leaf.</p>
+  <p class="svar">Laddkontakter för elbil är i praktiken två i Sverige: nästan alla elbilar som säljs här har <strong>Typ 2</strong> för normalladdning med växelström och <strong>CCS</strong> för snabbladdning med likström. CCS-kontakten är en Typ 2 med två extra stift under, så bilen har ett enda uttag för båda. <strong>CHAdeMO</strong> finns kvar på en del snabbladdare för äldre bilar, främst Nissan Leaf.</p>
   <Siffror rutor={[
     { etikett: "stationer med CCS", tal: tal(k("ccs")), fyll: k("ccs") / ST.length },
     { etikett: "stationer med Typ 2", tal: tal(k("typ2")), fyll: k("typ2") / ST.length },
     { etikett: "stationer med CHAdeMO", tal: tal(k("chademo")), fyll: k("chademo") / ST.length },
   ]} />
 
-  <h2 id="typ2">Typ 2: normalladdning med växelström</h2>
+  <h2 id="typ2">Typ 2-laddare: normalladdning med växelström</h2>
   <p>Typ 2 är EU:s standardkontakt för växelström och sitter på laddboxar hemma och på de flesta publika laddstolpar. Bilen omvandlar själv växelströmmen till likström, så det är bilens inbyggda laddare som sätter taket för hur snabbt det går, oavsett om stolpen klarar 22 kW. På publika stolpar behöver du oftast ha med en egen Typ 2-kabel, medan snabbladdare alltid har fast kabel.</p>
   <p>{tal(k("typ2"))} av de {tal(ST.length)} registrerade laddstationerna har Typ 2 ({procent(k("typ2"), ST.length)} %). {tal(kDc("typ2"))} av dem är snabbladdare som också har ett Typ 2-uttag för växelström vid sidan av.</p>
 
@@ -70,7 +75,14 @@ const utanKontakt = ST.filter((e) => Object.keys(e.extra.kontakter).length === 0
     </table></div>
   </>}
 
-  <h2 id="lan">Kontakter per län</h2>
+  <h2 id="kommuner">Laddkontakter i de större laddkommunerna</h2>
+  <p>Tabellen gäller de {KOMMUNER_MED_SIDA.length} kommuner som har minst 20 registrerade laddstationer. {utanCha.length > 0 ? <>I {utanCha.length} av dem finns minst tre snabbladdare men ingen med CHAdeMO registrerad: {utanCha.map((y, i) => <>{i > 0 && ", "}<a href={y.x.href}>{y.x.namn}</a></>)}.</> : "Alla kommuner med minst tre snabbladdare har minst en med CHAdeMO registrerad."}</p>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Kommun</th><th class="num">Snabbladdare</th><th class="num">med CCS</th><th class="num">med CHAdeMO</th><th class="num">Stationer med Typ 2</th></tr></thead>
+    <tbody>{kommunKontakt.map(({ x, ccs, cha, typ2 }) => <tr><td><a href={x.href}>{x.namn}</a></td><td class="num">{x.dc.length}</td><td class="num">{ccs}</td><td class="num">{cha}</td><td class="num">{typ2} av {x.enheter.length}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="lan">Laddstationer med Typ 2, CCS och CHAdeMO per län</h2>
   <div class="tabell"><table class="ls-tabell">
     <thead><tr><th>Län</th><th class="num">CCS</th><th class="num">Typ 2</th><th class="num">CHAdeMO</th><th class="num">Tesla</th><th class="num">Schuko</th></tr></thead>
     <tbody>{lan.map((l) => <tr><td><a href={l.href}>{l.namn}</a></td>{["ccs", "typ2", "chademo", "tesla", "schuko"].map((t) => <td class="num">{kontaktAntal(l.enheter, t)}</td>)}</tr>)}</tbody>

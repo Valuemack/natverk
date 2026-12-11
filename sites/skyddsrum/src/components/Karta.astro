@@ -3,7 +3,7 @@
 // SCB:s tätorter. Fyllda ringar = tätort med skyddsrum, tomma = tätort utan. Många skyddsrum ritas som rutor
 // (antal per ruta) så att sidan inte blir tung.
 import { tal } from "../site.js";
-const { skyddsrum, tatorter = [], orter = [], namn, max = 400 } = Astro.props;
+const { skyddsrum, tatorter = [], orter = [], namn, max = 400, ring = "tätort" } = Astro.props;
 const B = 640;
 const lat0 = skyddsrum.reduce((a, s) => a + s.lat, 0) / skyddsrum.length;
 const kx = Math.cos((lat0 * Math.PI) / 180);
@@ -29,7 +29,7 @@ const etiketter = tat.filter((t, i) => i < 10 || t.bef >= 2000).slice(0, 14);
 // Stadsdelar (OSM-ortnamn) som extra orientering i större städer: mittpunkten av deras skyddsrum.
 const ortEt = orter.map((o) => ({ namn: o.namn, x: o.lon * kx, y: -o.lat }));
 const tomma = tatorter.filter((t) => !t.antal).length;
-const beskr = `Karta över ${tal(skyddsrum.length)} skyddsrum i ${namn}${tatorter.length ? ` och ${tal(tatorter.length)} tätorter` : ""}.`;
+const beskr = `Karta över ${tal(skyddsrum.length)} skyddsrum i ${namn}${tatorter.length ? ` och ${tal(tatorter.length)} ringar (${ring})` : ""}.`;
 ---
 <figure class="nr-karta">
   <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={beskr} preserveAspectRatio="xMidYMid meet">
@@ -46,7 +46,7 @@ const beskr = `Karta över ${tal(skyddsrum.length)} skyddsrum i ${namn}${tatorte
   <figcaption class="nr-liten"><ul class="nr-karta-teckn">
     <li>{rutor ? "Gul ruta: skyddsrum" : "Gul prick: skyddsrum"}</li>
     <li>{rutor ? "Mörkare: fler skyddsrum" : "Större: fler platser"}</li>
-    {tatorter.length > 0 && <li>Ring: tätort ({tal(tatorter.length - tomma)} med skyddsrum)</li>}
+    {tatorter.length > 0 && <li>Ring: {ring}{ring === "tätort" || tatorter.length - tomma > 0 ? ` (${tal(tatorter.length - tomma)} med skyddsrum)` : ""}</li>}
     {tomma > 0 && <li>Tom ring: saknar skyddsrum ({tal(tomma)})</li>}
     <li>Norr uppåt, skala {skalaKm} km</li>
   </ul></figcaption>

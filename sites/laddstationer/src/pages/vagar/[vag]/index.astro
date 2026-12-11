@@ -1,12 +1,14 @@
 ---
 // En E-väg: alla laddstopp med snabbladdare i ordning, avstånd till nästa och de längsta glappen, per län.
 import Layout from "@natverk/core/Layout.astro";
+import "../../../ladd.css"; // egen formgivning för laddstationerna
 import { valjTitel } from "@natverk/core/seo.js";
 import Stil from "../../../components/Stil.astro";
 import Siffror from "../../../components/Siffror.astro";
+import Karta from "../../../components/Karta.astro";
 import { OSM } from "../../../kallrad.js";
 import { SITE, UPPDATERAD, DATA_DATUM, VAGAR, KAT, tal, gmaps, opHref, sumUttag, lista, laddtidMin, tidText } from "../../../site.js";
-import { VAGTEXT, resplan } from "../../../vagfakta.js";
+import { VAGTEXT, VAGAVSNITT, resplan, kontaktStopp, kortStopp } from "../../../vagfakta.js";
 
 export const getStaticPaths = () => VAGAR.map((v) => ({ params: { vag: v.slug }, props: { v } }));
 const { v } = Astro.props;
@@ -21,13 +23,23 @@ const perLan = KAT.lan.map((l) => ({ l, stopp: v.stopp.filter((s) => s.st.some((
 const ops = [...new Set(v.rader.map((r) => r.e.kedja).filter(Boolean))];
 const opsAntal = ops.map((o) => [o, v.stopp.filter((s) => s.st.some((r) => r.e.kedja === o)).length]).sort((a, b) => b[1] - a[1]);
 const intro = VAGTEXT[v.slug]?.(v) ?? [];
+const egen = VAGAVSNITT[v.slug]?.(v) ?? null;
+const delar = (egen?.delar ?? [[null, () => true]]).map(([rubrik, f]) => ({ rubrik, stopp: v.stopp.filter(f) })).filter((d) => d.stopp.length);
 const storsta = [...v.stopp].map((s) => ({ s, u: sumUttag(s.st.map((r) => r.e)), ops: [...new Set(s.st.map((r) => r.e.kedja).filter(Boolean))] })).sort((a, b) => b.u - a.u || (b.s.maxKw ?? 0) - (a.s.maxKw ?? 0)).slice(0, 8);
 const plan = resplan(v, 200);
+const plan300 = resplan(v, 300);
+const KONTAKTNAMN = { ccs: "CCS", chademo: "CHAdeMO", tesla: "Teslas kontakt" };
+const perKontakt = Object.keys(KONTAKTNAMN).map((t) => ({ t, ...kontaktStopp(v, t) })).filter((x) => x.n > 0);
+const kort = kortStopp(v);
+const perKommun = [...new Set(v.stopp.map((s) => s.st[0].e.kommun))].map((namn) => {
+  const st = v.stopp.filter((s) => s.st[0].e.kommun === namn);
+  return { namn, k: KAT.kommuner.find((x) => x.namn === namn), st, hpc: st.filter((s) => s.maxKw >= 150).length };
+});
 const opsI = (s) => [...new Set(s.st.map((r) => r.e.kedja).filter(Boolean))];
 const titel = valjTitel(`Laddstationer längs ${v.namn} – ${v.stopp.length} laddstopp med snabbladdare`, `Laddstationer ${v.namn} – ${v.stopp.length} laddstopp`);
 ---
 <Layout site={SITE} titel={titel}
-  beskrivning={`Alla ${v.stopp.length} laddstopp med snabbladdare längs ${v.namn} (${v.strack}), i ordning med kilometer, effekt och avstånd till nästa stopp. Längsta glappet: ${glapp[0] ? tal(glapp[0].tillNasta) : "–"} km.`}
+  beskrivning={`Laddstationer längs ${v.namn}: ${v.stopp.length} laddstopp med snabbladdare (${v.strack}), med km och kW.${glapp[0] ? ` Längsta glappet ${tal(glapp[0].tillNasta)} km.` : ""}`}
   smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Längs vägen", href: "/vagar/" }, { namn: v.namn, href: v.href }]} uppdaterad={UPPDATERAD}
   cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
   <Stil />
@@ -51,6 +63,15 @@ const titel = valjTitel(`Laddstationer längs ${v.namn} – ${v.stopp.length} la
     <dt>Operatörer med snabbladdare</dt><dd>{opsAntal.length}</dd>
   </dl>
 
+  {egen && <>
+    <h2 id={egen.id}>{egen.rubrik}</h2>
+    <p>{egen.text}</p>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr>{egen.kolumner.map((k, i) => <th class={i > 0 && i !== 3 && i !== 4 ? "num" : undefined}>{k}</th>)}</tr></thead>
+      <tbody>{egen.rader.map((r) => <tr>{r.map((c, i) => <td class={i > 0 && i !== 3 && i !== 4 ? "num" : undefined}>{c}</td>)}</tr>)}</tbody>
+    </table></div>
+  </>}
+
   <h2 id="glapp">Längsta sträckorna utan snabbladdare</h2>
   <div class="tabell"><table class="ls-tabell">
     <thead><tr><th>Från</th><th>Till</th><th class="num">Km</th></tr></thead>
@@ -66,7 +87,7 @@ const titel = valjTitel(`Laddstationer längs ${v.namn} – ${v.stopp.length} la
   </>}
 
   {over60.length > 0 && <>
-    <h2 id="over-60">Sträckor över 60 km utan snabbladdare på {v.namn}</h2>
+    <h2 id="over-60">Längre glapp än 60 km</h2>
     <ul>{over60.map((s) => <li>Km {tal(s.km)}–{tal(nasta(s).km)}: {ort(s)} – {ort(nasta(s))}, {tal(s.tillNasta)} km ({s.st[0].e.lan === nasta(s).st[0].e.lan ? s.st[0].e.lan : `${s.st[0].e.lan} och ${nasta(s).st[0].e.lan}`})</li>)}</ul>
     <p><a href="/vagar/#afir">Vad AFIR kräver längs vägarna</a></p>
   </>}
@@ -77,11 +98,31 @@ const titel = valjTitel(`Laddstationer längs ${v.namn} – ${v.stopp.length} la
       <thead><tr><th class="num">Km</th><th>Laddstopp</th><th>Operatörer</th><th class="num">Max kW</th><th class="num">Uttag</th><th class="num">Sedan förra</th></tr></thead>
       <tbody>
         <tr><td class="num">0</td><td>{start}</td><td colspan="4">Start med fullt batteri</td></tr>
-        {plan.stopp.map(({ s, sedan }) => <tr><td class="num">{tal(s.km)}</td><td><a href={s.st[0].e.href}>{ort(s)}</a>{s.st[0].e.kommun !== ort(s) ? `, ${s.st[0].e.kommun}` : ""}</td><td>{lista(opsI(s)) || "–"}</td><td class="num">{s.maxKw ?? "–"}</td><td class="num">{sumUttag(s.st.map((r) => r.e)) || "–"}</td><td class="num">{tal(sedan)} km</td></tr>)}
+        {plan.stopp.map(({ s, sedan }) => <tr><td class="num">{tal(s.km)}</td><td><a href={s.st[0].e.href}>{ort(s)}</a>{s.st[0].e.kommun !== ort(s) ? `, ${s.st[0].e.kommun}` : ""}</td><td>{lista(opsI(s)) || "operatör ej angiven"}</td><td class="num">{s.maxKw ?? "–"}</td><td class="num">{sumUttag(s.st.map((r) => r.e)) || "–"}</td><td class="num">{tal(sedan)} km</td></tr>)}
         {plan.sista != null && <tr><td class="num">{tal(v.langdKm)}</td><td>{v.strack.split(" – ").at(-1)}</td><td colspan="3">Mål</td><td class="num">{tal(plan.sista)} km</td></tr>}
       </tbody>
     </table></div>
     <p class="kalla"><a href="/om/#resplan">Så räknas resplanen</a></p>
+  </>}
+
+  {plan300.stopp.length > 0 && plan300.stopp.length < plan.stopp.length && <>
+    <h2 id="resplan-300">Resplan med 300 km räckvidd</h2>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th class="num">Km</th><th>Laddstopp</th><th class="num">Max kW</th><th class="num">Sedan förra</th></tr></thead>
+      <tbody>
+        {plan300.stopp.map(({ s, sedan }) => <tr><td class="num">{tal(s.km)}</td><td><a href={s.st[0].e.href}>{ort(s)}</a>{s.st[0].e.kommun !== ort(s) ? `, ${s.st[0].e.kommun}` : ""}</td><td class="num">{s.maxKw ?? "–"}</td><td class="num">{tal(sedan)} km</td></tr>)}
+        {plan300.sista != null && <tr><td class="num">{tal(v.langdKm)}</td><td>{v.strack.split(" – ").at(-1)}</td><td>Mål</td><td class="num">{tal(plan300.sista)} km</td></tr>}
+      </tbody>
+    </table></div>
+  </>}
+
+  {perKontakt.length > 0 && <>
+    <h2 id="kontakter">Laddstopp per kontakt på {v.namn}</h2>
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th>Kontakt på snabbladdaren</th><th class="num">Laddstopp</th><th class="num">Första, km</th><th class="num">Sista, km</th><th>Längsta glapp</th></tr></thead>
+      <tbody>{perKontakt.map((x) => <tr><td>{KONTAKTNAMN[x.t]}</td><td class="num">{x.n} av {v.stopp.length}</td><td class="num">{tal(x.forsta.km)}</td><td class="num">{tal(x.sista.km)}</td><td>{x.glapp ? `${tal(x.glapp.km)} km, ${ort(x.glapp.fran)} – ${ort(x.glapp.till)}` : "–"}</td></tr>)}
+        <tr><td><a href="/vagar/#kontakter">Kortbetalning angiven</a></td><td class="num">{kort} av {v.stopp.length}</td><td colspan="3">uppgiften är frivillig i kartan</td></tr></tbody>
+    </table></div>
   </>}
 
   <h2 id="storsta">Största laddstoppen längs {v.namn}</h2>
@@ -91,17 +132,29 @@ const titel = valjTitel(`Laddstationer längs ${v.namn} – ${v.stopp.length} la
   </table></div>
 
   <h2 id="stopp">Alla laddstopp i ordning</h2>
-  <div class="tabell"><table class="ls-tabell">
-    <thead><tr><th class="num">Km</th><th>Laddstopp</th><th class="num">Max kW</th><th class="num">Till nästa</th><th></th></tr></thead>
-    <tbody>{v.stopp.map((s) => <tr>
-      <td class="num">{tal(s.km)}</td>
-      <td>{s.st.map((r, i) => <>{i > 0 && ", "}<a href={r.e.href}>{r.e.namn}</a></>)}<br /><small>{ort(s)}{s.st[0].e.kommun !== ort(s) ? `, ${s.st[0].e.kommun}` : ""}</small></td>
-      <td class="num">{s.maxKw ?? "–"}</td>
-      <td class={`num ${s.tillNasta > 60 ? "glapp" : ""}`}>{s.tillNasta != null ? `${tal(s.tillNasta)} km` : "–"}</td>
-      <td><a href={gmaps(s.st[0].e)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a></td>
-    </tr>)}</tbody>
-  </table></div>
+  {delar.map((d) => <>
+    {d.rubrik && <h3>{d.rubrik} <small>{d.stopp.length} stopp</small></h3>}
+    <div class="tabell"><table class="ls-tabell">
+      <thead><tr><th class="num">Km</th><th>Laddstopp</th><th class="num">Max kW</th><th class="num">Till nästa</th><th></th></tr></thead>
+      <tbody>{d.stopp.map((s) => <tr>
+        <td class="num">{tal(s.km)}</td>
+        <td>{s.st.map((r, i) => <>{i > 0 && ", "}<a href={r.e.href}>{r.e.namn}</a></>)}<br /><small>{ort(s)}{s.st[0].e.kommun !== ort(s) ? `, ${s.st[0].e.kommun}` : ""}</small></td>
+        <td class="num">{s.maxKw ?? "–"}</td>
+        <td class={`num ${s.tillNasta > 60 ? "glapp" : ""}`}>{s.tillNasta != null ? `${tal(s.tillNasta)} km` : "–"}</td>
+        <td><a href={gmaps(s.st[0].e)} rel="nofollow noopener" target="_blank" >Vägbeskrivning i Google Maps</a></td>
+      </tr>)}</tbody>
+    </table></div>
+  </>)}
   <p class="kalla ls-kallrad">Källa för {v.namn}: {OSM}, uttag {DATA_DATUM}, {v.rader.length} snabbladdare inom 2 km från vägen, sammanslagna till {v.stopp.length} laddstopp på {tal(v.langdKm)} km; kilometer räknas längs vägnätet från {start}. <a href="/om/#metod">Metod</a>.</p>
+
+  <h2 id="karta">Laddstationer längs {v.namn} på kartan</h2>
+  <Karta enheter={[...new Set(v.rader.map((r) => r.e))]} namn={v.namn} />
+
+  <h2 id="kommuner">{v.namn} genom kommunerna</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Kommun</th><th class="num">Laddstopp</th><th class="num">med 150 kW+</th><th class="num">Km</th></tr></thead>
+    <tbody>{perKommun.map((x) => <tr><td>{x.k ? <a href={x.k.href}>{x.namn}</a> : x.namn}</td><td class="num">{x.st.length}</td><td class="num">{x.hpc}</td><td class="num">{tal(x.st[0].km)}{x.st.length > 1 ? `–${tal(x.st.at(-1).km)}` : ""}</td></tr>)}</tbody>
+  </table></div>
 
   <h2 id="lan">{v.namn} per län</h2>
   <div class="tabell"><table class="ls-tabell">

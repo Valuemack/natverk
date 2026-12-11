@@ -16,11 +16,14 @@ import { dropinSchema, enhetNpe, enhetFaktaRader, kortDatum, oppetText, jourNara
 import { kommunExtra } from "../lib/kommun.js";
 import { oppetKommentarer, telefonFlera } from "../lib/dropin.js";
 import { kortTexter } from "../lib/kortet.js";
+import { kortEget } from "../lib/kortfakta.js";
 import { tatortFor, vcITatort, apotekNara, apotekInom, kmText, talText, TATORT_AR, etjFrekvens, etjNamn, etjLanAndel, timmarVecka, oppnarTidigast, stangerSenast, tidMedian, klText, timText } from "../lib/lage.js";
 import { harOppettider, telLank } from "@natverk/core/katalog.js";
-import { kortNamn, valj } from "../lib/rubrik.js";
+import { kortNamn, valj, ensamRubrik } from "../lib/rubrik.js";
 
 const { kommun: k } = Astro.props;
+// Skyddade kommunsidor behåller 1177-citaten tills vidare (inte tunnare än live); övriga får egna faktarader.
+const citatK = last(k);
 const lista = k.enheter.filter((e) => e.sammanslagen);
 const ext = (u) => ({ href: u, rel: "nofollow noopener", target: "_blank" });
 const komma = (x) => (x == null ? "–" : x.toFixed(1).replace(".", ","));
@@ -66,8 +69,10 @@ const data = lista.map((e) => {
   const tdUrl = c?.AccessibilityUrl && /^https:\/\/(www\.)?t-d\.se\//.test(c.AccessibilityUrl) ? c.AccessibilityUrl : null;
   const etjM = etjNamn(e);
   const etj = [...etjM].filter(([n]) => etjFrekvens(n) <= 15 && etjLanAndel(n, e.lan) < 0.7).map(([, s]) => s);
-  const T = kortTexter(e, UPPDATERAD);
-  const giltig = T?.till && T.till < "2030" ? `${T.fran ?? ""}–${T.till}` : T?.fran ? `från ${T.fran}` : null;
+  // Granskning omgång 2: kortets texter som egna faktarader, inte ordagranna citat (lib/kortfakta.js).
+  const T0 = kortTexter(e, UPPDATERAD);
+  const T = citatK ? null : kortEget(e, T0);
+  const giltig = T0?.till && T0.till < "2030" ? `${T0.fran ?? ""}–${T0.till}` : T0?.fran ? `från ${T0.fran}` : null;
   // Samma adress (BVC, barnmorske- och ungdomsmottagning, annan vårdcentral), som på den gamla sidan (EnhetLage).
   const minGata = gata(e.gatuadress);
   const sammaHus = minGata ? [["BVC", X.bvc], ["Barnmorskemottagning", X.mvc], ["Ungdomsmottagning", X.umo]]
@@ -80,7 +85,7 @@ const data = lista.map((e) => {
   return {
     e, namn, fr, tel, visaTel: tel.length > 1 || tel.some((p) => p.tid), N, t, iTat, apo, apoInom1: apo[0] ? apotekInom(e, 1) : null, tdUrl,
     sammaHus, sammaVc, h, visaTider: h > 0 && avviker(mR) && avviker(mL), egenJour: jourNara(e, 3, 120, e).find((j) => j.marke === "den här mottagningen"),
-    etj, etjAntal: etjM.size, T, giltig, dr, omTider: oppetKommentarer(e), rader: faktaRader(e, dr.length > 0), datum: kortDatum(e),
+    etj, etjAntal: etjM.size, T, T0, giltig, dr, omTider: oppetKommentarer(e), rader: faktaRader(e, dr.length > 0), datum: kortDatum(e),
   };
 });
 const rubrik = data.length === 1
@@ -89,7 +94,7 @@ const rubrik = data.length === 1
 ---
 {data.length > 0 && <>
   <h2 id="mottagningarna">{rubrik}</h2>
-  {data.map(({ e, namn, fr, tel, visaTel, N, t, iTat, apo, apoInom1, tdUrl, sammaHus, sammaVc, h, visaTider, egenJour, etj, etjAntal, T, giltig, dr, omTider, rader, datum }) => (
+  {data.map(({ e, namn, fr, tel, visaTel, N, t, iTat, apo, apoInom1, tdUrl, sammaHus, sammaVc, h, visaTider, egenJour, etj, etjAntal, T, T0, giltig, dr, omTider, rader, datum }) => (
     <section id={e.slug} class="sammanslagen">
       <h3>{e.namn}</h3>
       <dl class="fakta">
@@ -149,7 +154,7 @@ const rubrik = data.length === 1
       </>}
 
       {(t || apo.length > 0 || tdUrl || sammaHus.length > 0 || sammaVc.length > 0 || egenJour) && <>
-        <h4>{t && iTat.length === 1 ? `${namn} är ensam i ${t.namn}` : t ? valj(fr, [`${namn} i ${t.namn}`, `${t.namn} runt ${namn}`, `Läget runt ${namn} i ${t.namn}`]) : apo[0] ? `Närmaste apotek från ${namn}: ${apo[0].a.namn}` : `Läget runt ${namn}`}</h4>
+        <h4>{t && iTat.length === 1 ? ensamRubrik(fr, namn, t, talText, apo[0]?.a.namn) : t ? valj(fr, [`${namn} i ${t.namn}`, `${t.namn} runt ${namn}`, `Läget runt ${namn} i ${t.namn}`]) : apo[0] ? `Närmaste apotek från ${namn}: ${apo[0].a.namn}` : `Läget runt ${namn}`}</h4>
         <dl class="fakta">
           {t && <><dt>Tätort</dt><dd>{t.namn}</dd><dt>Invånare</dt><dd>{talText(t.folk)}</dd>{iTat.length > 1 && <><dt>Vårdcentraler där</dt><dd>{iTat.length}</dd></>}</>}
           {apo[0] && <><dt>Närmaste apotek</dt><dd>{apo[0].a.namn}, {apo[0].a.adress} ({kmText(apo[0].km)})</dd></>}
@@ -167,21 +172,21 @@ const rubrik = data.length === 1
         <ul class="kolumner">{etj.map((s) => <li>{s}</li>)}</ul>
       </>}
 
-      {T && T.tillf.length > 0 && <>
+      {(citatK ? T0?.tillf.length > 0 : T?.tillf.har) && <>
         <h4>{valj(fr, [`Aktuellt från ${namn}`, `${namn} meddelar på 1177`, `Just nu hos ${namn}`])}{giltig && <small> ({giltig})</small>}</h4>
-        <blockquote>{T.tillf.map((s) => <p>{s}</p>)}</blockquote>
+        {citatK ? <blockquote>{T0.tillf.map((x) => <p>{x}</p>)}</blockquote> : <>{T.tillf.text.map((x) => <p>{x}</p>)}{T.tillf.rader.length > 0 && <dl class="fakta">{T.tillf.rader.map((r) => <><dt>{r.namn}</dt><dd>{r.varde}</dd></>)}</dl>}</>}
       </>}
-      {T && T.vaccin.length > 0 && <>
+      {(citatK ? T0?.vaccin.length > 0 : T?.vaccin.har) && <>
         <h4>{valj(fr, [`Vaccination hos ${namn}`, `Vaccinera dig hos ${namn}`, `${namn} och vaccination`])}</h4>
-        <blockquote>{T.vaccin.map((s) => <p>{s}</p>)}</blockquote>
+        {citatK ? <blockquote>{T0.vaccin.map((x) => <p>{x}</p>)}</blockquote> : <>{T.vaccin.text.map((x) => <p>{x}</p>)}{T.vaccin.rader.length > 0 && <dl class="fakta">{T.vaccin.rader.map((r) => <><dt>{r.namn}</dt><dd>{r.varde}</dd></>)}</dl>}</>}
       </>}
-      {T && T.hitta.length > 0 && <>
+      {(citatK ? T0?.hitta.length > 0 : T?.hitta.har) && <>
         <h4>{valj(fr, [`Hitta till ${namn}`, `Vägen till ${namn}`, `Hitta hit: ${namn}`, `Hitta in till ${namn}`])}</h4>
-        <blockquote>{T.hitta.map((s) => <p>{s}</p>)}</blockquote>
+        {citatK ? <blockquote>{T0.hitta.map((x) => <p>{x}</p>)}</blockquote> : <>{T.hitta.text.map((x) => <p>{x}</p>)}{T.hitta.rader.length > 0 && <dl class="fakta">{T.hitta.rader.map((r) => <><dt>{r.namn}</dt><dd>{r.varde}</dd></>)}</dl>}</>}
       </>}
-      {T && T.bra.length > 0 && <>
+      {(citatK ? T0?.bra.length > 0 : T?.bra.har) && <>
         <h4>{valj(fr, [`Bra att veta: ${namn}`, `${namn} informerar`, `Innan du besöker ${namn}`, `Praktiskt hos ${namn}`])}</h4>
-        <blockquote>{T.bra.map((s) => <p>{s}</p>)}</blockquote>
+        {citatK ? <blockquote>{T0.bra.map((x) => <p>{x}</p>)}</blockquote> : <>{T.bra.text.map((x) => <p>{x}</p>)}{T.bra.rader.length > 0 && <dl class="fakta">{T.bra.rader.map((r) => <><dt>{r.namn}</dt><dd>{r.varde}</dd></>)}</dl>}</>}
       </>}
 
       <p class="kalla">Källor: {e.extra?.url_1177 ? <a {...ext(e.extra.url_1177)}>1177</a> : "1177"}{datum && ` (${datum})`}{N && `, Nationell patientenkät ${N.period} via Vårdbetyg (CC BY 4.0)`}{t && `, SCB ${TATORT_AR}`}{apo[0] && ", Läkemedelsverket (läge delvis © OpenStreetMap-bidragsgivare)"}</p>

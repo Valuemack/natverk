@@ -22,8 +22,12 @@ export const KOMMUNER_PER_DAG = 290;
  * Sidor som hålls tillbaka för att datan är för tunn. Ta bort raden och bygg om när datan räcker.
  * - /postombud/lan/gotlands-lan: 4 platser i kartdatan för hela Gotland, utan adresser och öppettider (2026-11-28).
  * - /brevlada/ekero, /brevlada/uddevalla, /brevlada/stromsund, /postombud/kalmar, /postombud/norrkoping och /postombud/helsingborg: betyg C i olikhetsgranskningen 2026-12-08. Förbättras före publicering.
+ * - /brevlada/gagnef: kom precis över 1 500 ord 2026-12-11 (nya rubriker och avståndsrad), men har ingen efterfrågan i Search
+ *   Console och skulle ta 460 ord från /lan/dalarnas-lan (sidor får bara växa). Ägaren avgör.
+ * - /brevlada/harjedalen, /brevlada/oskarshamn och /brevlada/simrishamn: kom precis över 1 500 ord i omgång 2 (2026-12-11, nya inledningsmeningar).
+ *   Nya adresser kräver ägarens beslut; till dess står de kvar som avsnitt på länssidorna.
  */
-export const HALLS_TILLBAKA = new Set(["/postombud/lan/gotlands-lan", "/brevlada/ekero", "/brevlada/uddevalla", "/brevlada/stromsund", "/postombud/kalmar", "/postombud/norrkoping", "/postombud/helsingborg"]);
+export const HALLS_TILLBAKA = new Set(["/postombud/lan/gotlands-lan", "/brevlada/ekero", "/brevlada/uddevalla", "/brevlada/stromsund", "/postombud/kalmar", "/postombud/norrkoping", "/postombud/helsingborg", "/brevlada/gagnef", "/brevlada/harjedalen", "/brevlada/oskarshamn", "/brevlada/simrishamn"]);
 
 /**
  * Sidor som har slagits ihop med en tjockare sida om samma sökavsikt (ägarens beslut 2026-12-02: ingen sida under

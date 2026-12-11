@@ -3,9 +3,9 @@
 import Sida from "../komponenter/Sida.astro";
 import Djup from "../komponenter/Djup.astro";
 import { absolut } from "../konfig.js";
-import { UPPDATERAD, MED_STAT, LAN, AKTUELLA, platsHref, normalNu, median, cm, tal, st, lista, sasongText, datumText, JULAR, P0, P1, KALLA_SMHI } from "../site.js";
+import { UPPDATERAD, MED_STAT, LAN, AKTUELLA, platsHref, normalNu, median, cm, tal, st, lista, sasongText, datumText, JULAR, P0, P1, KALLA_SMHI , vitJulLan, vitJulUrval, DAGENS } from "../site.js";
 
-const rader = MED_STAT.filter((s) => s.stat.vitJul && s.stat.vitJul.ar >= 15).sort((a, b) => b.stat.vitJul.andel - a.stat.vitJul.andel || b.lat - a.lat);
+const rader = vitJulUrval(MED_STAT).sort((a, b) => b.stat.vitJul.andel - a.stat.vitJul.andel || b.lat - a.lat);
 const sakert = rader.filter((s) => s.stat.vitJul.andel >= 90);
 const aldrig = rader.filter((s) => s.stat.vitJul.andel <= 20);
 const sydligaste50 = rader.filter((s) => s.stat.vitJul.andel >= 50).sort((a, b) => a.lat - b.lat)[0];
@@ -21,10 +21,10 @@ const perAr = ar.map((a) => {
 const vitast = [...perAr].sort((a, b) => b.vita / b.n - a.vita / a.n)[0], gronast = [...perAr].sort((a, b) => a.vita / a.n - b.vita / b.n)[0];
 const perLan = LAN.map((l) => {
   const r = rader.filter((s) => s.lan === l.namn);
-  return r.length ? { l, n: r.length, med: Math.round(median(r.map((s) => s.stat.vitJul.andel))), max: r[0], min: r.at(-1) } : null;
+  return r.length ? { l, n: r.length, med: vitJulLan(l.namn), max: r[0], min: r.at(-1) } : null;
 }).filter(Boolean).sort((a, b) => b.med - a.med);
 const forra = perAr.find((x) => x.a === JULAR - 1);
-const snoNuMedLagChans = AKTUELLA.filter((s) => s.senaste.cm >= 1 && s.stat?.vitJul && s.stat.vitJul.andel < 50).length;
+const snoNuMedLagChans = DAGENS.filter((s) => s.senaste.cm >= 1 && s.stat?.vitJul && s.stat.vitJul.andel < 50).length;
 const datasetLd = {
   "@context": "https://schema.org", "@type": "Dataset", name: `Vita jular per mätstation ${P0}–${P1 - 1}`,
   description: `Andel jular med minst 1 cm snö på julaftons morgon vid ${rader.length} av SMHI:s mätstationer, beräknat från SMHI:s kvalitetskontrollerade arkiv.`,
@@ -33,10 +33,10 @@ const datasetLd = {
 };
 ---
 <Sida titel={`Vit jul ${JULAR}? Chansen för snö på julafton vid ${rader.length} orter`}
-  beskrivning={`Hur ofta har det legat snö på julafton? Julaftonsmätningarna ${P0}–${P1 - 1} vid ${rader.length} SMHI-stationer, län för län och år för år.`}
+  beskrivning={`Vit jul ${JULAR}? Så ofta har det legat snö på julafton: julaftonsmätningarna ${P0}–${P1 - 1} vid ${rader.length} SMHI-stationer, län för län och år för år.`}
   smulor={[{ namn: "Vit jul", href: "/vit-jul/" }]} jsonld={[datasetLd]}>
   <h1>Blir det vit jul {JULAR}?</h1>
-  <p class="sd-ingress">Svaret ges av mätningen klockan 06 på julaftons morgon. Historiskt skiljer det enormt: vid {rader[0].namn} har julafton varit vit {rader[0].stat.vitJul.andel} procent av åren, vid {rader.at(-1).namn} {rader.at(-1).stat.vitJul.andel} procent. {sakert.length > 0 && `${st(sakert.length, "station", "stationer")} har haft snö minst nio jular av tio. `}Sydligast av stationerna som har vit jul minst varannan gång är {sydligaste50?.namn} i {sydligaste50?.lan}.</p>
+  <p class="sd-ingress">Om det blir vit jul avgörs av mätningen klockan 06 på julaftons morgon. Historiskt skiljer det enormt: vid {rader[0].namn} har julafton varit vit {rader[0].stat.vitJul.andel} procent av åren, vid {rader.at(-1).namn} {rader.at(-1).stat.vitJul.andel} procent. {sakert.length > 0 && `${st(sakert.length, "station", "stationer")} har haft snö minst nio jular av tio. `}Sydligast av stationerna som har vit jul minst varannan gång är {sydligaste50?.namn} i {sydligaste50?.lan}.</p>
   <ul class="sd-rutor">
     <li><div class="sd-v">{tal(rader.length)}</div><div>stationer i jämförelsen</div></li>
     <li><div class="sd-v">{tal(sakert.length)}</div><div>vita minst 90 % av åren</div></li>
@@ -45,7 +45,7 @@ const datasetLd = {
   </ul>
   {snoNuMedLagChans > 0 && <p class="sd-notis">I morse ({datumText(UPPDATERAD, true)}) låg det snö vid {st(snoNuMedLagChans, "station", "stationer")} där julafton normalt är grön oftare än vit. Snö i början av december räcker sällan hela vägen till julafton där; julaftonsmätningen avgör.</p>}
 
-  <h2>Julafton år för år</h2>
+  <h2>Snö på julafton år för år</h2>
   <div class="sd-tabell"><table>
     <thead><tr><th>Jul</th><th class="n">Vita stationer</th><th class="n">Andel</th><th>Sydligast med snö</th><th>Mest snö</th></tr></thead>
     <tbody>{perAr.map((x) => <tr><td>{x.a}</td><td class="n">{x.vita} av {x.n}</td><td class="n">{Math.round((x.vita / x.n) * 100)} %</td><td>{x.syd ? `${x.syd.s.namn} (${x.syd.j} cm)` : "–"}</td><td>{x.max ? `${x.max.s.namn} (${x.max.j} cm)` : "–"}</td></tr>)}</tbody>
@@ -53,13 +53,13 @@ const datasetLd = {
   <p class="sd-kalla">Källa: {KALLA_SMHI}; vit = minst 1 cm snö kl 06 på julafton.</p>
   {vitast && gronast && <p>Vitast i serien var julen {vitast.a}, då {Math.round((vitast.vita / vitast.n) * 100)} procent av stationerna hade snö. Grönast var {gronast.a} med {Math.round((gronast.vita / gronast.n) * 100)} procent.</p>}
 
-  <h2>Vit jul län för län</h2>
+  <h2>Chans för vit jul län för län</h2>
   <div class="sd-tabell"><table>
     <thead><tr><th>Län</th><th class="n">Median</th><th>Störst chans</th><th>Minst chans</th><th class="n">Stationer</th></tr></thead>
     <tbody>{perLan.map(({ l, n, med, max, min }) => <tr><td><a href={`/lan/${l.slug}/`}>{l.namn}</a></td><td class="n">{med} %</td><td>{max.namn} ({max.stat.vitJul.andel} %)</td><td>{n > 1 && min.stat.vitJul.andel < max.stat.vitJul.andel ? `${min.namn} (${min.stat.vitJul.andel} %)` : "–"}</td><td class="n">{n}</td></tr>)}</tbody>
   </table></div>
 
-  <h2>Alla stationer</h2>
+  <h2>Var blir det vit jul? Alla stationer</h2>
   <div class="sd-tabell"><table>
     <thead><tr><th>Station</th><th>Län</th><th class="n">Vit jul</th><th class="n">Mätta jular</th><th class="n">Snö nu</th><th>Senaste fem jularna</th></tr></thead>
     <tbody>{rader.map((s) => { const h = platsHref(s); const j = s.stat.sasonger.filter((v) => v.julCm != null).slice(0, 5); return (

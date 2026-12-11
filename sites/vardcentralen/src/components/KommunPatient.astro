@@ -1,0 +1,37 @@
+---
+// Omgång 4 (2026-12-11): avstånd till vårdcentral och väntetid per kommun (Vårdbetyg, CC BY 4.0) och vilken
+// vårdcentral i kommunen som får bäst betyg fråga för fråga (NPE 2025). lib/patient.js.
+import { avstand, kommunVt, bastPa, avstMeningar, kvtMeningar, bastMeningar, rubAvst, rubKvt, rubBast, komma, PD } from "../lib/patient.js";
+const { kommun: k } = Astro.props;
+const A = avstand(k), V = kommunVt(k), B = bastPa(k);
+const K = PD.kallor;
+const enh = (x, e) => (x == null ? "–" : `${x >= 10 || e === "km" ? Math.round(x) : komma(x)}${e === "%" ? " %" : " km"}`);
+const n0 = (e) => e.namn.replace(/,.*$/, "");
+---
+{A && <>
+  <h2 id="avstand">{rubAvst(k)}</h2>
+  {avstMeningar(k).length > 0 && <p>{avstMeningar(k).join(" ")}</p>}
+  <div class="tabell"><table>
+    <thead><tr><th></th><th class="num">{k.namn}</th><th class="num">Länet</th><th class="num">Landet</th></tr></thead>
+    <tbody>{A.map((r) => <tr><td>{r.namn}</td><td class="num"><strong>{enh(r.k, r.enh)}</strong></td><td class="num">{enh(r.l, r.enh)}</td><td class="num">{enh(r.r, r.enh)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Vårdbetyg (CC BY 4.0), avstånd fågelvägen, befolkning 2025.</p>
+</>}
+{V && <>
+  <h2 id="vantetid">{rubKvt(k)}</h2>
+  {kvtMeningar(k).length > 0 && <p>{kvtMeningar(k).join(" ")}</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>Månad</th><th class="num">{k.namn}</th><th class="num">Länet</th><th class="num">Landet</th></tr></thead>
+    <tbody>{V.map((r) => <tr><td>{r.man}</td><td class="num">{Math.round(r.v)} %</td><td class="num">{r.l != null ? `${Math.round(r.l)} %` : "–"}</td><td class="num">{r.r != null ? `${Math.round(r.r)} %` : "–"}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Vårdbetyg (CC BY 4.0) ur Socialstyrelsens väntetidsstatistik.</p>
+</>}
+{B && <>
+  <h2 id="bast">{rubBast(k)}</h2>
+  {bastMeningar(k).length > 0 && <p>{bastMeningar(k).join(" ")}</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>Fråga</th><th>Högst</th><th class="num">Betyg</th><th>Lägst</th><th class="num">Betyg</th></tr></thead>
+    <tbody>{B.map((r) => <tr><td>{r.namn}</td><td>{n0(r.bast.e)}</td><td class="num">{Math.round(r.bast.v)}</td><td>{n0(r.samst.e)}</td><td class="num">{Math.round(r.samst.v)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Nationell patientenkät 2025 (SKR) via Vårdbetyg, CC BY 4.0 · <a href="/om/#kallor">om osäkerheten</a></p>
+</>}

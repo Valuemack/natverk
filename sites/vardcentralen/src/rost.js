@@ -5,13 +5,16 @@ import { talText, kmText, veckoSammanfattning, kmText as km2, talText as tt2 } f
 import { arTest, noter, telefoner, avgift, listningsUrl, listningsKo, TEST_KOMMUNER } from "./lib/vag1.js";
 import { kommunSvarVag1, kommunTitelVag1, kommunBeskVag1 } from "./lib/vag1-kommun.js";
 // Sidor utanför seo-test.json får text byggd av det som sticker ut för just dem (lib/unik.js, 2026-12-08).
-import * as U from "./lib/unik.js";
+import * as U from "./lib/unik.js";
+
 import { valj } from "./lib/rubrik.js";
 import VISN from "./data/visningar.json";
+import GULD from "./data/guldgruvor.json";
 // Granskare 2 (2026-12-10): oskyddade mottagningssidor som får visningar på frågor om drop-in och har drop-in enligt
 // 1177 får titeln "[Namn] – drop-in och öppettider" (Gilleberget har den redan). Bara när titeln ryms (60 tecken)
 // med orten kvar, så att inget sökord med visningar faller bort.
-const dropinTitel = (e, n, harOrt, plats) => (VISN.fragor.dropin[e.href] ?? 0) >= 2 && e.extra?.dropin === true ? `${n}${harOrt ? "" : `, ${plats}`} – drop-in och öppettider` : null;
+const dropinTitel = (e, n, harOrt, plats) => (VISN.fragor.dropin[e.href] ?? 0) >= 2 && e.extra?.dropin === true ? `${n}${harOrt ? "" : `, ${plats}`} – drop-in och öppettider` : null;
+
 // Rubriker på sidor utanför testet och de skyddade sidorna (2026-12-10): med sidans eget namn och uppgifter, i flera
 // formuleringar, eftersom "Hitta dit och kontakta mottagningen" m.fl. stod ordagrant på 65–80 % av sidorna.
 const nyE = (e) => ny(e) && !arTest(e);
@@ -45,7 +48,13 @@ function svarVag1(e, adress, vs) {
   const A = avgift(e.lan);
   const drift = x.huvudman === "privat" ? `${kortNamn(e)} drivs privat${e.kedja && !/^Region|regionen$/i.test(e.kedja) ? ` av ${e.kedja}` : ""} på uppdrag av regionen` : `${kortNamn(e)} drivs av ${e.kedja ?? "regionen"}`;
   const pris = A ? `, och ett läkarbesök kostar ${A.lakare} kronor` : "";
-  const svar = [...(N.fokus ?? ["tider", "telefon", "dropin"]).map((k) => del[k]), `${drift}${pris}.`].filter(Boolean).join(" ");
+  // Granskning omgång 2 (2026-12-11): oskyddade testsidor får också en första mening med namnet och det som sticker
+  // ut (lib/unik.js, högst 3 % av sidorna per meningstyp). Den del som första meningen redan säger stryks.
+  const F = U.forstaMening(e);
+  const bort = { tider: "tider", telefon: "telefon", dropin: "dropin", dropinNej: "dropin" }[F?.typ];
+  const driftTyp = ["regionDrift", "privatDrift", "kedja", "kedjaEnda", "endaRegion", "endaPrivat"].includes(F?.typ);
+  const slut = driftTyp ? (A ? `Ett läkarbesök kostar ${A.lakare} kronor.` : null) : `${drift}${pris}.`;
+  const svar = [F?.m, ...(N.fokus ?? ["tider", "telefon", "dropin"]).filter((k) => k !== bort).map((k) => del[k]), slut].filter(Boolean).join(" ");
   // Under 50 ord: lägg till hur man listar sig, enligt mottagningens kontaktkort på 1177.
   const lista = listningsUrl(e) ? `Du listar dig här via 1177${listningsKo(e) ? ", men mottagningen har kö för listning" : ""}.` : null;
   return lista && svar.split(/\s+/).length < 50 ? `${svar} ${lista}` : svar;
@@ -64,7 +73,8 @@ export const ROST = {
   enhetBesk: ({ nara, vs, e }) => !arTest(e) && ny(e) ? U.enhetBesk({ e, vs }) : arTest(e)
     ? [telefoner(e)[0] && `Telefon ${telefoner(e)[0].nummer}${telefoner(e)[0].tider ? ` (${telefoner(e)[0].tider})` : ""}.`, "Drop-in, lista dig, avgift och jour när det är stängt."]
     : [vs && "Se om mottagningen har öppet just nu.", e.kedja && `Vårdgivare: ${e.kedja}.`, nara.length && "Närmaste andra vårdcentral med avstånd.", "Vid akut sjukdom: 112."],
-  kommunTitel: ({ k, n }) => [TEST_KOMMUNER.has(k.slug) && kommunTitelVag1(k, n), `Vårdcentraler i ${k.namn} | ${n} st, öppet idag`, `Vårdcentraler i ${k.namn} | ${n} st`],
+  // Skribenten 2026-12-11: oskyddade guldgruvor får titeln med kartans primära sökord först (data/guldgruvor.json).
+  kommunTitel: ({ k, n }) => [ny(k) && GULD[k.slug]?.titel?.replace("{n}", n), TEST_KOMMUNER.has(k.slug) && kommunTitelVag1(k, n), `Vårdcentraler i ${k.namn} | ${n} st, öppet idag`, `Vårdcentraler i ${k.namn} | ${n} st`],
   kommunSvar: ({ k, n, kedjor }) => TEST_KOMMUNER.has(k.slug) ? kommunSvarVag1(k) : ny(k) ? U.kommunSvar(k) :
     `${n === 1 ? `${k.namn} har en vårdcentral` : `Invånarna i ${k.namn} kan välja mellan ${n} vårdcentraler`}.${kedjor.length > 1 ? ` De drivs av ${kedjor.length} olika vårdgivare, oftast ${kedjor[0][0]}.` : ""}`,
   kommunBesk: ({ k }) => TEST_KOMMUNER.has(k.slug) ? kommunBeskVag1(k) : ny(k) ? U.kommunBesk(k) : ["Öppettider, vårdgivare och närmaste alternativ i grannkommunerna.", "Du får lista dig var du vill.", "Vid akut sjukdom: ring 112."],
@@ -76,7 +86,8 @@ export const ROST = {
     kontakt: (e) => (ejTest(e) ? valj(e.href, [e.gatuadress && `${ksn(e)}, ${e.gatuadress}`, `Adress till ${ksn(e)}`, `Kontaktuppgifter för ${ksn(e)}`, `Så når du ${ksn(e)}`, e.kedja && `${ksn(e)} drivs av ${e.kedja}`]) : "Hitta dit och kontakta mottagningen"),
     nara: (e) => (ejTest(e) ? valj(e.href, [`Närmaste alternativ till ${ksn(e)}`, e.gatuadress && `Vårdcentraler nära ${e.gatuadress}`, `Andra mottagningar runt ${plats(e)}`, `Om ${ksn(e)} inte passar`]) : "Andra vårdcentraler i närheten"),
     fler: (k) => `Fler mottagningar i ${k.namn}`,
-    alla: (k) => `Alla vårdcentraler i ${k.namn}`,
+    // Granskning omgång 2: singular när kommunen bara har en vårdcentral (skyddade sidor som förut).
+    alla: (k) => (ny(k) && !U.TOPP_SKYDDAD.has(k.href) && k.enheter.length === 1 ? `Vårdcentralen i ${k.namn}` : `Alla vårdcentraler i ${k.namn}`),
     ort: (ort) => `Vårdcentraler i ${ort}`,
     tidtabell: (k) => (nyK(k) ? valj(k.href, [`Mottagningstider i ${k.namn}`, `Öppettiderna i ${k.namn}`, `Tider per mottagning i ${k.namn}`, `${k.namn}: vardag och helg`]) : `Mottagningstider i ${k.namn}`),
     tathet: (k) => (nyK(k) ? valj(k.href, [`Invånare per vårdcentral i ${k.namn}`, `Invånare per mottagning i ${k.namn}`, `${k.namn} mot riket`]) : "Invånare per vårdcentral"),

@@ -8,7 +8,7 @@ export const ROST = {
   lanBesk: () => ["Se hur många lekplatser varje kommun har och hitta temalekplatserna.", "Kommunernas register och öppna kartdata."],
   rubrik: {
     tathet: (k) => `Barn och lekplatser i ${k.namn}`,
-    utanfor: () => "Lekplatser i grannkommunen",
+    utanfor: () => "Lekplatser i en närliggande kommun",
     lanStorst: (l) => `Flest lekplatser i ${l.kortnamn}`,
   },
   ordning: { lan: ["storst", "tabell"] },

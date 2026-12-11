@@ -5,17 +5,85 @@
 import type { Route } from "../../routes";
 import { O } from "../../components/O";
 import { breadcrumbLd } from "../../lib/seo";
-import { DATALAGE, harSida, KOMMUNER, LAN, META, NATIONELL, SEN_KOMMUNER, kommunPerKod, senastTommda, ALLA, ladorI, statistik, type Stat } from "../../components/brevlada/data";
+import { DATALAGE, harSida, KOMMUNER, LAN, META, NATIONELL, SEN_KOMMUNER, SEN_ALLA, kommunPerKod, senastTommda, ALLA, ladorI, statistik, grannavstand, grannStat, type Stat } from "../../components/brevlada/data";
+import { avstandText } from "../../components/brevlada/tid";
+import { RAKNING_ALLA, natverkTyp, BRING_DATUM, DATALAGE as OMBUD_DATALAGE } from "../../components/postombud/data";
 import { BK } from "../../components/brevlada/kallor";
 import { sidLista } from "../../components/brevlada/ld";
-import { Attribution, BREVLADA, Fragor, Ram, Staplar, Kallor, Kl, START, SenastLista, Sidhuvud, Siffror, Svar, procent, tal } from "../../components/brevlada/ui";
+import { Attribution, BREVLADA, datumSv, Fragor, Ram, Staplar, Kallor, Kl, START, SenastLista, Sidhuvud, Siffror, Svar, procent, tal } from "../../components/brevlada/ui";
 import { KartaRuta } from "../../components/KartaRuta";
-import { nytt } from "../../frys";
 import { kommunHref } from "./kommun";
 import { lanPath } from "./lan";
 
 const PATH = "/brevlada";
 const lanStat = new Map<string, Stat>(LAN.map((l) => [l.slug, statistik(l.kommuner.flatMap((kod) => ladorI(kod)))]));
+
+// Hur tätt lådorna står: avståndet från varje låda till närmaste annan låda i samma kommun (fågelvägen), ur koordinaterna i PostNords lista.
+function Avstand() {
+  const alla = grannStat(KOMMUNER.flatMap((k) => grannavstand(k.kommunkod)));
+  if (!alla) return null;
+  const per = KOMMUNER.map((k) => ({ k, g: grannStat(grannavstand(k.kommunkod)) })).filter((x): x is { k: (typeof KOMMUNER)[number]; g: NonNullable<ReturnType<typeof grannStat>> } => !!x.g);
+  const jamfor = per.filter((x) => x.g.antal >= 20).sort((a, b) => a.g.median - b.g.median);
+  const tatast = jamfor.slice(0, 2), glesast = jamfor[jamfor.length - 1];
+  const topp = [...per].sort((a, b) => b.g.antal - a.g.antal).slice(0, 15);
+  const lank = (x: { k: (typeof KOMMUNER)[number] }) => <a href={kommunHref(x.k)}>{x.k.namn}</a>;
+  return (
+    <section aria-labelledby="avstand" className="prosa">
+      <h2 id="avstand">Hur långt är det till närmaste PostNord-brevlåda?</h2>
+      <p>
+        Mät från varje låda till den närmaste andra lådan i samma kommun, fågelvägen, så blir mittvärdet {avstandText(alla.median)} i hela
+        landet. {procent(alla.inom500, alla.antal)} procent av lådorna har en granne inom 500 meter och {procent(alla.inom1000, alla.antal)} procent
+        inom en kilometer. Det mäter hur tätt lådorna står, inte hur långt du själv har. Din egen sträcka räknar <a href="#hitta">knappen högst upp</a> fram.
+      </p>
+      {tatast.length === 2 && glesast && (
+        <p>
+          Tätast står de i {lank(tatast[0])} ({avstandText(tatast[0].g.median)}) och {lank(tatast[1])} ({avstandText(tatast[1].g.median)}).
+          Glesast bland kommuner med minst 20 lådor är {lank(glesast)}, där mittvärdet är {avstandText(glesast.g.median)}. Där kan
+          närmaste brevlåda alltså ligga flera kilometer bort, och då lönar det sig att läsa tiden på kommunsidan innan du åker.
+        </p>
+      )}
+      <Ram rubrik="Avstånd mellan lådorna i de 15 kommuner som har flest">
+        <thead>
+          <tr>
+            <th scope="col">Kommun</th>
+            <th scope="col" className="text-right">Till närmaste annan låda</th>
+            <th scope="col" className="text-right">Inom 500 m</th>
+            <th scope="col" className="text-right">Inom 1 km</th>
+            <th scope="col" className="text-right">Sist</th>
+          </tr>
+        </thead>
+        <tbody data-lista="platser">
+          {topp.map((x) => (
+            <tr key={x.k.slug}>
+              <td><a href={kommunHref(x.k)}>Brevlådor i {x.k.namn}</a></td>
+              <td className="text-right tabular-nums">{avstandText(x.g.median)}</td>
+              <td className="text-right tabular-nums">{procent(x.g.inom500, x.g.antal)} %</td>
+              <td className="text-right tabular-nums">{procent(x.g.inom1000, x.g.antal)} %</td>
+              <td className="text-right tabular-nums">{x.k.senasteTomning ?? "–"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </Ram>
+      <p className="text-sm text-muted-foreground">Mittvärde: hälften av lådorna har närmare än så till nästa låda. Räknat ur koordinaterna i PostNords brevlådelista, januari 2026.</p>
+    </section>
+  );
+}
+
+// Julkort: inget eget slags låda. Inga datum här: PostNords egna sista dagar kan vi inte läsa i förstahandskällan, och kravet
+// på befordringstid står redan i avsnittet "Hur fort kommer brevet fram?".
+function Julkort() {
+  return (
+    <section aria-labelledby="julkort" className="prosa">
+      <h2 id="julkort">Kan man posta julkort i en vanlig brevlåda?</h2>
+      <p>
+        Ja. Julkort med frimärke går ner i den vanliga gula lådan, eller lämnas hos ett postombud som tar emot brev. Det som avgör när
+        kortet kommer i väg är tömningen: tiden på luckan och om lådan töms varje vardag. {tal(NATIONELL.dagliga)} av lådorna gör det, och
+        kommunsidorna listar dem för sig. Töms din låda bara varannan vardag, välj hellre en daglig låda när det är bråttom. Hur lång tid
+        brevet sedan får ta står i avsnittet om hur fort brevet kommer fram.
+      </p>
+    </section>
+  );
+}
 
 function Sida() {
   const n = META?.antalBrevlador ?? ALLA.length;
@@ -50,7 +118,7 @@ function Sida() {
         <h2 id="hitta" className="sr-only">Sök med position eller adress</h2>
         <O namn="BrevladaNaraMig" props={{ utan }} />
         <p className="mt-3 text-sm text-muted-foreground">
-          Positionen används bara i din webbläsare för att räkna avståndet, och avståndet mäts fågelvägen. Säger du postlåda menar vi samma sak: den gula lådan för frankerade brev.{nytt() ? " Postlåda nära mig och brevlåda nära mig ger alltså samma tio lådor." : ""}
+          Positionen används bara i din webbläsare för att räkna avståndet, och avståndet mäts fågelvägen. Säger du postlåda menar vi samma sak: den gula lådan för frankerade brev.
         </p>
       </section>
 
@@ -136,7 +204,7 @@ function Sida() {
         <section aria-labelledby="senast">
           <h2 id="senast">Sist tömda lådorna i landet</h2>
           <SenastLista lador={topp} kommunLank={(b) => { const k = kommunPerKod.get(b.kommunkod); return k ? { namn: k.namn, href: kommunHref(k) } : null; }} />
-          <p className="mt-3"><a className="underline underline-offset-2" href="/brevlada/tomningstider#sena">{SEN_KOMMUNER.length} kommuner med många sena lådor</a></p>
+          <p className="mt-3"><a className="underline underline-offset-2" href="/brevlada/tomningstider#sena">{SEN_ALLA.length} kommuner med många sena lådor</a></p>
         </section>
       )}
 
@@ -173,6 +241,7 @@ function Sida() {
         </p>
       </section>
       <Staplar rubrik="Sista vardagstömning per timme" rader={NATIONELL.perTimme.map((x) => ({ etikett: `kl. ${String(x.timme).padStart(2, "0")}`, antal: x.antal }))} />
+      <Avstand />
       <section className="prosa">
         <h2>Hur fort kommer brevet fram?</h2>
         <p>
@@ -185,7 +254,15 @@ function Sida() {
           Vilken dag ett brev postat i dag senast ska vara framme, och vad som gäller före jul och andra helger, räknar vi ut på sidan{" "}
           <a href="/nar-kommer-posten">När kommer posten?</a>
         </p>
+        <h3>Töms lådorna i ditt postnummer varje dag?</h3>
+        <p>
+          Vilka dagar posten delas ut på en viss adress vet bara PostNord. Det vi kan visa är hur brevlådorna i ditt postnummer töms: skriv
+          postnumret på sidan om <a href="/nar-kommer-posten">när kommer posten</a>, så ser du om lådorna där töms varje vardag, varannan
+          vardag eller två fasta dagar.
+        </p>
       </section>
+
+      <Julkort />
 
       <section aria-labelledby="gul-eller-bla" className="prosa">
         <h2 id="gul-eller-bla" className="scroll-mt-4">Gul eller blå brevlåda?</h2>
@@ -260,12 +337,21 @@ function Sida() {
         </p>
       </section>
 
+      <section aria-labelledby="paket" className="prosa">
+        <h2 id="paket">Paketbox och postombud nära mig</h2>
+        <p>
+          Paket går inte i brevlådan. De hämtas och lämnas hos ombud och i paketskåp, och vår ombudskarta har {tal(RAKNING_ALLA.paketbox)} skåp
+          och {tal(RAKNING_ALLA.ombud)} ombud i butik. {tal(natverkTyp("PostNord", "paketbox"))} av skåpen är PostNords paketboxar. Sök fram
+          dem på <a href="/postombud#nara-mig">postombud nära mig</a> (OpenStreetMap, hämtad {datumSv(OMBUD_DATALAGE)}{BRING_DATUM ? `, och Brings lista, hämtad ${datumSv(BRING_DATUM)}` : ""}).
+        </p>
+      </section>
+
       <Fragor rubrik="Korta svar om brevlådor" fragor={[
         { f: "Var är närmaste brevlåda?", s: <>Tryck på knappen <a href="#hitta">högst upp på sidan</a> och dela din position, eller skriv en gata. Du får tio lådor sorterade efter avstånd, med tid och nedräkning. Kartan under knappen visar alla lådor i landet.</> },
         { f: "Är brevlåda och postlåda samma sak?", s: <>Ja, om du menar PostNords gula insamlingslåda. Postlåda kan också betyda lådan hemma där du får post, och den har <a href="/guider/regler-for-egen-postlada">egna regler</a>.</> },
         { f: "När töms brevlådan?", s: <>Det står på luckan. På kartan är kl. {vanl?.tid} den vanligaste tiden, och den senaste är kl. {NATIONELL.senaste}. Mer under <a href="/brevlada/tomningstider">tömningstider</a>.</> },
         { f: "Töms brevlådan på helgen?", s: <>Bara om luckan anger en lördagstid. PostNords lista, som kartan bygger på, anger bara vardagstiden. På söndagar töms ingen låda sedan den 1 juli 2019 (<Kl k={BK.svtSondag}>SVT</Kl>).</> },
-        { f: "Var töms lådorna sent?", s: <>{SEN_KOMMUNER.length} kommuner har minst tio lådor som töms kl. 16 eller senare. De finns under <a href="/brevlada/tomningstider#sena">sen tömning</a>.</> },
+        { f: "Var töms lådorna sent?", s: <>{SEN_ALLA.length} kommuner har minst tio lådor som töms kl. 16 eller senare. {SEN_ALLA.length > SEN_KOMMUNER.length ? `${SEN_KOMMUNER.length} av dem har egen sida och finns` : "De finns"} under <a href="/brevlada/tomningstider#sena">sen tömning</a>.</> },
         { f: "Varför är brevlådan gul?", s: <>Postverket gick från svart till gult 1912 (<Kl k={BK.pmBrevlador}>Postmuseum</Kl>). Färghistorien står <a href="#gul-eller-bla">ovan</a>.</> },
         { f: "Kan jag lämna brevet på annat ställe än i en låda?", s: <>Ja, många <a href="/postombud">postombud</a> tar emot frankerade brev.</> },
       ]} />

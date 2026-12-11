@@ -1,5 +1,6 @@
 // Statistik per kommun, län och hela landet för kommunsidorna (data/kommundata.json från scripts/08).
 // Allt räknas en gång per bygge; kommunsidorna jämför sedan kommunen med länet och riket.
+import "./jourplats.js"; // Jour och närakut i rätt kommun enligt 1177-adressen (före all användning av datan).
 import D from "../../data/kommundata.json";
 import { oppetHelg, sentOppet, tolkaIntervall, DAGAR, harOppettider } from "@natverk/core/katalog.js";
 import { KAT } from "../site.js";

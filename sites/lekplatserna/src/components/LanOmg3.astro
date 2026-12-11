@@ -1,0 +1,63 @@
+---
+// Omgång 3 (2026-12-11): länets kommuner rangordnade på invånarnas omdöme (Kolada N00590, CC BY 4.0), barn 0–12 år per
+// lekplats (SCB), lekplatser nära badplats (Havs- och vattenmyndigheten) och tema-/naturlekplatser i lekplatsdatan.
+import { kolFakta, barnFakta, badFakta, KOLADA, BARN, RIKET_PER_LEK } from "../lib/omg3.js";
+import { dec } from "../lib/kommuntext.js";
+import { friLank } from "../lib/testsidor.js";
+const { l } = Astro.props;
+const iL = l.kortnamn === "Gotland" ? "på Gotland" : `i ${l.namn}`;
+const rad = l.kommuner.map((k) => ({ k, kol: kolFakta(k), barn: barnFakta(k), bad: badFakta(k), tema: k.enheter.filter((e) => e.typ !== "lekplats" || e.extra?.tema).length }));
+const kolR = rad.filter((x) => x.kol).sort((a, b) => b.kol.V - a.kol.V);
+const barnR = rad.filter((x) => x.barn).sort((a, b) => a.barn.per - b.barn.per);
+const badR = rad.filter((x) => x.bad.antal).sort((a, b) => b.bad.antal - a.bad.antal);
+const lk = l.kommuner[0]?.enheter.find((e) => e.extra?.kommunkod)?.extra.kommunkod?.slice(0, 2);
+const lanKol = lk ? KOLADA.v[`00${lk}`] : null;
+const lanKolAr = lanKol ? Math.max(...Object.keys(lanKol).map(Number)) : null;
+const lanBarn = lk ? BARN.barn[lk] : null;
+const lanLek = l.kommuner.reduce((s, k) => s + k.enheter.length, 0);
+const lanPer = lanBarn && lanLek ? lanBarn / lanLek : null;
+const tal = (n) => n.toLocaleString("sv-SE");
+const kLank = (k) => friLank(k.href);
+
+// Meningarna väljs efter länets egna siffror (2026-12-11): nivå mot riket, utveckling sedan första året och spridningen
+// mellan kommunerna ger olika meningstyper, så att samma mening inte står på alla länssidor.
+const R0 = KOLADA.v["0000"] ?? {};
+const meningar = [];
+if (lanKol && lanKolAr) {
+  const V = lanKol[lanKolAr], RV = R0[lanKolAr], ar0 = Math.min(...Object.keys(lanKol).map(Number)), V0 = lanKol[ar0];
+  const niv = V - RV >= 3 ? `fler än i riket (${dec(RV)})` : RV - V >= 3 ? `färre än i riket, där andelen är ${dec(RV)}` : `ungefär som i riket (${dec(RV)})`;
+  const trend = ar0 === lanKolAr ? "" : V - V0 >= 3 ? `, upp från ${dec(V0)} procent ${ar0}` : V0 - V >= 3 ? `, ned från ${dec(V0)} procent ${ar0}` : `, nästan oförändrat sedan ${ar0} (${dec(V0)})`;
+  const spr = kolR.length >= 2 ? kolR[0].kol.V - kolR.at(-1).kol.V : null;
+  const sprT = spr == null ? "" : spr >= 15 ? `; skillnaden mellan kommunerna är stor, från ${dec(kolR[0].kol.V)} procent i ${kolR[0].k.namn} till ${dec(kolR.at(-1).kol.V)} i ${kolR.at(-1).k.namn}` : spr >= 7 ? `; nöjdast är ${kolR[0].k.namn} (${dec(kolR[0].kol.V)}) och minst nöjda ${kolR.at(-1).k.namn} (${dec(kolR.at(-1).kol.V)})` : `; kommunerna ligger nära varandra, mellan ${dec(kolR.at(-1).kol.V)} och ${dec(kolR[0].kol.V)} procent`;
+  meningar.push(`${dec(V)} procent ${iL} svarade i SCB:s medborgarundersökning ${lanKolAr} att utbudet av lekplatser och parklekar är bra, ${niv}${trend}${sprT}.`);
+}
+if (lanPer) {
+  const kv = lanPer / RIKET_PER_LEK;
+  const niv = kv >= 1.15 ? `fler än rikets ${Math.round(RIKET_PER_LEK)}` : kv <= 0.87 ? `färre än rikets ${Math.round(RIKET_PER_LEK)}` : `nära rikets ${Math.round(RIKET_PER_LEK)}`;
+  const spr = barnR.length >= 2 ? (barnR.at(-1).barn.per / barnR[0].barn.per >= 3
+    ? `, och skillnaden inom länet är stor: ${Math.round(barnR[0].barn.per)} i ${barnR[0].k.namn} mot ${Math.round(barnR.at(-1).barn.per)} i ${barnR.at(-1).k.namn}`
+    : `; färst har ${barnR[0].k.namn} (${Math.round(barnR[0].barn.per)}) och flest ${barnR.at(-1).k.namn} (${Math.round(barnR.at(-1).barn.per)})`) : "";
+  meningar.push(`Med ${tal(lanBarn)} barn i åldern 0–12 år och ${tal(lanLek)} lekplatser i listan går det ${Math.round(lanPer)} barn på varje lekplats ${iL}, ${niv}${spr}.`);
+}
+if (badR.length === 0) meningar.push(`Ingen lekplats ${iL} ligger inom 500 meter från en badplats i Havs- och vattenmyndighetens register.`);
+else if (badR[0].bad.antal >= 30) meningar.push(`Flest lekplatser nära vatten har ${badR[0].k.namn}: hela ${badR[0].bad.antal} ligger inom 500 meter från en badplats${badR.length > 1 ? `, före ${badR[1].k.namn} med ${badR[1].bad.antal}` : ""}.`);
+else if (badR[1] && badR[1].bad.antal >= badR[0].bad.antal * 0.8) meningar.push(`${badR[0].k.namn} och ${badR[1].k.namn} har flest lekplatser inom 500 meter från en badplats, ${badR[0].bad.antal} och ${badR[1].bad.antal}.`);
+else if (badR[0].bad.antal >= 10) meningar.push(`Hela ${badR[0].bad.antal} lekplatser i ${badR[0].k.namn} ligger inom 500 meter från en badplats${badR.length > 1 ? `, flest i länet före ${badR[1].k.namn} (${badR[1].bad.antal})` : ""}.`);
+else if (badR.length >= 4) meningar.push(`${badR.length} av länets kommuner har minst en lekplats inom 500 meter från en badplats, flest ${badR[0].k.namn} med ${badR[0].bad.antal}.`);
+else meningar.push(`Lekplats nära badplats (inom 500 meter) finns bara i ${badR.map((x) => `${x.k.namn} (${x.bad.antal})`).join(", ").replace(/, ([^,]*)$/, " och $1")}.`);
+---
+{(kolR.length > 0 || barnR.length > 0) && <>
+  <h2 id="rankning">Kommunerna {iL} rangordnade</h2>
+  <p>{meningar.join(" ")}</p>
+  <div class="tabell"><table>
+    <caption>Kommunerna {iL}</caption>
+    <thead><tr><th>Kommun</th><th class="num">Nöjda med utbudet (%)</th><th class="num">År</th><th class="num">Barn 0–12 per lekplats</th><th class="num">Nära badplats</th><th class="num">Tema/natur</th></tr></thead>
+    <tbody>{[...rad].sort((a, b) => (b.kol?.V ?? -1) - (a.kol?.V ?? -1)).map((x) => <tr>
+      <td><a href={kLank(x.k)}>{x.k.namn}</a></td>
+      <td class="num">{x.kol ? dec(x.kol.V) : "–"}</td><td class="num">{x.kol?.Y ?? "–"}</td>
+      <td class="num">{x.barn ? Math.round(x.barn.per) : "–"}</td>
+      <td class="num">{x.bad.antal}</td><td class="num">{x.tema}</td>
+    </tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källor: Kolada (RKA), nyckeltal N00590 ur SCB:s medborgarundersökning, CC BY 4.0 · SCB, folkmängd {BARN.ar}, CC0 · Havs- och vattenmyndigheten, Badplatsen (öppna data) · lekplatsdatan; "nära badplats" = lekplatser inom 500 meter fågelvägen.</p>
+</>}

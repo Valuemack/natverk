@@ -1,4 +1,5 @@
 ---
+import "../tand.css"; // egen formgivning för tandläkarpriser
 // Startsidan: prisverktyget först, sedan prisöversikt per behandling, kommunskillnader och tandvårdsstödet.
 import Layout from "@natverk/core/Layout.astro";
 import { websiteLd } from "@natverk/core/seo.js";
@@ -22,12 +23,13 @@ const b = RANG_INDEX[0], d = RANG_INDEX.at(-1);
 const regRader = REGIONER.map((r) => ({ r, u: r.priser["101"], f: r.priser["705"], rf: r.priser["503"], k: r.priser["800"] })).sort((a, b) => a.u - b.u || a.r.kort.localeCompare(b.r.kort, "sv"));
 const kMin = regRader.reduce((a, x) => (x.k < a.k ? x : a)), kMax = regRader.reduce((a, x) => (x.k > a.k ? x : a));
 const titel = "Tandläkarpriser 2026 – vad kostar tandläkaren?";
+const beskrivning = `Vad kostar tandläkaren 2026? Räkna ut ditt pris efter högkostnadsskydd och tandvårdsbidrag. ✓ Referenspriser för ${allaRef().filter((r) => r.allman).length} åtgärder ✓ Billigast kommun ✓ Nya priser 2027.`;
 ---
 <Layout site={SITE} titel={titel} cta={CTA_START} uppdaterad={UPPDATERAD} sokvag="/"
-  beskrivning={`Vad kostar tandläkaren 2026? Räkna ut ditt pris efter högkostnadsskydd och tandvårdsbidrag. ✓ Referenspriser för ${allaRef().length} behandlingar ✓ Billigast kommun ✓ Nya priser 2027.`}
-  jsonld={[websiteLd(SITE)]}>
+  beskrivning={beskrivning}
+  jsonld={[websiteLd(SITE), { "@context": "https://schema.org", "@type": "WebPage", name: titel, description: beskrivning, url: SITE.url + "/", inLanguage: "sv-SE", dateModified: UPPDATERAD }]}>
   <h1>Vad kostar tandläkaren? Priser 2026</h1>
-  <p class="svar">En basundersökning hos tandläkare har referenspriset <strong>{kr(r101.allman)}</strong> under 2026 och <strong>{kr(r101.nasta)}</strong> från {REF_NASTA}. Kliniken sätter sitt eget pris – i landets mittkommun låg det på {kr(RIKS["101"])} ({KP_PERIOD}). Vad du själv betalar beror på din ålder, tandvårdsbidraget och högkostnadsskyddet. Räkna ut det här:</p>
+  <p class="svar">En basundersökning hos tandläkare har referenspriset <strong>{kr(r101.allman)}</strong> under 2026 och <strong>{kr(r101.nasta)}</strong> från {REF_NASTA}. Kliniken sätter sitt eget pris – riksmedianen bland kommunerna var {kr(RIKS["101"])} ({KP_PERIOD}). Vad du själv betalar beror på din ålder, tandvårdsbidraget och högkostnadsskyddet. Räkna ut det här:</p>
 
   <Kalkylator />
 
@@ -38,14 +40,14 @@ const titel = "Tandläkarpriser 2026 – vad kostar tandläkaren?";
   </table></div>
   <p class="kalla">{KALLA_REF} Du betalar: egen beräkning till referenspris som periodens första behandling, efter årets allmänna tandvårdsbidrag; 67+ med särskild tandvårdsersättning där den kan gälla (kronor och implantat på tandposition 1–5). Implantat, bro och akut besök är räknade som flera åtgärder tillsammans.</p>
 
-  <h2 id="tre-saker">Tre saker som avgör vad du betalar</h2>
+  <h2 id="tre-saker">Vad kostar tandläkaren? Tre saker som avgör vad du betalar</h2>
   <p><strong>1. Klinikens pris.</strong> Tandvården har fri prissättning. TLV:s referenspris är ingen gräns för vad kliniken får ta – utom för den som fyller 67 eller mer, där referenspriset är ett tak för de behandlingar som ingår i den särskilda ersättningen. Kliniken ska ha en prislista med både sina egna priser och referenspriserna, och kvittot ska visa båda.</p>
   <p><strong>2. Högkostnadsskyddet.</strong> Allt du betalar för tandvård under tolv månader räknas ihop. Upp till {kr(STOD.karens)} betalar du själv, mellan {kr(STOD.karens)} och {kr(STOD.tak)} betalar staten hälften och över {kr(STOD.tak)} betalar staten 85 procent – räknat på referenspriset. Den som ska göra en stor behandling tjänar på att den slutförs inom samma period. <a href="/hogkostnadsskydd-tandvard/">Så fungerar högkostnadsskyddet →</a></p>
   <p><strong>3. Din ålder.</strong> Till och med det år du fyller 19 är tandvården avgiftsfri. Därefter får du ett allmänt tandvårdsbidrag på 300 eller 600 kronor om året, och från det år du fyller 67 betalar du bara 10 procent av referenspriset för lagningar, rotbehandling, tandlossning, proteser och kronor på de främre tänderna. <a href="/tandvard-67-ar/">Tandvård för 67 år och äldre →</a></p>
 
-  <h2 id="kommuner">Priserna skiljer sig mellan kommunerna</h2>
+  <h2 id="kommuner">Tandläkarpriser 2026: så skiljer sig kommunerna</h2>
   <Prisskylt poster={KOMMUNATGARDER.map(({ nr, kort }) => ({ etikett: kort, varde: kr(RIKS[nr]), not: `${kr(RANG[nr][0].atgarder[nr].median)}–${kr(RANG[nr].at(-1).atgarder[nr].median)}` }))} />
-  <p class="kalla">{KALLA_KP} Stort tal = mittkommunens medianpris; under = lägsta och högsta kommun.</p>
+  <p class="kalla">{KALLA_KP} Stort tal = riksmedianen; under = lägsta och högsta kommun.</p>
   <p>TLV redovisar vad mottagningarna tar för fyra vanliga behandlingar i {KOMMUNER_MED_PRIS} kommuner. Sammantaget var tandvården billigast i <a href={kommunHref(b)}>{b.namn}</a> och dyrast i <a href={kommunHref(d)}>{d.namn}</a>. För en tandkrona skilde medianpriset {kr(RANG["800"].at(-1).atgarder["800"].median - RANG["800"][0].atgarder["800"].median)} mellan billigaste och dyraste kommun. <a href="/billigast-tandlakare/">Se alla kommuner rangordnade →</a></p>
   <h3>Priser per län</h3>
   <nav class="lank-rad" aria-label="Fler sidor">{LAN.filter((l) => l.href).map((l) => <a href={l.href}>{l.kort}</a>)}</nav>
@@ -66,6 +68,6 @@ const titel = "Tandläkarpriser 2026 – vad kostar tandläkaren?";
     <li><a href="/hogkostnadsskydd-tandvard/">Högkostnadsskydd för tandvård 2026</a> – räknetabell och fällor med två perioder.</li>
     <li><a href="/tandvardsbidrag/">Tandvårdsbidrag 2026</a> – belopp per ålder, spara bidraget och särskilt tandvårdsbidrag.</li>
     <li><a href="/tandvard-67-ar/">Tandvård 67 år och äldre</a> – 10 procent av referenspriset sedan 1 januari 2026.</li>
-    <li><a href="/priser/">Alla {allaRef().length} referenspriser</a> – hela TLV-listan med specialistpriser.</li>
+    <li><a href="/priser/">TLV:s referensprislista</a> – {allaRef().filter((r) => r.allman).length} åtgärder per år ({allaRef().length} med nya och utgående), med specialistpriser.</li>
   </ul>
 </Layout>

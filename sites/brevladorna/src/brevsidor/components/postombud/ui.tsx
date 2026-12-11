@@ -100,12 +100,21 @@ export function OmbudRad({ o, visaOrt }: { o: Ombud; visaOrt?: boolean }) {
 
 export type Grupp = { id: string; rubrik: string; lista: Ombud[] };
 /** Delar upp i postombud (PostNord), paketboxar, företagscenter och andra nätverks ombud. */
+/** "Bring, DHL och DSV/Schenker": fraktbolagen i en lista, flest först (för rubriken över andra fraktbolags ombud). */
+const bolagIRubrik = (l: Ombud[]) => {
+  const m = new Map<string, number>();
+  for (const o of l) m.set(o.natverk, (m.get(o.natverk) ?? 0) + 1);
+  const n = [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([x]) => (x === "Schenker" ? "DSV/Schenker" : x));
+  return n.length > 1 ? `${n.slice(0, -1).join(", ")} och ${n[n.length - 1]}` : n[0] ?? "";
+};
+
 export function grupper(l: Ombud[], ort: string): Grupp[] {
+  const andra = l.filter((o) => o.typ !== "paketbox" && o.typ !== "foretagscenter" && o.natverk !== "PostNord" && o.natverk !== "Annat");
   const g: Grupp[] = [
-    { id: "postnord-ombud", rubrik: `PostNord i butik, ${ort}`, lista: l.filter((o) => o.typ !== "paketbox" && o.typ !== "foretagscenter" && o.natverk === "PostNord") },
+    { id: "postnord-ombud", rubrik: `PostNord-ombud i butik, ${ort}`, lista: l.filter((o) => o.typ !== "paketbox" && o.typ !== "foretagscenter" && o.natverk === "PostNord") },
     { id: "paketboxar", rubrik: `Paketskåp i ${ort}`, lista: l.filter((o) => o.typ === "paketbox") },
     { id: "foretagscenter", rubrik: `PostNord Inlämning i ${ort}`, lista: l.filter((o) => o.typ === "foretagscenter") },
-    { id: "andra-ombud", rubrik: `Andra fraktbolags ombud i ${ort}`, lista: l.filter((o) => o.typ !== "paketbox" && o.typ !== "foretagscenter" && o.natverk !== "PostNord" && o.natverk !== "Annat") },
+    { id: "andra-ombud", rubrik: andra.length ? `${bolagIRubrik(andra)}: ombud i ${ort}` : `Andra fraktbolags ombud i ${ort}`, lista: andra },
     { id: "okant-natverk", rubrik: `Ombud utan fraktbolag i ${ort}`, lista: l.filter((o) => o.typ !== "paketbox" && o.typ !== "foretagscenter" && o.natverk === "Annat") },
   ];
   return g.filter((x) => x.lista.length);

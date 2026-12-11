@@ -35,6 +35,7 @@ export const SITE = {
     { namn: "Län", href: "/#lan" },
     { namn: "Leder", href: "/#leder" },
     { namn: "Vid sjö", href: "/vindskydd-vid-sjo/" },
+    { namn: "Med eldstad", href: "/vindskydd-med-eldstad/" },
     { namn: "Sova i vindskydd", href: "/sova-i-vindskydd/" },
     { namn: "Elda", href: "/elda-vid-vindskydd/" },
   ],
@@ -95,7 +96,44 @@ function svLed(s) { return s.replace(/High Coast Trail - Excursions/g, "Höga Ku
 export const VS = OBJEKT.filter((o) => o.typ === "vindskydd");
 export const STUGOR = OBJEKT.filter((o) => o.typ === "stuga" && o.undertyp !== "wildlife_hide");
 export const GRILL = OBJEKT.filter((o) => o.typ === "grillplats");
+// Vindskydd vars närmaste hållplats är en tågstation inom 2 km. Rastplatser och hållplatser på museibanor utan
+// reguljär trafik räknas inte (Pershyttan: Nora Bergslags Veteran-Jernväg; Munkedals hamn: Munkedals Jernväg).
+// Datan har bara den NÄRMASTE hållplatsen, så ett vindskydd med en busshållplats närmare än stationen räknas inte.
+// Ledlängd enligt huvudmannen, när den skiljer sig från summan av relationerna i kartdatan (granskad 2026-12-11).
+export const LED_HUVUDMAN = { sormlandsleden: { km: "cirka 1 000", kalla: "sormlandsleden.se", url: "https://www.sormlandsleden.se/" } };
+export const MUSEIBANA = new Set(["Pershyttan", "Munkedals hamn"]);
+export const narTag = (o) => o.hallplats?.slag === "tåg" && o.hallplats.m <= 2000 && !/rastplats/i.test(o.hallplats.namn ?? "") && !MUSEIBANA.has(o.hallplats.namn);
 export const SKYDD = [...VS, ...STUGOR]; // det som får kort (vindskydd + raststugor/kåtor)
+// Kortets rubrik (H3): samma namn två gånger i ett län skiljs åt med ortens eller vattnets namn, annars väderstreck,
+// så att en sida aldrig har två likadana H3. Tillägget hålls kort (ett namn eller ett ord) så att rubrikerna inte blir
+// mallmeningar. Namn som inte är skrivna med latinska bokstäver (t.ex. ryska) får svensk rubrik.
+for (const o of SKYDD) o.rubrik = /[\u0400-\u04FF]/.test(o.namn) ? `${o.typ === "stuga" ? "Stuga" : "Vindskydd"} ${o.ort ? `nära ${o.ort.namn}` : o.vatten ? `vid ${o.vatten.namn}` : ""}`.trim() : o.namn;
+{
+  const grupp = new Map(); for (const o of SKYDD) { const k = `${o.lan}\u0000${o.rubrik.toLowerCase()}`; grupp.set(k, [...(grupp.get(k) ?? []), o]); }
+  const ingar = (o, s) => o.rubrik.toLowerCase().includes(String(s).toLowerCase());
+  const STRECK = ["norra", "nordöstra", "östra", "sydöstra", "södra", "sydvästra", "västra", "nordvästra"];
+  for (const lista of grupp.values()) if (lista.length > 1) {
+    const till = new Map(lista.map((o) => [o, null]));
+    const etikett = (o) => `${o.rubrik}|${till.get(o) ?? ""}`;
+    const dubbla = () => { const r = new Map(); for (const o of lista) r.set(etikett(o), [...(r.get(etikett(o)) ?? []), o]); return [...r.values()].filter((v) => v.length > 1); };
+    for (const f of [(o) => (o.ort && !ingar(o, o.ort.namn) ? o.ort.namn : null), (o) => (o.vatten && !ingar(o, o.vatten.namn) ? o.vatten.namn : null)]) {
+      const d = dubbla(); if (!d.length) break;
+      // Byt bara tillägget om det faktiskt skiljer platserna åt.
+      for (const grp of d) { const ny = grp.map(f); if (new Set(ny).size > 1) grp.forEach((o, k) => { if (ny[k]) till.set(o, ny[k]); }); }
+    }
+    // Kvar: väderstreck från gruppens mittpunkt (en plats per streck), annars ordningstal från norr.
+    for (const grp of dubbla()) {
+      const la = grp.reduce((s, o) => s + o.lat, 0) / grp.length, lo = grp.reduce((s, o) => s + o.lon, 0) / grp.length;
+      const st = grp.map((o) => STRECK[Math.round(((Math.atan2((o.lon - lo) * Math.cos(la * Math.PI / 180), o.lat - la) * 180 / Math.PI + 360) % 360) / 45) % 8]);
+      const unika = new Set(st).size === grp.length;
+      // Annars avståndet till närmaste ort ("3,4 km"), annars nummer räknat från norr.
+      const avst = grp.map((o) => (o.ort ? mText(o.ort.m) : null));
+      const avstOk = avst.every(Boolean) && new Set(avst).size === grp.length;
+      [...grp].sort((a, b) => b.lat - a.lat).forEach((o, k) => { const j = grp.indexOf(o); const s = unika ? st[j] : avstOk ? avst[j] : `nr ${k + 1}`; till.set(o, till.get(o) ? `${till.get(o)}, ${s}` : s); });
+    }
+    for (const o of lista) { const x = till.get(o); if (x) o.rubrik = o.rubrik.endsWith(")") ? `${o.rubrik.slice(0, -1)}, ${x})` : `${o.rubrik} (${x})`; }
+  }
+}
 export const RESERVAT = D.reservat;
 export const KOMMUNER = D.kommuner;
 export const LAN = D.lan;
@@ -271,12 +309,14 @@ export function kallrad(namn, platser, { nvr = null } = {}) {
   return `Källor för ${namn}: ${osm}${nvrDel ? `; ${nvrDel} kommer från Naturvårdsverkets naturvårdsregister, hämtat ${datumText(META.nvr_datum)} (CC0)` : ""}.`;
 }
 
-/** Sjöar och vatten med flest vindskydd. Samma namn räknas som ett vatten om platserna ligger inom 30 km från varandra (t.ex. Stora Le i två län). */
+/** Sjöar och vatten med flest vindskydd. Samma namn räknas som ett vatten om platserna ligger inom 30 km från varandra (t.ex. Stora Le i två län).
+ * De största sjöarna (namnen är unika i landet) räknas alltid som ett vatten, hur långt isär platserna än ligger. */
+export const STORA_SJOAR = new Set(["Vänern", "Vättern", "Mälaren", "Hjälmaren", "Siljan"]);
 export function sjoarMedVs(urval = VS.filter(vidVatten)) {
   const sjoar = new Map();
   for (const o of urval) if (o.vatten) {
     const kand = sjoar.get(o.vatten.namn) ?? [];
-    let x = kand.find((k) => k.punkter.some((q) => avstand(q, o) <= 30000));
+    let x = STORA_SJOAR.has(o.vatten.namn) ? kand[0] : kand.find((k) => k.punkter.some((q) => avstand(q, o) <= 30000));
     if (!x) { x = { namn: o.vatten.namn, typ: o.vatten.typ, lan: new Set(), kommuner: new Set(), punkter: [], n: 0, eld: 0 }; kand.push(x); sjoar.set(o.vatten.namn, kand); }
     x.n++; x.punkter.push(o); x.lan.add(o.lan); x.kommuner.add(o.kommun); if (medEld(o)) x.eld++;
   }
@@ -309,7 +349,7 @@ export const platsLd = (o) => ({
   isAccessibleForFree: o.avgift === true ? false : true, publicAccess: true,
 });
 export const itemListLd = (namn, lista) => ({
-  "@context": "https://schema.org", "@type": "ItemList", name: namn, numberOfItems: lista.length,
+  "@context": "https://schema.org", "@type": "ItemList", name: namn, numberOfItems: Math.min(lista.length, 100),
   itemListElement: lista.slice(0, 100).map((o, i) => ({ "@type": "ListItem", position: i + 1, item: platsLd(o) })),
 });
 

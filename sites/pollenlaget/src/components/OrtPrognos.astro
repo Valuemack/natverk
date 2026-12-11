@@ -1,0 +1,41 @@
+---
+// När prognoserna för orten brukar komma (2026-12-11): ur Naturhistoriska riksmuseets prognosarkiv (src/data/prognosarkiv.json,
+// skapad av scripts/prognosarkiv.mjs). Bara datum och antal: ingen prognostext eller nivå återges här (prognoserna är CC BY-ND 4.0).
+import { KALLA_NRM, TYPER } from "../site.js";
+import { MANADER, tal } from "../lib/fakta.js";
+import { prognosAr, fyll, nastaPrognosManad } from "../lib/orttext.js";
+import { ORTTEXTER, PROGNOS_STYCKEN, PROGNOS_SVAR } from "../data/orttexter.js";
+import { REGIONER, datumText } from "../site.js";
+import PROG from "../data/prognosarkiv.json";
+
+const { region: r } = Astro.props;
+const p = prognosAr(r);
+const ar = Object.keys(p).sort();
+const kort = (d) => (d ? `${+d.slice(8, 10)} ${MANADER[+d.slice(5, 7) - 1].slice(0, 3)}` : "–");
+const ORDNING = ["bjork", "gras", "al", "ek", "malortsambrosia", "hassel", "alm", "bok", "grabo", "salg-och-viden"];
+// Svarsmeningen (granskning omg 2): ortens första prognos det senaste året, jämförd med de andra orterna samma år.
+const sen = ar.at(-1);
+const dag = (d) => datumText(d).replace(/ \d{4}$/, "");
+const allaSen = Object.entries(PROG.orter).map(([slug, a]) => ({ slug, x: a[sen] })).filter((y) => y.x);
+const tidigast = allaSen.map((y) => y.x.forsta).sort()[0], senast = allaSen.map((y) => y.x.forsta).sort().at(-1);
+const namnAv = (slug) => REGIONER.find((x) => x.slug === slug)?.namn ?? slug;
+const sammaDag = sen ? allaSen.filter((y) => y.slug !== r.slug && y.x.forsta === p[sen].forsta).map((y) => namnAv(y.slug)) : [];
+const dagarEfter = sen ? Math.round((Date.parse(p[sen].forsta) - Date.parse(tidigast)) / 864e5) : 0;
+const lista = (l) => l.length > 1 ? `${l.slice(0, -1).join(", ")} och ${l.at(-1)}` : l[0] ?? "";
+const relation = !sen ? "" : p[sen].forsta === tidigast ? `, samma dag som de första prognoserna i landet`
+  : p[sen].forsta === senast ? `, sist av alla orter${sammaDag.length ? ` tillsammans med ${lista(sammaDag)}` : ""}`
+  : `, ${dagarEfter} dagar efter de första prognoserna i landet`;
+const manad = nastaPrognosManad(r);
+const flytt = (PROGNOS_STYCKEN[r.slug] ?? []).map((k) => { const [i, j] = k.split(".").map(Number); return fyll(ORTTEXTER[r.slug].delar[i].stycken[j], r); });
+const slag = ORDNING.filter((s) => ar.some((a) => (p[a].dagarHog[s] ?? 0) > 0)).map((s) => TYPER.find((t) => t.slug === s)).filter(Boolean);
+---
+{ar.length > 0 && <>
+  <h2 id="prognoser">När kommer pollenprognosen för {r.namn}?</h2>
+  {PROGNOS_SVAR[r.slug] && <p set:html={fyll(PROGNOS_SVAR[r.slug], r)} />}
+  {flytt.map((x) => <p set:html={x} />)}
+  <div class="tabell"><table>
+    <thead><tr><th>År</th><th>Första prognosen</th><th>Sista prognosen gällde till</th><th class="num">Prognoser</th>{slag.map((t) => <th class="num">Prognosdagar med höga halter, {t.namn.toLowerCase()}</th>)}</tr></thead>
+    <tbody>{ar.map((a) => <tr><td>{a}</td><td>{kort(p[a].forsta)}</td><td>{kort(p[a].slut)}</td><td class="num">{tal(p[a].antal)}</td>{slag.map((t) => <td class="num">{p[a].dagarHog[t.slug] ?? 0}</td>)}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: prognosarkivet för {r.namn} {ar[0]}–{ar.at(-1)} från {KALLA_NRM} (api.pollenrapporten.se), bara prognoser med nivåer, inte vinterbeskeden; höga = nivå 5 eller mer av 7 någon prognosdag (<a href="/om/#prognosarkivet">metod</a>); prognoserna själva återges aldrig ändrade, och besked om vinteruppehållet står i <a href="/pollenkalender/#vinteruppehall">pollenkalendern</a>.</p>
+</>}

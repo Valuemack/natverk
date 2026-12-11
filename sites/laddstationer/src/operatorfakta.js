@@ -5,6 +5,14 @@ import { tal, procent, lista } from "./site.js";
 
 export const PRIS_LAST = "2026-12-09";
 
+/** Lägsta–högsta pris per kWh i operatörens egen prislista (roaming räknas inte), eller null. Används i alla tabeller. */
+export const prisSpann = (namn) => {
+  const v = (OPFAKTA[namn]?.pris?.rader ?? []).filter(([a]) => !/^Roaming/.test(a)).flatMap(([, p]) => [...p.matchAll(/\d+,\d+/g)].map((m) => +m[0].replace(",", ".")));
+  if (!v.length) return null;
+  const f = (x) => x.toFixed(2).replace(".", ",");
+  return Math.min(...v) === Math.max(...v) ? f(v[0]) : `${f(Math.min(...v))}–${f(Math.max(...v))}`;
+};
+
 const topLan = (o, n = 3) => lista(o.lan.slice(0, n).map(([l, c]) => `${l.replace(/s län$| län$/, "")} (${c})`));
 
 export const OPFAKTA = {
@@ -61,8 +69,11 @@ export const OPFAKTA = {
     pris: { rader: [], not: "Vi har inte kunnat läsa Teslas egna prissidor, så inga priser visas här. Kontrollera priset i Tesla-appen innan du laddar.", url: null },
   },
   OKQ8: {
+    // Sökordet är "okq8 laddning" (seo/sokord.md avsnitt 4); "okq8" ensamt söks för bensinkedjan.
+    titel: (o) => `OKQ8 laddning – ${o.antal} laddstationer i Sverige, pris per kWh`,
+    h1: "OKQ8 laddning: laddstationer i Sverige",
     intro: (o) => [
-      `OKQ8 har ${tal(o.antal)} egna laddstationer registrerade i ${o.kommuner} kommuner. ${o.hpc.length} av dem är registrerade för 150 kW eller mer.`,
+      `För laddning hos OKQ8 finns ${tal(o.antal)} egna laddstationer registrerade i ${o.kommuner} kommuner. ${o.hpc.length} av dem är registrerade för 150 kW eller mer.`,
       `OKQ8:s snabbladdare på 150–200 kW tar betalkort direkt i laddaren, enligt OKQ8:s prissida.`,
     ],
     pris: {
@@ -73,7 +84,10 @@ export const OPFAKTA = {
   },
   Ionity: {
     intro: (o) => [
-      `Ionity bygger bara snabbladdare: alla ${tal(o.antal)} registrerade stationer i Sverige är för likström med CCS, och ${o.hpc.length} av dem är registrerade för 150 kW eller mer. Den kraftigaste ger ${o.maxKw} kW.`,
+      (() => {
+        const ccs = o.dc.filter((e) => e.extra.kontakter.ccs).length, ovr = o.antal - o.dc.length;
+        return `Ionity bygger laddstationer med snabbladdare. ${ccs === o.antal ? `Alla ${tal(o.antal)} registrerade stationer i Sverige är för likström med CCS` : `${ccs} av de ${tal(o.antal)} registrerade stationerna i Sverige är snabbladdare med CCS${ovr ? `; ${ovr} står som normalladdning utan angivna kontakter, troligen ofullständiga uppgifter i kartan` : ""}`}. ${o.hpc.length} är registrerade för 150 kW eller mer, och den kraftigaste ger ${o.maxKw} kW.`;
+      })(),
       `Stationerna ligger längs de stora vägarna och är spridda över ${o.lan.length} län, med flest i ${topLan(o)}.`,
     ],
     pris: {
@@ -105,6 +119,13 @@ export const OPFAKTA = {
     intro: (o) => [
       `Virta står som operatör för ${tal(o.antal)} registrerade stationer i ${o.kommuner} kommuner. ${o.dc.length} är snabbladdare, och den kraftigaste är registrerad för ${o.maxKw} kW.`,
       `Blekinge har flest Virta-stationer (${o.lan.find(([l]) => l.startsWith("Blekinge"))?.[1] ?? 0}), följt av ${lista(o.lan.slice(1, 3).map(([l]) => l))}.`,
+      (() => {
+        // Ort med kommunen i parentes när de heter olika ("Strand i Karlstad").
+        const namn = (e) => ((e.ort ?? e.kommun) === e.kommun ? e.kommun : `${e.ort} i ${e.kommun}`);
+        const orter = [...o.stationer.reduce((m, e) => m.set(namn(e), (m.get(namn(e)) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
+        const ac = o.stationer.filter((e) => !e.extra.dc).length;
+        return `Flest Virta-stationer på en och samma ort har ${lista(orter.slice(0, 3).map(([ort, c]) => `${ort} (${c})`))}. ${ac} av de ${o.antal} stationerna är för normalladdning med växelström.`;
+      })(),
     ],
     pris: { rader: [], not: "Vi har inte hittat någon gemensam prislista från Virta att hänvisa till.", url: null },
   },

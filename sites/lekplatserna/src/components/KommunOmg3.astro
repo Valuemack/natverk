@@ -1,0 +1,56 @@
+---
+// Omgång 3 (ägarens godkännande 2026-12-11): invånarnas omdöme (Kolada N00590, CC BY 4.0), barn per lekplats (SCB),
+// var barnen bor (SCB DeSO 2025), badplatser (Havs- och vattenmyndigheten) och naturreservat (Naturvårdsregistret).
+// Texten väljs i src/lib/omg3.js; tabellerna visar underlaget.
+import { kolFakta, barnFakta, desoFakta, badFakta, resFakta, text3, BR, BARN } from "../lib/omg3.js";
+import { dec, meter } from "../lib/kommuntext.js";
+const { k, niva = "h2", pre = "", kompakt = false } = Astro.props;
+const H2 = niva;
+const kol = kolFakta(k), barn = barnFakta(k), deso = desoFakta(k), bad = badFakta(k), res = resFakta(k);
+const T = (f) => text3(f, k);
+const lank = (e) => (e?.egenSida ? e.href : null);
+const tal = (n) => n.toLocaleString("sv-SE");
+---
+{kol && kol.riket != null && <>
+  <H2 id={`${pre}omdome`}>Invånarnas omdöme</H2>
+  {T("kol") && <p>{T("kol")}</p>}
+  {kol.ar.length >= 2 && <div class="tabell"><table>
+    <caption>Nöjda med utbudet, procent</caption>
+    <thead><tr><th>År</th><th class="num">{k.namn}</th><th class="num">{kol.l ? kol.l.kortnamn : "Länet"}</th><th class="num">Riket</th></tr></thead>
+    <tbody>{kol.ar.map((a) => <tr><td>{a}</td><td class="num">{dec(kol.serie[a])}</td><td class="num">{dec(kol.lanSerie[a])}</td><td class="num">{dec(kol.riketSerie[a])}</td></tr>)}</tbody>
+  </table></div>}
+  <p class="kalla">Källa: Kolada (RKA), nyckeltal N00590 ur SCB:s medborgarundersökning, CC BY 4.0; frågan gäller utbudet av lekplatser och parklekar, och svaren kommer från ett urval av invånarna.</p>
+</>}
+
+{barn && <>
+  <H2 id={`${pre}barn-per-lekplats`}>Barn per lekplats</H2>
+  {(T("barn") || (deso && T("deso"))) && <p>{T("barn")}{deso && T("deso") && <> {T("deso")}</>}</p>}
+  {deso && deso.topp.length >= 3 && <div class="tabell"><table>
+    <thead><tr><th>DeSO</th><th>Lekplats i närheten</th><th class="num">Barn 0–14</th><th class="num">Lekplatser</th><th class="num">Barn per lekplats</th></tr></thead>
+    <tbody>{deso.topp.map((x) => <tr><td>{x.d}</td><td>{x.nara ? (lank(x.nara.e) ? <a href={lank(x.nara.e)}>{x.nara.e.namn}</a> : x.nara.e.namn) : "–"}</td><td class="num">{tal(x.barn)}</td><td class="num">{x.lek}</td><td class="num">{Math.round(x.per)}</td></tr>)}</tbody>
+  </table></div>}
+  {!kompakt && deso && deso.storstUtan && deso.storstUtan.barn >= 50 && <p>{["Störst bland områdena utan lekplats i listan är", "Flest barn utan lekplats i listan har", "Det största området som saknar lekplats i listan är", "Mest barn utan registrerad lekplats bor i", "Bland områdena utan lekplats i listan har flest barn", "Utan lekplats i listan, men med många barn, är", "Det område utan lekplats i listan där flest barn bor är", "Störst barngrupp utan lekplats i listan bor i", "Ett område utan lekplats i listan sticker ut:"][k.slug.length % 9]} {deso.storstUtan.d}, med {tal(deso.storstUtan.barn)} barn i åldern 0–14 år{deso.storstUtan.nara && <>; närmaste namngivna lekplats är {lank(deso.storstUtan.nara.e) ? <a href={lank(deso.storstUtan.nara.e)}>{deso.storstUtan.nara.e.namn}</a> : deso.storstUtan.nara.e.namn}, {meter(deso.storstUtan.nara.km)} från områdets mitt</>}.</p>}
+  <p class="kalla">Källa: SCB, folkmängd efter ålder {BARN.ar} och DeSO 2025 (gränser och folkmängd), CC0; lekplatserna från kommunernas öppna data och öppna kartdata, där privata lekplatser på bostadsgårdar saknas oftast, så ett område utan lekplats i listan kan ändå ha en.</p>
+</>}
+
+{bad.geo > 0 && (bad.antal > 0 || T("bad")) && <>
+  <H2 id={`${pre}badplats`}>Badplats nära lekplatsen</H2>
+  {T("bad") && <p>{T("bad")}</p>}
+  {bad.rader.length >= 2 && <div class="tabell"><table>
+    <caption>Lekplats och badplats</caption>
+    <thead><tr><th>Lekplats</th><th>Badplats</th><th class="num">Avstånd</th><th>Klassning</th></tr></thead>
+    <tbody>{bad.rader.map((x) => <tr><td>{lank(x.e) ? <a href={lank(x.e)}>{x.e.namn}</a> : x.e.namn}</td><td>{x.n.q.namn}</td><td class="num">{meter(x.n.km)}</td><td>{x.n.q.klass ? `${x.n.q.klass} (${x.n.q.klassAr})` : "–"}</td></tr>)}</tbody>
+  </table></div>}
+  <p class="kalla">Källa: Havs- och vattenmyndigheten, Badplatsen (öppna data). Avstånd fågelvägen.</p>
+</>}
+
+{res.rader.length > 0 && <>
+  <H2 id={`${pre}naturreservat`}>Naturreservat nära lekplatserna</H2>
+  {T("res") && <p>{T("res")}</p>}
+  {res.rader.length >= 2 && <div class="tabell"><table>
+    <caption>Reservat och närmaste lekplats</caption>
+    <thead><tr><th>Naturreservat</th><th class="num">Bildat</th><th class="num">Hektar</th><th>Närmaste lekplats</th><th class="num">Från mitten</th></tr></thead>
+    <tbody>{res.rader.map((x) => <tr><td>{x.r.namn}</td><td class="num">{x.r.bildat ?? "–"}</td><td class="num">{x.r.ha != null ? Math.round(x.r.ha) : "–"}</td><td>{lank(x.n.e) ? <a href={lank(x.n.e)}>{x.n.e.namn}</a> : x.n.e.namn}</td><td class="num">{meter(x.n.km)}</td></tr>)}</tbody>
+  </table></div>}
+  <p class="kalla">Källa: Naturvårdsverket, Naturvårdsregistret (CC0). Avstånd fågelvägen till reservatets mittpunkt.</p>
+</>}

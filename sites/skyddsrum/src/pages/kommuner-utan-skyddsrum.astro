@@ -4,6 +4,7 @@
 import Sida from "../components/Sida.astro";
 import Narmaste from "../components/Narmaste.astro";
 import Tatorter from "../components/Tatorter.astro";
+import Karta from "../components/Karta.astro";
 import { iOrt, UTAN, KOMMUNER, REGISTERDATUM, MCF_BRA_ATT_VETA, tal, pct, lista, datumText, narmast, kmText, plats, vagLank, kommunHref } from "../site.js";
 
 const reg = datumText(REGISTERDATUM);
@@ -11,16 +12,24 @@ const rader = UTAN.map((k) => ({ k, n: narmast(k.mitt, 5) })).sort((a, b) => b.n
 const folk = UTAN.reduce((a, k) => a + k.folkmangd, 0);
 const lan = [...new Set(UTAN.map((k) => k.lan))];
 const langst = rader[0];
+// Kartan: kommunernas mitt (tomma ringar) och de närmaste skyddsrummen utanför dem.
+const kartSr = [...new Map(rader.flatMap(({ n }) => n.slice(0, 3).map(({ s }) => [s.nr, s]))).values()];
+const lanRakna = [...UTAN.reduce((m, k) => m.set(k.lan, (m.get(k.lan) ?? 0) + 1), new Map())].sort((a, b) => b[1] - a[1]);
+const kartMitt = UTAN.map((k) => ({ namn: k.namn, lat: k.mitt.lat, lon: k.mitt.lon, antal: 0, bef: k.folkmangd }));
 ---
 <Sida titel={`Kommuner utan skyddsrum – ${UTAN.length} kommuner och närmaste skyddsrum`}
-  beskrivning={`${UTAN.length} av Sveriges 290 kommuner saknar skyddsrum enligt registret, bland dem ${lista(UTAN.slice(0, 4).map((k) => k.namn))}. Se närmaste skyddsrum med avstånd och vägbeskrivning.`}
+  beskrivning={`${UTAN.length} kommuner utan skyddsrum enligt registret, bland dem ${lista(UTAN.slice(0, 4).map((k) => k.namn))}. Se närmaste skyddsrum med avstånd och vägbeskrivning.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Kommuner", href: "/kommuner/" }, { namn: "Kommuner utan skyddsrum", href: "/kommuner-utan-skyddsrum/" }]}>
   <h1>Kommuner utan skyddsrum</h1>
-  <p class="svar"><strong>{UTAN.length} kommuner har inte ett enda skyddsrum i Myndigheten för civilt försvars register ({reg}).</strong> Tillsammans har de {tal(folk)} invånare. Längst till ett skyddsrum från kommunens mitt är det i {langst.k.namn}: {kmText(langst.n[0].km)} fågelvägen.</p>
+  <p class="svar"><strong>{UTAN.length} kommuner är helt utan skyddsrum i Myndigheten för civilt försvars register ({reg}).</strong> Tillsammans har de {tal(folk)} invånare. Längst till ett skyddsrum från kommunens mitt är det i {langst.k.namn}: {kmText(langst.n[0].km)} fågelvägen.</p>
 
-  <p>Skyddsrum byggdes främst i tätorter som staten pekat ut som skyddsrumsorter; enligt Myndigheten för civilt försvars regler SR 15 får skyddsrumsområden av typ A och B bara finnas i orter med minst 5 000 invånare. Därför saknas skyddsrum i många glesbygdskommuner, framför allt i {lista(lan.slice(0, 3))}. Myndigheten råder den som inte når ett skyddsrum att söka skydd i en källare, en tunnel eller en tunnelbanestation (<a href={MCF_BRA_ATT_VETA} rel="noopener">mcf.se</a>).</p>
+  <p>Skyddsrum byggdes främst i tätorter som staten pekat ut som skyddsrumsorter. Enligt dagens regler (SR 15) skapas skyddsrumsområden av typ A och B bara i orter med minst 5 000 invånare, och de här kommunerna har ingen sådan ort. Flest kommuner utan skyddsrum finns i {lista(lanRakna.slice(0, 3).map(([namn, c]) => `${namn} (${c})`))}. Myndigheten råder den som inte når ett skyddsrum att söka skydd i en källare, en tunnel eller en tunnelbanestation (<a href={MCF_BRA_ATT_VETA} rel="noopener">mcf.se</a>).</p>
 
   <Narmaste rubrik="Närmaste skyddsrum från där du är" />
+
+  <h2>Karta: kommuner utan skyddsrum och närmaste skyddsrum</h2>
+  <Karta skyddsrum={kartSr} tatorter={kartMitt} namn="kommunerna utan skyddsrum" ring="kommunens mitt" />
+  <p>Kartan visar mitten av var och en av de {UTAN.length} kommunerna som en tom ring och de tre närmaste skyddsrummen från varje mitt som gula prickar, sammanlagt {tal(kartSr.length)} skyddsrum. Flest ringar har {lanRakna[0][0]} ({tal(lanRakna[0][1])} kommuner){lanRakna[1] && <>, följt av {lanRakna[1][0]} ({tal(lanRakna[1][1])})</>}.</p>
 
   <h2>Alla kommuner utan skyddsrum</h2>
   <div class="tabell"><table>
@@ -32,7 +41,7 @@ const langst = rader[0];
   {rader.map(({ k, n }) => (
     <section id={k.slug}>
       <h2>Skyddsrum {k.namn}</h2>
-      <p>{k.namn} ({k.lan}, {tal(k.folkmangd)} invånare) har inga skyddsrum. De fem närmaste från kommunens mitt:</p>
+      <p>{k.namn} ({k.lan}, {tal(k.folkmangd)} invånare) har inga skyddsrum. De {["", "ett", "två", "tre", "fyra", "fem"][n.length]} närmaste från kommunens mitt:</p>
       <ol>{n.map(({ s, km }) => <li><strong>{kmText(km)}</strong> – {plats(s)}, <a href={kommunHref(KOMMUNER.find((x) => x.kommunkod === s.kommunkod))}>{s.kommun}</a>, {tal(s.platser)} platser · <a class="nr-vag" href={vagLank(s)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a></li>)}</ol>
       {k.tatorter.length > 0 && <>
         <h3>Tätorter {iOrt(k.namn)}</h3>

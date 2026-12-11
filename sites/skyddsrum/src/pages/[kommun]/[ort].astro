@@ -7,8 +7,11 @@ import Lista from "../../components/Lista.astro";
 import Nyckeltal from "../../components/Nyckeltal.astro";
 import Storlek from "../../components/Storlek.astro";
 import Kallrad from "../../components/Kallrad.astro";
-import { utmarkandeOrt, gata } from "../../lib/utmarkande.js";
-import { ALLA, ORTER, REGISTERDATUM, tal, pct, datumText, iOrt, stor, plats, ortHref, lanHref, regelText, regelOrdning, REGEL_AR, PERIODER, periodAndelar, RIKET, MCF_KARTA, SK16 } from "../../site.js";
+import Karta from "../../components/Karta.astro";
+import Statistikomraden from "../../components/Statistikomraden.astro";
+import { utmarkandeOrtFull, gata } from "../../lib/utmarkande.js";
+import { regsoForOrt, SCB_REGSO } from "../../site.js";
+import { ALLA, ORTER, REGISTERDATUM, tal, pct, datumText, iOrt, stor, plats, ortHref, lanHref, regelText, regelOrdning, REGEL_AR, PERIODER, periodAndelar, RIKET, MCF_KARTA, SK16, minstaSkyddsrum } from "../../site.js";
 
 export function getStaticPaths() {
   return ORTER.map((o) => ({ params: { kommun: o.kommun.slug, ort: o.slug }, props: { o } }));
@@ -19,7 +22,11 @@ const reg = datumText(REGISTERDATUM);
 const io = iOrt(o.namn);
 const sr = [...o.skyddsrum].sort((a, b) => b.platser - a.platser || a.nr.localeCompare(b.nr));
 const s1 = sr[0];
-const meningar = utmarkandeOrt(o);
+const rsO = regsoForOrt(o).filter((r) => r.bef);
+const full = utmarkandeOrtFull(o);
+const led = full[0]?.led ? full[0] : null;
+const meningar = full.slice(1).map((c) => c.m);
+const ledFall = led ? null : full[0]?.m ?? null;
 const syskon = k.orter.filter((x) => x !== o && x.namn !== "Övriga").slice(0, 12);
 // Gator med flest skyddsrum.
 const gator = [...sr.reduce((m, s) => { const g = gata(s.adress); if (g) { const x = m.get(g) ?? { n: 0, p: 0 }; x.n++; x.p += s.platser; m.set(g, x); } return m; }, new Map())]
@@ -34,7 +41,7 @@ const itemList = {
 };
 const rRegel = (r) => ALLA.filter((s) => (s.regel ?? "–") === r).length / ALLA.length;
 const per = periodAndelar(sr), perK = periodAndelar(k.skyddsrum);
-const minsta = [...sr].sort((a, b) => a.platser - b.platser || a.nr.localeCompare(b.nr))[0];
+const minsta = minstaSkyddsrum(sr);
 const medAdress = sr.filter((s) => s.adress).length, medRegel = sr.filter((s) => s.regel).length;
 const special = sr.filter((s) => s.special).length;
 const begr = sr.filter((s) => s.begransad).length;
@@ -46,8 +53,7 @@ const titel = [`Skyddsrum ${io}, ${k.namn} – ${tal(o.antal)} st med adress`, `
   jsonld={[itemList]} cta={{ huvud: { text: "Närmaste skyddsrum", href: "#narmaste" } }}>
   <h1>Skyddsrum {io}</h1>
   <div class="svar">
-    <p><strong>{tal(o.antal)} skyddsrum {io}</strong></p>
-    {meningar.length > 0 && <p>{meningar[0]}</p>}
+    {led ? <p>{led.m}</p> : <p><strong>Skyddsrum {io}: {tal(o.antal)} stycken.</strong>{ledFall && <> {ledFall}</>}</p>}
     <p class="nr-liten">Indelning: närmaste ortnamn i OpenStreetMap.</p>
     {o.nara.length > 0 && <p class="nr-liten">Grannområden: {o.nara.slice(0, 6).map((x, i) => <>{i ? " · " : ""}<a href={ortHref(x)}>{x.namn}</a> {tal(x.antal)}</>)}</p>}
   </div>
@@ -58,12 +64,20 @@ const titel = [`Skyddsrum ${io}, ${k.namn} – ${tal(o.antal)} st med adress`, `
     [pct(o.platser / k.platser), `av platserna ${iOrt(k.namn)}`],
   ]} />
 
+  <h2>Karta: skyddsrum {io}</h2>
+  <Karta skyddsrum={sr} namn={o.namn} />
+
   <Narmaste rubrik={`Närmaste skyddsrum ${io}`} start={{ namn: o.namn, lat: +o.lat.toFixed(5), lon: +o.lon.toFixed(5) }} />
+
+  <Statistikomraden o={o} k={k} />
 
   <h2>Största skyddsrummen {io}</h2>
   <Lista skyddsrum={sr.slice(0, 10)} />
 
-  {meningar.length > 1 && <ul>{meningar.slice(1).map((m) => <li>{m}</li>)}</ul>}
+  {meningar.length > 0 && <>
+    <h2>Utmärkande för {o.namn}</h2>
+    <ul>{meningar.map((m) => <li>{m}</li>)}</ul>
+  </>}
 
   {gator.length >= 3 && <>
     <h2>Gator med flest skyddsrum</h2>
@@ -83,7 +97,7 @@ const titel = [`Skyddsrum ${io}, ${k.namn} – ${tal(o.antal)} st med adress`, `
     <tbody>{PERIODER.map((p, i) => <tr><td>{p.text}</td><td class="num">{pct(per[i])}</td><td class="num">{pct(perK[i])}</td><td class="num">{pct(RIKET.perioder[i])}</td></tr>)}</tbody>
   </table></div>
   <dl class="nr-fakta">
-    <dt>Minsta skyddsrummet</dt><dd>{plats(minsta)}, {tal(minsta.platser)} platser</dd>
+    {minsta && <dt>Minsta skyddsrummet</dt>}{minsta && <dd>{plats(minsta)}, {tal(minsta.platser)} platser</dd>}
     <dt>Gatuadress i registret</dt><dd>{tal(medAdress)} av {tal(o.antal)} skyddsrum</dd>
     {special > 0 && <dt>Specialskyddsrum</dt>}{special > 0 && <dd>{tal(special)}</dd>}
     {begr > 0 && <dt>Tillfällig begränsning</dt>}{begr > 0 && <dd>{tal(begr)} av {tal(o.antal)} (riket {pct(RIKET.begr, 1)})</dd>}
@@ -117,6 +131,7 @@ const titel = [`Skyddsrum ${io}, ${k.namn} – ${tal(o.antal)} st med adress`, `
     `skyddsrumsregistret hos Myndigheten för civilt försvar ${reg}: ${tal(o.antal)} skyddsrum och ${tal(o.platser)} platser här`,
     [`skyddsrumskartan: gatuadress för ${tal(medAdress)} och byggregel för ${tal(medRegel)} av dem`, MCF_KARTA],
     [`byggreglernas årtal: handboken SK 16`, SK16],
+    rsO.length ? [`${tal(rsO.length)} ${rsO.length === 1 ? "statistikområde" : "statistikområden"} med ${tal(rsO.reduce((a, r) => a + r.bef, 0))} invånare: SCB, RegSO 2025 och TAB6574 (CC0)`, SCB_REGSO] : null,
     `${o.namn} och ${o.nara.length ? `${tal(o.nara.length)} grannområden inom 2 km` : "övriga stadsdelar"}: ortnamn i OpenStreetMap`,
   ]} />
 </Sida>

@@ -1,4 +1,5 @@
 ---
+import "../vard.css"; // egen formgivning för vårdcentralen.nu
 import { CTA_1177 } from "../lib/cta.js";
 // Lång guide: högkostnadsskydd och frikort (öppen vård + läkemedel). Egen nytta: två kalkylatorer och en
 // uträkning av hur taken följer prisbasbeloppet (HSL 17 kap. 6 §, lag 2002:160 5 §) och patientavgifter per
@@ -13,6 +14,11 @@ const medianAvg = avgSort[Math.floor(avgSort.length / 2)].lakare;
 const namnLista = (xs) => xs.length === 1 ? xs[0].region : `${xs.slice(0, -1).map((x) => x.region).join(", ")} och ${xs.at(-1).region}`;
 const besokTillTak = (avg) => Math.ceil(1450 / avg);
 const under18 = AVGIFTER.filter((a) => a.fri === "under 18 år");
+// Skribenten 2026-12-11 (lucka "uteblivet besök avgift"): avgiften för uteblivet besök sorterad, ur samma tabell.
+const utebKr = AVGIFTER.map((a) => ({ a, kr: /^\d+ kr/.test(a.uteblivet) ? parseInt(a.uteblivet, 10) : null }));
+const utebFast = utebKr.filter((x) => x.kr != null).sort((x, y) => y.kr - x.kr || x.a.region.localeCompare(y.a.region, "sv"));
+const utebAnnan = utebKr.filter((x) => x.kr == null);
+const utebMed = utebFast[Math.floor(utebFast.length / 2)]?.kr;
 
 const TAK_VARD = 1450;   // 1177, högkostnadsskydd för öppenvård (uppdaterad 2026-01-01)
 const TAK_LKM = 3800;    // 1177, läkemedel på recept – kostnader (uppdaterad 2026-07-01)
@@ -145,6 +151,9 @@ const beskrivning = `Högkostnadsskydd: högst ${tal(TAK_VARD)} kr för vård oc
     <li><strong>Åldersgränsen för barn</strong> är 20 år i de flesta regioner, men {under18.length} regioner ({namnLista(under18)}) har avgiftsfrihet bara för barn under 18 år.</li>
     <li><strong>Var du är listad</strong> kan spela roll. I Västra Götaland kostar ett besök på en annan vårdcentral än din egen mer, och i Blekinge är avgiften högre om du inte är listad på vårdcentralen.</li>
   </ul>
+  <h3 id="uteblivet">Avgift för uteblivet besök: {utebFast.at(-1).kr}–{utebFast[0].kr} kronor</h3>
+  <p>Kommer du inte till en bokad tid och har inte avbokat tar regionen ut en avgift för uteblivet besök. I {utebFast.length} regioner är det ett fast belopp, från {utebFast.at(-1).kr} kronor i {utebFast.filter((x) => x.kr === utebFast.at(-1).kr).map((x) => x.a.region).join(" och ")} till {utebFast[0].kr} kronor i {utebFast.filter((x) => x.kr === utebFast[0].kr).map((x) => x.a.region).join(" och ")}; mittvärdet är {utebMed} kronor. {utebAnnan.length > 0 && <>I {utebAnnan.map((x, i) => <>{i > 0 && (i === utebAnnan.length - 1 ? " och " : ", ")}{x.a.region} ({x.a.uteblivet})</>)} räknas avgiften i stället utifrån besöksavgiften.</>} Avgiften för ett uteblivet besök räknas inte in i högkostnadsskyddet, så den betalar du även med frikort.</p>
+  <ol>{utebFast.map((x) => <li>{x.a.region}: {x.a.uteblivet}</li>)}</ol>
   <p>Ett vårdbesök kostar lika mycket på en privat vårdcentral som ingår i regionens vårdval som på regionens egen. Söker du vård i en annan region än där du bor är det i regel den regionens avgifter som gäller. Läs mer om att <a href="/byta-vardcentral/">byta vårdcentral</a>.</p>
 
   <script is:inline slot="skript">

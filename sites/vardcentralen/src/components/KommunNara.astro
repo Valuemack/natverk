@@ -1,0 +1,34 @@
+---
+// Kommunsidor (2026-12-11): tätorternas avstånd till närmaste akutmottagning och kommunens apotek med
+// kvälls- eller söndagsöppet (lib/naromrade.js). Egna beräkningar ur data som redan finns i repot.
+import { kommunNara, mText, NARA_HAMTAD } from "../lib/naromrade.js";
+import { valj } from "../lib/rubrik.js";
+import { kmText } from "@natverk/core/katalog.js";
+const { kommun: k } = Astro.props;
+const K = kommunNara(k);
+const tal = (x) => x.toLocaleString("sv-SE");
+---
+{K.akut.length > 0 && <>
+  <h2 id="akut-tatorter">{valj(`${k.href}#a`, [`Hur långt är det till akuten från orterna i ${k.namn}?`, `Akutmottagning från orterna i ${k.namn}`, `Avstånd till akuten i ${k.namn}`, `Närmaste akut för orterna i ${k.namn}`, `${k.namn}: orterna och akutmottagningen`, `Akuten sett från ${k.namn}s tätorter`, `Från tätort till akutmottagning i ${k.namn}`, `Var ligger akuten för ${k.namn}?`, `Akutmottagningen närmast ${k.namn}s orter`, `Tätorterna i ${k.namn} och avståndet till akuten`, `Akutsjukhus nära ${k.namn}`, `Kilometer till akuten från ${k.namn}`, `${k.namn}s största orter och akuten`, `Akuten för invånarna i ${k.namn}`, `Akutmottagning för ${k.namn}`, `Så långt har ${k.namn} till akuten`, `Akutvård från ${k.namn}: avstånd`])}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Tätort</th><th class="num">Invånare</th><th>Närmaste akutmottagning</th><th class="num">Avstånd</th></tr></thead>
+    <tbody>{K.akut.map((a) => <tr><td>{a.t.namn}</td><td class="num">{tal(a.t.folk)}</td><td>{a.x.namn}</td><td class="num">{kmText(a.km)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källor: SCB:s tätorter 2025 (CC0), 1177:s register över akutmottagningar (hämtat {NARA_HAMTAD.vardtyper}; akutmottagningar som saknas där räknas inte). Avstånd fågelvägen från tätortens mittpunkt.</p>
+</>}
+{(K.apo.length > 0 || K.sonUt || K.kvallUt) && <>
+  <h2 id="apotek-kvall">{valj(`${k.href}#p`, [`Apotek med kvälls- och söndagsöppet i ${k.namn}`, `Kvällsöppet och söndagsöppet apotek, ${k.namn}`, `Apotek i ${k.namn} som har öppet sent eller på söndagar`, `När vårdcentralen har stängt: apotek i ${k.namn}`, `${k.namn}: apotek på kvällar och söndagar`, `Sena och söndagsöppna apotek i ${k.namn}`, `Apotek utanför kontorstid i ${k.namn}`, `Söndagsöppet apotek i ${k.namn}?`, `Kvällsapotek i ${k.namn}`, `Apoteken i ${k.namn} efter kl. 20 och på söndagar`, `Apotek i ${k.namn}: kväll och söndag`, `Söndagsapotek för ${k.namn}`, `Var har apoteken öppet sent i ${k.namn}?`, `Apotek på söndagar, ${k.namn}`, `Öppet apotek en söndag i ${k.namn}`, `Sent öppna apotek för ${k.namn}`, `Apotek med långa tider i ${k.namn}`])}</h2>
+  {K.apo.length > 0 && <div class="tabell"><table>
+    <thead><tr><th>Apotek</th><th>Adress</th><th>Söndag</th><th>Vardagar till</th></tr></thead>
+    <tbody>{K.apo.map((a) => <tr><td>{a.namn}</td><td>{a.adress.split(", ")[0]}</td><td>{a.son ?? "stängt"}</td><td>{a.kvall ? a.kvall : "före 20"}</td></tr>)}</tbody>
+  </table></div>}
+  {(K.sonUt || K.kvallUt) && <div class="tabell"><table>
+    <thead><tr><th>Utanför kommunen</th><th>Apotek</th><th>Ort</th><th class="num">Avstånd</th><th>Tider</th></tr></thead>
+    <tbody>
+      {K.sonUt && <tr><td>Söndagsöppet</td><td>{K.sonUt.x.namn}</td><td>{K.sonUt.x.adress.split(", ").at(-1)}</td><td class="num">{kmText(K.sonUt.km)}</td><td>sön {K.sonUt.x.son}</td></tr>}
+      {K.kvallUt && <tr><td>Efter kl. 20</td><td>{K.kvallUt.x.namn}</td><td>{K.kvallUt.x.adress.split(", ").at(-1)}</td><td class="num">{kmText(K.kvallUt.km)}</td><td>till {K.kvallUt.x.kvall}</td></tr>}
+    </tbody>
+  </table></div>}
+  {(K.sonUt || K.kvallUt) && <p class="kalla">Avstånd fågelvägen från {K.mitt.namn}.</p>}
+  <p class="kalla">Källa: apotekens öppettider via Läkemedelsverkets register och kedjorna, hämtade {NARA_HAMTAD.apotek}. Tiderna kan ändras kring helger.</p>
+</>}

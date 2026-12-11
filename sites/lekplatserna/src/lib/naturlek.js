@@ -23,6 +23,10 @@ export const NATURLEK = [
   { namn: "Skogsleken i Byleparken", kommun: "Täby", plats: "Byleparken",
     text: "Kommunen kallar den naturinspirerad. Lokallekplats för barn 1–9 år med lekhus, klätterställning med rutschkana, gungdjur, kompisgunga, balanslek och sandlåda, med spänger ut i sumpskogen intill. Det finns parkering för rörelsehindrade.",
     kalla: ["Täby kommun – Skogsleken", "https://www.taby.se/uppleva-och-gora/natur-och-friluftsliv/lekplatser/skogsleken"], har: ["kompisgunga", "parkering"], match: /skogsleken/i },
+  // 2026-12-11 (granskning omg 2): stod redan på /temalekplatser/; läst på källan 2026-12-11.
+  { namn: "Vattentornsleken", kommun: "Täby", plats: "Vid vattentornet i Ensta",
+    text: "Kommunen kallar den en naturinspirerad lokallekplats för barn 1–9 år, uppe i skogen. Här finns balansbana, små pilkojor, fågelbo, lekskulpturer, djungeltrumma, sandlåda och en rutschkana på en barkkulle, och i den branta slänten klätternät och rep. Sandbakbordet är anpassat för rullstol.",
+    kalla: ["Täby kommun – Vattentornsleken", "https://www.taby.se/uppleva-och-gora/natur-och-friluftsliv/lekplatser/vattentornsleken"], har: ["tillganglig"], match: /vattentorn/i, last: "2026-12-11" },
   { namn: "Naturlekplatsen i Väsjön", kommun: "Sollentuna", plats: "Fjätursvägen 1",
     text: "Gruppgunga, vippgunga, gungbräda, balansbana, studsmatta, lekhus, rutschbana, klätterlek, lekdjur och sandlåda.",
     kalla: ["Sollentuna kommun – Lekplatser i Edsberg, Väsjön och Vaxmora", "https://www.sollentuna.se/uppleva--gora/idrott-motion-och-friluftsliv/lekplatser/lekplatser-i-edsberg-och-vaxmora/"], har: ["kompisgunga"] },

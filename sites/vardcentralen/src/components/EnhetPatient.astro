@@ -1,0 +1,76 @@
+---
+// Omgång 4 (2026-12-11): patientenkäten fråga för fråga och över tid, väntetid till medicinsk bedömning och antal
+// listade (lib/patient.js). Tabellerna sorteras efter vad som sticker ut för just den här mottagningen.
+import { fragor, historik, vantetid, listade, fragMeningar, histMeningar, vtMeningar, listaMeningar, rubFragor, rubHist, rubVt, rubLista, komma, PD, rikeAr, grannJmf, grannMeningar, rubGrann, kommunAv, kommunVt, avstand, kommunBasMening, rubKommunDel } from "../lib/patient.js";
+const { enhet: e, pre = "" } = Astro.props;
+const F = fragor(e), H = historik(e), V = vantetid(e), L = listade(e), G = grannJmf(e);
+const KO = pre ? null : kommunAv(e), KV = KO ? kommunVt(KO) : null, KA = KV ? avstand(KO, e.href) : null;
+const enh = (x, u) => (x == null ? "–" : `${x >= 10 || u === "km" ? Math.round(x) : komma(x)}${u === "%" ? " %" : " km"}`);
+const kort = (y) => y.namn.replace(/,.*$/, "");
+const K = PD.kallor;
+const t = (x) => (x == null ? "–" : x.toLocaleString("sv-SE"));
+const MAN = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+const man = (s) => `${MAN[+s.slice(5) - 1]} ${s.slice(0, 4)}`;
+---
+{F && <>
+  <h2 id={`${pre}omdomen`}>{rubFragor(e)}</h2>
+  {fragMeningar(e).length > 0 && <p>{fragMeningar(e).join(" ")}</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>Fråga</th><th class="num">Betyg</th><th class="num">±</th><th class="num">Positiva</th><th class="num">Landet</th></tr></thead>
+    <tbody>{F.map((r) => <tr><td>{r.namn}</td><td class="num">{Math.abs(r.diff) > r.ki ? <strong>{Math.round(r.betyg)}</strong> : Math.round(r.betyg)}</td><td class="num">{r.ki == null ? "–" : Math.max(1, Math.round(r.ki))}</td><td class="num">{r.pos == null ? "–" : `${Math.round(r.pos)} %`}</td><td class="num">{Math.round(r.riket)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Nationell patientenkät 2025, SKR, via Vårdbetyg (CC BY 4.0); fetstil = avvikelse större än osäkerheten · <a href="/om/#kallor">Metod</a></p>
+</>}
+{H && <>
+  <h2 id={`${pre}over-tid`}>{rubHist(e)}</h2>
+  {histMeningar(e).length > 0 && <p>{histMeningar(e).join(" ")}</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>År</th><th class="num">Helhetsintryck</th><th class="num">Tillgänglighet</th><th class="num">Landet</th><th class="num">Svar</th></tr></thead>
+    <tbody>{H.map((r) => <tr><td>{r.ar}</td><td class="num">{r.helhet == null ? "–" : Math.round(r.helhet)}</td><td class="num">{r.till == null ? "–" : Math.round(r.till)}</td><td class="num">{rikeAr(r.ar) == null ? "–" : Math.round(rikeAr(r.ar))}</td><td class="num">{t(r.svar)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Nationell patientenkät via Vårdbetyg (CC BY 4.0); ny enkät 2025.</p>
+</>}
+{V && <>
+  <h2 id={`${pre}vantetid`}>{rubVt(e)}</h2>
+  {vtMeningar(e).length > 0 && <p>{vtMeningar(e).join(" ")}</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>År</th><th class="num">Samma dag</th><th class="num">Inom 3 dagar</th><th class="num">Median, dagar</th><th class="num">Bedömningar</th></tr></thead>
+    <tbody>
+      {V.rader.map((r) => <tr><td>{r.ar}</td><td class="num">{Math.round(r.noll)} %</td><td class="num"><strong>{Math.round(r.tre)} %</strong></td><td class="num">{r.med ?? "–"}</td><td class="num">{t(r.antal)}</td></tr>)}
+      {V.lanMed != null && <tr><td>Regionen 2025</td><td></td><td class="num">{Math.round(V.lanMed)} %</td><td></td><td class="num">{V.lanN} vc</td></tr>}
+      {V.riket != null && <tr><td>Landet 2025</td><td></td><td class="num">{Math.round(V.riket)} %</td><td></td><td></td></tr>}
+    </tbody>
+  </table></div>
+  <p class="kalla">Källa: Socialstyrelsens väntetidsstatistik (preliminär), hämtad {K.socialstyrelsen?.hamtad}. <a href="/om/#kallor">Metod</a></p>
+</>}
+{G && <>
+  <h2 id={`${pre}grannjamforelse`}>{rubGrann(e)}</h2>
+  {grannMeningar(e).length > 0 && <p>{grannMeningar(e).join(" ")}</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>Mottagning</th><th class="num">Km</th><th class="num">Besöket</th><th class="num">Kontakt</th><th class="num">Inom 3 dagar</th></tr></thead>
+    <tbody>{G.map((x) => <tr><td>{x.sjalv ? <strong>{kort(x.y)}</strong> : (x.y.egenSida ? <a href={x.y.href}>{kort(x.y)}</a> : kort(x.y))}</td><td class="num">{x.sjalv ? "–" : komma(x.km)}</td><td class="num">{x.vb == null ? "–" : Math.round(x.vb)}</td><td class="num">{x.kon == null ? "–" : Math.round(x.kon)}</td><td class="num">{x.tre == null ? "–" : `${Math.round(x.tre)} %`}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: Nationell patientenkät 2025 via Vårdbetyg (CC BY 4.0) och Socialstyrelsens väntetider 2025; avstånd fågelvägen.</p>
+</>}
+{KV && <>
+  <h2 id="kommunen">{rubKommunDel(e)}</h2>
+  {kommunBasMening(e).length > 0 && <p>{kommunBasMening(e).join(" ")}</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>Månad</th><th class="num">{KO.namn}</th><th class="num">Länet</th><th class="num">Landet</th></tr></thead>
+    <tbody>{KV.map((r) => <tr><td>{r.man}</td><td class="num">{Math.round(r.v)} %</td><td class="num">{r.l != null ? `${Math.round(r.l)} %` : "–"}</td><td class="num">{r.r != null ? `${Math.round(r.r)} %` : "–"}</td></tr>)}</tbody>
+  </table></div>
+  {KA && <div class="tabell"><table>
+    <thead><tr><th>Avstånd till vårdcentral</th><th class="num">{KO.namn}</th><th class="num">Länet</th><th class="num">Landet</th></tr></thead>
+    <tbody>{KA.map((r) => <tr><td>{r.namn}</td><td class="num">{enh(r.k, r.enh)}</td><td class="num">{enh(r.l, r.enh)}</td><td class="num">{enh(r.r, r.enh)}</td></tr>)}</tbody>
+  </table></div>}
+  <p class="kalla">Källa: Vårdbetyg (CC BY 4.0) ur Socialstyrelsens väntetider; kommunens alla vårdcentraler, andel bedömda inom tre dagar, och avstånd fågelvägen från bostaden.</p>
+</>}
+{L && <>
+  <h2 id={`${pre}listade`}>{rubLista(e)}</h2>
+  {listaMeningar(e).length > 0 && <p>{listaMeningar(e).join(" ")}</p>}
+  <div class="tabell"><table>
+    <thead><tr><th>Månad</th><th class="num">Listade</th></tr></thead>
+    <tbody>{L.rader.map((r) => <tr><td>{man(r.manad)}</td><td class="num">{t(r.antal)}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: {K["listning_" + L.region]?.namn}, hämtad {K["listning_" + L.region]?.hamtad}.</p>
+</>}

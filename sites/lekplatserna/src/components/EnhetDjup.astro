@@ -20,7 +20,18 @@ const lank = (x) => (x.egenSida ? friLank(x.href) : null);
 const overGrans = !!o?.tatort && !!e.extra?.kommunkod && o.tatort.kommunkod !== e.extra.kommunkod;
 // Rader i lägestabellen: { namn, text } eller { namn, e (lekplats att länka), efter (text efter namnet) }.
 const utanKommun = (x) => (x.kommun !== e.kommun ? ` (${x.kommun})` : "");
+// 2026-12-11 (skribent): rubriken bär lekplatsens namn, ort och kommun ("karta"), eftersom det är så folk söker
+// (sökordskartan: "lekplats <namn> <ort>", "… karta"). Ortnamn som redan står i lekplatsens namn upprepas inte.
+const iNamn = (s) => !!s && e.namn.toLowerCase().includes(s.toLowerCase());
+const typOrd = e.typ === "temalekplats" ? "temalekplatsen" : e.typ === "naturlekplats" ? "naturlekplatsen" : "lekplatsen";
+const hNamn = /lekplats/i.test(e.namn) ? e.namn : `${typOrd} ${e.namn}`;
+const platsH = e.ort && e.ort !== e.kommun && !iNamn(e.ort) ? `${e.ort} i ${e.kommun}` : iNamn(e.kommun) ? "" : e.kommun;
+// Kort rubrik ("Karta: …"): en lång fast fras runt namnet blev en mallmening på hundratals sidor (sidsparr 2026-12-11).
+const lageRubrik = `Karta: ${hNamn}${platsH ? `, ${platsH}` : ""}`;
+const koord = e.lat != null ? `${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}` : null;
+const osmKarta = e.lat != null ? `https://www.openstreetmap.org/?mlat=${e.lat.toFixed(5)}&mlon=${e.lon.toFixed(5)}#map=17/${e.lat.toFixed(5)}/${e.lon.toFixed(5)}` : null;
 const rader = o ? [
+  koord && { namn: "Koordinater (WGS 84)", karta: true },
   { namn: "Tätort (SCB 2025)", text: o.tatort ? `${o.tatort.namn}${overGrans ? " (tätorten sträcker sig över flera kommuner)" : ""}, ${talText(o.tatort.bef)} invånare, ${o.tatort.lek.length} ${o.tatort.lek.length === 1 ? "lekplats" : "lekplatser"}` : "Utanför tätort" },
   o.nn && { namn: "Närmaste andra lekplats", e: o.nn.e, efter: `${utanKommun(o.nn.e)}, ${km1(o.nn.km)}` },
   o.tema && { namn: "Närmaste tema- eller naturlekplats", e: o.tema.e, efter: `${utanKommun(o.tema.e)}, ${km1(o.tema.km)}` },
@@ -41,13 +52,13 @@ const ute = new Set(utesluten);
 // 2026-12-10: även lekplatser utan egen sida (namnet utan länk), så att listan finns i fler tätorter.
 const fler = (o?.iSammaTatort ?? []).filter((x) => !ute.has(x.e)).slice(0, 10);
 ---
-{rader.length <= 1 && meningar.map((m) => <p>{m}</p>)}
+{rader.length === 0 && meningar.map((m) => <p>{m}</p>)}
 
-{rader.length > 1 && <>
-  <h2 id="lage">Läget och närmaste alternativ</h2>
+{rader.length > 0 && <>
+  <h2 id="lage">{lageRubrik}</h2>
   {meningar.map((m) => <p>{m}</p>)}
   <div class="tabell"><table>
-    <tbody>{rader.map((x) => <tr><th scope="row">{x.namn}</th><td>{x.e ? <>{lank(x.e) ? <a href={lank(x.e)}>{x.e.namn}</a> : x.e.namn}{x.efter}</> : x.text}</td></tr>)}</tbody>
+    <tbody>{rader.map((x) => <tr><th scope="row">{x.namn}</th><td>{x.karta ? <>{koord} (<a href={osmKarta} rel="nofollow noopener" target="_blank">visa på kartan</a>)</> : x.e ? <>{lank(x.e) ? <a href={lank(x.e)}>{x.e.namn}</a> : x.e.namn}{x.efter}</> : x.text}</td></tr>)}</tbody>
   </table></div>
 </>}
 
@@ -69,6 +80,6 @@ const fler = (o?.iSammaTatort ?? []).filter((x) => !ute.has(x.e)).slice(0, 10);
 </>}
 
 {fler.length > 0 && <>
-  <h2 id="fler-i-tatorten">{overGrans ? `Fler lekplatser i ${e.kommun} och tätorten ${o.tatort.namn}` : `Fler lekplatser i ${o.tatort.namn}`}</h2>
+  <h2 id="fler-i-tatorten">{overGrans ? (e.slug.length % 2 ? `Fler lekplatser i ${/s$/.test(e.kommun) ? e.kommun : e.kommun + "s"} del av tätorten ${o.tatort.namn}` : `Tätorten ${o.tatort.namn}: fler lekplatser på ${/s$/.test(e.kommun) ? e.kommun : e.kommun + "s"} sida`) : `Fler lekplatser i ${o.tatort.namn}`}</h2>
   <ul class="kolumner">{fler.map((x) => <li>{lank(x.e) ? <a href={lank(x.e)}>{x.e.namn}</a> : x.e.namn}, {km1(x.km)}</li>)}</ul>
 </>}

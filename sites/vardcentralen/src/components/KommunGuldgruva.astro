@@ -1,0 +1,108 @@
+---
+// Skribenten 2026-12-11: fördjupning på oskyddade guldgruvesidor (sokordskarta.json) där kommunen har en enda
+// vårdcentral, t.ex. /trosa/ ("vårdcentral trosa", 1 900 sökningar i månaden). Rubrikerna följer kartans sekundära
+// sökord (provtagning, vaccination, BVC, barnmorskemottagning). Allt kommer från 1177 (kontaktkort och regionsidor),
+// regionens patientavgifter och 1177:s register över vårdtyper; uppgifter som inte finns i sajtens nattliga data
+// står med källa och läsdatum i data/guldgruvor.json. Avsnitt utan data visas inte.
+import G from "../data/guldgruvor.json";
+import VT from "../../data/raw/1177-vardtyper.json";
+import { DAGAR, tolkaIntervall } from "@natverk/core/katalog.js";
+import { etjanster, listningsUrl, listningsKo, avgift, regler, AVG_HAMTAD, VAG1_HAMTAD } from "../lib/vag1.js";
+import { kortDatum, etjanst } from "../lib/unik.js";
+import { kortNamn } from "../lib/rubrik.js";
+
+const { kommun: k } = Astro.props;
+const g = G[k.slug];
+const e = k.enheter.length === 1 ? k.enheter[0] : null;
+const visa = !!(g && e);
+const ext = (u) => ({ href: u, rel: "nofollow noopener", target: "_blank" });
+const DAG = { mon: "Måndag", tue: "Tisdag", wed: "Onsdag", thu: "Torsdag", fri: "Fredag", sat: "Lördag", sun: "Söndag" };
+const tid = (s) => { const iv = tolkaIntervall(s) ?? []; return iv.length ? s.replace(/:/g, ".").replace(/-/g, "–").replace(/\.00/g, "") : "Stängt"; };
+const namn = e ? kortNamn(e) : "";
+const kod = e?.extra?.kommunkod;
+// Mottagningar på samma adress ur 1177:s register över vårdtyper (med telefonnummer).
+const TYPER = [["Barnavårdscentral", "BVC"], ["Barnmorskemottagning", "Barnmorskemottagning"], ["Ungdomsmottagning", "Ungdomsmottagning"], ["Distriktssköterskemottagning", "Distriktssköterska"]];
+const gata = (s) => (s ?? "").split(",")[0].toLowerCase().trim();
+const hus = visa ? TYPER.flatMap(([t, kort]) => (VT.typer[t]?.enheter ?? []).filter((m) => m.kommunkod === kod).map((m) => ({ kort, ...m, samma: gata(m.adress) === gata(e.gatuadress) }))) : [];
+const etj = visa ? etjanster(e) : [];
+const T = visa ? etjanst(e) : null;
+const A = visa ? avgift(e.lan) : null;
+const R = visa ? regler(e.lan) : null;
+const lUrl = visa ? listningsUrl(e) : null;
+const ko = visa ? listningsKo(e) : false;
+const datum = visa ? kortDatum(e) : null;
+const VT_HAMTAD = (VT.hamtad ?? "").slice(0, 10);
+const labb = g?.labb;
+const labbTimmar = labb ? Object.values(labb.tider).filter(Boolean).reduce((s, x) => { const [a, b] = x.split("–").map((t) => { const [h, m] = t.split("."); return +h * 60 + +(m ?? 0); }); return s + (b - a); }, 0) / 60 : 0;
+const vcTimmar = visa ? DAGAR.reduce((s, d) => s + (tolkaIntervall(e.oppettider?.[d]) ?? []).reduce((t, [a, b]) => t + (b - a), 0), 0) / 60 : 0;
+// Namnbyten med källa (t.ex. Capio Västerås City → Capio Vårdcentral Mälarporten), för sökningar på det gamla namnet.
+const byten = (g?.namnbyten ?? []).map((b) => ({ ...b, e: k.enheter.find((x) => x.id === b.id) })).filter((b) => b.e);
+const h = (x) => String(Math.round(x * 4) / 4).replace(".", ",");
+// Vardagar som stänger senare än de andra (t.ex. mån och tis 17.15 mot 17 resten av veckan).
+const slut = visa ? DAGAR.slice(0, 5).map((d) => ({ d, b: Math.max(0, ...(tolkaIntervall(e.oppettider?.[d]) ?? []).map(([, b]) => b)) })).filter((x) => x.b > 0) : [];
+const minSlut = slut.length ? Math.min(...slut.map((x) => x.b)) : 0;
+const senare = slut.filter((x) => x.b > minSlut);
+const DAGL = { mon: "måndag", tue: "tisdag", wed: "onsdag", thu: "torsdag", fri: "fredag" };
+const senareText = senare.length && senare.length < slut.length ? `${senare.map((x) => DAGL[x.d]).join(senare.length === 2 ? " och " : ", ")} stänger mottagningen ${senare[0].b - minSlut} minuter senare än övriga vardagar.` : null;
+const bvcHar = () => hus.some((m) => m.samma && m.kort === "BVC");
+---
+{visa && <>
+  <h2 id="oppettider-dag">{namn}: öppettider dag för dag</h2>
+  <p>{namn} är den enda vårdcentralen i {k.namn} kommun och har öppet {h(vcTimmar)} timmar i veckan enligt kontaktkortet på 1177. {senareText && ` ${senareText[0].toUpperCase()}${senareText.slice(1)}`}{labb && <> Laboratoriet i samma hus tar emot på drop-in för provtagning {h(labbTimmar)} timmar i veckan, bara förmiddagar.</>}</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Dag</th><th>Vårdcentralen</th>{labb && <th>Provtagning (drop-in)</th>}</tr></thead>
+    <tbody>{DAGAR.map((d) => <tr><td>{DAG[d]}</td><td>{tid(e.oppettider?.[d])}</td>{labb && <td>{labb.tider[d] ?? "Stängt"}</td>}</tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: 1177, kontaktkorten för {namn}{datum && ` (${datum})`}{labb && ` och ${labb.namn} (läst ${labb.last})`}</p>
+
+  {labb && <>
+    <h2 id="provtagning">Provtagning på {namn}</h2>
+    <p>Blodprov och andra prov tas av {labb.namn} på {labb.adress}. Du behöver inte boka tid: kom under drop-in-tiden i tabellen ovan och ta en nummerlapp i receptionen. Längst tid har laboratoriet på fredagar, till klockan 12, och kortast på torsdagar, då det stänger redan 09.45. Lördag och söndag är det stängt.</p>
+    <p>Vissa prov kräver att du är fastande. Enligt kontaktkortet betyder det att du inte äter eller dricker något, utom ett halvt glas vatten, under tolv timmar före besöket. Vanligast är det vid prov på blodfetter (triglycerider) och blodsocker. Ibland ska du också vänta med dina mediciner tills provet är taget. Är du osäker kan du fråga på laboratoriet eller ringa {labb.telefon}.</p>
+    <p class="kalla">Källa: <a {...ext(labb.url)}>{labb.kalla}</a>, läst {labb.last} · <a href="/provtagning/">Om provtagning på vårdcentral</a></p>
+  </>}
+
+  {g.vaccin && <>
+    <h2 id="vaccination">Vaccination för {k.namn}: vårdcentral eller {g.vaccin.boka}</h2>
+    <p>{T?.vaccin ? <>{namn} har en e-tjänst för att boka vaccination på 1177.</> : <>{namn} har ingen e-tjänst för att boka vaccination i sitt kontaktkort på 1177{etj.length > 0 && <> (där finns {etj.length} andra e-tjänster, se nedan)</>}.</>} I {g.vaccin.region} bokar du tid på {g.vaccin.boka} för vaccination mot {g.vaccin.slag.slice(0, -1).join(", ")} och {g.vaccin.slag.at(-1)}. {bvcHar() && <>Barnens vaccinationer i barnvaccinationsprogrammet ges på barnavårdscentralen, som i {k.namn} ligger i samma hus som vårdcentralen.</>}</p>
+    <p class="kalla">Källa: <a {...ext(g.vaccin.url)}>{g.vaccin.kalla}</a>, läst {g.vaccin.last} · <a href="/influensavaccin/">Influensavaccin</a> · <a href="/tbe-vaccin/">TBE-vaccin</a></p>
+  </>}
+
+  {hus.length > 0 && <>
+    <h2 id="samma-hus">BVC, barnmorskemottagning och distriktssköterska i {k.namn}</h2>
+    <p>På {e.gatuadress} finns {hus.filter((m) => m.samma).length} mottagningar till utöver vårdcentralen. De har egna telefonnummer:</p>
+    <div class="tabell"><table>
+      <thead><tr><th>Mottagning</th><th>Slag</th><th>Telefon</th></tr></thead>
+      <tbody>{hus.map((m) => <tr><td><a {...ext(`https://www.1177.se${m.url}`)}>{m.namn.replace(/,\s*[^,]+$/, "")}</a>{!m.samma && <small> ({m.adress})</small>}</td><td>{m.kort}</td><td>{m.tel ?? "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: 1177:s register över vårdtyper ({VT_HAMTAD}) · <a href="/bvc/">BVC</a> · <a href="/barnmorskemottagning/">Barnmorskemottagning</a> · <a href="/distriktsskoterska/">Distriktssköterska</a></p>
+  </>}
+
+  {A && <>
+    <h2 id="avgift">Vad kostar ett besök på {namn}?</h2>
+    <p>{namn} drivs av {e.kedja}, så det är regionens patientavgifter som gäller. Ett läkarbesök kostar {A.lakare} kronor för vuxna, och barn och unga {A.fri} betalar ingenting. Kommer du inte till en bokad tid utan att avboka får du betala {A.uteblivet}.</p>
+    <div class="tabell"><table>
+      <tbody>
+        <tr><th scope="row">Läkarbesök, vuxen</th><td>{A.lakare} kr</td></tr>
+        <tr><th scope="row">Sjuksköterska eller annan vårdpersonal</th><td>{A.ssk}</td></tr>
+        <tr><th scope="row">Digitalt besök</th><td>{A.digital}</td></tr>
+        <tr><th scope="row">Uteblivet besök</th><td>{A.uteblivet}</td></tr>
+        <tr><th scope="row">Akutmottagning på sjukhus</th><td>{A.akut}</td></tr>
+      </tbody>
+    </table></div>
+    <p class="kalla">Källa: <a {...ext(A.url)}>patientavgifter i {A.region} på 1177</a> (uppdaterad {A.uppd}, hämtad {AVG_HAMTAD}) · <a href="/hogkostnadsskydd-frikort/">Högkostnadsskydd och frikort</a></p>
+  </>}
+
+  <h2 id="lista-dig">Lista dig på {namn}</h2>
+  <p>{lUrl ? <>Du listar dig på {namn} i e-tjänsten på 1177{ko ? ", men mottagningen hade kö för nya patienter när kontaktkortet lästes" : ". Mottagningen hade ingen kö för nya patienter när kontaktkortet lästes"}.</> : `${namn} visar ingen länk för listning på 1177.`} {R && R.punkter[0]}</p>
+  {etj.length > 0 && <>
+    <p>Inloggad på 1177 kan du använda {etj.length} e-tjänster hos {namn}{T?.boka ? "" : ", men ingen av dem bokar tid; tid får du genom att ringa"}:</p>
+    <ul class="kolumner">{etj.map((s) => <li>{s}</li>)}</ul>
+  </>}
+  <p class="kalla">Källor: kontaktkortet för {namn} på 1177{datum && ` (${datum})`}{R && <> · <a {...ext(R.url)}>1177 om att välja vårdmottagning i {R.region.replace(/^Region /, "")}</a> (läst {VAG1_HAMTAD})</>} · <a href="/byta-vardcentral/">Byta vårdcentral</a></p>
+</>}
+{byten.map((b) => <>
+  <h2 id={`namnbyte-${b.id}`}>{b.gammalt} heter nu {b.nytt}</h2>
+  <p>{b.gammalt} hade tagit emot patienter i centrala {k.namn} sedan {b.sedan} när mottagningen den {b.flytt} flyttade till området {b.omrade} och bytte namn till {b.nytt}. Enligt kontaktkortet på 1177 ligger den i dag på {b.e.gatuadress}{b.e.postnummer && `, ${b.e.postnummer} ${b.e.ort ?? k.namn}`}{b.e.telefon && <>, telefon {b.e.telefon}</>}. Söker du på det gamla namnet är det alltså <a href={b.e.href}>{b.nytt}</a> du ska till.</p>
+  <p class="kalla">Källa: <a {...ext(b.url)}>{b.kalla}</a>, läst {b.last}; adress från 1177</p>
+</>)}

@@ -4,20 +4,22 @@ import Sida from "../komponenter/Sida.astro";
 import Djup from "../komponenter/Djup.astro";
 import {
   UPPDATERAD, AKTUELLA, STATIONER, LAN, MED_SNO, platsHref, normalNu, avvikelse, vardeFore, datumText, datumKort, cm, tal, halvText, HALV_NU, P0, P1, KALLA_SMHI,
-} from "../site.js";
+  DAGENS, normalKalla } from "../site.js";
 const ejAktuella = STATIONER.filter((s) => !s.aktuell && s.senaste);
 const grupper = LAN.map((l) => ({ l, s: l.stationer.filter((s) => s.aktuell).sort((a, b) => b.senaste.cm - a.senaste.cm || a.namn.localeCompare(b.namn, "sv")) })).filter((g) => g.s.length);
 const medLangSerie = AKTUELLA.filter((s) => s.stat).length;
 const hogst = [...AKTUELLA].sort((a, b) => b.hojd - a.hojd)[0], lagst = [...AKTUELLA].sort((a, b) => a.hojd - b.hojd)[0];
 ---
-<Sida titel={`Snödjup vid SMHI:s ${AKTUELLA.length} mätstationer idag (${datumKort(UPPDATERAD)})`}
+<Sida titel={`Snödjup idag vid SMHI:s mätstationer – ${DAGENS.length} mätte ${datumKort(UPPDATERAD)}`}
   beskrivning={`Snödjupet kl 06 vid alla ${AKTUELLA.length} aktiva mätstationer i SMHI:s öppna data, länsvis, med normalt snödjup för årstiden och ändringen sedan förra veckan.`}
   smulor={[{ namn: "Mätstationer", href: "/matstationer/" }]}>
-  <h1>Snödjup vid alla mätstationer</h1>
+  <h1>Snödjup vid alla SMHI:s mätstationer</h1>
   <p class="sd-ingress">SMHI och samarbetande observatörer mäter snödjupet en gång per dygn, klockan 06. Här är senaste värdet från alla {tal(AKTUELLA.length)} stationer som rapporterat de senaste tre dygnen, senast den {datumText(UPPDATERAD)}. {tal(medLangSerie)} av dem har en så lång mätserie att vi kan visa det normala snödjupet för årstiden.</p>
+  <h2 id="idag">Snödjup idag enligt SMHI:s observationer</h2>
   <ul class="sd-rutor">
-    <li><div class="sd-v">{tal(AKTUELLA.length)}</div><div>stationer med aktuell mätning</div></li>
-    <li><div class="sd-v">{tal(MED_SNO.length)}</div><div>med minst 1 cm snö</div></li>
+    <li><div class="sd-v">{tal(DAGENS.length)}</div><div>stationer mätte {datumKort(UPPDATERAD)}</div></li>
+    <li><div class="sd-v">{tal(MED_SNO.length)}</div><div>av dem med minst 1 cm snö</div></li>
+    <li><div class="sd-v">{tal(AKTUELLA.length - DAGENS.length)}</div><div>med äldre värde (senaste tre dygnen)</div></li>
     <li><div class="sd-v">{tal(hogst.hojd)} m</div><div>högst: {hogst.namn}</div></li>
     <li><div class="sd-v">{tal(lagst.hojd)} m</div><div>lägst: {lagst.namn}</div></li>
   </ul>
@@ -26,16 +28,16 @@ const hogst = [...AKTUELLA].sort((a, b) => b.hojd - a.hojd)[0], lagst = [...AKTU
       <h2 id={l.slug}><a href={`/lan/${l.slug}/`}>{l.namn}</a></h2>
       <div class="sd-tabell"><table>
         <thead><tr><th>Station</th><th>Kommun</th><th class="n">Höjd</th><th class="n">Snödjup</th><th class="n">Normalt</th><th class="n">Mot normalt</th><th class="n">Vecka sedan</th><th>Mätt</th></tr></thead>
-        <tbody>{s.map((x) => { const h = platsHref(x); const n = normalNu(x); const a = avvikelse(x); const f = vardeFore(x, 7); return (
-          <tr><td>{h ? <a href={h}>{x.namn}</a> : x.namn}</td><td>{x.kommun}</td><td class="n">{x.hojd} m</td><td class="n"><Djup v={x.senaste.cm} /></td><td class="n">{n ? cm(n.medianCm) : "–"}</td><td class="n">{a == null ? "–" : `${a > 0 ? "+" : ""}${a}`}</td><td class="n">{f == null ? "–" : cm(f)}</td><td>{datumKort(x.senaste.datum)}</td></tr>
+        <tbody>{s.map((x) => { const h = platsHref(x); const k = normalKalla(x); const n = k ? normalNu(k.s) : null; const a = n && x.aktuell ? x.senaste.cm - n.medianCm : null; const lan = k && !k.egen; const f = vardeFore(x, 7); return (
+          <tr><td>{h ? <a href={h}>{x.namn}</a> : x.namn}</td><td>{x.kommun}</td><td class="n">{x.hojd} m</td><td class="n"><Djup v={x.senaste.cm} /></td><td class="n">{n ? `${cm(n.medianCm)}${lan ? " *" : ""}` : "–"}</td><td class="n">{a == null ? "–" : `${a > 0 ? "+" : ""}${a}`}</td><td class="n">{f == null ? "–" : cm(f)}</td><td>{datumKort(x.senaste.datum)}</td></tr>
         ); })}</tbody>
       </table></div>
     </>
   ))}
-  <p class="sd-kalla">Källa: {KALLA_SMHI}; normalt = mediandjup {halvText(HALV_NU)} vintrarna {P0}–{P1}, okontrollerade realtidsdata.</p>
+  <p class="sd-kalla">Källa: {KALLA_SMHI}; normalt = mediandjup {halvText(HALV_NU)} vintrarna {P0}–{P1} vid stationer med minst tio fullständigt mätta vintrar, okontrollerade realtidsdata. * Stationen har kortare serie; normalen är närmaste stations med lång serie (inom 70 km).</p>
   {ejAktuella.length > 0 && (
     <>
-      <h2>Stationer utan färsk mätning</h2>
+      <h2>Mätstationer utan färsk mätning</h2>
       <div class="sd-tabell"><table>
         <thead><tr><th>Station</th><th>Kommun</th><th>Senast mätt</th><th class="n">Då</th></tr></thead>
         <tbody>{ejAktuella.map((x) => <tr><td>{x.namn}</td><td>{x.kommun}</td><td>{datumText(x.senaste.datum)}</td><td class="n">{cm(x.senaste.cm)}</td></tr>)}</tbody>

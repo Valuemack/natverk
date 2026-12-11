@@ -1,9 +1,13 @@
 ---
 // Hubb: laddning längs E4, E6, E18 och E20 – jämförelse av stopp, snittavstånd och längsta glapp.
 import Layout from "@natverk/core/Layout.astro";
+import "../../ladd.css"; // egen formgivning för laddstationerna
 import Stil from "../../components/Stil.astro";
 import { OSM } from "../../kallrad.js";
 import { SITE, UPPDATERAD, DATA_DATUM, VAGAR, tal, sumUttag, lista } from "../../site.js";
+import { kontaktStopp, kortStopp, harKortBetalning } from "../../vagfakta.js";
+import Karta from "../../components/Karta.astro";
+import { KAT } from "../../site.js";
 const ort = (v, s) => s.st[0].e.ort ?? s.st[0].e.kommun;
 const nasta = (v, s) => v.stopp[v.stopp.indexOf(s) + 1];
 const tatast = [...VAGAR].sort((a, b) => a.snitt - b.snitt)[0];
@@ -14,15 +18,23 @@ const storsta = VAGAR.flatMap((v) => v.stopp.map((s) => ({ v, s, u: sumUttag(s.s
 const perLan = new Map();
 for (const v of VAGAR) for (const s of v.stopp) { const l = s.st[0].e.lan; const r = perLan.get(l) ?? { l, n: 0, vagar: new Set(), hpc: 0 }; r.n++; r.vagar.add(v.namn); if (s.maxKw >= 150) r.hpc++; perLan.set(l, r); }
 const lanRader = [...perLan.values()].sort((a, b) => b.n - a.n);
+const kontakter = VAGAR.map((v) => ({ v, ccs: kontaktStopp(v, "ccs"), cha: kontaktStopp(v, "chademo"), tesla: kontaktStopp(v, "tesla"), kort: kortStopp(v) }));
+const vagDc = [...new Map(VAGAR.flatMap((v) => v.rader.map((r) => [r.e.id, r.e]))).values()];
+const vagKort = vagDc.filter(harKortBetalning).length;
+const chaGlesast = [...kontakter].filter((x) => x.cha.glapp).sort((a, b) => b.cha.glapp.km - a.cha.glapp.km)[0];
+const kommunStopp = KAT.kommuner.map((k) => {
+  const st = VAGAR.flatMap((v) => v.stopp.filter((s) => s.st[0].e.kommun === k.namn).map((s) => ({ v, s })));
+  return { k, n: st.length, hpc: st.filter((x) => x.s.maxKw >= 150).length, vagar: [...new Set(st.map((x) => x.v.namn))] };
+}).filter((x) => x.n >= 3).sort((a, b) => b.n - a.n || b.hpc - a.hpc || a.k.namn.localeCompare(b.k.namn, "sv")).slice(0, 20);
 const glesast = [...VAGAR].sort((a, b) => b.storstaGlapp.tillNasta - a.storstaGlapp.tillNasta)[0];
 ---
-<Layout site={SITE} titel="Laddstationer längs E4, E6, E18 och E20 – laddstopp och glapp"
-  beskrivning={`Snabbladdare längs Europavägarna: ${VAGAR.map((v) => `${v.namn} ${v.stopp.length} stopp`).join(", ")}. Avstånd mellan stoppen och de längsta sträckorna utan laddning.`}
+<Layout site={SITE} titel="Laddstationer längs E-vägarna E4, E6, E18 och E20 – laddstopp"
+  beskrivning={`Laddstationer längs E-vägarna: ${VAGAR.map((v) => `${v.namn} ${v.stopp.length} stopp`).join(", ")}. Avstånd mellan stoppen och de längsta sträckorna utan laddning.`}
   smulor={[{ namn: "Laddstationer", href: "/" }, { namn: "Längs vägen", href: "/vagar/" }]} uppdaterad={UPPDATERAD}
   cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
   <Stil />
   <h1>Laddstationer längs E-vägarna</h1>
-  <p class="svar">Tätast mellan snabbladdarna är det längs {tatast.namn}, med ett laddstopp var {tal(tatast.snitt)} km i snitt. Det längsta glappet finns på {glesast.namn}: {tal(glesast.storstaGlapp.tillNasta)} km mellan {ort(glesast, glesast.storstaGlapp)} och {ort(glesast, nasta(glesast, glesast.storstaGlapp))}.</p>
+  <p class="svar">Laddstationer längs E-vägarna står tätast på {tatast.namn}, med ett laddstopp var {tal(tatast.snitt)} km i snitt. Det längsta glappet finns på {glesast.namn}: {tal(glesast.storstaGlapp.tillNasta)} km mellan {ort(glesast, glesast.storstaGlapp)} och {ort(glesast, nasta(glesast, glesast.storstaGlapp))}.</p>
   <div class="tabell"><table class="ls-tabell">
     <thead><tr><th>Väg</th><th>Sträcka</th><th class="num">Km</th><th class="num">Laddstopp</th><th class="num">Snitt km</th><th class="num">Längsta glapp</th><th class="num">Stopp 150 kW+</th></tr></thead>
     <tbody>{VAGAR.map((v) => <tr><td><a href={v.href}>{v.namn}</a></td><td>{v.strack}</td><td class="num">{tal(v.langdKm)}</td><td class="num">{v.stopp.length}</td><td class="num">{tal(v.snitt)}</td><td class="num">{tal(v.storstaGlapp.tillNasta)} km</td><td class="num">{v.stopp.filter((s) => s.maxKw >= 150).length}</td></tr>)}</tbody>
@@ -44,6 +56,15 @@ const glesast = [...VAGAR].sort((a, b) => b.storstaGlapp.tillNasta - a.storstaGl
     </table></div>
   </>}
 
+  <h2 id="kontakter">CCS, CHAdeMO och kortbetalning längs vägarna</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Väg</th><th class="num">Stopp med CCS</th><th class="num">Stopp med CHAdeMO</th><th class="num">Längsta glapp, CHAdeMO</th><th class="num">Stopp med Teslas kontakt</th><th class="num">Kort angivet</th></tr></thead>
+    <tbody>{kontakter.map(({ v, ccs, cha, tesla, kort }) => <tr><td><a href={v.href}>{v.namn}</a></td><td class="num">{ccs.n} av {v.stopp.length}</td><td class="num">{cha.n}</td><td class="num">{cha.glapp ? `${tal(cha.glapp.km)} km` : "–"}</td><td class="num">{tesla.n}</td><td class="num">{kort}</td></tr>)}</tbody>
+  </table></div>
+  {chaGlesast && <p>Med en bil som snabbladdar med CHAdeMO, till exempel en äldre Nissan Leaf, är det längsta avståndet mellan två laddstopp med den kontakten {tal(chaGlesast.cha.glapp.km)} km, på {chaGlesast.v.namn} mellan {ort(chaGlesast.v, chaGlesast.cha.glapp.fran)} och {ort(chaGlesast.v, chaGlesast.cha.glapp.till)}. Kommuner med snabbladdare som har CHAdeMO, även en bit från E-vägarna, finns i <a href="/kontakter/#chademo-kommuner">guiden om kontakterna</a>.</p>}
+  <p>Från den 1 januari 2027 ska enligt AFIR alla publika laddpunkter på 50 kW eller mer längs det transeuropeiska vägnätet och på trygga och säkra parkeringsområden ta betalkort, med kortläsare eller kontaktlös läsning, även de som byggdes före april 2024. Kravet gäller inte laddning som är gratis, och en terminal får betjäna flera laddare. I OpenStreetMap är kortbetalning angiven för {tal(vagKort)} av de {tal(vagDc.length)} snabbladdarna inom 2 km från vägarna, men uppgiften är frivillig i kartan, så de flesta saknar den snarare än kortläsaren.</p>
+  <p class="kalla">Källa: <a href="https://eur-lex.europa.eu/legal-content/SV/TXT/?uri=CELEX:32023R1804" rel="nofollow noopener">Förordning (EU) 2023/1804 (AFIR)</a>, artikel 5.1, läst 2026-12-09; kontakter och betalsätt ur {OSM}, uttag {DATA_DATUM}.</p>
+
   <h2 id="storsta">Största laddstoppen längs E-vägarna</h2>
   <div class="tabell"><table class="ls-tabell">
     <thead><tr><th>Väg</th><th>Plats</th><th>Operatörer</th><th class="num">Uttag</th><th class="num">Max kW</th></tr></thead>
@@ -57,6 +78,15 @@ const glesast = [...VAGAR].sort((a, b) => b.storstaGlapp.tillNasta - a.storstaGl
     <tbody>{lanRader.map((r) => <tr><td>{r.l}</td><td class="num">{r.n}</td><td class="num">{r.hpc}</td><td>{[...r.vagar].join(", ")}</td></tr>)}</tbody>
   </table></div>
   <p>Längs E6 och E20 mellan Malmö och Göteborg går vägarna på samma sträcka, så ett stopp där räknas på båda vägarna.</p>
+
+  <h2 id="kommuner">Kommunerna med flest laddstopp vid E-vägarna</h2>
+  <div class="tabell"><table class="ls-tabell">
+    <thead><tr><th>Kommun</th><th class="num">Laddstopp</th><th class="num">med 150 kW+</th><th>Vägar</th></tr></thead>
+    <tbody>{kommunStopp.map((x) => <tr><td><a href={x.k.href}>{x.k.namn}</a></td><td class="num">{x.n}</td><td class="num">{x.hpc}</td><td>{x.vagar.join(", ")}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="karta">Laddstationer vid vägarna på kartan</h2>
+  <Karta enheter={vagDc} namn="E-vägarna" />
 
   <h2 id="planera">Planera laddningen på långresan</h2>
   <p>Ett laddstopp räknas här när minst en snabbladdare ligger inom 2 km från vägen. Stationer inom 3 km från varandra, till exempel på var sin sida om vägen eller flera operatörer vid samma rastplats, slås ihop till ett stopp. Ladda gärna till omkring 80 procent vid varje stopp: därefter sjunker laddeffekten.</p>

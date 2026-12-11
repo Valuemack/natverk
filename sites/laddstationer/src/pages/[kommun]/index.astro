@@ -2,6 +2,7 @@
 // Kommunsida (bara kommuner med minst KOMMUN_MIN stationer): snabbladdare, alla stationer per ort, effekt, kontakter,
 // operatörer, elbilar jämfört med län och riket, laddstopp längs E-vägar och grannkommuner.
 import Layout from "@natverk/core/Layout.astro";
+import "../../ladd.css"; // egen formgivning för laddstationerna
 import { valjTitel } from "@natverk/core/seo.js";
 import { grannkommuner } from "@natverk/core/katalog.js";
 import Stil from "../../components/Stil.astro";
@@ -12,9 +13,12 @@ import Effekt from "../../components/Effekt.astro";
 import Operatorer from "../../components/Operatorer.astro";
 import KortOm from "../../components/KortOm.astro";
 import Tillgang from "../../components/Tillgang.astro";
-import { meningarFor } from "../../meningar.js";
+import Karta from "../../components/Karta.astro";
+import Avvikelser from "../../components/Avvikelser.astro";
+import { meningarFor, inledningFor, mattFor, pa } from "../../meningar.js";
+import { resmalFor } from "../../resmal.js";
 import { kallradOmrade } from "../../kallrad.js";
-import { SITE, UPPDATERAD, KAT, KOMMUNER_MED_SIDA, RIKET, VAGAR, ELBILAR, arHpc, orterI, sorteraStationer, lanFor, narmasteDc, sumUttag, tal, laddtidMin, tidText } from "../../site.js";
+import { SITE, UPPDATERAD, KAT, KOMMUNER_MED_SIDA, RIKET, VAGAR, ELBILAR, avstandKm, arHpc, orterI, sorteraStationer, lanFor, narmasteDc, sumUttag, tal, laddtidMin, tidText } from "../../site.js";
 
 export const getStaticPaths = () => KOMMUNER_MED_SIDA.map((k) => ({ params: { kommun: k.slug }, props: { k } }));
 const { k } = Astro.props;
@@ -25,25 +29,57 @@ const hpc = dc.filter(arHpc);
 const orter = orterI(k.enheter);
 const uttag = sumUttag(k.enheter);
 const meningar = meningarFor(k, "kommun");
+const inledning = inledningFor(k, "kommun");
+const matt = mattFor(k, "kommun");
+const iK = pa(k.namn); // "på Gotland", annars "i X"
+const resmal = resmalFor(k);
 const grannar = grannkommuner(k, KAT.kommuner, 8);
 const narDc = narmasteDc(k, dc.length < 2 ? 4 : 5, (e) => e.kommun === k.namn);
 const vagar = VAGAR.map((v) => ({ v, stopp: v.stopp.filter((s) => s.st.some((r) => r.e.kommun === k.namn)) })).filter((x) => x.stopp.length);
+// Ett laddstopp som ligger på två vägar samtidigt (E6 och E20 mellan Malmö och Göteborg) står på en rad.
+const vagRader = (() => {
+  const m = new Map();
+  for (const { v, stopp } of vagar) for (const s of stopp) {
+    const nyck = s.st.map((r) => r.e.id).sort().join(",");
+    if (!m.has(nyck)) m.set(nyck, { s, vagar: [] });
+    m.get(nyck).vagar.push({ v, km: s.km, tillNasta: s.tillNasta });
+  }
+  return [...m.values()];
+})();
+// Avsnittens ordning: det som sticker ut mest för kommunen kommer först (kvoten mot riket för de mått som avsnittet visar).
+const kv = (...ids) => Math.max(1, ...matt.filter((m) => ids.includes(m.id)).map((m) => m.kvot)) - 1;
+const AVSNITT = [
+  ["snabb", 50 + 12 * kv("hpc", "dckw", "dcandel", "tesla", "rang-dc", "rang-hpc")],
+  ["sticker", 47],
+  ["narmaste", dc.length < 3 ? 60 : 30],
+  ["orter", 34 + Math.min(10, orter.length / 3)],
+  ["karta", 44],
+  ["perort", 42],
+  ["effekt", 25 + 12 * kv("ac11", "kwutan", "dckw")],
+  ["operatorer", 22 + 12 * kv("tesla", "uttag")],
+  ["tillgang", 20 + 12 * kv("avgift", "kund", "kort", "app", "gratis", "dygn")],
+  ["elbilar", 24 + 12 * kv("elandel", "perst", "per10k", "nyreg", "tillvaxt")],
+  ["vagar", vagRader.length ? 28 + 3 * vagRader.length : -1],
+  ["grannar", 0],
+].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 const starkast = dc.find((e) => e.extra.maxKw);
+// Utan vald kandidat (gäller enstaka kommuner): sidans egna siffror som svar.
+const svar = inledning ?? `${k.namn} har ${n} registrerade laddstationer, varav ${dc.length} snabbladdare${starkast ? ` och den kraftigaste på ${starkast.extra.maxKw} kW` : ""}.`;
 const titel = valjTitel(
-  `Laddstationer i ${k.namn} – ${n} st, ${dc.length} snabbladdare`,
+  `Laddstationer ${iK} – ${n} st, ${dc.length} snabbladdare`,
   `Laddstationer ${k.namn} – ${n} st, ${dc.length} snabbladdare`,
-  `Laddstationer i ${k.namn} – ${n} st`,
+  `Laddstationer ${iK} – ${n} st`,
 );
-const beskrivning = `${n} laddstationer för elbil i ${k.namn}, varav ${dc.length} snabbladdare${starkast ? ` (upp till ${starkast.extra.maxKw} kW)` : ""}. Per ort med effekt, kontakter, operatör och vägbeskrivning.`;
-const smulor = [{ namn: "Laddstationer", href: "/" }, ...(lan ? [{ namn: lan.namn, href: lan.href }] : []), { namn: k.namn, href: k.href }];
-const itemList = { "@context": "https://schema.org", "@type": "ItemList", name: `Laddstationer i ${k.namn}`, numberOfItems: n,
+const beskrivning = `${n} laddstationer för elbil ${iK}, varav ${dc.length} snabbladdare${starkast ? ` (upp till ${starkast.extra.maxKw} kW)` : ""}. Per ort med effekt, kontakter, operatör och vägbeskrivning.`;
+const smulor = [{ namn: "Laddstationer", href: "/" }, ...(lan && !lan.sammanslagen ? [{ namn: lan.namn, href: lan.href }] : []), { namn: k.namn, href: k.href }];
+const itemList = { "@context": "https://schema.org", "@type": "ItemList", name: `Laddstationer ${iK}`, numberOfItems: n,
   itemListElement: sorteraStationer(k.enheter).slice(0, 50).map((e, i) => ({ "@type": "ListItem", position: i + 1, item: { "@type": "Place", name: e.namn, geo: { "@type": "GeoCoordinates", latitude: e.lat, longitude: e.lon }, address: { "@type": "PostalAddress", addressLocality: e.ort ?? k.namn, addressCountry: "SE" } } })) };
 ---
 <Layout site={SITE} titel={titel} beskrivning={beskrivning} smulor={smulor} jsonld={[itemList]} uppdaterad={UPPDATERAD}
   cta={{ huvud: { text: "Närmaste laddstation", geo: "/narmaste.json" } }}>
   <Stil />
-  <h1>Laddstationer i {k.namn}</h1>
-  {meningar.length > 0 && <p class="svar">{meningar.slice(0, 2).join(" ")}</p>}
+  <h1>Laddstationer {iK}</h1>
+  <p class="svar">{svar}</p>
   <KortOm x={k} slag="kommun" />
   {k.folk && n / k.folk * 1e4 < RIKET.n / RIKET.folk * 1e4 / 2 && <p class="ls-ruta">Räknat per invånare har {k.namn} färre än hälften så många registrerade laddstationer som riket i snitt. OpenStreetMap saknar ungefär två tredjedelar av landets publika laddstationer, så det verkliga antalet är med stor sannolikhet högre. Se <a href="/om/#tackning">täckning</a>.</p>}
   <Siffror rutor={[
@@ -53,65 +89,88 @@ const itemList = { "@context": "https://schema.org", "@type": "ItemList", name: 
     uttag > 0 && { etikett: "angivna uttag", tal: tal(uttag) },
     k.bilar?.el && { etikett: `elbilar i trafik ${ELBILAR.ar}`, tal: tal(k.bilar.el), not: "Trafikanalys" },
   ]} />
+  {meningar.length > 1 && <ul>{meningar.slice(1).map((m) => <li>{m}</li>)}</ul>}
 
-  {dc.length > 0 && <>
-    <h2 id="snabbladdare">Snabbladdare i {k.namn}</h2>
-    <div class="tabell"><table class="ls-tabell">
-      <thead><tr><th>Snabbladdare</th><th>Ort</th><th class="num">kW</th><th class="num">Uttag</th><th class="num">10–80 %, 64 kWh</th></tr></thead>
-      <tbody>{dc.map((e) => <tr><td><a href={`#${e.ankare}`}>{e.namn}</a></td><td>{e.ort ?? k.namn}</td><td class="num">{e.extra.maxKw ?? "–"}</td><td class="num">{e.extra.uttag ?? "–"}</td><td class="num">{e.extra.maxKw ? `ca ${tidText(laddtidMin(64, e.extra.maxKw, 10, 80, 150))}` : "–"}</td></tr>)}</tbody>
-    </table></div>
-  </>}
-  {dc.some((e) => e.extra.maxKw) && <p class="kalla"><a href="/laddtid/#tabell">Så räknas laddtiden</a></p>}
-  {narDc.length > 0 && <>
-    <h2 id="narmaste-snabbladdare">Närmaste snabbladdare utanför {k.namn}</h2>
-    <StationKort rader={narDc} visaKommun ankare={false} />
+  {resmal && <>
+    <h2 id={resmal.id}>{resmal.rubrik}</h2>
+    {resmal.stycken.map((t) => <p>{t}</p>)}
   </>}
 
-  {meningar.length > 2 && <ul>{meningar.slice(2).map((m) => <li>{m}</li>)}</ul>}
-
-  {orter.length >= 3 && <>
-    <h2 id="orter">Orterna i {k.namn} jämförda</h2>
-    <div class="tabell"><table class="ls-tabell">
-      <thead><tr><th>Ort</th><th class="num">Stationer</th><th class="num">Snabb</th><th class="num">Högsta kW</th><th class="num">Uttag</th><th class="num">Operatörer</th></tr></thead>
-      <tbody>{orter.map((o) => <tr><td><a href={`#ort-${o.slug}`}>{o.namn}</a></td><td class="num">{o.st.length}</td><td class="num">{o.st.filter((e) => e.extra.dc).length}</td><td class="num">{Math.max(0, ...o.st.map((e) => e.extra.maxKw ?? 0)) || "–"}</td><td class="num">{sumUttag(o.st) || "–"}</td><td class="num">{new Set(o.st.map((e) => e.kedja).filter(Boolean)).size}</td></tr>)}</tbody>
-    </table></div>
-  </>}
-
-  <h2 id="per-ort">Alla laddstationer per ort</h2>
-  {orter.length > 1 && <p class="lank-rad">{orter.map((o) => <a href={`#ort-${o.slug}`}>{o.namn} ({o.st.length})</a>)}</p>}
-  {orter.map((o) => <>
-    <h3 class="ls-ort" id={`ort-${o.slug}`}>{o.namn} <small>{o.st.length} st{o.st.some((e) => e.extra.dc) && ` · ${o.st.filter((e) => e.extra.dc).length} snabb`}</small></h3>
-    <StationKort rader={o.st.map((e) => ({ e }))} />
+  {AVSNITT.map((id) => <>
+    {id === "snabb" && dc.length > 0 && <>
+      <h2 id="snabbladdare">Snabbladdare {iK}</h2>
+      <div class="tabell"><table class="ls-tabell">
+        <thead><tr><th>Snabbladdare</th><th>Ort</th><th class="num">kW</th><th class="num">Uttag</th><th class="num">10–80 %, 64 kWh</th></tr></thead>
+        <tbody>{dc.map((e) => <tr><td><a href={`#${e.ankare}`}>{e.namn}</a></td><td>{e.ort ?? k.namn}</td><td class="num">{e.extra.maxKw ?? "–"}</td><td class="num">{e.extra.uttag ?? "–"}</td><td class="num">{e.extra.maxKw ? `ca ${tidText(laddtidMin(64, e.extra.maxKw, 10, 80, 150))}` : "–"}</td></tr>)}</tbody>
+      </table></div>
+      {dc.some((e) => e.extra.maxKw) && <p class="kalla"><a href="/laddtid/#tabell">Så räknas laddtiden</a></p>}
+    </>}
+    {id === "sticker" && matt.length > 0 && <>
+      <h2 id="sticker-ut">Utmärkande för {k.namn}</h2>
+      <Avvikelser rader={matt} namn={k.namn} />
+    </>}
+    {id === "narmaste" && narDc.length > 0 && <>
+      <h2 id="narmaste-snabbladdare">Närmaste snabbladdare utanför {k.namn}</h2>
+      <StationKort rader={narDc} visaKommun ankare={false} />
+    </>}
+    {id === "orter" && orter.length >= 3 && <>
+      <h2 id="orter">Orterna {iK} jämförda</h2>
+      <div class="tabell"><table class="ls-tabell">
+        <thead><tr><th>Ort</th><th class="num">Stationer</th><th class="num">Snabb</th><th class="num">Högsta kW</th><th class="num">Uttag</th><th class="num">Operatörer</th></tr></thead>
+        <tbody>{orter.map((o) => <tr><td><a href={`#ort-${o.slug}`}>{o.namn}</a></td><td class="num">{o.st.length}</td><td class="num">{o.st.filter((e) => e.extra.dc).length}</td><td class="num">{Math.max(0, ...o.st.map((e) => e.extra.maxKw ?? 0)) || "–"}</td><td class="num">{sumUttag(o.st) || "–"}</td><td class="num">{new Set(o.st.map((e) => e.kedja).filter(Boolean)).size}</td></tr>)}</tbody>
+      </table></div>
+    </>}
+    {id === "karta" && <>
+      <h2 id="karta">Laddstationer {iK} på kartan</h2>
+      <Karta enheter={k.enheter} namn={k.namn} />
+    </>}
+    {id === "perort" && <>
+      <h2 id="per-ort">Laddstationer {iK} per ort</h2>
+      {orter.length > 1 && <p class="lank-rad">{orter.map((o) => <a href={`#ort-${o.slug}`}>{o.namn} ({o.st.length})</a>)}</p>}
+      {orter.map((o) => <>
+        <h3 class="ls-ort" id={`ort-${o.slug}`}>{o.namn} <small>{o.st.length} st{o.st.some((e) => e.extra.dc) && ` · ${o.st.filter((e) => e.extra.dc).length} snabb`}</small></h3>
+        <StationKort rader={o.st.map((e) => ({ e }))} />
+      </>)}
+    </>}
+    {id === "effekt" && <>
+      <h2 id="effekt">Effekt och kontakter</h2>
+      <Effekt enheter={k.enheter} namn={k.namn} />
+    </>}
+    {id === "operatorer" && <>
+      <h2 id="operatorer">Operatörer {iK}</h2>
+      <Operatorer enheter={k.enheter} />
+    </>}
+    {id === "tillgang" && <>
+      <h2 id="tillgang">Tillgång och betalning {iK}</h2>
+      <Tillgang enheter={k.enheter} namn={k.namn} />
+      <p class="kalla"><a href="/om/#tillgang">Om uppgifterna</a></p>
+    </>}
+    {id === "elbilar" && <>
+      <h2 id="elbilar">Jämförelse med länet och riket</h2>
+      <Jamforelse kolumner={[{ namn: k.namn, enheter: k.enheter, bilar: k.bilar, folk: k.folk }, ...(lan ? [{ namn: lan.kortForm ?? lan.namn, enheter: lan.enheter, bilar: lan.bilar, folk: lan.folk }] : []), { namn: "Sverige", enheter: KAT.enheter, bilar: RIKET.bilar, folk: RIKET.folk }]}
+        kalla={kallradOmrade(k, "kommun", { laddtid: dc.some((e) => e.extra.maxKw) })} />
+    </>}
+    {id === "vagar" && vagRader.length > 0 && <>
+      <h2 id="vagar">Laddstopp längs vägen genom {k.namn}</h2>
+      <div class="tabell"><table class="ls-tabell">
+        <thead><tr><th>Väg och km</th><th>Ort</th><th class="num">Stationer</th><th class="num">Max kW</th><th class="num">Till nästa</th></tr></thead>
+        <tbody>{vagRader.map(({ s, vagar: vv }) => <tr><td>{vv.map((x, i) => <>{i > 0 && ", "}<a href={x.v.href}>{x.v.namn}</a> km {tal(x.km)}</>)}</td><td>{s.st[0].e.ort ?? s.st[0].e.kommun}</td><td class="num">{s.st.length}</td><td class="num">{s.maxKw ?? "–"}</td><td class="num">{vv.map((x) => (x.tillNasta != null ? `${tal(x.tillNasta)} km` : "–")).join(" / ")}</td></tr>)}</tbody>
+      </table></div>
+    </>}
+    {id === "grannar" && grannar.length > 0 && <>
+      <h2 id="grannar">Närliggande kommuner</h2>
+      <div class="tabell"><table class="ls-tabell">
+        <thead><tr><th>Kommun</th><th class="num">Avstånd</th><th class="num">Stationer</th><th class="num">Snabb</th><th class="num">150 kW+</th><th class="num">Elbilar {ELBILAR.ar}</th></tr></thead>
+        <tbody>
+          <tr><td><strong>{k.namn}</strong></td><td class="num">–</td><td class="num">{n}</td><td class="num">{dc.length}</td><td class="num">{hpc.length}</td><td class="num">{k.bilar?.el != null ? tal(k.bilar.el) : "–"}</td></tr>
+          {grannar.map((g) => <tr><td><a href={g.href}>{g.namn}</a></td><td class="num">{tal(avstandKm(k, g))} km</td><td class="num">{g.enheter.length}</td><td class="num">{g.dc.length}</td><td class="num">{g.hpc.length}</td><td class="num">{g.bilar?.el != null ? tal(g.bilar.el) : "–"}</td></tr>)}
+        </tbody>
+      </table></div>
+      <p class="kalla">Avstånd fågelvägen mellan kommunernas mittpunkter.</p>
+    </>}
   </>)}
-
-  <h2 id="effekt">Effekt och kontakter</h2>
-  <Effekt enheter={k.enheter} namn={k.namn} />
-
-  <h2 id="operatorer">Operatörer i {k.namn}</h2>
-  <Operatorer enheter={k.enheter} />
-
-  <h2 id="tillgang">Tillgång och betalning i {k.namn}</h2>
-  <Tillgang enheter={k.enheter} namn={k.namn} />
-  <p class="kalla"><a href="/om/#tillgang">Om uppgifterna</a></p>
-
-  <h2 id="elbilar">Jämförelse med länet och riket</h2>
-  <Jamforelse kolumner={[{ namn: k.namn, enheter: k.enheter, bilar: k.bilar, folk: k.folk }, ...(lan ? [{ namn: lan.kortForm ?? lan.namn, enheter: lan.enheter, bilar: lan.bilar, folk: lan.folk }] : []), { namn: "Sverige", enheter: KAT.enheter, bilar: RIKET.bilar, folk: RIKET.folk }]}
-    kalla={kallradOmrade(k, "kommun", { laddtid: dc.some((e) => e.extra.maxKw) })} />
-
-  {vagar.length > 0 && <>
-    <h2 id="vagar">Laddstopp längs vägen genom {k.namn}</h2>
-    <div class="tabell"><table class="ls-tabell">
-      <thead><tr><th>Väg</th><th class="num">Km</th><th>Laddstopp</th><th class="num">Max kW</th><th class="num">Till nästa</th></tr></thead>
-      <tbody>{vagar.flatMap(({ v, stopp }) => stopp.map((s) => <tr><td><a href={v.href}>{v.namn}</a></td><td class="num">{tal(s.km)}</td><td>{s.st.map((r) => r.e.namn).join(", ")}</td><td class="num">{s.maxKw ?? "–"}</td><td class="num">{s.tillNasta != null ? `${tal(s.tillNasta)} km` : "–"}</td></tr>))}</tbody>
-    </table></div>
-  </>}
-
-  {grannar.length > 0 && <>
-    <h2 id="grannar">Närliggande kommuner</h2>
-    <div class="ls-kort">{grannar.map((g) => <a href={g.href}><div><strong>{g.namn}</strong></div><div><small>{g.enheter.length} stationer · {g.dc.length} snabbladdare</small></div></a>)}</div>
-  </>}
   <ul class="lank-rad">
-    {lan && <li><a href={lan.href}>{lan.namn}</a></li>}
+    {lan && !lan.sammanslagen && <li><a href={lan.href}>{lan.namn}</a></li>}
     <li><a href="/snabbladdare/">Snabbladdare i Sverige</a></li>
     <li><a href="/laddkostnad/">Laddkostnad</a></li>
     <li><a href="/laddtid/">Laddtid</a></li>

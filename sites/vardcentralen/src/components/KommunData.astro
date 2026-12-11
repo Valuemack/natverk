@@ -22,7 +22,14 @@ const MAX = 40;
 
 // Vårdgivare med driftform.
 const givare = rakna(k.enheter, (e) => e.extra?.vardgivare || e.kedja).filter(([g]) => g)
-  .map(([g, c]) => ({ g, c, privat: k.enheter.some((e) => (e.extra?.vardgivare || e.kedja) === g && e.extra?.huvudman === "privat") }));
+  .map(([g, c]) => ({ g, c, privat: k.enheter.some((e) => (e.extra?.vardgivare || e.kedja) === g && e.extra?.huvudman === "privat") ? "Privat" : "Region" }));
+// Faktagranskning 2026-12-11: mottagningar utan angiven vårdgivare räknas också, så att tabellen summerar till samma
+// antal som "Vårdcentraler" överst (Solna visade 7 av 11).
+const utanGivare = k.enheter.filter((e) => !(e.extra?.vardgivare || e.kedja));
+if (utanGivare.length) {
+  const priv = utanGivare.filter((e) => e.extra?.huvudman === "privat").length;
+  givare.push({ g: "Vårdgivare ej angiven i källdatan", c: utanGivare.length, privat: priv === utanGivare.length ? "Privat" : priv === 0 && utanGivare.every((e) => e.extra?.huvudman === "region") ? "Region" : "Okänd/blandad" });
+}
 
 // Patientenkät.
 const npeRader = k.enheter.map((e) => ({ e, x: info(e).npe })).filter((r) => r.x).sort((a, b) => b.x.till - a.x.till);
@@ -66,11 +73,12 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
 <dl class="fakta">
   <dt>Vårdcentraler</dt><dd>{n}{n > 1 && ` (${S.region} regionens, ${S.privat} privata)`}</dd>
   {L && <><dt>Andel privata</dt><dd>{S.privatAndel} % i kommunen, {L.privatAndel} % i länet, {RIKET.privatAndel} % i landet</dd></>}
-  <dt>Med drop-in</dt><dd>{S.dropin.length ? `${S.dropin.length} av ${n}` : "Ingen enligt 1177"}{S.dropinProv.length > 0 && `; ${S.dropinProv.length} bara för provtagning`}</dd>
+  <dt>Drop-in till läkare eller sjuksköterska</dt><dd>{S.dropin.length ? `${S.dropin.length} av ${n}` : "Ingen enligt 1177"}{S.dropinProv.length > 0 && `; ${S.dropinProv.length} bara för provtagning`}</dd>
   <dt>Helgöppet</dt><dd>{helgE.length ? helgE.map((e) => `${e.namn}${helgOm(e) ? ` (${helgOm(e)})` : ""}`).join(", ") : "Ingen"}</dd>
   {tidig && <><dt>Öppnar tidigast en vardag</dt><dd>{tidig.e.namn}, kl. {minText(tidig.m)}</dd></>}
   {S.kvall.length > 0 && <><dt>Öppet efter 20</dt><dd>{S.kvall.map((e) => e.namn).join(", ")}</dd></>}
-  {etj.length > 0 && <><dt>Boka tid direkt på 1177</dt><dd>{bokaDirekt} av {n}</dd></>}
+  {etj.length > 0 && <><dt>Boka tid direkt på 1177</dt><dd>{bokaDirekt} av {etj.length}</dd></>}
+  {etj.length > 0 && etj.length < n && <><dt>Utan e-tjänster i kortet</dt><dd>{n - etj.length}</dd></>}
   <dt>Kö för listning</dt><dd>{S.ko.length ? S.ko.map((e) => e.namn).join(", ") : "Ingen vid senaste avläsningen"}</dd>
   {S.nNpe > 0 && <><dt>Tillgänglighet (patientenkät)</dt><dd>{komma(S.till)} av 100</dd><dt>Länet och landet</dt><dd>{komma(L?.till)} och {komma(RIKET.till)}</dd></>}
   {S.nNpe > 0 && S.bem != null && <><dt>Bemötande (patientenkät)</dt><dd>{komma(S.bem)} av 100; länet {komma(L?.bem)}, landet {komma(RIKET.bem)}</dd></>}
@@ -83,7 +91,7 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
   <h2 id="huvudman">Vårdgivare i {k.namn}</h2>
   <div class="tabell"><table>
     <thead><tr><th>Vårdgivare</th><th>Driftform</th><th class="num">Mottagningar</th></tr></thead>
-    <tbody>{givare.map((r) => <tr><td>{r.g}</td><td>{r.privat ? "Privat" : "Region"}</td><td class="num">{r.c}</td></tr>)}</tbody>
+    <tbody>{givare.map((r) => <tr><td>{r.g}</td><td>{r.privat}</td><td class="num">{r.c}</td></tr>)}</tbody>
   </table></div>
 </>}
 
@@ -111,7 +119,7 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
     <thead><tr><th>Vårdcentral</th><th>Boka tid</th><th>Förnya recept</th><th>Sök vård digitalt</th></tr></thead>
     <tbody>{etj.map(({ e, i }) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td>{bokaText(i.boka)}</td><td>{i.recept ? "Ja" : "Nej"}</td><td>{i.digital ? "Ja" : "Nej"}</td></tr>)}</tbody>
   </table></div>
-  <p class="kalla">Källa: kontaktkorten på 1177</p>
+  <p class="kalla">Källa: kontaktkorten på 1177{etj.length < n && <> · utan e-tjänster i kortet och därför inte i tabellen: {k.enheter.filter((e) => !etj.some((r) => r.e === e)).map((e) => e.namn).join(", ")}</>}</p>
   <p><a href="/fornya-recept/">Förnya recept</a> · <a href="/byta-vardcentral/">Byta vårdcentral</a></p>
 </>}
 
@@ -119,7 +127,7 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
   <h2 id="barn">{rub.barn}</h2>
   {[["BVC", bvc, "/bvc/"], ["Barnmorskemottagningar", mvc, "/barnmorskemottagning/"], ["Ungdomsmottagningar", umo, "/ungdomsmottagning/"]].filter(([, l]) => l.length).map(([rub, l, guide]) => <>
     <h3>{rub} i {k.namn}: {l.length} <small>(<a href={guide}>guide</a>)</small></h3>
-    <ul class="kolumner">{l.slice(0, MAX).map((m) => <li>{m.url ? <a {...ext(m.url)}>{m.namn}</a> : m.namn}{m.adress && <small> – {m.adress}</small>}</li>)}</ul>
+    <ul class="kolumner">{l.slice(0, MAX).map((m) => <li>{m.url ? <a {...ext(m.url)}>{m.namn}</a> : m.namn}{m.adress && <small> – {m.adress.replace(/\s+och till .*$/i, "")}</small>}</li>)}</ul>
   </>)}
   <p class="kalla">Källa: 1177:s register över mottagningar</p>
 </>}

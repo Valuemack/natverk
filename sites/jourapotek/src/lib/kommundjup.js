@@ -34,7 +34,9 @@ const lanKort = (lan) => lan;
 /** Sidorna som får fördjupningen: alla kommunsidor utom test- och kontrollsidorna i våg 1 (de är frysta till utvärderingen).
  * 2026-12-10: kontrollsidorna får fördjupningen av sig själva när mätperioden är slut (lib/frys.js); testsidorna behåller
  * våg 1-mallen, som var det som testades. */
-export const harDjup = (k) => !TEST_KOMMUNER.has(k.slug) && !(KONTROLL.includes(`/${k.slug}/`) && fryst(`/${k.slug}/`));
+// 2026-12-11 (testerna avslutade, frystTill i seo-test.json): testkommunerna i våg 1 får också fördjupningen. De behåller
+// våg 1-sidans titel, H1, meta och svar överst (KommunV1.astro); fördjupningen läggs till längre ned.
+export const harDjup = (k) => !fryst(`/${k.slug}/`);
 
 // ---------- Veckans timmar ----------
 const VECKA = 7 * 1440;
@@ -247,7 +249,10 @@ function valjAlla(typer, arg, maxPerSida) {
   const kand = new Map();
   for (const [typ, f] of Object.entries(typer)) {
     const rang = (urval) => urval.map((k) => ({ k, x: f(k, ...arg(k)) })).filter((r) => r.x).sort((a, b) => b.x.v - a.x.v);
-    const r = [...rang(KOMMUNER.filter(harDjupBas)), ...rang(KOMMUNER.filter((k) => harDjup(k) && !harDjupBas(k)))].slice(0, TAK);
+    // Ordning: sidor med fördjupning sedan 2026-12-09, sedan kontrollsidorna (fördjupning sedan 2026-12-10), sist
+    // testkommunerna i våg 1 (2026-12-11). Då tappar ingen sida en mening den redan har live.
+    const r = [...rang(KOMMUNER.filter(harDjupBas)), ...rang(KOMMUNER.filter((k) => harDjup(k) && !harDjupBas(k) && !TEST_KOMMUNER.has(k.slug))),
+      ...rang(KOMMUNER.filter((k) => harDjup(k) && TEST_KOMMUNER.has(k.slug)))].slice(0, TAK);
     for (const { k, x } of r) (kand.get(k) ?? kand.set(k, []).get(k)).push(x);
   }
   return new Map([...kand].map(([k, xs]) => [k, xs.sort((a, b) => b.v - a.v).slice(0, maxPerSida).map((x) => x.m)]));

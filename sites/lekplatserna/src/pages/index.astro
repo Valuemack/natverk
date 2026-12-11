@@ -94,10 +94,22 @@ const fragor = [
   egnaData.length > 0 && { fraga: "Varför saknas lekplatsen nära mig?", svar: `Listan bygger på uppgifter som är öppet tillgängliga, och bara ${egnaData.length} kommuner publicerar egna register över sina lekplatser. Där har vi i snitt ${per10k(egnaData)} lekplatser per 10 000 invånare, mot ${per10k(ovrigaK)} i övriga kommuner. Saknas en lekplats är den troligen inte registrerad ännu.` },
 ].filter(Boolean);
 const CTA_START = { ...CTA, huvud: { text: "Närmaste lekplats", geo: true } };
+// 2026-12-11 (skribent): parklekar, den bemannade sortens lekplats ("parklek", 720 sökningar/mån, sökordskartans lucka).
+// Räknas ur lekplatsdatan (namnet innehåller parklek); fakta om verksamheten från Stockholms stads pressmeddelande 2026-08-27.
+const PARKLEK_KALLA = ["Stockholms stad, kulturförvaltningen – pressmeddelande 27 augusti 2026", "https://via.tt.se/pressmeddelande/4517650/utstallningar-pa-sergels-torg-och-i-stockholmsrummet-hyllar-stockholms-parklekar"];
+const parklekar = E.filter((e) => /parklek/i.test(e.namn)).sort((a, b) => a.kommun.localeCompare(b.kommun, "sv") || a.namn.localeCompare(b.namn, "sv"));
+const parklekKommun = rakna(parklekar, (e) => e.kommun);
+const parklekSthlm = parklekar.filter((e) => e.kommun === "Stockholm");
+const parklekRed = parklekar.filter((e) => utrustning(e).length >= 5).sort((a, b) => utrustning(b).length - utrustning(a).length);
+const vattenlek = harR("vattenlek");
+const vattenKommun = rakna(E.filter((e) => e.extra?.utrustning?.includes("vattenlek")), (e) => e.kommun).slice(0, 3);
+const datasetLd = { "@context": "https://schema.org", "@type": "Dataset", name: "Lekplatser i Sverige", url: SITE.url + "/",
+  description: `${talText(n)} lekplatser i ${KAT.kommuner.length} kommuner, med läge, redskap, tema och tillgänglighet där uppgiften finns.`,
+  spatialCoverage: { "@type": "Place", name: "Sverige" }, isAccessibleForFree: true };
 ---
 <Layout site={SITE} titel={`Lekplats nära mig – ${talText(n)} lekplatser i hela Sverige`}
   beskrivning={`Hitta närmaste lekplats från din position bland ${talText(n)} lekplatser i ${KAT.kommuner.length} kommuner. ✓ ${tema} temalekplatser ✓ Tillgängliga lekplatser ✓ Stockholm, Göteborg, Malmö.`}
-  jsonld={[websiteLd(SITE), faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={CTA_START}>
+  jsonld={[websiteLd(SITE), datasetLd, faqLd(fragor)]} uppdaterad={UPPDATERAD} cta={CTA_START}>
   <h1>Lekplatser i hela Sverige – hitta närmaste lekplats</h1>
   <p class="svar">Listan omfattar <strong>{talText(n)} {ORD.plur}</strong> i {KAT.kommuner.length} kommuner. Tryck på <strong>Närmaste lekplats</strong> så visas lekplatserna närmast dig, eller skriv en kommun eller ort i sökrutan. På {talText(medRedskap.length)} av lekplatserna vet vi vilka redskap som står där, och <strong>{tema}</strong> är <a href="/temalekplatser/">temalekplatser eller naturlekplatser</a>. Bocka i ett filter om barnen vill ha något särskilt, till exempel linbana eller kompisgunga.</p>
   <Sokverktyg ord={ORD} kat={KAT} {...VERKTYG} />
@@ -123,12 +135,12 @@ const CTA_START = { ...CTA, huvud: { text: "Närmaste lekplats", geo: true } };
   </table></div>
 
   <h2 id="temalekplatser">Temalekplatser och de största lekplatserna</h2>
-  <p>{tema} lekplatser i listan är <a href="/temalekplatser/">temalekplatser eller naturlekplatser</a>, varav {natur} uttryckligen naturlekplatser, och kommunerna har angett {teman} olika teman.{temaKommun.length >= 3 && <> Flest finns i {lista(temaKommun.slice(0, 3).map(([k, c]) => `${k} (${c})`))}.</>}{storlekar.length >= 2 && <> {storlekKommuner} kommuner delar i sina egna register in lekplatserna efter storlek: {lista(storlekar.map(([s, c]) => `${talText(c)} är ${STORLEK[s].toLowerCase()}er`))}. Stadsdelslekplatserna är de största i den indelningen{storaKommun.length >= 2 && <>, och flest av dem har {lista(storaKommun.map(([k, c]) => `${k} (${c})`))}</>}.</>}</p>
+  <p>{tema} lekplatser i listan är <a href="/temalekplatser/">temalekplatser eller naturlekplatser</a>, varav {natur} uttryckligen naturlekplatser (fler finns bland <a href="/naturlekplatser/">naturlekplatser i hela Sverige</a>, där kommunernas egna beskrivningar ingår), och kommunerna har angett {teman} olika teman.{temaKommun.length >= 3 && <> Flest finns i {lista(temaKommun.slice(0, 3).map(([k, c]) => `${k} (${c})`))}.</>}{storlekar.length >= 2 && <> {storlekKommuner} kommuner delar i sina egna register in lekplatserna efter storlek: {lista(storlekar.map(([s, c]) => `${talText(c)} är ${STORLEK[s].toLowerCase()}er`))}. Stadsdelslekplatserna är de största i den indelningen{storaKommun.length >= 2 && <>, och flest av dem har {lista(storaKommun.map(([k, c]) => `${k} (${c})`))}</>}.</>}</p>
   {flestRedskap.length >= 5 && <>
     <h3>Lekplatserna med flest sorters redskap</h3>
     <div class="tabell"><table>
       <thead><tr><th>Lekplats</th><th>Kommun</th><th class="num">Redskapstyper</th><th>Bland annat</th></tr></thead>
-      <tbody>{flestRedskap.map((e) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td><a href={`/${e.kommunSlug}/`}>{e.kommun}</a></td><td class="num">{utrustning(e).length}</td><td>{utrustning(e).filter((u) => ["linbana", "vattenlek", "studsmatta", "kompisgunga", "klättervägg", "hinderbana", "skatepark", "grillplats"].includes(u)).map((u) => UTRUSTNING[u].toLowerCase()).join(", ") || "–"}</td></tr>)}</tbody>
+      <tbody>{flestRedskap.map((e) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td><a href={KAT.kommuner.find((x) => x.slug === e.kommunSlug)?.href ?? `/${e.kommunSlug}/`}>{e.kommun}</a></td><td class="num">{utrustning(e).length}</td><td>{utrustning(e).filter((u) => ["linbana", "vattenlek", "studsmatta", "kompisgunga", "klättervägg", "hinderbana", "skatepark", "grillplats"].includes(u)).map((u) => UTRUSTNING[u].toLowerCase()).join(", ") || "–"}</td></tr>)}</tbody>
     </table></div>
     <p class="kalla">Antalet räknar de olika sorters redskap som är registrerade, inte hur många som står på platsen.</p>
   </>}
@@ -154,7 +166,21 @@ const CTA_START = { ...CTA, huvud: { text: "Närmaste lekplats", geo: true } };
       </tbody>
     </table></div>
     <p>{vanliga.length >= 2 && <>{UTRUSTNING[vanliga[0][0]]} och {UTRUSTNING[vanliga[1][0]].toLowerCase()} är vanligast, medan {ovanliga.map(([u]) => UTRUSTNING[u].toLowerCase()).join(", ").replace(/, ([^,]*)$/, " och $1")} bara finns på ett fåtal.</>}{egnaData.length > 0 && <> Antalet per kommun beror på hur kommunen redovisar: de {egnaData.length} kommuner som publicerar egna lekplatsregister har {per10k(egnaData)} lekplatser per 10 000 invånare i listan, övriga {per10k(ovrigaK)}.</>}</p>
-    {LEKLAND.length > 0 && <p>Regnar det? På sidan <a href="/lekland/">lekland och inomhuslek</a> finns {inomhus.map(([t, c], i) => <>{i > 0 && (i === inomhus.length - 1 ? " och " : ", ")}{c} {inomhusOrd(t, c)}</>)}.</p>}
+    {vattenlek > 0 && <>
+      <h3 id="plaskdamm">Plaskdamm och vattenlek</h3>
+      <p>Vattenlek är registrerad på {vattenlek} lekplatser i listan{vattenKommun.length >= 2 && <>, flest i {lista(vattenKommun.map(([k, c]) => `${k} (${c})`))}</>}. Plaskdammar och vattenlek är ofta igång bara under sommarhalvåret, så kontrollera kommunens sida innan ni åker. Alla står på sidan <a href="/lekplatser-med-vattenlek/">lekplatser med vattenlek och plaskdamm</a>.</p>
+    </>}
+    {LEKLAND.length > 0 && <>
+      <h3 id="inomhus">Lekplats inomhus: lekland och trampolinparker</h3>
+      <p>Regnar det? På sidan <a href="/lekland/">lekland och inomhuslek</a> finns {inomhus.map(([t, c], i) => <>{i > 0 && (i === inomhus.length - 1 ? " och " : ", ")}{c} {inomhusOrd(t, c)}</>)}.</p>
+    </>}
+  </>}
+
+  {parklekar.length >= 5 && <>
+    <h2 id="parklek">Parklek: lekpark med personal</h2>
+    <p>En parklek är en lekpark där vuxna finns på plats. Stockholms stad har drivit parklekar sedan 1936, och enligt staden är parkleken gratis och öppen för alla barn, en plats att träffas, röra sig och skapa där ingen behöver prestera <small class="kalla-ref">(<a href={PARKLEK_KALLA[1]} rel="noopener">{PARKLEK_KALLA[0]}</a>)</small>. I vår lista har {parklekar.length} lekplatser parklek i namnet, {parklekSthlm.length} av dem i Stockholm{parklekKommun.length > 1 && <> och övriga i {lista(parklekKommun.filter(([k]) => k !== "Stockholm").map(([k, c]) => `${k} (${c})`))}</>}. Personalens öppettider står inte i den öppna datan och skiftar med säsong, så titta på kommunens sida före besöket.</p>
+    {parklekRed.length >= 2 && <p>Flest registrerade redskap bland parklekarna har {lista(parklekRed.slice(0, 4).map((e) => `${e.namn} (${utrustning(e).length} sorter)`))}.</p>}
+    <ul class="kolumner">{parklekar.map((e) => <li>{e.egenSida && !e.sammanslagen ? <a href={e.href}>{e.namn}</a> : e.namn}{e.ort && e.ort !== e.kommun ? `, ${e.ort}` : ""} ({e.kommun})</li>)}</ul>
   </>}
 
   <h2>Hitta rätt sorts lekplats</h2>

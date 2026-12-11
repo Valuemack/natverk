@@ -4,7 +4,7 @@
 import {
   PLATSER, AKTUELLA, MED_STAT, STATIONER, normalNu, avvikelse, vardeFore, sasongsdag, sasongsdagText, sasongText, datumText,
   cm, st, tal, stor, lista, median, P0, P1, rang, HALV_NU, halvText, KOMMUNER, avstandKm, MANADER,
-} from "./site.js";
+  vitJulLan, forstaKand } from "./site.js";
 
 // Ägarens regel: samma meningstyp på högst cirka 3 % av sidorna i sidtypen. 4 av 136 ortssidor = 2,9 %.
 const MAX_PER_TYP = 4;
@@ -65,7 +65,7 @@ const forstaLan = (x) => (lang(x) && x.stat.forstaSnodag != null ? lm(x, (y) => 
 const sistaLan = (x) => (lang(x) && x.stat.sistaSnodag != null ? lm(x, (y) => y.stat.sistaSnodag) : null);
 const maxLan = (x) => (lang(x) && x.stat.medianMaxCm != null ? Math.round(lm(x, (y) => y.stat.medianMaxCm) ?? NaN) : null);
 const d25Lan = (x) => (lang(x) && x.stat.dagar25 != null ? Math.round(lm(x, (y) => y.stat.dagar25) ?? NaN) : null);
-const julLan = (x) => (julAr(x) != null ? Math.round(lm(x, (y) => y.stat.vitJul?.andel) ?? NaN) : null);
+const julLan = (x) => (julAr(x) != null ? (vitJulLan(x.lan) ?? NaN) : null);
 const rekLan = (x) => (lang(x) && x.stat.rekord ? Math.round(lm(x, (y) => y.stat.rekord?.cm) ?? NaN) : null);
 const f10Lan = (x) => (lang(x) && x.stat.forsta10Dag != null ? lm(x, (y) => y.stat.forsta10Dag) : null);
 const kmT = (g) => `${tal(Math.round(g.km))} km`;
@@ -124,7 +124,7 @@ const TYPER = [
     t: (p) => `Snötäcket har minskat med ${cm(vardeFore(p.s, 7) - p.s.senaste.cm)} den senaste veckan; för sju dagar sedan låg ${cm(vardeFore(p.s, 7))}.` },
   { id: "tidigSno", pool: Infinity, v: (p) => { const f = p.s.sasong?.forstaSno, n = p.s.stat?.forstaSnodag; return lang(p.s) && f && n != null && n - sasongsdag(f) >= 10 ? n - sasongsdag(f) : null; },
     t: (p) => `Vinterns första snö kom ${datumText(p.s.sasong.forstaSno, true)}, ${st(Math.round(p.s.stat.forstaSnodag - sasongsdag(p.s.sasong.forstaSno)), "dag", "dagar")} före mediandatumet ${sasongsdagText(p.s.stat.forstaSnodag)}.` },
-  { id: "senSno", pool: Infinity, v: (p) => { const n = p.s.stat?.forstaSnodag, nu = sasongsdag(p.s.senaste?.datum ?? "2000-08-01"); return lang(p.s) && p.s.aktuell && !p.s.sasong?.forstaSno && n != null && nu - n >= 7 ? nu - n : null; },
+  { id: "senSno", pool: Infinity, v: (p) => { const n = p.s.stat?.forstaSnodag, nu = sasongsdag(p.s.senaste?.datum ?? "2000-08-01"); return lang(p.s) && p.s.aktuell && forstaKand(p.s) && !p.s.sasong?.forstaSno && n != null && nu - n >= 7 ? nu - n : null; },
     t: (p) => `Här har det ännu inte legat någon snö i vinter, trots att första snötäcket brukar komma runt ${sasongsdagText(p.s.stat.forstaSnodag)}.` },
   { id: "flestSnodagar", pool: 6, v: snodagarP => snodagar(snodagarP.s),
     t: (p) => `En normal vinter har ${p.namn} snö på marken ${st(snodagar(p.s), "dag", "dagar")} – det är bland de högsta värdena av alla orter på snödjupet.se.` },
