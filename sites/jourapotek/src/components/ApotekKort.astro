@@ -1,0 +1,30 @@
+---
+// Apotek för apotek på kommunsidor med fördjupning (2026-12-11). Ersätter veckolistan där: samma uppgifter (namn,
+// adress, telefon, veckans tider, öppet nu) plus egen rubrik och ankare per apotek, faktarader där apoteket sticker ut
+// (helgtiderna står i sidans helgtabell). Se lib/apotekkort.js.
+import { telLank } from "@natverk/core/katalog.js";
+import { avvikandeFram } from "../site.js";
+import { ankare, rubrik, fakta, dagGrupper } from "../lib/apotekkort.js";
+
+const { k } = Astro.props;
+const lista = [...k.apotek].sort((x, y) => x.namn.localeCompare(y.namn, "sv"));
+const sett = new Map();
+const kort = lista.map((a) => {
+  const bas = ankare(a);
+  const n = (sett.get(bas) ?? 0) + 1;
+  sett.set(bas, n);
+  return { a, id: n > 1 ? `${bas}-${n}` : bas, rubrik: rubrik(a, k), rader: fakta(a, k) };
+});
+---
+<h2 id="apoteken">Apotek {k.namn} – öppettider per apotek</h2>
+{kort.map((x) => (
+  <section class="apotek-kort">
+    <h3 id={x.id}>{x.rubrik}</h3>
+    <p><small>{x.a.adress}{x.a.telefon && <> · <a href={telLank(x.a.telefon)}>{x.a.telefon}</a></>}</small>{x.a.harTider && <> <span class="oppet-nu" data-tider={JSON.stringify(x.a.oppettider)} data-avv={JSON.stringify(avvikandeFram(x.a))} hidden></span></>}</p>
+    {x.a.harTider && <ul class="kort-tider">{dagGrupper(x.a).map((g) => <li><span>{g.dagar}</span> {g.tid}</li>)}</ul>}
+    {(x.rader.length > 0 || x.a.sjukhus) && <ul>
+      {x.rader.map((r) => <li>{r}</li>)}
+      {x.a.sjukhus && <li><a href="/sjukhusapotek/">Sjukhusapotek</a>, tar emot alla kunder</li>}
+    </ul>}
+  </section>
+))}

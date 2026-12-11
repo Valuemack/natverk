@@ -4,6 +4,10 @@
 import Guide from "@natverk/core/Guide.astro";
 import { SITE, KAT } from "../site.js";
 import { PUBLICERAD, RIKS, MED_PRIS, pris, median, typMedian, tal } from "../lib/bad.js";
+import { LUCKOR } from "../lib/luckor.js";
+import { fordjupning } from "../lib/fordjupning.js";
+// Skribentomgång 2: simhallar som saknas i grunddatan men har en egen sida (lib/luckor.js), med kommunens pris. Räknas inte in i mittvärdena.
+const luckor = LUCKOR.map((l) => ({ ...l, F: fordjupning(`/${l.slug}/`) })).filter((l) => l.F?.bad?.[0]?.priser?.vuxen);
 
 const href = (e) => (e.egenSida ? e.href : KAT.kommuner.find((k) => k.namn === e.kommun)?.href ?? "/");
 const sorterade = [...MED_PRIS].sort((a, b) => pris(a) - pris(b) || a.namn.localeCompare(b.namn, "sv"));
@@ -110,6 +114,12 @@ const beskrivning = `Vad kostar simhallen? Mittvärdet är ${RIKS.vuxen} kr för
   <p>De flesta simhallar ägs av kommunen, och avgiften är då ett politiskt beslut. En del kommuner ser badet som en folkhälsosatsning och håller priset lågt eller låter barn bada gratis. Andra vill att entréavgifterna ska täcka mer av driften. Det förklarar varför två badhus av samma storlek kan skilja sig med 50 kr.</p>
   <p>Många bad drivs också av privata operatörer på uppdrag av kommunen. Bland baden på sajten hämtar vi uppgifter för {KAT.enheter.filter((e) => (e.extra?.kalla_urls ?? []).some((u) => /medley\.se/.test(u))).length} bad från Medleys webbplats och {KAT.enheter.filter((e) => (e.extra?.kalla_urls ?? []).some((u) => /actic\.se/.test(u))).length} från Actics. Där kan priset hänga ihop med gymkort och medlemskap, och entrén säljs ibland bara som en del av ett paket.</p>
   <p>Till sist kostar en stor anläggning mer. Ett äventyrsbad med vattenrutschkanor, flera varma bassänger och ett café har högre kostnader för personal, vattenrening och energi än en hall med en enda bassäng.</p>
+
+  {luckor.length > 0 && (<>
+  <h2 id="fler">Fler simhallar med pris från kommunen</h2>
+  <p>De här baden finns inte i grunddatan som priserna ovan räknas fram ur, så de ingår inte i mittvärdena. Priset är vuxenentrén enligt kommunens eller badets egen prislista.</p>
+  <ul>{luckor.map((l) => <li><a href={`/${l.slug}/`}>{l.F.bad[0].namn}</a>, {l.namn} – {l.F.bad[0].priser.vuxen}</li>)}</ul>
+  </>)}
 
   <h2 id="metod">Så har vi läst av priserna</h2>
   <p>Priserna kommer från kommunernas och badens egna prislistor. De läses av automatiskt varje natt och visar ordinarie engångsbiljett. Vi räknar inte med kampanjpriser, kort eller kurser. Där vi har hittat fel i avläsningen har vi rättat för hand: för Fyrishov hade en gruppbiljett lästs som vuxenpris, och för ett bad i Vara hade priset hämtats från kommunens utomhusbad. De rättelserna står i källfilen för sajten.</p>

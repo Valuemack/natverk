@@ -66,6 +66,8 @@ import { readFileSync, existsSync } from "node:fs";
 const lasJson = (fil, reserv) => (existsSync(fil) ? JSON.parse(readFileSync(fil, "utf8")) : reserv);
 /** Verifierade uppgifter (operatörens eller kommunens egen sida, med källa och datum) för de mest sökta anläggningarna. */
 export const VERIFIERADE = new Map(lasJson("data/verifierade-anlaggningar.json", []).map((v) => [v.id, v]));
+/** Rättelser ur kommunens egen sida (namn, dygnspris) för parkeringar utan egen sida. Ger inga grindpoäng: bara datan blir rätt. */
+export const RATTELSER = new Map(lasJson("data/rattelser.json", []).map((r) => [r.id, r]));
 /** Kommunernas gatutaxor, boendeparkering, betalsätt och felparkeringsavgifter (kommunens egen webbplats, med datum). */
 // Poster med "vantar" (kontrollsidor i ett pågående SEO-test, seo-test.json) är insamlade men visas inte än.
 export const KOMMUNTAXOR = Object.fromEntries(Object.entries(lasJson("data/kommuntaxor.json", {})).filter(([, t]) => !t.vantar));
@@ -114,6 +116,7 @@ export const KAT = laddaKatalog("../parkering-lek/data/parkeringar.json", {
     const p = PATCH.get(e00.id);
     const e0 = p ? { ...e00, gatuadress: p.gatuadress, extra: { ...(e00.extra ?? {}), ...p.extra } } : e00;
     const v = VERIFIERADE.get(e0.id) ?? null;
+    const r = RATTELSER.get(e0.id) ?? null;
     const e = { ...e0, verifierad: v };
     const x1 = { ...(e.extra ?? {}), op: (e.webb && OP.get(e.webb)) || null };
     const x0 = v ? { ...x1, kapacitet: v.platser ?? x1.kapacitet, hojdbegransning: v.hojd_m ?? x1.hojdbegransning, laddplatser: v.laddplatser ?? x1.laddplatser, handikapplatser: v.hcp ?? x1.handikapplatser } : x1;
@@ -127,6 +130,9 @@ export const KAT = laddaKatalog("../parkering-lek/data/parkeringar.json", {
     const taxa = v?.taxa?.length ? v.taxa : taxaRader(x.taxa);
     return {
       ...e,
+      // Rättat namn från kommunens sida, när namnet i kartdatan pekar på fel gata (Fältvägen i Märsta, 2026-12-11).
+      ...(r?.namn ? { namn: r.namn } : {}),
+      rattelse: r,
       extra: x,
       kedja,
       listaRad: [TYP[e.typ] ?? "Parkering", x.taxa_per_timme != null ? krTim(x.taxa_per_timme) : x.avgift === false ? "gratis" : null, x.kapacitet && `${tusen(x.kapacitet)} platser`, x.max_tid && `max ${maxTid(x.max_tid)}`, x.laddplatser && "laddning"].filter(Boolean).join(" · "),

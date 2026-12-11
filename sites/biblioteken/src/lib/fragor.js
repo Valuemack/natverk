@@ -138,8 +138,11 @@ const topp2 = (v) => (v ?? []).sort((a, b) => a.r - b.r).slice(0, 2).map(({ frag
 // ingen annan fråga valts, så att de redan mycket korta sidorna inte blir kortare.
 const UTAN_LAGE = new Set(SIDOR.filter((e) => e.lat == null && !VAL_E.has(e.href)).map((e) => e.href));
 if (UTAN_LAGE.size > TAK_E) throw new Error(`[fragor] adressfrågan som reserv på ${UTAN_LAGE.size} sidor, tak ${TAK_E}`);
+// 2026-12-11 (granskning): sidor som inte hade någon frågeruta (och därmed inget FAQPage-schema) live får ingen nu
+// heller – ny FAQPage är förbjuden. Frågan står inte på någon annan sida i stället.
+const UTAN_FAQ_LIVE = new Set(["/malmo/malmo-stadsbibliotek/", "/oxelosund/oxelosunds-bibliotek/"]);
 /** Frågor för en enhetssida (0–2). */
-export const enhetFragor = (e) => (UTAN_LAGE.has(e.href)
+export const enhetFragor = (e) => UTAN_FAQ_LIVE.has(e.href) ? [] : (UTAN_LAGE.has(e.href)
   ? [{ fraga: `Vilken adress har ${e.namn}?`, svar: `${e.gatuadress}${e.ort ? `, ${e.ort}` : ""}.` }]
   : topp2(VAL_E.get(e.href)));
 /** Frågor för en kommunsida (0–2). */

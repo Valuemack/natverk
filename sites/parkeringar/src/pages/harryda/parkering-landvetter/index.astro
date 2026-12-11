@@ -10,6 +10,7 @@ import Metod from "../../../components/Metod.astro";
 import SamlingLista from "../../../components/SamlingLista.astro";
 import { SITE, KAT, UPPDATERAD, SAMLINGAR, SEO } from "../../../site.js";
 import { prisText, TYP, tal } from "../../../fakta.js";
+import { fryst } from "../../../frys.js";
 
 const s = SAMLINGAR.find((x) => x.slug === "parkering-landvetter");
 const k = s.k;
@@ -18,6 +19,10 @@ const seo = SEO[s.href] ?? {};
 const ankare = (slug) => (s.enheter.some(({ e }) => e.slug === slug) ? `#${slug}` : null);
 const pendel = k.enheter.find((e) => e.slug === "pendelparkering-landvetter");
 const LAST = "3 december 2026";
+// Sidan ingår i SEO-test v3 (seo-test.json). Svaret och rubrikerna nedan efter sökorden i sokordskarta.json (2026-12-11)
+// visas först när testets mätperiod är slut (src/frys.js); fram till dess byggs sidan exakt som förut.
+const ny = !fryst(s.href);
+const R = (gammal, nytt) => (ny ? nytt : gammal);
 
 // pris = utan förbokning (null = bara förbokade), fran = lägsta pris med förbokning.
 const P = [
@@ -34,7 +39,7 @@ const vag = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon
 const hcp = [["1 timme", "49 kr"], ["Dag, 12 timmar", "199 kr"], ["1 dygn", "229 kr"], ["2 dygn", "439 kr"], ["3 dygn", "649 kr"], ["4 dygn", "849 kr"], ["1 vecka (8 dygn)", "999 kr"], ["2 veckor (15 dygn)", "1 599 kr"], ["3 veckor (22 dygn)", "2 199 kr"], ["Varje dygn därutöver", "100 kr"]];
 
 const titel = seo.titel ?? "Parkering Landvetter – priser 2026, långtid och hämta/lämna";
-const svar = `Vid Landvetter flygplats är <strong>P7 billigast av Swedavias långtidsparkeringar: 649 kr per vecka</strong> utan förbokning och från 549 kr förbokat, 9 minuters promenad från terminalen. P6 kostar 799 kr och P5 899 kr per vecka. Närmast terminalen, 2 minuter bort, står du i P-husen P3 och P4 för 329 kr per dygn eller utomhus på P2 för 299 kr. <strong>Hämta och lämna kostar 25 kr per påbörjad kvart, och 10 minuter per dygn är gratis.</strong> Privata Långtidsparkeringen i Härryda tar 510 kr för en vecka inklusive transfer. Priserna lästes hos operatörerna den ${LAST}.`;
+const svar = `${ny ? "Parkering vid Landvetter flygplats är billigast på P7 bland Swedavias långtidsparkeringar: <strong>649 kr per vecka</strong>" : "Vid Landvetter flygplats är <strong>P7 billigast av Swedavias långtidsparkeringar: 649 kr per vecka</strong>"} utan förbokning och från 549 kr förbokat, 9 minuters promenad från terminalen. P6 kostar 799 kr och P5 899 kr per vecka. Närmast terminalen, 2 minuter bort, står du i P-husen P3 och P4 för 329 kr per dygn eller utomhus på P2 för 299 kr. <strong>Hämta och lämna kostar 25 kr per påbörjad kvart, och 10 minuter per dygn är gratis.</strong> Privata Långtidsparkeringen i Härryda tar 510 kr för en vecka inklusive transfer. Priserna lästes hos operatörerna den ${LAST}.`;
 
 const kallor = [
   { namn: "Swedavia – Parkeringar och priser, Landvetter", url: "https://www.swedavia.se/landvetter/parkering/parkeringar-och-priser/", datum: "2026-12-03" },
@@ -64,7 +69,7 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
   <p class="svar" set:html={svar} />
   <nav class="lank-rad" aria-label="Hoppa till"><a href="#priser">Priser</a><a href="#vecka">En vecka</a><a href="#boka">Förboka</a><a href="#hamta">Hämta och lämna</a><a href="#elbil">Elbil</a><a href="#privat">Privata</a><a href="#buss">Buss</a><a href="#alla">Alla parkeringar</a></nav>
 
-  <h2 id="priser">Swedavias parkeringar vid Landvetter</h2>
+  <h2 id="priser">{R("Swedavias parkeringar vid Landvetter", "Parkering Landvetter: pris för Swedavias parkeringar")}</h2>
   <p>Swedavia, som driver flygplatsen, har sju parkeringar för resenärer plus en yta för hämta och lämna. Alla ligger inom 9 minuters promenad från terminalen, så här behövs ingen buss. P-husen och P2 kostar per dygn, långtidsparkeringarna per vecka.</p>
   <div class="tabell"><table>
     <thead><tr><th>Parkering</th><th>Typ</th><th class="num">Gångtid</th><th class="num">Utan förbokning</th><th class="num">Förbokat från</th><th class="num">Max höjd, m</th><th>Laddning</th></tr></thead>
@@ -145,12 +150,12 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
 
   <h2 id="alla">Alla parkeringar vid Landvetter flygplats</h2>
   <SamlingLista rader={s.enheter} kmRubrik="Till terminalen" />
-  <p class="kalla">Sorterat efter avstånd fågelvägen från terminalen. Swedavias priser står i tabellen överst, eftersom vår grunddata saknar dem. P10 nämns inte i Swedavias prislista.</p>
+  <p class="kalla">Sorterat efter avstånd fågelvägen från terminalen.{R(" Swedavias priser står i tabellen överst, eftersom vår grunddata saknar dem.", "")} P10 nämns inte i Swedavias prislista.</p>
 
-  <h2>Karta över parkeringarna vid Landvetter</h2>
+  <h2>{R("Karta över parkeringarna vid Landvetter", "Karta över Swedavias och andras parkeringar vid Landvetter")}</h2>
   <Karta punkter={punkter} id="landvetter" />
 
-  <h2>Mer om parkering i {k.namn} och Göteborg</h2>
+  <h2>{R(`Mer om parkering i ${k.namn} och Göteborg`, `Parkering i Landvetter, ${k.namn} och Göteborg`)}</h2>
   <p><a href={k.href}>Parkering i {k.namn}</a> listar alla {k.enheter.length} parkeringar i kommunen. Ska du in till stan finns taxor och p-hus på <a href="/goteborg/">parkering i Göteborg</a>. Stockholms flygplats har en egen sida om <a href="/sigtuna/parkering-arlanda/">parkering vid Arlanda</a>.</p>
   <Metod kallor={kallor} />
 </Layout>

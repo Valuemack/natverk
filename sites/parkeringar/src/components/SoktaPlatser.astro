@@ -1,0 +1,99 @@
+---
+// De platser i en kommun som folk söker på (sokordskarta.json: sekundära sökord och frågor för kommunsidan), med en egen
+// H3 per sökbehov. Allt kommer ur samma data som parkeringssidorna och kommunens lista, så siffrorna stämmer mellan
+// sidorna. Varje post väljer sina parkeringar med val(e); sort styr vad som räknas som det viktigaste:
+//   "platser" (störst först), "dygn" (lägst dygnspris först, för långtidsparkering), "tim" (lägst timpris först).
+// not/kalla = egen uppgift från kommunen eller operatören, med källa och datum. Används på /karlstad/, /gavle/ och /boras/
+// (under 3 % av sidorna, SIDSTANDARD 3). Poster utan träff i datan visas inte; inget fylls ut.
+// Meningarna (granskning 2026-12-11): ingen fast mall "X på Y är ett parkeringshus med N platser. Det kostar … Den drivs av …".
+// För varje parkering väljs det som sticker ut (valjKandidater: storlek i kommunen, pris mot mittenvärdet, avgiftsfrihet,
+// laddning, öppettider) och starkast först; första meningen formuleras efter den starkaste uppgiften. Komponenten får bara
+// användas på kommunerna i TILLATNA – ska den på fler sidor måste meningarna först gå genom typTak (3 %-taket).
+import { veckoSammanfattning, adressRad, avstandKm } from "@natverk/core/katalog.js";
+import { nyckeltal, krTim, tal, timprisAv, dygnspris, platser, prisText, TYP, arGratis, publik } from "../fakta.js";
+import { dygnetRunt } from "../grind.js";
+import { valjKandidater } from "@natverk/core/stickerut.js";
+const TILLATNA = ["karlstad", "gavle", "boras"];
+const { kommun: k, rubrik, intro, poster } = Astro.props;
+if (!TILLATNA.includes(k.slug)) throw new Error(`SoktaPlatser på /${k.slug}/: inte godkänd för fler kommuner utan typTak (se kommentaren överst).`);
+const n = nyckeltal(k.enheter);
+const lank = (e) => (e.egenSida ? e.href : `${k.href}#${e.ankare ?? e.slug}`);
+// Öppettider med två intervall samma dag (källfel som "06–00, 00–00") visas inte.
+const tider = (e) => { if (dygnetRunt(e.oppettider)) return "dygnet runt"; const v = e.oppettider ? veckoSammanfattning(e.oppettider) : null; return v && !v.includes(",") ? v : null; };
+const medAdress = (e) => e.gatuadress && !e.namn.toLowerCase().includes(e.gatuadress.toLowerCase().split(",")[0]);
+const SORT = {
+  platser: (a, b) => (platser(b) ?? 0) - (platser(a) ?? 0),
+  dygn: (a, b) => (dygnspris(a) ?? 1e9) - (dygnspris(b) ?? 1e9),
+  tim: (a, b) => (timprisAv(a) ?? 1e9) - (timprisAv(b) ?? 1e9),
+};
+const anvanda = new Set();
+const block = poster.map((p) => {
+  let e = k.enheter.filter((x) => p.val(x, avstandKm));
+  // Långtid: bara parkeringar öppna för alla (inte personal, hyresgäster eller brf).
+  if (p.sort === "dygn") e = e.filter((x) => dygnspris(x) && publik(x));
+  e.sort(SORT[p.sort ?? "platser"]);
+  // Samma parkering beskrivs bara en gång: har ett tidigare avsnitt redan den som huvudparkering börjar detta med nästa.
+  if (p.sort !== "dygn" && e.length > 1 && anvanda.has(e[0])) e = [...e.slice(1), e[0]];
+  if (e.length && p.sort !== "dygn") anvanda.add(e[0]);
+  return { ...p, e: e.slice(0, p.max ?? 8), alla: e.length };
+}).filter((b) => b.e.length > 0);
+const jamfor = (e) => {
+  const t = timprisAv(e);
+  if (!t || !n.medianTim || e.extra?.periodtaxa) return null;
+  if (t === n.medianTim) return `samma som mittenvärdet i ${k.namn}`;
+  return `${tal(Math.abs(t - n.medianTim))} kr ${t > n.medianTim ? "mer" : "mindre"} än mittenvärdet i ${k.namn} (${krTim(n.medianTim)})`;
+};
+const HUSTYP = ["parkeringshus", "parkeringsgarage"];
+const husP = k.enheter.filter((x) => HUSTYP.includes(x.typ)).map(platser).filter(Boolean).sort((a, b) => b - a);
+// Kandidaterna för parkeringens första stycke; varje typ högst en gång, starkast först.
+function kandidater(e, b) {
+  const t = timprisAv(e), d = dygnspris(e), p = platser(e), hus = HUSTYP.includes(e.typ);
+  const rang = hus && p ? husP.indexOf(p) + 1 : 0;
+  const diff = t && n.medianTim && !e.extra?.periodtaxa ? t - n.medianTim : null;
+  const tider_ = b.utanTider ? null : tider(e);
+  return [
+    p > 1 && { typ: "storlek", vikt: rang === 1 ? 3 : rang && rang <= 3 ? 2 : 1, rang, text: rang === 1 ? `Med ${tal(p)} platser är det kommunens största parkeringshus i vår data.` : rang && rang <= 3 ? `Det har ${tal(p)} platser, plats ${rang} bland p-husen i ${k.namn}.` : `Här finns ${tal(p)} platser.` },
+    arGratis(e) && { typ: "pris", vikt: 3, text: "Parkeringen är avgiftsfri enligt källan." },
+    !arGratis(e) && t && { typ: "pris", vikt: diff == null ? 1 : 1 + Math.min(2, Math.abs(diff) / n.medianTim * 3), diff,
+      text: e.extra?.periodtaxa ? `Taxan är ${prisText(e)}${d ? `, högst ${tal(d)} kr per dygn` : ""}.`
+        : diff == null ? `En timme kostar ${tal(t)} kr${d ? ` och ett dygn ${tal(d)} kr` : ""}.`
+        : diff === 0 ? `En timme kostar ${tal(t)} kr, precis mittenvärdet i ${k.namn}${d ? `, och ett dygn ${tal(d)} kr` : ""}.`
+        : diff < 0 ? `Timpriset ${tal(t)} kr är ${tal(-diff)} kr lägre än mittenvärdet i ${k.namn} (${krTim(n.medianTim)})${d ? `, och ett dygn kostar ${tal(d)} kr` : ""}.`
+        : `En timme kostar ${tal(t)} kr, ${tal(diff)} kr över mittenvärdet i ${k.namn} (${krTim(n.medianTim)})${d ? `, och ett dygn ${tal(d)} kr` : ""}.`,
+      // Inledning när priset är det som sticker ut uppåt: "På X kostar en timme …" (rak ordföljd efter platsen).
+      inledning: diff > 0 && !e.extra?.periodtaxa ? `kostar en timme ${tal(t)} kr, ${tal(diff)} kr över mittenvärdet i ${k.namn} (${krTim(n.medianTim)})${d ? `, och ett dygn ${tal(d)} kr` : ""}.` : null },
+    !arGratis(e) && !t && { typ: "pris", vikt: 0.5, text: "Priset saknas i källan, så läs skylten på plats." },
+    tider_ && { typ: "tider", vikt: tider_ === "dygnet runt" ? 1.5 : 0.8, text: tider_ === "dygnet runt" ? "Bilen kan hämtas dygnet runt." : `In- och utfart: ${tider_}.` },
+    e.extra?.laddplatser > 0 && { typ: "ladd", vikt: 0.9 + Math.min(1, e.extra.laddplatser / 30), text: p && e.extra.laddplatser < p ? `${e.extra.laddplatser} av platserna har laddning.` : `Det finns ${e.extra.laddplatser} laddplatser.` },
+    e.kedja && { typ: "operator", vikt: 0.4, text: `Operatör: ${e.kedja}.` },
+  ].filter(Boolean);
+}
+const lage = (e) => (medAdress(e) ? ` på ${adressRad(e)}` : e.ort && e.ort !== k.namn ? ` i ${e.ort}` : "");
+---
+{block.length > 0 && <>
+  <h2 id="sokta">{rubrik}</h2>
+  {intro && <p>{intro}</p>}
+  {block.map((b) => { const e = b.e[0]; const t = tider(e); const j = jamfor(e); const ovriga = b.e.slice(1); return <>
+    <h3 id={b.ankare}>{b.h3}</h3>
+    {b.sort === "dygn" ? <p>
+      Lägst dygnspris i vår data har <a href={lank(e)}>{e.namn}</a>{medAdress(e) && <> på {e.gatuadress}</>}: {tal(dygnspris(e))} kr för ett dygn{timprisAv(e) && <> och {krTim(timprisAv(e))}</>}.
+      {ovriga.length > 0 && <> Därefter kommer {ovriga.slice(0, 3).map((x) => `${x.namn} (${tal(dygnspris(x))} kr)`).join(", ").replace(/, ([^,]*)$/, " och $1")}.</>}
+      {n.medianDygn && <> Mittenvärdet för ett dygn i {k.namn} är {tal(n.medianDygn)} kr, räknat på {n.dygn.length} parkeringar med dygnspris.</>}
+      {b.alla > 1 && " Kontrollera längsta tillåtna tid på skylten innan du lämnar bilen flera dygn."}
+    </p> : (() => { const val = valjKandidater(kandidater(e, b), { antal: 4 }); const [forst, ...rest] = val; return <p>
+      {forst?.typ === "storlek" && forst.rang === 1 ? <>Störst är <a href={lank(e)}>{e.namn}</a>{lage(e)} med {tal(platser(e))} platser.</>
+        : forst?.typ === "pris" && forst.diff < 0 ? <><a href={lank(e)}>{e.namn}</a>{lage(e)} hör till de billigare: {forst.text.charAt(0).toLowerCase()}{forst.text.slice(1)}</>
+        : forst?.typ === "pris" && forst.inledning ? <>På <a href={lank(e)}>{e.namn}</a>{lage(e)} {forst.inledning}</>
+        : forst?.typ === "pris" && arGratis(e) ? <>Avgiftsfri enligt källan är <a href={lank(e)}>{e.namn}</a>{lage(e)}.</>
+        : <><a href={lank(e)}>{e.namn}</a>{lage(e)} är {HUSTYP.includes(e.typ) ? "ett" : "en"} {(TYP[e.typ] ?? "parkering").toLowerCase()}. {forst ? <>{forst.text.charAt(0).toUpperCase()}{forst.text.slice(1)}</> : null}</>}
+      {rest.map((c) => <> {c.text.charAt(0).toUpperCase()}{c.text.slice(1)}</>)}
+      {b.not && <> {b.not}</>}
+    </p>; })()}
+    {ovriga.length > 0 && b.sort !== "dygn" && <div class="tabell"><table>
+      <thead><tr><th>{b.tabellRubrik ?? "Fler i närheten"}</th><th class="num">Platser</th><th>Pris</th><th>Öppet</th></tr></thead>
+      <tbody>{ovriga.map((x) => <tr><td><a href={lank(x)}>{x.namn}</a></td><td class="num">{platser(x) ? tal(platser(x)) : "–"}</td><td>{prisText(x) ?? "–"}</td><td>{tider(x) ?? "–"}</td></tr>)}</tbody>
+    </table></div>}
+    {b.kalla && <p class="kalla">Källa: {b.kalla}.</p>}
+  </>; })}
+  <p class="kalla">Pris, platser och öppettider från operatörernas egna sidor, kommunens öppna data och öppna kartdata i vår lista. – = uppgiften saknas i källan.</p>
+</>}

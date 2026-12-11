@@ -11,7 +11,7 @@ import { besk } from "@natverk/core/seo.js";
 import { talText, rakna } from "@natverk/core/katalog.js";
 import { SITE, KAT, UPPDATERAD } from "../site.js";
 import { URVAL } from "../urval.js";
-import { nyckeltal, krTim, timprisAv, prisText, TYP, tal, median } from "../fakta.js";
+import { nyckeltal, krTim, timprisAv, prisText, TYP, tal, median, platser } from "../fakta.js";
 
 export function getStaticPaths() {
   return Object.entries(URVAL).filter(([, u]) => KAT.enheter.filter(u.filter).length >= 3).map(([urval]) => ({ params: { urval } }));
@@ -26,6 +26,27 @@ const hojder = st.map((e) => e.extra?.hojdbegransning).filter((h) => h > 1 && h 
 const lagHojd = hojder.filter((h) => h < 2).length;
 const punkter = st.filter((e) => e.lat != null).slice(0, 1200).map((e) => ({ namn: e.namn, lat: e.lat, lon: e.lon, href: e.href, rad: prisText(e) ?? TYP[e.typ] }));
 const gratisMaxtid = urval === "gratis-parkering" ? s.maxtid.length : 0;
+
+// Pendlarparkering på de orter som söks mest (sokordskarta.json 2026-12-11: "infartsparkering jönköping" 50 visningar,
+// "pendlarparkering stockholm", "pendelparkering stockholm", "pendlarparkering märsta", "pendlarparkering knivsta").
+// Bara orter där vår data har pendlar- eller infartsparkeringar; Borås, Uppsala, Bålsta, Flädie och Hudiksvall har inga
+// och får därför ingen rubrik. Raderna kommer ur samma data som kommunsidorna, så siffrorna stämmer mellan sidorna.
+// not = kommunens eller operatörens egen uppgift, med källa och datum.
+const arPendel = (e) => e.typ === "pendlarparkering" || /pendel|pendlar|infart/i.test(e.namn);
+const SOKTA_ORTER = urval !== "pendlarparkering" ? [] : [
+  { kommun: "Stockholm", rubrik: "Pendlarparkering i Stockholm – infarts- och pendelparkering vid T-bana och pendeltåg", ankare: "stockholm-pendel", lank: { href: "/stockholm/#infart", text: "infartsparkering i Stockholm" },
+    not: "Stockholm Parkering tar ett fast pris för resten av dagen om du startar parkeringen mellan 05 och 09. På Globen Infarts-P är det 60 kr fram till midnatt, och övrig tid 25 kr i timmen.", kalla: "Stockholm Parkering, Globen Infarts-P, läst 3 december 2026" },
+  { kommun: "Jönköping", rubrik: "Infartsparkering i Jönköping", ankare: "jonkoping-infart", lank: { href: "/jonkoping/#infartsparkering", text: "infartsparkeringarna i Jönköping" },
+    not: "Jönköpings kommun skriver att alla kommunens infarts- och pendelparkeringar är gratis. Inom tättbebyggt område får bilen ändå stå högst 24 timmar i följd på vardagar. Den infartsparkering kommunen beskriver närmare ligger på Åbolid söder om Bankeryd.", kalla: "Jönköpings kommun, Infartsparkering, pendelparkering, läst 10 december 2026" },
+  { kommun: "Sigtuna", ort: /^Märsta$/, rubrik: "Pendlarparkering i Märsta", ankare: "marsta-pendel", lank: { href: "/sigtuna/parkering-marsta-station/", text: "parkering vid Märsta station" },
+    not: "Sigtuna kommuns två infartsparkeringar vid Märsta station, Brobyvägen öster om spåren (352 platser) och Västra Bangatan norr om Brobyvägen (66 platser), kostar 20 kr per dygn oavsett hur länge bilen står och är gratis lördag och söndag. Betalningen sker med app eller sms. Avgiftsfri är bara Fältvägen med cirka 50 platser, där bilen får stå högst 24 eller 48 timmar beroende på var den står. Från Märsta går SL:s buss 583 till Arlanda.", kalla: "Sigtuna kommun, Parkeringsplatser, allmänna, läst 11 december 2026, och SL, Resa till och från Arlanda, läst 2 december 2026" },
+  { kommun: "Knivsta", rubrik: "Pendlarparkering i Knivsta", ankare: "knivsta-pendel", lank: null, not: null, kalla: null },
+].map((o) => {
+  const k = KAT.kommuner.find((x) => x.namn === o.kommun);
+  const e = (k?.enheter ?? []).filter((x) => arPendel(x) && (!o.ort || o.ort.test(x.ort ?? ""))).sort((a, b) => (platser(b) ?? 0) - (platser(a) ?? 0));
+  return { ...o, k, e, n: nyckeltal(e), lank: o.lank ?? (k?.harSida ? { href: k.href, text: `parkering i ${k.namn}` } : null) };
+}).filter((o) => o.e.length > 0);
+const tim = (e) => timprisAv(e);
 
 const svar = {
   "gratis-parkering": `Gratis parkering finns på ${talText(s.n)} platser i vår lista, i ${new Set(st.map((e) => e.kommun)).size} kommuner. ${s.maxtid.length} av dem har en angiven tidsgräns – vanligast ${s.tidsgranser.slice(0, 2).map(([g]) => g).join(" och ")} – och där krävs nästan alltid p-skiva. Flest avgiftsfria parkeringar har ${perKommun.slice(0, 3).map((x) => `${x.k?.namn} (${x.n})`).join(", ")}.`,
@@ -66,6 +87,29 @@ const lankar = {
   <h2>Kommuner med flest {u.namn.toLowerCase()}</h2>
   <div class="kort">{perKommun.filter((x) => x.k).map((x) => <a href={x.k.harSida ? x.k.href : x.k.href}><strong>{x.k.namn}</strong><small>{x.n} st</small></a>)}</div>
 
+  {SOKTA_ORTER.length > 0 && <>
+    <h2 id="sokta-orter">Orterna där flest söker infartsparkering</h2>
+    <p>Flest sökningar gäller parkering vid stationen i {SOKTA_ORTER.map((o) => o.ort ? "Märsta" : o.kommun).join(", ").replace(/, ([^,]*)$/, " och $1")}. Här är det vår data visar för varje ort, med kommunens eller operatörens egna regler där de finns. Den som ställer bilen och åker vidare med tåg, buss eller tunnelbana betalar ofta per dygn i stället för per timme.</p>
+    {SOKTA_ORTER.map((o) => { const storst = o.e[0]; const prissatta = o.e.filter(tim); const billigast = prissatta.length ? [...prissatta].sort((a, b) => tim(a) - tim(b))[0] : null; const dyrast = prissatta.length > 1 ? [...prissatta].sort((a, b) => tim(b) - tim(a))[0] : null; const medDygn = o.e.filter((x) => o.n.dygn.length && prisText(x)?.includes("dygn")); return <>
+      <h3 id={o.ankare}>{o.rubrik}</h3>
+      <p>
+        {o.e.length === 1 ? <>Vår data har en infartsparkering i {o.ort ? "Märsta" : o.kommun}: <a href={storst.egenSida ? storst.href : `${o.k.href}#${storst.ankare ?? storst.slug}`}>{storst.namn}</a>{platser(storst) ? <> med {tal(platser(storst))} platser</> : null}{prisText(storst) ? <>, {prisText(storst)}</> : null}.</> : <>
+          Vår data har {o.e.length} parkeringar för den som pendlar från {o.ort ? "Märsta" : o.kommun}{o.n.platser > 0 ? <> med minst {tal(o.n.platser)} platser</> : null}. Störst är <a href={storst.egenSida ? storst.href : `${o.k.href}#${storst.ankare ?? storst.slug}`}>{storst.namn}</a>{platser(storst) ? <> ({tal(platser(storst))} platser)</> : null}.
+          {o.n.gratis.length > 0 && <> {o.n.gratis.length === o.e.length ? "Alla är avgiftsfria" : o.n.gratis.length === 1 ? "En av dem är avgiftsfri" : `${o.n.gratis.length} är avgiftsfria`} enligt källan.</>}
+          {billigast && dyrast && tim(dyrast) > tim(billigast) && <> Där timpriset är känt kostar det från {krTim(tim(billigast))} på {billigast.namn} till {krTim(tim(dyrast))} på {dyrast.namn}.</>}
+          {medDygn.length > 0 && <> {medDygn.length === 1 ? `${medDygn[0].namn} har ett dygnspris` : `${medDygn.length} har ett dygnspris`}, vilket lönar sig för den som pendlar en hel arbetsdag.</>}
+          {o.n.ladd.length > 0 && <> Laddplatser finns på {o.n.ladd.length === 1 ? o.n.ladd[0].namn : `${o.n.ladd.length} av dem`} ({tal(o.n.laddPlatser)} platser).</>}
+        </>}
+        {o.not && <> {o.not}</>}
+      </p>
+      {o.e.length > 2 && <div class="tabell"><table>
+        <thead><tr><th>Parkering</th><th>Område</th><th class="num">Platser</th><th>Pris</th></tr></thead>
+        <tbody>{o.e.slice(0, 8).map((x) => <tr><td>{x.egenSida ? <a href={x.href}>{x.namn}</a> : x.namn}</td><td>{x.ort ?? "–"}</td><td class="num">{platser(x) ? tal(platser(x)) : "–"}</td><td>{prisText(x) ?? "–"}</td></tr>)}</tbody>
+      </table></div>}
+      {(o.kalla || o.lank) && <p class="kalla">{o.kalla && <>Källa: {o.kalla}. </>}{o.lank && <>Mer om <a href={o.lank.href}>{o.lank.text}</a>.</>}{o.e.length > 8 && <> Tabellen visar de 8 största av {o.e.length}.</>}</p>}
+    </>; })}
+  </>}
+
   {urval === "gratis-parkering" && s.tidsgranser.length > 0 && <>
     <h2 id="tidsgranser">Tidsgränser på gratis parkering</h2>
     <p>Avgiftsfritt betyder sällan fritt. Så här fördelar sig de angivna tidsgränserna i vår data. På de övriga {s.n - s.maxtid.length} saknar källan uppgift – det betyder inte att tiden är obegränsad.</p>
@@ -85,9 +129,10 @@ const lankar = {
   <h2>Karta</h2>
   <Karta punkter={punkter} id="urval" />
 
+  {urval === "pendlarparkering" && <h2 id="per-lan">Alla infarts- och pendelparkeringar, län för län</h2>}
   {perLan.map((x) => <>
-    <h2 id={x.l.slug}>{u.namn} i {x.l.namn} ({x.e.length})</h2>
-    <Rader enheter={x.e} visaKommun />
+    {urval === "pendlarparkering" ? <h3 id={x.l.slug}>{x.l.namn} ({x.e.length})</h3> : <h2 id={x.l.slug}>{u.namn} i {x.l.namn} ({x.e.length})</h2>}
+    <Rader enheter={x.e} visaKommun utanTyp={urval === "pendlarparkering"} />
   </>)}
 
   {lankar.length > 0 && <><h2>Läs också</h2><div class="kort">{lankar.map((x) => <a href={x.href}><strong>{x.namn}</strong></a>)}</div></>}

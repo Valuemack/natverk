@@ -14,7 +14,7 @@ const { kommun } = Astro.props;
 // "simhall", så att bara en sida konkurrerar om frågan. Kommunsidan länkar till badets sida i listan.
 const OVERSIKT = { motala: "Badhus i Motala kommun – två bad, öppettider och priser", tranas: "Badhus i Tranås kommun – två bad, öppettider och priser" };
 const kommunTitlar = (k, n) => [
-  ...(F ? [F.titel] : []),
+  ...(F?.titel ? [F.titel] : []),
   ...(OVERSIKT[k.slug] ? [OVERSIKT[k.slug]] : []),
   ...(n === 1
     ? [`Badhus i ${k.namn} – ${k.enheter[0].namn}, öppettider och priser`, `Badhus i ${k.namn} – ${k.enheter[0].namn}, öppettider`, `Badhus och simhall i ${k.namn} – öppettider och priser`]
@@ -27,9 +27,12 @@ const site = F ? {
   ...SITE,
   rost: {
     ...SITE.rost,
-    // ingressForst: när badets läge (t.ex. tillfälligt stängt) är det viktigaste står fördjupningens ingress först.
-    kommunSvar: (c) => (F.ingressForst ? `${F.ingress} ${SITE.rost.kommunSvar(c)}` : `${SITE.rost.kommunSvar(c)} ${F.ingress}`),
-    kommunBesk: () => beskDelar(F.beskrivning),
+    // ingressForst: när badets läge (t.ex. tillfälligt stängt) eller sökordet ska stå först.
+    // Fält som är null (skyddade sidor, skribentomgång 2026-12-11) behåller kärnans svar och meta.
+    // ersattSvar: kärnans svar bygger på fel bad i grunddatan (Skövde) – bara ingressen står överst.
+    ...(F.ingress && F.ersattSvar && { kommunSvar: () => F.ingress }),
+    ...(F.ingress && !F.ersattSvar && { kommunSvar: (c) => (F.ingressForst ? `${F.ingress} ${SITE.rost.kommunSvar(c)}` : `${SITE.rost.kommunSvar(c)} ${F.ingress}`) }),
+    ...(F.beskrivning && { kommunBesk: () => beskDelar(F.beskrivning) }),
     ordning: { ...SITE.rost.ordning, kommun: ["lista", "tidtabell", "slot", "tathet", "grannar"] },
   },
 } : SITE;

@@ -21,6 +21,9 @@ import KommunDjup from "../../components/KommunDjup.astro";
 import { harDjup, paOn } from "../../lib/kommundjup.js";
 import { helgdagarFram, grannarMedTider } from "../../lib/ortsida.js";
 import { cta } from "../../lib/cta.js";
+import ApotekKort from "../../components/ApotekKort.astro";
+import { visaApotekKort } from "../../lib/apotekkort.js";
+import { vinkel, ordning, harVinkel } from "../../lib/vinkel.js";
 
 export function getStaticPaths() {
   return KOMMUNER.map((k) => ({ params: { kommun: k.slug }, props: { k } }));
@@ -82,10 +85,25 @@ const nytt = !fryst(sokvag);
 const nyIngress = nytt && dj && !skyddad(sokvag);
 const helgM = nytt ? helgMeningar(k, helgerFor, KOMMUNER.filter((x) => !fryst(`/${x.slug}/`)), (x) => !TEST_KOMMUNER.has(x.slug) && !KONTROLL.includes(`/${x.slug}/`)) : null;
 const lordagLank = !fryst("/lordagsoppet/");
+// 2026-12-11: apotek för apotek (egen rubrik och ankare) i stället för veckolistan på sidor med fördjupning.
+const kort = dj && nytt && visaApotekKort(k);
+// 2026-12-11 (granskning omg. 1): vinkel och avsnittsordning efter vad som sticker ut (lib/vinkel.js). Frysta sidor och
+// sidor utan fördjupning behåller den fasta ordningen (BAS).
+const vk = vinkel(k);
+// Kvällsrubriken "X: ensam om kvällsöppet" stod på 64 sidor (mallmening); på sidor med vinkel blir den kort och saklig.
+const rSentV = harVinkel(k) && sent.length === 1 ? `Kvällsöppet: ${sent[0].namn}` : harVinkel(k) && sent.length > 1 && sent.length < ap.length ? `Öppet efter 20: ${sent.length} av ${ap.length}` : rSent;
+const BAS = ["jamforelse", "dag", "stadsdelar", "sent", "annons1", "son", "helg", "apoteken", "annons2", "veckan", "registret", "tatorter", "stangt", "vard"];
+const avsnitt = harVinkel(k) ? (() => {
+  // Stadsdelarna (bara storstäder) står alltid först; annonserna på fasta platser i ordningen.
+  const lista = ordning(k, BAS.filter((x) => !x.startsWith("annons")), { forst: ["stadsdelar"] });
+  lista.splice(4, 0, "annons1");
+  lista.splice(9, 0, "annons2");
+  return lista;
+})() : BAS;
 const vanligDag = (h) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new Date(h.nasta + "T12:00:00Z").getUTCDay()];
 ---
 {v1 ? <KommunV1 k={k} /> : <Layout site={SITE} titel={titel} cta={cta({ status: vardagSist ? `Sist öppet vardagar: ${klSlut(vSen)} · ${vardagSist.namn}` : null })}
-  beskrivning={`Jourapotek i ${k.namn}: ${vardagSist ? `${vardagSist.namn} har öppet till ${klSlut(vSen)}` : `${k.apotek.length} apotek`}. ✓ Öppet nu ✓ Söndagsöppet (${son.length}) ✓ Helgdagar ✓ Närmaste alternativ. Uppdateras varje natt.`}
+  beskrivning={`Jourapotek i ${k.namn}: ${vardagSist ? `${vardagSist.namn} har öppet till ${klSlut(vSen)}` : `${k.apotek.length} apotek`}. ✓ Öppet nu ${son.length ? `✓ Söndagsöppet (${son.length}) ` : ""}✓ Helgdagar ✓ Närmaste alternativ. Uppdateras varje natt.`}
   smulor={[{ namn: "Jourapotek", href: "/" }, { namn: "Kommuner", href: "/kommuner/" }, { namn: k.namn, href: `/${k.slug}/` }]} jsonld={dj || !fragor.length ? [] : [faqLd(fragor)]} uppdaterad={UPPDATERAD}>
   <h1>Jourapotek i {k.namn}</h1>
   <p class="svar">{nyIngress ? ingressVarierad(k, lage) : dj ? ingress(k, lage).replace(" Båda har stängt på söndagar.", ` Båda apoteken i ${k.namn} har stängt på söndagar.`) : ingress(k, lage)}</p>
@@ -99,12 +117,19 @@ const vanligDag = (h) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new D
     {tidig && tidigastVardag(tidig) < Infinity && <li><span class="tnamn">Vardagar, tidigast</span><span class="tal">{kl(tidigastVardag(tidig))}</span></li>}
   </ul>}
 
+  {vk.meningar.length > 0 && <>
+    <h2 id="sticker-ut">{vk.rubrik}</h2>
+    <p>{vk.meningar.map((x) => x.text).join(" ")}</p>
+  </>}
+  {avsnitt.map((id) => <Fragment>
+    {id === "jamforelse" && <>
   {dj && <KommunDjup k={k} del="jamforelse" />}
   {!dj && jamf.length > 0 && <>
     <h2>Länet och riket</h2>
     <p>{jamf.join(" ")}</p>
   </>}
-
+    </>}
+    {id === "dag" && <>
   {ap.length > 1 && <>
     <h2>Dag för dag</h2>
     <div class="tabell"><table class="jour-dagar">
@@ -116,29 +141,34 @@ const vanligDag = (h) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new D
       ))}</tbody>
     </table></div>
   </>}
-  {enda && <p>{enda.namn} är ensamt i kommunen och har de här tiderna: {veckoSammanfattning(enda.oppettider)}.</p>}
-
+  {enda && !kort && <p>{enda.namn} är ensamt i kommunen och har de här tiderna: {veckoSammanfattning(enda.oppettider)}.</p>}
+    </>}
+    {id === "stadsdelar" && <>
   {omradenI(k).length > 0 && <>
     <h2>Apotek per stadsdel i {k.namn}</h2>
     <ul class="kolumner">{omradenI(k).map((o) => <li><a href={`/${k.slug}/${o.slug}/`}>{o.namn}</a> <small>({o.apotek.length})</small></li>)}</ul>
   </>}
-
-  {(sent.length > 0 || altSent.length > 0) && <h2>{rSent}</h2>}
+    </>}
+    {id === "sent" && <>
+  {(sent.length > 0 || altSent.length > 0) && <h2>{rSentV}</h2>}
   {sent.length > 0 && <ApotekLista rader={sent.map((a) => ({ a, info: `vardagar till ${klSlut(senastVardag(a))}` }))} />}
   {altSent.length > 0 && <>
     {sent.length > 0 && <h3>Längre öppet utanför kommunen</h3>}
     <ApotekLista rader={altSent.slice(0, 2).map(({ a, km }) => ({ a, km, info: `vardagar till ${klSlut(senastVardag(a))}` }))} visaKommun />
   </>}
-
+    </>}
+    {id === "annons1" && <>
   <SasongLank />
   <Annons plats="kommun-1" />
-
+    </>}
+    {id === "son" && <>
   {(son.length > 0 || altSon.length > 0) && <h2>{rSon}</h2>}
   {son.length > 0 && <ApotekLista rader={son.map((a) => ({ a, info: `söndag ${dagText(a.oppettider.sun).toLowerCase()}` }))} />}
   {altSon.length > 0 && <>
     <ApotekLista rader={altSon.slice(0, 2).map(({ a, km }) => ({ a, km, info: `söndag ${dagText(a.oppettider.sun).toLowerCase()}` }))} visaKommun />
   </>}
-
+    </>}
+    {id === "helg" && <>
   <h2>Helgdagarna framåt</h2>
   {!nytt && helgSammanfattning(k, helger) && <p>{helgSammanfattning(k, helger)}</p>}
   {nytt && helgM.length > 0 && <p>{helgM.join(" ")}</p>}
@@ -146,21 +176,29 @@ const vanligDag = (h) => ["sun", "mon", "tue", "wed", "thu", "fri", "sat"][new D
     <thead><tr><th>Helgdag</th><th>Öppet i {k.namn}</th>{dj && <th>Närmaste med publicerat öppet</th>}{nytt && ap.length > 0 && <th>Vanlig vecka samma veckodag: öppna/alla</th>}</tr></thead>
     <tbody>{helger.map(({ h, kanda, oppna }) => (
       <tr><td><a href={`/helgdagar/${h.slug}/`}>{h.namn}</a><br /><small>{veckodagIso(h.nasta)} {datumText(h.nasta)}</small></td>
-        <td>{kanda === 0 ? "ej publicerat" : oppna.length === 0 ? (nytt ? (kanda === 1 ? "stängt enligt publicerad tid" : `stängt, alla ${kanda} med publicerade tider`) : `stängt (${kanda} kända)`) : oppna.map((x) => `${x.a.namn} ${x.tid.toLowerCase()}`).join("; ")}</td>
+        <td>{kanda === 0 ? "ej publicerat" : oppna.length === 0 ? (nytt ? (kanda === 1 ? "stängt enligt publicerad tid" : `alla ${kanda} stängda`) : `stängt (${kanda} kända)`) : oppna.map((x) => `${x.a.namn} ${x.tid.toLowerCase()}`).join("; ")}</td>
         {dj && <td>{oppna.length ? "öppet i kommunen" : helgNarmast.get(h.slug) ? `${helgNarmast.get(h.slug).a.namn} (${helgNarmast.get(h.slug).a.kommun}), ${kmText(helgNarmast.get(h.slug).km)}, ${helgNarmast.get(h.slug).tid.toLowerCase()}` : paOn(k, { kommun: "" }) ? "inget publicerat inom 100 km" : `inget publicerat på ${k.namn}`}</td>}
         {nytt && ap.length > 0 && <td>{(() => { const d = vanligDag(h); const o = ap.filter((a) => oppetDag(a, d)).sort(efterStangning(d)); return o.length ? `${DAGNAMN_LITEN[d]} ${o.length}/${ap.length} öppna, sist ${klSlut(o[0].stanger[d])}` : `${DAGNAMN_LITEN[d]}: alla stängda`; })()}</td>}</tr>
     ))}</tbody>
   </table></div>
-
-  {rAlla && <>
-    <h2>{rAlla}</h2>
-    <ApotekLista rader={[...ap].sort((x, y) => x.namn.localeCompare(y.namn, "sv")).map((a) => ({ a, info: veckoSammanfattning(a.oppettider) }))} />
+    </>}
+    {id === "apoteken" && <>
+  {kort && <ApotekKort k={k} />}
+  {rAlla && !kort && <>
+    {dj && nytt ? <h2 id="apoteken">Apotek {k.namn} – öppettider per apotek</h2> : <h2>{rAlla}</h2>}
+    <ApotekLista rader={[...ap].sort((x, y) => x.namn.localeCompare(y.namn, "sv")).map((a) => ({ a, info: veckoSammanfattning(a.oppettider) }))} ankare={dj && nytt} />
   </>}
-  {utanTider.length > 0 && <p>Tider saknas för {lista(utanTider.map((a) => a.namn))}.</p>}
-
+  {utanTider.length > 0 && !kort && <p>Tider saknas för {lista(utanTider.map((a) => a.namn))}.</p>}
+    </>}
+    {id === "annons2" && <>
   <Annons plats="kommun-2" />
-
-  {dj && <KommunDjup k={k} del="mer" />}
+    </>}
+    {id === "veckan" && dj && <KommunDjup k={k} del="veckan" />}
+    {id === "registret" && dj && <KommunDjup k={k} del="registret" />}
+    {id === "tatorter" && dj && <KommunDjup k={k} del="tatorter" />}
+    {id === "stangt" && dj && <KommunDjup k={k} del="stangt" />}
+    {id === "vard" && dj && <KommunDjup k={k} del="vard" />}
+  </Fragment>)}
 
   {(!dj || !grannTider.length) && grannar.length > 0 && <>
     <h2>Grannkommuner</h2>

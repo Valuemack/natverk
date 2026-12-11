@@ -1,8 +1,9 @@
 ---
 import { avstandKm, veckoSammanfattning, adressRad } from "@natverk/core/katalog.js";
-import { prisText, timprisAv, tal, platser } from "../fakta.js";
+import { prisText, timprisAv, tal, platser, dygnspris } from "../fakta.js";
 import { dygnetRunt } from "../grind.js";
 import { h1For, UPPDATERAD } from "../site.js";
+import { fryst } from "../frys.js";
 // Fördjupning för Stockholm (SEO-test v3, 2026-12-03): "parkering stockholm" 18 100 sök/mån, "boendeparkering stockholm" 6 600.
 // Gatutaxan, boendepriserna och felparkeringsbeloppen står i Gatutaxa-komponenten (data/kommuntaxor.json). Här: avgiftsfria
 // tider per taxa, helgdagar, servicetider, Stockholm Parkerings garage, boendeparkering i detalj, laddning, infartsparkering
@@ -33,6 +34,18 @@ const hagaHus = k.enheter.filter((e) => e.lat != null && ["parkeringshus", "park
   .sort((a, b) => Number(/öppnar/i.test(a.namn)) - Number(/öppnar/i.test(b.namn)) || (timprisAv(a) ?? 999) - (timprisAv(b) ?? 999));
 const oppetText = (e) => { const m = e.namn.match(/öppnar[^,]*/i); if (m) return m[0].charAt(0).toUpperCase() + m[0].slice(1); if (dygnetRunt(e.oppettider)) return "Dygnet runt"; return e.oppettider ? veckoSammanfattning(e.oppettider) ?? "–" : "–"; };
 const hagaOppna = hagaHus.filter((e) => !/öppnar/i.test(e.namn));
+// /stockholm/ ingår i SEO-test v3. Rubriken för City och H3-avsnitten om Citygaraget, Rådhusgaraget och Ropsten (sökorden
+// "parkering stockholm city", "citygaraget stockholm", "rådhusgaraget stockholm" och "parkering ropsten" i
+// sokordskarta.json 2026-12-11) visas först när mätperioden är slut (src/frys.js). Fram till dess byggs sidan som förut.
+const ny = !fryst(k.href);
+const city = hitta("citygaraget-norrmalm");
+const radhus = hitta("radhusgaraget-kungsholmen");
+const radhusSP = GARAGE.find((g) => g.namn === "Rådhusgaraget");
+const ropsten = hitta("infartsparkering-ropsten-hjorthagen");
+const ropstenJet = hitta("ropsten-fd-jet-infarts-p-hjorthagen");
+const spDyr = GARAGE.filter((g) => g.tim === Math.max(...GARAGE.map((x) => x.tim)));
+const hojd = (e) => (e?.extra?.hojdbegransning ? String(e.extra.hojdbegransning).replace(".", ",") : null);
+const tider = (e) => (dygnetRunt(e.oppettider) ? "dygnet runt" : e.oppettider ? veckoSammanfattning(e.oppettider) : null);
 ---
 <h2 id="gratis-tider">När är det gratis att parkera på gatan i Stockholm?</h2>
 <p>Det avgör taxan på skylten. I de centrala taxorna 1 och 2 kostar det alltid något, medan taxa 3–5 är avgiftsfria på kvällar, nätter, söndagar och helgdagar.</p>
@@ -54,7 +67,7 @@ const hagaOppna = hagaHus.filter((e) => !/öppnar/i.test(e.namn));
 <h2 id="servicetider">Servicetider och nattförbud</h2>
 <p>På många gator är det parkeringsförbud en natt i veckan under den så kallade servicetiden. Då städar staden, röjer snö, byter belysning, rensar brunnar eller gör mindre gatuarbeten. Veckodag och klockslag står på skylten för varje gata, och förbudet gäller även på helgdagar och dagar före helgdag. Stadens karta över servicetider visar bara måndag–fredag. Fordon över 4,25 ton och frikopplade släp längre än 3 meter får inte parkera på gatorna i Stockholm 22.00–06.00. Att parkera i cykelfält eller på cykelbana kostar 1 300 kr, och bilen kan bogseras bort.</p>
 
-<h2 id="garage">Stockholm Parkerings garage i innerstaden</h2>
+<h2 id="garage">{ny ? "Parkering i Stockholm City och innerstaden – stadens egna garage" : "Stockholm Parkerings garage i innerstaden"}</h2>
 <p>Stockholm Parkering är stadens eget bolag. Det ansvarar för cirka 57 000 platser och äger själv cirka 7 900, fördelade på 35 egna anläggningar. Bolaget har 252 p-hus och garage och 1 238 ytparkeringar. Under byggnad är garaget i Hjorthagsberget med cirka 1 000 platser. Taxorna i bolagets garage i city och på Södermalm och Kungsholmen:</p>
 <div class="tabell"><table>
   <thead><tr><th>Garage</th><th>Adress</th><th>Öppet</th><th class="num">Kr/tim</th><th>Dygn</th><th>Kväll och natt</th><th>Laddning</th></tr></thead>
@@ -63,6 +76,14 @@ const hagaOppna = hagaHus.filter((e) => !/öppnar/i.test(e.namn));
 <p class="kalla">Källa: Stockholm Parkering, varje anläggnings sida under Hitta oss på kartan, lästa 3 december 2026. Alla kräver betalning i förskott. Antal platser och höjd anges inte på bolagets sidor.</p>
 <p>Prisskillnaden är stor. På Norrmalm och Östermalm kostar en timme 95 kr och ett dygn 425 kr, på Medborgarplatsen, Fleminggatan och i Rådhusgaraget 60 kr och 295 kr, och i Rosenlund på Södermalm 30 kr och 150 kr. Parkerar du på kvällen är fastpriset värt att känna till: 75 kr för kvällen från klockan 19 och 75 kr för natten i de flesta av husen, till exempel 19–24 på Norra Bantorget och 19–01 i Gallerian. I Kungsbron finns också 5 dygn för 1 700 kr och 30 dagar för 5 100 kr. Viking vid Tegelvikshamnen tar 250 kr för 26 timmar och har högst 8 timmars timparkering. Brunkebergstorg och Kulturhusgaraget hyr bara ut fasta platser.</p>
 {hagastaden.length > 0 && <p>I Hagastaden har Stockholm Parkering tre garage under Norra stationsparken; se {hagastaden.map((e, i) => <>{i > 0 && " och "}<a href={e.egenSida ? e.href : `#${e.ankare ?? e.slug}`}>{e.namn}</a></>)} för taxorna där.</p>}
+{ny && city && timprisAv(city) && <>
+  <h3 id="citygaraget">Citygaraget i Stockholm City</h3>
+  <p>Citygaraget på {city.gatuadress} drivs av {city.kedja}, inte av Stockholm Parkering, och har {tal(platser(city))} platser. Det kostar {tal(timprisAv(city))} kr i timmen{dygnspris(city) && <> och {tal(dygnspris(city))} kr per dygn</>}, alltså {tal(timprisAv(city) - spDyr[0].tim)} kr mer i timmen än stadens dyraste garage i tabellen ovan ({spDyr.map((g) => g.namn).slice(0, 2).join(" och ")} med flera, {spDyr[0].tim} kr).{tider(city) && <> In- och utfart: {tider(city)}.</>}{hojd(city) && <> Höjden är {hojd(city)} meter.</>} Mer om garaget finns på sidan om <a href={city.href}>Citygaraget</a>.</p>
+</>}
+{ny && radhusSP && <>
+  <h3 id="radhusgaraget">Rådhusgaraget på Kungsholmen</h3>
+  <p>Rådhusgaraget på {radhusSP.adress} är ett av Stockholm Parkerings egna garage. En timme kostar {radhusSP.tim} kr och ett dygn {radhusSP.dygn}, och det är öppet {radhusSP.oppet}. Kvällen och natten har fastpris, {radhusSP.kv}, och laddningen kostar {radhusSP.ladd}. Det är samma taxa som på Medborgarplatsen och Fleminggatan.{radhus?.egenSida && <> Se också <a href={radhus.href}>Rådhusgaraget</a>.</>} Ett garage med samma namn finns vid Gamla torget i Uppsala, men det drivs av Apcoa och har andra priser.</p>
+</>}
 
 {hagaHus.length > 1 && <>
   <h2 id="hagastaden">Parkering i Hagastaden</h2>
@@ -92,6 +113,10 @@ const hagaOppna = hagaHus.filter((e) => !/öppnar/i.test(e.namn));
 
 <h2 id="infart">Infartsparkering</h2>
 <p>Stockholm Parkering har infartsparkeringar vid kollektivtrafiken där du startar parkeringen mellan 05 och 09 och betalar ett fast pris för resten av dagen. På {globen ? <a href={globen.egenSida ? globen.href : `#${globen.ankare ?? globen.slug}`}>Globen Infarts-P</a> : "Globen Infarts-P"} på Bolidenvägen 12–22 kostar det 60 kr till midnatt om du startar 05–09, och övrig tid 25 kr i timmen. Den är öppen dygnet runt. Alla infartsparkeringar i landet finns under <a href="/pendlarparkering/">pendlarparkering</a>.</p>
+{ny && ropsten && <>
+  <h3 id="ropsten">Parkering i Ropsten</h3>
+  <p>{ropsten.namn} på {ropsten.gatuadress} har {tal(platser(ropsten))} platser{ropsten.extra?.laddplatser > 0 && <>, varav {ropsten.extra.laddplatser} med laddning</>}, och kostar {tal(timprisAv(ropsten))} kr i timmen{tider(ropsten) && <>, {tider(ropsten)}</>}. Den drivs av {ropsten.kedja}.{ropstenJet && dygnspris(ropstenJet) && <> Den mindre ytan {ropstenJet.namn} på {ropstenJet.gatuadress} har samma timpris men ett dygnspris på {tal(dygnspris(ropstenJet))} kr.</>} <a href={ropsten.href}>Infartsparkering Ropsten</a> har en egen sida med taxa och karta.</p>
+</>}
 
 <h2 id="mc">MC och moped</h2>
 <p>Motorcykel och moped klass I får stå på vanliga bilplatser eller på MC-platser, men inte på trottoaren. MC betalar 13,75 kr i timmen i taxa 1, 7,75 kr dagtid och 5 kr övrig tid i taxa 2, 5 kr i taxa 3 (3,75 kr dag före helgdag 11–17) och 2,50 kr i taxa 4 och 5. Moped klass II följer cykelreglerna, och staden har cirka 30 000 cykelparkeringar.</p>

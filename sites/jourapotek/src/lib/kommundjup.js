@@ -293,3 +293,6 @@ export function djup(k) {
 }
 
 export { Stor };
+
+/** Nyckeltal per kommun (samma siffror som jämförelsetabellen), för lib/vinkel.js. */
+export const nyckeltalFor = (k) => NT.get(k);

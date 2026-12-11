@@ -21,6 +21,7 @@ export const jamforbartPris = (e) => (e.extra?.periodtaxa ? null : timprisAv(e))
 // Dygnspris: verifierat, annars ur taxetexten ("24 h - 100 kr", "60 kr/dag", "40 kr/dygn", "periodbiljett 24-tim").
 export function dygnspris(e) {
   if (e.verifierad?.dygnspris) return e.verifierad.dygnspris;
+  if (e.rattelse?.dygnspris) return e.rattelse.dygnspris;
   const t = e.extra?.taxa ?? "";
   const m = t.match(/24 ?h\s*-\s*(\d+)\s*kr/i) ?? t.match(/(\d+)\s*kr\s*\/\s*(?:dygn|dag)\b/i) ?? t.match(/(\d+)\s*kr\s*periodbiljett\s*24/i) ?? t.match(/(\d+)\s*kr\s*\/\s*till 24/i);
   const v = m ? Number(m[1]) : null;

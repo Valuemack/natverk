@@ -10,6 +10,7 @@ import Metod from "../../../components/Metod.astro";
 import SamlingLista from "../../../components/SamlingLista.astro";
 import { SITE, KAT, UPPDATERAD, SAMLINGAR, SEO } from "../../../site.js";
 import { prisText, TYP, tal } from "../../../fakta.js";
+import { fryst } from "../../../frys.js";
 
 const s = SAMLINGAR.find((x) => x.slug === "parkering-arlanda");
 const k = s.k;
@@ -18,6 +19,10 @@ const marsta = SAMLINGAR.find((x) => x.slug === "parkering-marsta-station");
 const seo = SEO[s.href] ?? {};
 const ankare = (slug) => (s.enheter.some(({ e }) => e.slug === slug) ? `#${slug}` : null);
 const LAST = "3 december 2026";
+// Sidan ingår i SEO-test v3 (seo-test.json). Svaret och rubrikerna nedan efter sökorden i sokordskarta.json (2026-12-11)
+// visas först när testets mätperiod är slut (src/frys.js); fram till dess byggs sidan exakt som förut.
+const ny = !fryst(s.href);
+const R = (gammal, nytt) => (ny ? nytt : gammal);
 
 // Swedavias parkeringar. pris = utan förbokning, fran = lägsta pris med förbokning, enhet = dag eller vecka.
 const P = [
@@ -42,7 +47,7 @@ const punkter = s.enheter.filter(({ e }) => e.lat != null).map(({ e }) => ({ nam
 const vag = `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lon}`;
 
 const titel = seo.titel ?? "Parkering Arlanda – priser, P-hus, långtid och hämta/lämna";
-const svar = `Vid Arlanda kostar Swedavias långtidsparkeringar <strong>P2 Beta och P3 Alfa 899 kr per vecka</strong> utan förbokning och från 699 kr förbokat, med gratis buss till terminalerna på 8–9 minuter. Närmast terminalerna står du i Express för <strong>${tal(billigastDag)}–${tal(dyrastDag)} kr per dag</strong>: utomhus 299 kr, P-hus P21 och P22 vid Terminal 2 för 349 kr och SkyCity Garage Premium vid Terminal 5 för 449 kr. Hämta och lämna kostar 100 kr i timmen. Privata Lindskrog och Måby Park har veckopris från 699 respektive 799 kr. Priserna lästes hos operatörerna den ${LAST}.`;
+const svar = `${ny ? "Parkering vid Arlanda kostar <strong>899 kr per vecka på Swedavias långtidsparkeringar P2 Beta och P3 Alfa</strong>" : "Vid Arlanda kostar Swedavias långtidsparkeringar <strong>P2 Beta och P3 Alfa 899 kr per vecka</strong>"} utan förbokning och från 699 kr förbokat, med gratis buss till terminalerna på 8–9 minuter. Närmast terminalerna står du i Express för <strong>${tal(billigastDag)}–${tal(dyrastDag)} kr per dag</strong>: utomhus 299 kr, P-hus P21 och P22 vid Terminal 2 för 349 kr och SkyCity Garage Premium vid Terminal 5 för 449 kr. Hämta och lämna kostar 100 kr i timmen. Privata Lindskrog och Måby Park har veckopris från 699 respektive 799 kr. Priserna lästes hos operatörerna den ${LAST}.`;
 
 const kallor = [
   { namn: "Swedavia – Våra parkeringar och priser, Arlanda", url: "https://www.swedavia.se/arlanda/parkering/parkeringar-priser/", datum: "2026-12-03" },
@@ -75,7 +80,7 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
   <p class="svar" set:html={svar} />
   <nav class="lank-rad" aria-label="Hoppa till"><a href="#priser">Priser</a><a href="#terminal">Per terminal</a><a href="#langtid">Långtid</a><a href="#vecka">En vecka</a><a href="#hamta">Hämta och lämna</a><a href="#elbil">Elbil</a><a href="#privat">Privata</a><a href="#alla">Alla parkeringar</a></nav>
 
-  <h2 id="priser">Swedavias parkeringar och priser</h2>
+  <h2 id="priser">{R("Swedavias parkeringar och priser", "Arlanda parkering: pris för garage, P-hus och utomhus")}</h2>
   <p>Swedavia, som driver flygplatsen, har tolv parkeringar för resenärer på Arlanda. Expressparkeringarna kostar per dag, långtidsparkeringarna per vecka. Kolumnen "förbokat" visar det lägsta pris Swedavia visar vid förbokning. Det verkliga priset beror på datum och efterfrågan och syns först när du bokar.</p>
   <div class="tabell"><table>
     <thead><tr><th>Parkering</th><th>Typ</th><th class="num">Till T5</th><th class="num">Till T2</th><th class="num">Utan förbokning</th><th class="num">Förbokat från</th><th class="num">Max höjd, m</th></tr></thead>
@@ -88,7 +93,7 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
   <p class="kalla">Källa: Swedavia, Våra parkeringar och priser, Arlanda, läst {LAST}. Gångtid till fots enligt Swedavia. För P2 Beta och P3 Alfa går bussen till Terminal 4, och därifrån är det 7 minuters promenad till Terminal 5 och 5 minuter till Terminal 2.</p>
   <p>Skillnaden mellan billigaste och dyraste dagparkering är {tal(dyrastDag - billigastDag)} kr per dag. Utomhusparkeringarna P45, P46, P56 och P57 kostar alla 299 kr utan förbokning. Alla inomhusparkeringar har 2,10 meters höjd vid in- och utfart, så en bil med takbox eller en skåpbil får plats bara utomhus eller på långtid, där höjden är 2,90–3,20 meter.</p>
 
-  <h2 id="terminal">Vilken parkering passar vilken terminal?</h2>
+  <h2 id="terminal">{R("Vilken parkering passar vilken terminal?", "Parkering vid Arlanda terminal 2, 4 och 5")}</h2>
   <p>Swedavias prislista anger gångtid till Terminal 2 och Terminal 5. Swedavia skriver att Terminal 4 nu är en del av Terminal 5, med gaterna C30–C44, och att tullen passeras i Terminal 5. Air France och KLM flyttade till Terminal 5 från och med 20 oktober 2026. Kolla därför terminalen på biljetten innan du väljer parkering.</p>
   <ul>
     <li><strong>Terminal 2:</strong> P21 och P22 har direkt anslutning, 2 minuters promenad. På P21 har plan 4 inget tak, och hissen nås via en trappa till plan 3.</li>
@@ -98,7 +103,7 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
   </ul>
   <p>Från P21 och P22 till Terminal 5 tar det alltså en kvart till fots. Står bilen vid fel terminal är tåget det snabbaste sättet att komma fram.</p>
 
-  <h2 id="langtid">Långtidsparkering P2 Beta och P3 Alfa</h2>
+  <h2 id="langtid">{R("Långtidsparkering P2 Beta och P3 Alfa", "Långtidsparkering på Arlanda: pris för P2 Beta och P3 Alfa")}</h2>
   <p>Långtidsparkeringarna ligger en bit från terminalerna, och Swedavias bussar är gratis. Båda kostar 899 kr per vecka utan förbokning och från 699 kr per vecka förbokat. Höjden vid in- och utfart är 2,90 meter.</p>
   <div class="tabell"><table>
     <thead><tr><th>Tid på dygnet</th><th class="num">Bussar per timme, P2 Beta</th></tr></thead>
@@ -116,7 +121,7 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
 
   <Annons plats="samling-1" />
 
-  <h2 id="vecka">Vad kostar en vecka vid Arlanda?</h2>
+  <h2 id="vecka">{R("Vad kostar en vecka vid Arlanda?", "Billig parkering vid Arlanda flygplats: vad kostar en vecka?")}</h2>
   <p>Jämförelsen gäller sju dagar med personbil. Alla priser kommer från respektive operatörs egen prissida och lästes den {LAST}. De privata parkeringarna skriver att priset kan variera med tillgången.</p>
   <div class="tabell"><table>
     <thead><tr><th>Alternativ</th><th class="num">Pris för en vecka</th><th>Till terminalen</th></tr></thead>
@@ -130,7 +135,7 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
   </table></div>
   <p>För kortare resor är skillnaden större. Ett dygn kostar 159 kr hos Lindskrog utomhus och 250 kr hos Måby Park, mot 299 kr på Swedavias utomhusparkeringar utan bokning. Swedavias fördel är att du går direkt från bilen till terminalen. Hos de privata lämnar du bilen och åker transfer, och hos Måby Park ska du enligt bolaget vara på plats 30 minuter innan du vill vara på flygplatsen.</p>
 
-  <h2>Förboka eller köra dit direkt?</h2>
+  <h2>{R("Förboka eller köra dit direkt?", "Boka parkering på Arlanda eller köra dit direkt?")}</h2>
   <p>Utan bokning betalar du Swedavias ordinarie taxa för området. Kampanjpriser och garanterad plats får bara den som förbokar på webben eller i appen. Så fungerar bokningen enligt Swedavias frågor och svar:</p>
   <ul>
     <li>Du kan normalt boka ungefär 12 månader framåt, men inte om det är mindre än 2 timmar kvar till infarten.</li>
@@ -144,7 +149,7 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
   <h2>Betala när du kör in utan bokning</h2>
   <p>En kamera läser registreringsskylten vid infarten och biljetten skapas automatiskt, så du ska inte trycka på biljettknappen. Vid utfarten läser kameran skylten igen. Du betalar i en automat i terminalen eller vid utfartsbommen. Du kan också registrera ditt kort vid infarten eller blippa med Apple Pay, Google Pay eller Samsung Pay. Swedavias kundtjänst för parkeringarna har öppet dygnet runt på 010-109 68 05.</p>
 
-  <h2 id="hamta">Hämta och lämna vid Arlanda</h2>
+  <h2 id="hamta">{R("Hämta och lämna vid Arlanda", "Korttidsparkering och hämta och lämna vid Arlanda")}</h2>
   <p>Det finns tre ytor för att hämta och lämna: en vid Terminal 2 och två vid Terminal 5, 2–3 minuter från terminalen. Swedavia anger priset som 100 kr per timme, minst 30 minuter och max 1 timme. Du betalar med kort i automaten eller med ePARK, Parkster, Mobill eller EasyPark. Kortare korttidsparkering går även i de P-hus som ligger närmast terminalen, enligt Swedavia till samma timpris som hämta och lämna.</p>
   <p>Den som hämtar ska vänta utanför ankomsthallen. Vägarna runt flygplatsen byggs om och det finns tillfälliga tillfarter, så följ skyltningen mot terminalen och P Ankommande eller Avgående. Vid Terminal 5 rekommenderar Swedavia att du kommer ungefär 30 minuter efter landning när flyget kommer från Europa och 45 minuter efter landning från länder utanför Europa.</p>
 
@@ -182,7 +187,7 @@ const smulor = [{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, h
 
   <h2 id="alla">Alla parkeringar vid Arlanda</h2>
   <SamlingLista rader={s.enheter} kmRubrik="Till terminalen" />
-  <p class="kalla">Sorterat efter avstånd fågelvägen från terminalområdet. Swedavias priser står i tabellen överst, eftersom vår grunddata saknar dem. Vissa ytor i listan, till exempel Gate Gourmet, kräver tillstånd och är inte till för resenärer.</p>
+  <p class="kalla">Sorterat efter avstånd fågelvägen från terminalområdet.{R(" Swedavias priser står i tabellen överst, eftersom vår grunddata saknar dem.", "")} Vissa ytor i listan, till exempel Gate Gourmet, kräver tillstånd och är inte till för resenärer.</p>
 
   <h2>Karta över parkeringarna vid Arlanda</h2>
   <Karta punkter={punkter} id="arlanda" />

@@ -3,6 +3,9 @@
 // hållplatser och parkering vid varje bad (OpenStreetMap) och anläggningarnas historik (Wikidata).
 // Bara avsnitt med data för kommunens egna bad visas. Siffrorna räknas i lib/djup.js.
 import { KAT, STANGDA } from "../site.js";
+import { luckorNara } from "../lib/luckor.js";
+import { fordjupning } from "../lib/fordjupning.js";
+import { fryst } from "../lib/frys.js";
 import { tidStat, TID_RIKS, lanTid, timText, klText, narhet, mText, TRAFIK, jul, JUL_DAGAR, OSM_DATUM } from "../lib/djup.js";
 const { kommun: k, f = null } = Astro.props;
 const E = k.enheter;
@@ -32,13 +35,22 @@ const wd = E.map((e) => ({ e, w: narhet(e)?.wikidata })).filter((x) => x.w && (x
 
 // Kommunen i länet: placering efter antal bad.
 const iLan = lanKort ? [...lanKort.kommuner].sort((a, b) => b.enheter.length - a.enheter.length) : [];
+// Skribentomgång 2: simhallar i grannkommuner som saknas i grunddatan men har en egen sida (lib/luckor.js). Inte på frysta sidor.
+const grannLuckor = fryst(`/${k.slug}/`) ? [] : luckorNara(k).filter((l) => l.slug !== k.slug).map((l) => ({ ...l, F: fordjupning(`/${l.slug}/`) })).filter((l) => l.F);
 const lanPlats = iLan.length > 1 ? 1 + iLan.filter((x) => x.enheter.length > E.length).length : null;
 ---
+
+{grannLuckor.length > 0 && (
+  <section class="sim-del" id="grannkommun">
+    <h2>Simhall i närheten, utanför kommunen</h2>
+    {grannLuckor.map((l) => <p><a href={`/${l.slug}/`}>{l.F.h1}</a>: {l.F.beskrivning}</p>)}
+  </section>
+)}
 
 {stangda.length > 0 && (
   <section class="sim-del" id="stangda">
     <h2>Stängda bad i {k.namn}</h2>
-    {stangda.map((x) => <p>{x.text} <a href={x.href}>{x.namn}</a>{x.ny && <> · <a href={x.ny.href}>{x.ny.namn}</a></>}. <span class="kalla">Källa: <a href={x.url} rel="nofollow noopener" target="_blank">kiruna.se</a>, 2026-12-09.</span></p>)}
+    {stangda.map((x) => <p>{x.text} <a href={x.href}>{x.namn}</a>{x.ny && <> · <a href={x.ny.href}>{x.ny.namn}</a></>}. <span class="kalla">Källa: <a href={x.url} rel="nofollow noopener" target="_blank">{x.kalla}</a>, {x.datum}.</span></p>)}
   </section>
 )}
 {julBad.length > 0 && julKol.length > 0 && (

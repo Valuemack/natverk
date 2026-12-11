@@ -11,7 +11,7 @@
 // Core ändras inte; ersättningen sker i den byggda HTML:en.
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const avEsc = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
@@ -31,22 +31,27 @@ export default function metaFordjupning() {
   return {
     name: "simhallar-meta-fordjupning",
     hooks: {
-      "astro:build:done": ({ dir, logger }) => {
+      "astro:build:done": async ({ dir, logger }) => {
         const ut = fileURLToPath(dir);
-        const mapp = join(process.cwd(), "src/data/fordjupning");
+        // Fördjupningen som sidorna faktiskt byggs med (frysning och skribentomgångens tillägg, src/lib/fordjupning.js).
+        const { fordjupning, FORDJUPADE } = await import(pathToFileURL(join(process.cwd(), "src/lib/fordjupning.js")).href);
         const tester = JSON.parse(readFileSync(join(process.cwd(), "seo-test.json"), "utf8"));
         const matta = new Set(tester.filter((t) => /^simhallar-v[123]$/.test(t.namn)).flatMap((t) => [...t.test, ...t.kontroll]).map((u) => new URL(u).pathname));
         const bytta = [], orora = [];
-        for (const f of readdirSync(mapp).filter((x) => x.endsWith(".json"))) {
-          const j = JSON.parse(readFileSync(join(mapp, f), "utf8"));
-          const b = String(j.beskrivning ?? "").replace(/\s+/g, " ").trim();
-          if (b.length < 70 || b.length > 160) { logger.warn(`${f}: beskrivningen har ${b.length} tecken och används inte`); continue; }
-          const sida = j.sida ?? `/${f.replace(/\.json$/, "").split("--").join("/")}/`;
+        for (const sida of FORDJUPADE) {
+          const j = fordjupning(sida), f = sida;
           const fil = join(ut, sida, "index.html");
           if (!existsSync(fil)) { logger.warn(`${f}: ${sida} finns inte i bygget`); continue; }
+          // Egen H1 från fördjupningen (kommunsidor: core:s KatalogKommun tar ingen H1). Skribentomgång 2026-12-11.
+          if (j.h1) { const h0 = readFileSync(fil, "utf8"); const h1 = h0.replace(/(<h1[^>]*>)[^<]*(<\/h1>)/, (m, a, c) => a + esc(j.h1) + c); if (h1 !== h0) writeFileSync(fil, h1); }
+          // null = skyddad sida som bara byggs ut längre ned: kärnans metabeskrivning behålls.
+          if (j.beskrivning == null) continue;
+          const b = String(j.beskrivning ?? "").replace(/\s+/g, " ").trim();
+          if (b.length < 70 || b.length > 160) { logger.warn(`${f}: beskrivningen har ${b.length} tecken och används inte`); continue; }
           const h = readFileSync(fil, "utf8");
           const karna = avEsc((h.match(META) ?? [])[1] ?? "");
-          const skal = matta.has(sida) ? fel(karna, j) : "våg 4";
+          // _ny: titel/meta från skribentomgången (sidan är inte fryst längre) – fördjupningens beskrivning gäller alltid.
+          const skal = j._ny ? "skribentomgång" : matta.has(sida) ? fel(karna, j) : "våg 4";
           if (!skal) { orora.push(sida); continue; }
           const ny = h
             .replace(/(<meta name="description" content=")[^"]*(")/, `$1${esc(b)}$2`)

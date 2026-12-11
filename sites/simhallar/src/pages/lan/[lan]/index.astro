@@ -2,12 +2,20 @@
 import LanSida from "../../../components/LanSida.astro";
 import LanDjup from "../../../components/LanDjup.astro";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../../../site.js";
+import { luckorI } from "../../../lib/luckor.js";
+import { fordjupning } from "../../../lib/fordjupning.js";
 
 export const getStaticPaths = () => KAT.lan.map((l) => ({ params: { lan: l.slug }, props: { lan: l } }));
 const { lan } = Astro.props;
+// Kommuner i länet som saknas i grunddatan men har en egen sida med kommunens uppgifter (src/lib/luckor.js, 2026-12-11).
+const luckor = luckorI(lan.namn).map((l) => ({ ...l, F: fordjupning(`/${l.slug}/`) })).filter((l) => l.F);
 // Klistrad CTA: kärnans standard för länssidor (närmaste simhall från besökarens position och antal bad i länet).
 // LanSida = kärnans KatalogLan med slot; titel, H1, metabeskrivning och svar är desamma (2026-12-09).
 ---
 <LanSida site={SITE} kat={KAT} lan={lan} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA}>
   <LanDjup lan={lan} />
+  {luckor.length > 0 && <>
+    <h2>Fler simhallar i {lan.namn}</h2>
+    <ul>{luckor.map((l) => <li><a href={`/${l.slug}/`}>{l.F.h1}</a>: {l.F.beskrivning}</li>)}</ul>
+  </>}
 </LanSida>

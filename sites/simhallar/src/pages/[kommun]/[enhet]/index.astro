@@ -26,18 +26,19 @@ const alias = ALIAS[enhet.id];
 // hamnade på fel sida. Raden pekar ut det andra badet.
 const normNamn = (x) => x.toLowerCase().replace(/^(actic|medley)\s+/, "").trim();
 const namne = KAT.enheter.filter((x) => x !== enhet && x.egenSida && x.kommun !== enhet.kommun && normNamn(x.namn) === normNamn(enhet.namn));
+// Fält som är null i fördjupningen (skyddade sidor, skribentomgång 2026-12-11) behåller kärnans titel, svar och meta.
 const site = F ? {
   ...SITE,
   rost: {
     ...SITE.rost,
-    enhetTitel: () => [F.titel],
-    enhetSvar: ({ e, vs }) => `${vs ? `${e.namn} har öppet ${vs}. ` : ""}${F.ingress}`,
-    enhetBesk: () => beskDelar(F.beskrivning),
+    ...(F.titel && { enhetTitel: () => [F.titel] }),
+    ...(F.ingress && { enhetSvar: ({ e, vs }) => `${vs ? `${e.namn} har öppet ${vs}. ` : ""}${F.ingress}` }),
+    ...(F.beskrivning && { enhetBesk: () => beskDelar(F.beskrivning) }),
     ordning: { ...SITE.rost.ordning, enhet: ["tider", "slot", "helg", "kontakt", "nara"] },
   },
 } : SITE;
 ---
-<KatalogEnhet helgdagar site={site} kat={KAT} enhet={enhet} ord={ORD} schemaTyp={SCHEMA_TYP} uppdaterad={UPPDATERAD} kallaText={kallaFor([enhet])} titelOrd={harPris ? TITEL_ORD : "öppettider"}>
+<KatalogEnhet helgdagar site={site} kat={KAT} enhet={enhet} ord={ORD} schemaTyp={SCHEMA_TYP} uppdaterad={UPPDATERAD} kallaText={kallaFor([enhet])} titelOrd={harPris ? TITEL_ORD : "öppettider"} h1={F?.h1 ?? null}>
   <BadJamfor enhet={enhet} kommun={KAT.kommuner.find((k) => k.namn === enhet.kommun)} />
   {F && <Fordjupning f={F} namn={enhet.namn} />}
   <BadDjup enhet={enhet} f={F} />

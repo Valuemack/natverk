@@ -3,6 +3,7 @@
 // komponenten (data/kommuntaxor.json). Här: avgiftsfria tider, Parkering Göteborgs p-hus, platskoder, boendeparkering
 // i detalj, laddning, pendelparkering, felparkering och december. Källor: Göteborgs Stad, Parkering Göteborg och
 // Nordstan, lästa 2026-12-03. Inga uppgifter utan källa.
+import { fryst } from "../frys.js";
 const { kommun: k } = Astro.props;
 const hitta = (slug) => k.enheter.find((e) => e.slug === slug);
 const lank = (slug) => { const e = hitta(slug); return e ? (e.egenSida ? e.href : `#${e.ankare ?? e.slug}`) : null; };
@@ -25,12 +26,25 @@ const summaLadd = HUS.reduce((a, h) => a + h.ladd, 0);
 const flestLadd = [...HUS].sort((a, b) => b.ladd - a.ladd)[0];
 const tal = (n) => String(n).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 const andra = ["p-hus-nordstan-goteborg", "p-hus-city-goteborg", "kungsgaraget-goteborg", "citygate-goteborg", "p-hus-burgarden-goteborg"].map(hitta).filter((e) => e?.egenSida);
+// /goteborg/ ingår i SEO-test v1 och v3. Rubrikerna och H3-avsnitten om Heden och Kungsgaraget (sökorden "heden parkering
+// pris", "kungsgaraget göteborg", "parkering göteborg pris dygn" och "parkering nordstan göteborg" i sokordskarta.json
+// 2026-12-11) visas först när mätperioden är slut (src/frys.js). Fram till dess byggs sidan exakt som förut.
+const ny = !fryst(k.href);
+const heden = HUS.find((h) => h.namn === "Heden");
+const dyraHus = HUS.filter((h) => h.pris === heden.pris).map((h) => h.namn).filter((n) => n !== "Heden");
+const centralen = HUS.find((h) => h.namn === "Centralen");
+// Kungsgaraget: Apcoas anläggningssida i vår data (taxetexten ordagrant från operatören).
+const kungs = hitta("kungsgaraget-goteborg");
+const kungsTaxa = String(kungs?.extra?.taxa ?? "");
+const kungsPeriod = kungsTaxa.match(/(\d+)\s*kr\s*\/\s*per påbörjad (\d+) minuter/i);
+const kungsDygn = kungsTaxa.match(/(\d+)\s*kr\s*\/\s*24 timmar/i)?.[1] ?? null;
+const kungsLast = kungsTaxa.match(/låst mellan (\d\d):00\s*-\s*(\d\d):00/i);
 ---
 <h2 id="gratis-tider">Finns det gratis parkering i Göteborg på kvällar och helger?</h2>
 <p>På Göteborgs Stads avgiftsplatser på gatan är svaret i praktiken nej. De taxor som gäller sedan 1 februari 2026 tar ut avgift alla veckodagar mellan 8 och 22, även lördag, söndag och helgdag. Övrig tid kostar det 2 kr i timmen. Den enda taxan där tabellen inte anger något pris utanför 8–22 är taxa 8 (platskod 800), som kostar 6 kr i timmen och högst 30 kr per dag.</p>
 <p>Gratis står du i stället på pendelparkeringarna, som enligt Parkering Göteborg i regel är avgiftsfria dygnet runt, och med parkeringstillstånd för rörelsehindrade på stadens avgiftsplatser. Även i p-husen kostar natten pengar: 2 kr i timmen hos Parkering Göteborg och 5 kr i Nordstan, där kvällen 18–20 däremot är gratis.</p>
 
-<h2 id="p-hus">Parkering Göteborgs p-hus</h2>
+<h2 id="p-hus">{ny ? "Parkeringshus och p-hus i Göteborg – pris per timme och dygn" : "Parkering Göteborgs p-hus"}</h2>
 <p>Parkering Göteborg ägs av Göteborgs Stad och har enligt bolaget cirka 100 000 platser, varav ungefär 10 400 i p-hus, och cirka 2 500 laddpunkter. Bolagets anläggningslista har 27 anläggningar. De elva största husen med besöksparkering har tillsammans {tal(summaPlatser)} platser och {tal(summaLadd)} laddplatser:</p>
 <div class="tabell"><table>
   <thead><tr><th>P-hus</th><th>Adress</th><th class="num">Platser</th><th class="num">Laddplatser</th><th class="num">Kr/tim 08–22</th><th class="num">Höjd, m</th></tr></thead>
@@ -40,6 +54,15 @@ const andra = ["p-hus-nordstan-goteborg", "p-hus-city-goteborg", "kungsgaraget-g
 <p>Alla husen utom Tomtegatan har öppet dygnet runt och en längsta parkeringstid på 7 dagar. Tomtegatan är öppet 06–01, och därefter behövs nyckel. Inget av husen anger något maxpris per dygn. Billigast dagtid är Kvilletorget på Hisingen med 10 kr i timmen, och vid centralen kostar P-hus Centralen 26 kr. {flestLadd.namn} har flest laddplatser, {flestLadd.ladd}. Lägst i tak är Lorensberg med 1,8 meter på våning 2, och högst är Centralen med 2,5 meter.</p>
 <p>Månadstillstånd kostar 1 440 kr i Centralen, 1 790–1 890 kr i Focus, 1 880 kr i Heden och 1 060–1 730 kr i Tomtegatan. Dubbeldäckaren med 644 platser är personalparkering för Sahlgrenska och har ingen publik parkering. Bergsgatan med 298 platser kräver nyckel och hyrs bara ut med tillstånd, för 1 120–1 660 kr i månaden.</p>
 {andra.length > 0 && <p>Andra stora anläggningar i centrum som har egen sida här: {andra.map((e, i) => <>{i > 0 && (i === andra.length - 1 ? " och " : ", ")}<a href={e.egenSida ? e.href : `#${e.ankare ?? e.slug}`}>{e.namn}</a></>)}. P-hus Nordstan, som inte tillhör Parkering Göteborg, kostar 30 kr i timmen 06–18 och högst 199 kr per dygn.</p>}
+{ny && heden && <>
+  <h3 id="heden">Heden parkering – pris och platser</h3>
+  <p>P-hus Heden på {heden.adress} har {tal(heden.platser)} platser och {heden.ladd} laddplatser. Dagtid 08–22 kostar det {heden.pris} kr i timmen, samma som {dyraHus.slice(0, -1).join(", ")} och {dyraHus.at(-1)}, och övrig tid 2 kr. Det är {heden.pris - centralen.pris} kr mer i timmen än P-hus Centralen. Höjden är {heden.hojd} meter, och ett månadstillstånd kostar 1 880 kr. Parkering Göteborg anger inget dygnstak, så en hel dag 08–22 kostar {tal(heden.pris * 14)} kr om bilen står hela avgiftstiden.</p>
+</>}
+{ny && kungs && kungsPeriod && <>
+  <h3 id="kungsgaraget">Kungsgaraget i Göteborg</h3>
+  <p>Kungsgaraget på {kungs.gatuadress ?? "Ekelundsgatan 5–7"} drivs av Apcoa och tar betalt per påbörjad {kungsPeriod[2]} minuter: {kungsPeriod[1]} kr alla dagar. En hel timme blir därför {tal(kungsPeriod[1] * 2)} kr, eftersom den räknas som två påbörjade perioder.{kungsDygn && <> För 24 timmar finns en periodbiljett för {tal(kungsDygn)} kr.</>}{kungsLast && <> Garaget är låst mellan {kungsLast[1]} och {kungsLast[2]}.</>}{kungs.extra?.laddplatser > 0 && <> Apcoa anger {kungs.extra.laddplatser} laddplatser.</>} Står bilen mer än några timmar är Parkering Göteborgs hus i tabellen ovan billigare dagtid.</p>
+  <p class="kalla">Källa: <a href={kungs.webb ?? "https://www.apcoa.se/"} rel="nofollow noopener">Apcoa – Kungsgaraget</a>, läst {kungs.uppdaterad ?? "november 2026"}.</p>
+</>}
 
 <h2 id="platskod">Så betalar du med platskoden</h2>
 <p>Varje avgiftsplats på gatan har en platskod på skylten eller automaten, till exempel 801 för taxa 1 eller 808 för den dyra halvtimmesparkeringen taxa A. Med sms skickar du platskoden till 72 430 när du parkerar och ordet "avsluta" till samma nummer när du åker. Det kräver ett konto hos Parkering Göteborg, och parkeringen faktureras. I automaten fungerar bara kort med chip, och Göteborgs Stad ber dig låta kortet sitta kvar under hela köpet. Fungerar inte automaten ska du först försöka i en annan automat med samma taxa och annars felanmäla den på numret som står där.</p>
@@ -76,5 +99,5 @@ const andra = ["p-hus-nordstan-goteborg", "p-hus-city-goteborg", "kungsgaraget-g
 <h2 id="bestrida">Bestrida en parkeringsbot i Göteborg</h2>
 <p>En parkeringsanmärkning på stadens gata bestrider du hos Polisen inom 6 månader, men du måste betala den ändå. Enligt Parkering Göteborg ska den betalas till Transportstyrelsen inom 8 dagar. Får du i stället en kontrollavgift på Parkering Göteborgs egen mark ska du bestrida den inom 10 dagar och inte betala innan du har bestridit. Beloppen för felparkering står i taxetabellen nedan.</p>
 
-<h2 id="december">Julhandel i december</h2>
+<h2 id="december">{ny ? "Parkering i Nordstan i Göteborg under julhandeln" : "Julhandel i december"}</h2>
 <p>Varken Göteborgs Stad eller Parkering Göteborg har publicerat några särskilda parkeringsregler för julhandeln. Gatutaxan gäller som vanligt alla dagar 8–22. I P-hus Nordstan försvinner de tre fria söndagstimmarna i december, och söndagar kostar då 30 kr i timmen 06–18. Taket på 199 kr per dygn gäller året runt. Mer om huset finns på <a href={lank("p-hus-nordstan-goteborg") ?? "/goteborg/p-hus-nordstan-goteborg/"}>parkering i Nordstan</a>.</p>

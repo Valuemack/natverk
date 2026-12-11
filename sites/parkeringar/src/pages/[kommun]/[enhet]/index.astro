@@ -17,6 +17,7 @@ import { besk } from "@natverk/core/seo.js";
 import { enhetLd, veckoSammanfattning, kartLank, adressRad } from "@natverk/core/katalog.js";
 import { SITE, KAT, UPPDATERAD, SCHEMA_TYP, SEO, h1For } from "../../../site.js";
 import { dygnetRunt } from "../../../grind.js";
+import { fryst } from "../../../frys.js";
 import { jamforbartPris, timmeKostar } from "../../../fakta.js";
 import { TYP, krTim, prisText, timprisAv, dygnspris, naraMedPris, prisLage, kmText, arGratis, platser, maxTid, tal } from "../../../fakta.js";
 
@@ -88,6 +89,13 @@ const bredd = Math.max(1, ...taxa.map((r) => r.length));
 // Taxor där ingen rad går att dela i när/pris blir en lista i stället för en tabell utan dataceller (granskning 2026-12-10).
 const taxaLista = bredd === 1 && !x.periodtaxa;
 const status = [prisText(e), oppetDygn ? "dygnet runt" : null].filter(Boolean).join(" · ") || typ;
+// Rubrikerna (granskning 2026-12-11): namnet står i H1 och i högst en H2, inte i varje H2 ("Fakta om X", "Taxa för X",
+// "Öppettider för X", "Nära X" gav onaturlig upprepning på sidor med långa namn). Sidor i pågående SEO-test (frys.js) behåller
+// de gamla rubrikerna tills mätperioden är slut.
+const nyaRubriker = !fryst(e.href);
+const h2Fakta = !nyaRubriker ? `Fakta om ${e.namn}` : taxa.length > 0 ? "Adress, storlek och betalning" : `Fakta om ${e.namn}`;
+const h2Taxa = !nyaRubriker ? `Taxa för ${e.namn}` : `${e.namn} – pris per timme och dygn`;
+const h2Tider = !nyaRubriker ? `Öppettider för ${e.namn}` : "Öppettider för in- och utfart";
 ---
 <Layout site={SITE} titel={titel}
   beskrivning={seo.beskrivning ?? besk(`${e.namn}${e.gatuadress ? `, ${e.gatuadress}` : ""}${harOrt ? "" : ` i ${plats}`}: ${typ.toLowerCase()}${p ? ` med ${p} platser` : ""}.`, tim && `✓ ${krTim(tim)}`, arGratis(e) && "✓ Gratis", dygn && `✓ Dygn ${dygn} kr`, (vs || oppetDygn) && "✓ Öppettider", x.laddplatser > 0 && "✓ Laddplatser", "✓ Billigare alternativ i närheten")}
@@ -102,7 +110,7 @@ const status = [prisText(e), oppetDygn ? "dygnet runt" : null].filter(Boolean).j
   </div>
   {e.samling && <p class="lank-rad"><a href={e.samling.href}><strong>{e.samling.namn}</strong></a> – alla {e.samling.enheter.length} parkeringar jämförda med pris och avstånd.</p>}
 
-  <h2>Fakta om {e.namn}</h2>
+  <h2>{h2Fakta}</h2>
   <dl class="fakta">
     {e.gatuadress && <><dt>Adress</dt><dd>{adressRad(e)}</dd></>}
     <dt>Kommun</dt><dd><a href={k.href}>{k.namn}</a></dd>
@@ -110,11 +118,11 @@ const status = [prisText(e), oppetDygn ? "dygnet runt" : null].filter(Boolean).j
     {fakta.filter((f) => f.namn !== "Taxa").map((f) => <><dt>{f.namn}</dt>{f.varde?.__html ? <dd set:html={f.varde.__html} /> : <dd>{f.varde}</dd>}</>)}
   </dl>
   {taxa.length > 0 && taxaLista && <>
-    <h2>Taxa för {e.namn}</h2>
+    <h2>{h2Taxa}</h2>
     <ul class="taxa">{taxaRader.map((r) => <li>{r}</li>)}</ul>
   </>}
   {taxa.length > 0 && !taxaLista && <>
-    <h2>Taxa för {e.namn}</h2>
+    <h2>{h2Taxa}</h2>
     <div class="tabell"><table>
       <tbody>{taxa.map((r) => <tr>{r.map((c, i) => (i === 0 ? <th scope="row">{c}</th> : <td>{c}</td>))}{r.length < bredd && <td colspan={bredd - r.length} />}</tr>)}{x.periodtaxa && <tr><th scope="row">En hel timme</th><td colspan={bredd}>{tal(x.periodtaxa.timme)} kr, eftersom en timme är två påbörjade perioder à {tal(x.periodtaxa.kr)} kr</td></tr>}</tbody>
     </table></div>
@@ -124,7 +132,7 @@ const status = [prisText(e), oppetDygn ? "dygnet runt" : null].filter(Boolean).j
   {Fordjupning && <Fordjupning enhet={e} kommun={k} />}
 
   {vs && <>
-    <h2>Öppettider för {e.namn}</h2>
+    <h2>{h2Tider}</h2>
     <Oppettider oppettider={e.oppettider} />
     <p class="kalla">In- och utfart enligt operatören.</p>
   </>}

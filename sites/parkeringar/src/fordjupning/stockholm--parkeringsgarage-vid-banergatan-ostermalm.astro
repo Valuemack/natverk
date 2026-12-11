@@ -1,0 +1,41 @@
+---
+// Fördjupning för Garnisonen garage, Banérgatan 30 (2026-12-11). Skyddad sida och guldgruva för "garnisonen garage"
+// (1 000 sök/mån, plats 8); titel, H1 och svaret högst upp rörs inte. Här räknas Apcoas egen taxa (samma taxetext som i
+// tabellen ovan, Apcoas anläggningssida i vår data) om till vad en vanlig dag, kväll, natt och helg kostar, och jämförs med
+// Apcoas utomhusparkering Garnisonen på Linnégatan 87–89. Inga uppgifter utöver operatörens. Öppettiderna 06–24 är lästa på Apcoas sida 2026-12-11 (data/verifierade-anlaggningar.json).
+import { KAT } from "../site.js";
+import { tal } from "../fakta.js";
+const { enhet: e } = Astro.props;
+const ute = KAT.enheter.find((x) => x.slug === "garnisonen-utomhus-stockholm");
+const t = String(e.extra?.taxa ?? "");
+const kr = (re) => Number(t.match(re)?.[1] ?? NaN);
+const vardag = kr(/Måndag - Fredag 07\.00 -16\.00;\s*(\d+) kr per påbörjad timme/i);
+const helg = kr(/Lördag - Söndag 07\.00 -16\.00;\s*(\d+) kr per påbörjad timme/i);
+const kvall = kr(/16\.00 -18\.00;\s*(\d+) kr per påbörjad timme/i);
+const natt = kr(/Nattaxa 18\.00 -07\.00;\s*(\d+) kr per påbörjad timme/i);
+const dygnVardag = kr(/(\d+) kr periodbiljett 24-tim \(Vardagar\)/i);
+const dygnHelg = kr(/(\d+) kr periodbiljett 24-tim \(Helgar\)/i);
+const helgPaket = kr(/(\d+) kr periodbiljett \(Fredag 18\.00 till Måndag 07\.00\)/i);
+const ladd = kr(/Ladd tillägg;\s*(\d+) kr per påbörjad timme/i);
+const ok = [vardag, helg, kvall, natt, dygnVardag].every(Number.isFinite);
+// Hur många hela timmar dagtid en vardag innan periodbiljetten för 24 timmar blir billigare.
+const brytpunkt = ok ? Math.ceil(dygnVardag / vardag) : null;
+const uteTaxa = String(ute?.extra?.taxa ?? "");
+const ute10 = Number(uteTaxa.match(/(\d+) kr 10 timmar/i)?.[1] ?? NaN);
+const ute45 = Number(uteTaxa.match(/Måndag - Fredag 07\.00 -16\.00;\s*(\d+) kr per påbörjade 45 minuter/i)?.[1] ?? NaN);
+---
+{ok && <>
+  <h2 id="dag">Parkeringsgarage vid Banérgatan på Östermalm i Stockholm – pris för en dag</h2>
+  <p>Garnisonen garage tar betalt per påbörjad timme, och priset beror på tiden på dygnet. En vardag 07–16 kostar en timme {vardag} kr, och redan efter {brytpunkt} timmar är periodbiljetten för 24 timmar billigare: den kostar {tal(dygnVardag)} kr. Står bilen hela arbetsdagen 07–16, alltså 9 timmar, blir timtaxan {tal(vardag * 9)} kr, {tal(vardag * 9 - dygnVardag)} kr mer än biljetten.</p>
+  <p>Kvällen 16–18 är billigast med {kvall} kr i timmen alla dagar. Efter 18 gäller nattaxan på {natt} kr i timmen fram till 07, vilket är mer än dubbelt så mycket som kvällstaxan. En kväll 18–23 kostar därför {tal(natt * 5)} kr, och då är periodbiljetten nästan lika dyr.</p>
+
+  <h2 id="helg">Helg i Garnisonen garage</h2>
+  <p>På lördagar och söndagar 07–16 kostar en timme {helg} kr, {vardag - helg} kr mindre än på vardagar.{Number.isFinite(dygnHelg) && <> En periodbiljett för 24 timmar på helgen kostar {tal(dygnHelg)} kr.</>}{Number.isFinite(helgPaket) && <> Ska bilen stå hela helgen finns en biljett för {tal(helgPaket)} kr som gäller från fredag 18.00 till måndag 07.00, alltså 61 timmar. {dygnVardag > helgPaket ? <> Det är {tal(dygnVardag - helgPaket)} kr mindre än ett enda vardagsdygn.</> : null}</>}</p>
+  {Number.isFinite(ladd) && <p>Laddning kostar ett tillägg på {ladd} kr per påbörjad timme utöver parkeringen. Apcoa anger {e.extra?.laddplatser ?? "inte hur många"} laddplatser{e.extra?.hojdbegransning ? <> och en höjd på {String(e.extra.hojdbegransning).replace(".", ",")} meter</> : null}.</p>}
+
+  {ute && Number.isFinite(ute45) && <>
+    <h2 id="utomhus">Garnisonen garage eller utomhusparkeringen på Linnégatan?</h2>
+    <p>Apcoa har också <a href={ute.egenSida ? ute.href : "/stockholm/"}>Garnisonen utomhus</a> på Linnégatan 87–89. Där kostar vardagar 07–16 {ute45} kr per påbörjade 45 minuter, så en hel timme blir {tal(ute45 * 2)} kr, mot {vardag} kr i garaget. Kvällar och nätter 16–07 kostar utomhusplatsen 20 kr i timmen, medan garaget tar {natt} kr efter 18.{Number.isFinite(ute10) && <> Utomhus finns en biljett för 10 timmar dagtid för {tal(ute10)} kr, och i garaget kostar ett helt vardagsdygn {tal(dygnVardag)} kr.</>} Den som parkerar på dagen väljer alltså garaget, och den som parkerar på natten utomhusplatsen. Garaget har dessutom in- och utfart bara 06–24, medan utomhusplatsen är öppen dygnet runt enligt Apcoa.</p>
+  </>}
+  <p class="kalla">Källa: <a href={e.webb ?? "https://www.apcoa.se/"} rel="nofollow noopener">Apcoa – Garnisonen garage</a>{ute?.webb && <> och <a href={ute.webb} rel="nofollow noopener">Garnisonen utomhus</a></>}, lästa {e.uppdaterad ?? "november 2026"}. Beräkningarna är våra, på operatörens taxa.</p>
+</>}

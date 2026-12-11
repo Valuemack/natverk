@@ -11,7 +11,9 @@ import { websiteLd } from "@natverk/core/seo.js";
 import { talText } from "@natverk/core/katalog.js";
 import { SITE, KAT, ORD, UPPDATERAD, MED_SIDA, KOMMUNTAXOR } from "../site.js";
 import { GUIDEGRUPPER } from "../guider.js";
-import { nyckeltal, krTim, timprisAv, tal, vidStation } from "../fakta.js";
+import { nyckeltal, krTim, timprisAv, tal, vidStation, dygnspris, platser, median } from "../fakta.js";
+import { veckoSammanfattning } from "@natverk/core/katalog.js";
+import { dygnetRunt } from "../grind.js";
 
 const s = nyckeltal(KAT.enheter);
 const sidor = KAT.enheter.filter((e) => e.egenSida).length;
@@ -24,6 +26,28 @@ const stader = MED_SIDA.filter((k) => k.taxa && k.taxa.jamfor !== false).map((k)
   return { k, min: Math.min(...z), max: Math.max(...z), n: nyckeltal(k.enheter) };
 }).sort((a, b) => b.max - a.max);
 const billigaStader = MED_SIDA.map((k) => ({ k, n: nyckeltal(k.enheter) })).filter((x) => x.n.medPris.length >= 10).sort((a, b) => a.n.medianTim - b.n.medianTim);
+// De mest sökta enskilda garagen och p-husen (sokordskarta.json 2026-12-11, sekundära sökord och frågor för startsidan:
+// stigbergsgaraget 2 900 sök/mån, citygaraget 2 400, sundstorgsgaraget 1 900, p hus viking 1 600, åsögaraget 880, samt
+// frågorna om Norra Real, Brommaplan och Gallerian). Startsidan är skyddad: titel, H1, meta och svaret är orörda, avsnittet
+// står längre ned. Allt ur samma data som parkeringssidorna. Där flera städer har samma namn väljs den med flest sökningar
+// (Stockholms Citygaraget) och de andra nämns.
+const hitta = (href) => KAT.enheter.find((e) => e.href === href && e.egenSida);
+const SOKTA = [
+  { h3: "Stigbergsgaraget", href: "/stockholm/stigbergsgaraget-sodermalm/" },
+  { h3: "Citygaraget", href: "/stockholm/citygaraget-norrmalm/", aven: ["/ostersund/parkeringsgarage-vid-kopmangatan-ostersund/"] },
+  { h3: "Sundstorgsgaraget", href: "/helsingborg/sundstorgsgaraget-helsingborg/" },
+  { h3: "P-hus Viking", href: "/stockholm/p-hus-viking-danviken/" },
+  { h3: "Åsögaraget", href: "/stockholm/asogaraget-sodermalm/" },
+  { h3: "Norra Real p-hus", href: "/stockholm/norra-real-p-hus-norrmalm/" },
+  { h3: "Brommaplan p-hus (infarts-P)", href: "/stockholm/parkeringshus-vid-kladesvagen-bromma/" },
+  { h3: "P-hus Gallerian: pris", href: "/stockholm/gallerian-stockholm-2/" },
+  { h3: "Garnisonen garage", href: "/stockholm/parkeringsgarage-vid-banergatan-ostermalm/" },
+  { h3: "Skärholmen centrum – parkering och öppettider", href: "/stockholm/parkeringshus-vid-varbergsvagen-kungens-kurva/" },
+  { h3: "Nordstan parkering – pris på söndagar", href: "/goteborg/p-hus-nordstan-goteborg/", not: "Söndagar januari–november är de tre första timmarna 09–22 gratis, utom på röda dagar. I december finns ingen gratistid, och då kostar söndagar 30 kr i timmen 06–18." },
+].map((x) => ({ ...x, e: hitta(x.href), aven: (x.aven ?? []).map(hitta).filter(Boolean) })).filter((x) => x.e);
+const kommunMedian = new Map(KAT.kommuner.map((k) => [k.namn, nyckeltal(k.enheter).medianTim]));
+const tider = (e) => (dygnetRunt(e.oppettider) ? "dygnet runt" : e.oppettider ? veckoSammanfattning(e.oppettider) : null);
+const soktaLd = { "@context": "https://schema.org", "@type": "ItemList", name: "Mest sökta parkeringshus och garage", itemListElement: SOKTA.map((x, i) => ({ "@type": "ListItem", position: i + 1, name: x.e.namn, url: `${SITE.url}${x.e.href}` })) };
 const fragor = [
   { fraga: "Hur stor är listan över parkeringar?", svar: `Den omfattar ${talText(s.n)} parkeringar i ${KAT.kommuner.length} kommuner med sammanlagt minst ${talText(s.platser)} platser. Underlaget är kommunernas öppna data, operatörernas egna uppgifter och andra öppna register, så privata gårdar och små ytor saknas ofta.` },
   stader[0] && { fraga: "Var är det dyrast att parkera på gatan?", svar: `Av städerna där vi har kontrollerat kommunens taxa har ${stader[0].k.namn} högst timpris på gatan, ${tal(stader[0].max)} kr i den dyraste zonen. ${stader.slice(1, 3).map((x) => `${x.k.namn} har som mest ${tal(x.max)} kr`).join(" och ")}.` },
@@ -34,7 +58,7 @@ const fragor = [
 ---
 <Layout site={SITE} titel="Parkering i Sverige – pris, gratis parkering och p-hus"
   beskrivning={`Parkering i Sverige: ${talText(s.n)} parkeringar med timpris, gratis parkering, p-hus och laddplatser. ✓ Kommunernas gatutaxa ✓ Billigast nära dig ✓ Guider.`}
-  jsonld={[websiteLd(SITE)]} uppdaterad={UPPDATERAD}
+  jsonld={[websiteLd(SITE), soktaLd]} uppdaterad={UPPDATERAD}
   cta={{ huvud: { text: "Närmaste parkering från din position", geo: true } }}>
   <h1>Parkering i Sverige – hitta pris och plats</h1>
   <p class="svar">Parkering i Sverige: vi listar <strong>{talText(s.n)} parkeringar</strong> i {KAT.kommuner.length} kommuner med minst {talText(s.platser)} platser. {talText(s.medPris.length)} har ett känt timpris med mittenvärdet <strong>{krTim(s.medianTim)}</strong>{s.medianDygn && <>, och ett dygn kostar i mitten {tal(s.medianDygn)} kr</>}. <strong>{talText(s.gratis.length)}</strong> är avgiftsfria och {talText(s.ladd.length)} har laddplatser för elbil.</p>
@@ -74,6 +98,21 @@ const fragor = [
     <a href="/sigtuna/parkering-arlanda/"><strong>Parkering Arlanda</strong><small>Långtid, P-hus och hämta/lämna</small></a>
     <a href="/harryda/parkering-landvetter/"><strong>Parkering Landvetter</strong><small>Långtid P5–P8, P-hus och hämta/lämna</small></a>
   </div>
+
+  {SOKTA.length > 0 && <>
+    <h2 id="mest-sokta">Mest sökta parkeringshusen och garagen</h2>
+    <p>Det här är de enskilda garagen som flest söker efter med namn. Timpriset jämförs med mittenvärdet i samma kommun.</p>
+    {SOKTA.map((x) => { const e = x.e; const t = timprisAv(e); const m = kommunMedian.get(e.kommun); const d = dygnspris(e); const o = tider(e); return <>
+      <h3>{x.h3}</h3>
+      <p><a href={e.href}>{e.namn}</a>{e.gatuadress && <> på {e.gatuadress}</>} i {e.kommun}{platser(e) ? <> har {tal(platser(e))} platser</> : null}{t ? <> och kostar {krTim(t)}{d && <>, {tal(d)} kr per dygn</>}</> : null}.{t && m && t !== m && <> Det är {t > m ? "dyrare" : "billigare"} än mittenvärdet i {e.kommun}, {krTim(m)}.</>}{o && <> Öppet {o}.</>}{e.extra?.hojdbegransning && <> Höjd {String(e.extra.hojdbegransning).replace(".", ",")} m.</>}{e.kedja && <> Drivs av {e.kedja}.</>}{x.not && <> {x.not}</>}{x.aven.length > 0 && <> Samma namn har också {x.aven.map((a, i) => <>{i > 0 && ", "}<a href={a.href}>{a.namn}</a> i {a.kommun}</>)}.</>}</p>
+    </>; })}
+
+    <h2 id="regler">Parkeringsskiva och 24-timmarsregeln</h2>
+    <h3>Parkeringsskiva – när den krävs</h3>
+    <p>Parkeringsskivan behövs bara där skylten har en tilläggstavla med skivsymbolen, och bara under de tider som står där. Den ska ställas på närmast följande halvtimme efter att du parkerade, enligt 3 kap. 49 a § trafikförordningen. Exempel och vad en felställd skiva kostar i olika städer finns i guiden om <a href="/guider/p-skiva/">parkeringsskiva</a>.</p>
+    <h3>24-timmarsregeln vid parkering</h3>
+    <p>Där inget annat är skyltat får en bil stå högst 24 timmar i följd på gatan på vardagar, utom vardag före sön- och helgdag. Lördagar, söndagar och helgdagar räknas alltså inte. Städnätter och servicetider på skylten går före. Hur timmarna räknas står i guiden <a href="/guider/parkera-pa-gatan/">parkera på gatan natt och helg</a>.</p>
+  </>}
 
   <Annons plats="start-1" />
 

@@ -1,0 +1,21 @@
+---
+// Fördjupning för Gävle (2026-12-11). Guldgruva "parkering gävle" (1 000 sök/mån, plats 19). Avsnitten följer sökorden i
+// sokordskarta.json: pris, p-husen i centrum, Rektorsgatan 1, Aimo Park, Brynäs, sjukhuset och långtidsparkering.
+// Gatuzonerna står i Gatutaxa-komponenten (data/kommuntaxor.json). Bara uppgifter ur vår data.
+import SoktaPlatser from "../components/SoktaPlatser.astro";
+import { publik } from "../fakta.js";
+const { kommun: k } = Astro.props;
+const TORGET = { lat: 60.6749, lon: 17.1413 }; // Stortorget
+const HUS = ["parkeringshus", "parkeringsgarage"];
+const poster = [
+  { h3: "Parkering i Gävle centrum – pris i p-husen", ankare: "centrum", tabellRubrik: "Fler p-hus i centrum",
+    val: (e, km) => HUS.includes(e.typ) && e.lat != null && km(TORGET, e) <= 1 },
+  { h3: "Rektorsgatan 1 i Gävle", ankare: "rektorsgatan", val: (e) => /rektorsgatan 1\b/i.test(`${e.namn} ${e.gatuadress ?? ""}`),
+    not: "Namnet i operatörens lista (Ledningskontoret, Personal) anger att det är en parkering för personal." },
+  { h3: "Aimo Park i Gävle", ankare: "aimo", tabellRubrik: "Fler av Aimo Parks parkeringar i Gävle", val: (e) => /aimo/i.test(e.kedja ?? "") && publik(e) && !/sjukhus|hsb|hyresrätt/i.test(e.namn) }, // sjukhuset har eget avsnitt; hyresrätter är inte till för besökare
+  { h3: "Parkering på Brynäs i Gävle", ankare: "brynas", tabellRubrik: "Fler på Brynäs", val: (e) => e.ort === "Brynäs" || /brynäs/i.test(e.namn) },
+  { h3: "Parkering vid Gävle sjukhus", ankare: "sjukhus", tabellRubrik: "Fler vid sjukhuset", val: (e) => /sjukhus/i.test(e.namn) },
+  { h3: "Långtidsparkering i Gävle – lägst dygnspris", ankare: "langtid", sort: "dygn", val: () => true },
+];
+---
+<SoktaPlatser kommun={k} rubrik="Parkering i Gävle – pris på de platser som söks mest" poster={poster} />

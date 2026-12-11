@@ -3,6 +3,7 @@ import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog, slug } from "@natverk/core/katalog.js";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { FRYS_IDAG } from "./lib/frys.js";
 
 export const IDAG = idagStockholm();
 export const UPPDATERAD = iso(IDAG);
@@ -33,7 +34,10 @@ const ortForm = (o) => (o && o.length > 2 && o === o.toUpperCase() && /\p{Lu}{2}
 const BEHALL_ORT = new Set(["osm-way-103203079", "osm-node-5257577058", "web-0583-motala-simhall"]);
 const tillampaRattelse = (e0) => {
   const e = e0.ort && !BEHALL_ORT.has(e0.id) && ortForm(e0.ort) !== e0.ort ? { ...e0, ort: ortForm(e0.ort) } : e0;
-  const r = FAKTA_RATTELSER[e.id];
+  // "senare": { fran, falt, extra } (skribentomgång 2) – rättelse som ändrar titel eller metabeskrivning på en fryst
+  // test- eller kontrollsida läggs in från första dagen efter mätperioden (FRYS_DATUM förhandsgranskar).
+  const r0 = FAKTA_RATTELSER[e.id];
+  const r = r0?.senare && r0.senare.fran <= FRYS_IDAG ? { ...r0, falt: { ...(r0.falt ?? {}), ...(r0.senare.falt ?? {}) }, extra: { ...(r0.extra ?? {}), ...(r0.senare.extra ?? {}) } } : r0;
   let x = r ?{ ...e, ...(r.falt ?? {}), extra: { ...(e.extra ?? {}), ...(r.extra ?? {}), ...(r.extra?.faciliteter && { faciliteter: { ...(e.extra?.faciliteter ?? {}), ...r.extra.faciliteter } }) } } : e;
   if ((ANTAL_NAMN.get(e.namn)?.size ?? 0) > 1 && !r?.falt?.namn) x = { ...x, namn: `${e.namn} i ${e.kommun}`, slug: x.slug ?? slug(e.namn) };
   return x;
@@ -88,13 +92,14 @@ export const INTE_BAD = new Set(["osm-node-10742375487"]);
 export const STANGDA = {
   "osm-node-849813276": { namn: "Simhallsbadet", kommun: "Kiruna", href: "/kiruna/simhallsbadet/", ersatt: "web-2584-midnattssolsbadet",
     text: "Kirunas gamla badhus, Simhallsbadet på Bergmästaregatan 10, är stängt. Det påverkas av gruvbrytningen, och kommunen har byggt Midnattssolsbadet på Badhusgatan 8 som ersättning. Det nya badhuset öppnade 10 maj 2026.",
-    url: "https://kiruna.se/stadsomvandling/startsida/besokare/avslutade-projekt/badhus.html" },
+    url: "https://kiruna.se/stadsomvandling/startsida/besokare/avslutade-projekt/badhus.html", kalla: "kiruna.se", datum: "2026-12-09", aventyrsbad: true },
 };
 export const DUBBLETT = { "web-0162-badhus-och-bassangbad": "osm-way-121808105", "osm-way-569153900": "osm-way-983812871", "osm-way-426900211": "osm-node-849813276" };
 
 // Bad som redan har en egen sida behåller den när en rättelse tar bort felaktig adress eller tid (2026-12-09):
 // Särna simhall (adressen var kommunens besöksadress i Älvdalen).
-const BEHALL_SIDA = new Set(["web-2039-sarna-simhall"]);
+// Saltö (2026-12-11): OSM:s "dygnet runt" togs bort; URL:en har visningar och behålls.
+const BEHALL_SIDA = new Set(["web-2039-sarna-simhall", "osm-way-320317441"]);
 
 export const KAT = laddaKatalog("data/simhallar.json", {
   filter: (e) => !INTE_BAD.has(e.id) && !DUBBLETT[e.id] && !STANGDA[e.id],
@@ -104,7 +109,9 @@ export const KAT = laddaKatalog("data/simhallar.json", {
     const r = RATTELSER[e.id];
     const x0 = r ? { ...(e.extra ?? {}), priser: r.priser } : (e.extra ?? {});
     // Tidsbegränsad status (t.ex. underhållsstängning) visas bara till och med extra.status_till.
-    const x = x0.status_till && x0.status_till < UPPDATERAD ? { ...x0, status_text: null, status_titel: null } : x0;
+    // extra.status_rad (2026-12-11): saklig statusrad ("Obs!") som inte rör titel, svar eller metabeskrivning, så att den
+    // kan visas även på frysta testsidor (rättelse går före testfrysning). Också den döljs efter status_till.
+    const x = x0.status_till && x0.status_till < UPPDATERAD ? { ...x0, status_text: null, status_titel: null, status_rad: null } : x0;
     const tider = e.oppettider && !(x.oppettider_etikett && FEL_TIDER.test(x.oppettider_etikett.trim())) ? e.oppettider : null;
     // Ett pris per rad: korta rader är data, inte meningar som upprepas över sajten.
     const priser = Object.entries(PRIS).filter(([k]) => x.priser?.[k] != null).map(([k, n]) => ({ namn: `Entré ${n.toLowerCase()}`, varde: krText(x.priser[k]) }));
@@ -118,6 +125,7 @@ export const KAT = laddaKatalog("data/simhallar.json", {
       listaRad: [e.typ && `${e.typ[0].toUpperCase() + e.typ.slice(1)}.`, [x.priser?.vuxen != null && `Vuxen ${krText(x.priser.vuxen)}`, x.faciliteter?.rutschkana === true && "rutschkana", x.faciliteter?.bastu === true && "bastu"].filter(Boolean).join(" · ")].filter(Boolean).join(" ").replace(/([^.])$/, "$1."),
       fakta: [
         x.tillfalligt_stangd === true && { namn: "Obs!", varde: x.status_text ?? "Badets webbplats anger att anläggningen är tillfälligt stängd. Kontrollera innan du åker." },
+        x.status_rad && x.tillfalligt_stangd !== true && { namn: "Obs!", varde: x.status_rad },
         ...priser,
         bass.length > 0 && { namn: "Bassänger", varde: { __html: bass.map((b) => b.replace(/&/g, "&amp;").replace(/</g, "&lt;")).join("<br>") } },
         fac.length > 0 && { namn: "Finns här", varde: fac.join(", ") },

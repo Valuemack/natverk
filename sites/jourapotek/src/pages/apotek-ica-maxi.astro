@@ -40,6 +40,14 @@ const G = { maxi: grupp(MAXI), andra: grupp(ANDRA_ICA), alla: grupp(APOTEK) };
 // Samma tider alla sju dagar?
 const sammaAlla = mt.filter((a) => new Set(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => a.oppettider?.[d])).size === 1);
 const stangVanligast = (() => { const c = new Map(); for (const a of mt) { const t = klSlut(senastVardag(a)); c.set(t, (c.get(t) ?? 0) + 1); } return [...c].sort((x, y) => y[1] - x[1]); })();
+// Alla Maxi-apotek med tider ska räknas in i meningen (granskning 2026-12-11: 57 + 19 + 14 = 90 av 91). Högst fyra
+// stängningstider nämns; resten slås ihop till "övriga", så att delarna alltid summerar till mt.length.
+const stangGrupper = (() => {
+  if (stangVanligast.length <= 4) return stangVanligast.map(([t, n]) => `${n} kl. ${t}`);
+  const topp = stangVanligast.slice(0, 3), rest = stangVanligast.slice(3);
+  const nRest = rest.reduce((s, [, n]) => s + n, 0);
+  return [...topp.map(([t, n]) => `${n} kl. ${t}`), nRest === 1 ? `1 kl. ${rest[0][0]}` : `${nRest} vid andra tider (${rest.map(([t]) => t).join(", ")})`];
+})();
 const oppnaVanligast = (() => { const c = new Map(); for (const a of mt) { const t = kl(tidigastVardag(a)); c.set(t, (c.get(t) ?? 0) + 1); } return [...c].sort((x, y) => y[1] - x[1]); })();
 
 // Kommuner där Maxi-apoteket är sist öppet på vardagar, och där det är ensamt om söndagsöppet.
@@ -77,6 +85,20 @@ const sistaMaxi = [...mt].sort((x, y) => senastVardag(y) - senastVardag(x) || x.
 const t22 = sistaMaxi.filter((a) => senastVardag(a) >= 22 * 60);
 const sonSen = mt.filter((a) => (a.stanger.sun ?? 0) >= 22 * 60);
 
+// 2026-12-11: tillståndshavare och nuvarande tillstånd per Maxi-apotek ur Läkemedelsverkets register (samma fält som
+// registertabellen på kommunsidorna). "Nuvarande tillstånd från" är datumet då dagens tillstånd började gälla, inte
+// nödvändigtvis när apoteket öppnade.
+const havare = [...new Set(MAXI.map((a) => a.tillstandshavare).filter(Boolean))];
+const medFran = MAXI.filter((a) => a.tillstandFran).sort((x, y) => x.tillstandFran.localeCompare(y.tillstandFran) || x.namn.localeCompare(y.namn, "sv"));
+const franAntal = (() => { const c = new Map(); for (const a of medFran) c.set(a.tillstandFran, (c.get(a.tillstandFran) ?? 0) + 1); return [...c].sort((x, y) => y[1] - x[1]); })();
+const vanligFran = franAntal[0];
+const nyaste = [...medFran].reverse().slice(0, 5);
+const aldsta = medFran.filter((a) => a.tillstandFran < "2015-01-01");
+const datumLang = (s) => `${datumText(s)} ${s.slice(0, 4)}`;
+const ortAv = (a) => kortNamn(a).replace(/^ICA Maxi\s+/i, "");
+// Flest Maxi-apotek per kommun.
+const perKommunAntal = [...MAXI.reduce((m, a) => m.set(a.kommun, (m.get(a.kommun) ?? 0) + 1), new Map())].filter(([, n]) => n >= 2).sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0], "sv"));
+
 const titel = "ICA Maxi apotek – öppettider, kvällsöppet och söndag";
 const beskrivning = `Alla ${MAXI.length} apotek på ICA Maxi med öppettider: ${G.maxi.t22} har öppet till 22 på vardagar och ${G.maxi.son} har söndagsöppet. ✓ Per län ✓ Helgdagar ✓ ICA Kvantum och Supermarket.`;
 ---
@@ -92,8 +114,8 @@ const beskrivning = `Alla ${MAXI.length} apotek på ICA Maxi med öppettider: ${
     <li><span class="tnamn">Öppnar senast 08</span><span class="tal">{G.maxi.tidigt}</span><span class="tinfo">vardagar</span></li>
   </ul>
 
-  <h2 id="kvallsoppet">Kvällsöppet på ICA Maxi</h2>
-  <p>Mittenapoteket i Sverige stänger {klSlut(median(MED_TIDER.map(senastVardag).filter((m) => m > 0)))} på vardagar, men på ICA Maxi är kvällsöppet regel. {stangVanligast.slice(0, 3).map(([t, n], i) => <>{i > 0 && (i === Math.min(3, stangVanligast.length) - 1 ? " och " : ", ")}{n} stänger {t}</>)} på vardagar. Den vanligaste öppningstiden är {oppnaVanligast[0][0]} ({oppnaVanligast[0][1]} apotek). Bland alla landets apotek har {pct(G.alla.t21, G.alla.medTider)} procent öppet till 21 eller senare; på ICA Maxi är andelen {pct(G.maxi.t21, G.maxi.medTider)} procent.</p>
+  <h2 id="kvallsoppet">När stänger apoteket på ICA Maxi? Kvällsöppet</h2>
+  <p>Mittenapoteket i Sverige stänger {klSlut(median(MED_TIDER.map(senastVardag).filter((m) => m > 0)))} på vardagar, men på ICA Maxi är kvällsöppet regel. Av de {mt.length} med publicerade tider stänger {lista(stangGrupper)} på vardagar. Den vanligaste öppningstiden är {oppnaVanligast[0][0]} ({oppnaVanligast[0][1]} apotek). Bland alla landets apotek har {pct(G.alla.t21, G.alla.medTider)} procent öppet till 21 eller senare; på ICA Maxi är andelen {pct(G.maxi.t21, G.maxi.medTider)} procent.</p>
   <p>I {ensamSist.length} av de {perKommun.length} kommuner som har ett Maxi-apotek är det ensamt om att ha öppet senast på vardagskvällen{ensamSist.length > 0 && <>, till exempel i {lista(ensamSist.slice(0, 6).map((x) => x.k.namn))}</>}. {ensamSon.length > 0 && <>I {ensamSon.length} kommuner är Maxi-apoteket det enda som har öppet på söndagar.</>} {ensamAllt.length > 0 && <>{lista(ensamAllt.map((x) => x.k.namn))} har inget annat apotek med publicerade tider än det på ICA Maxi.</>}</p>
 
   <h2 id="jamforelse">ICA Maxi jämfört med andra apotek</h2>
@@ -117,17 +139,22 @@ const beskrivning = `Alla ${MAXI.length} apotek på ICA Maxi med öppettider: ${
   <div class="tabell"><table>
     <thead><tr><th>Helgdag</th><th class="num">Publicerade</th><th class="num">Öppna</th><th>Vanligaste tid</th><th>Sist öppet</th></tr></thead>
     <tbody>{helger.map((x) => <tr><td><a href={`/helgdagar/${x.h.slug}/`}>{x.h.namn}</a><br /><small>{veckodagIso(x.h.nasta)} {datumText(x.h.nasta)}</small></td>
-      <td class="num">{x.kanda} av {mt.length}</td><td class="num">{x.kanda ? x.oppna : "–"}</td>
+      <td class="num">{x.kanda ? `${x.kanda} av ${mt.length}` : "tider ej publicerade"}</td><td class="num">{x.kanda ? x.oppna : "–"}</td>
       <td>{x.vanl ? `${x.vanl[0].toLowerCase()} (${x.vanl[1]} st)` : x.kanda ? "stängt" : "ej publicerat"}</td>
       <td>{x.sist ? `${kortNamn(x.sist.a)}, till ${klSlut(x.sist.stanger)}` : "–"}</td></tr>)}</tbody>
   </table></div>
 
-  <h2 id="per-lan">Alla apotek på ICA Maxi, län för län</h2>
+  <h2 id="hjartat">Apotek Hjärtat ICA Maxi – vem driver apoteken?</h2>
+  <p>{havare.length === 1 ? <>Alla {MAXI.length} apotek på ICA Maxi har samma tillståndshavare i Läkemedelsverkets register: <strong>{havare[0]}</strong>.</> : <>Apoteken på ICA Maxi har {havare.length} olika tillståndshavare i Läkemedelsverkets register: {lista(havare)}.</>} Apoteket ligger i butiken men står i registret som ett eget öppenvårdsapotek, med egna publicerade öppettider.</p>
+  {vanligFran && <p>{vanligFran[1]} av de {medFran.length} Maxi-apotek som har ett datum i registret fick sitt nuvarande tillstånd samma dag, {datumLang(vanligFran[0])}.{aldsta.length > 0 && <> Äldst är tillstånden för {lista(aldsta.map((a) => `${ortAv(a)} (${datumLang(a.tillstandFran)})`))}.</>} De senast tillkomna tillstånden gäller {lista(nyaste.map((a) => `${ortAv(a)} (${datumLang(a.tillstandFran)})`))}.</p>}
+  {perKommunAntal.length > 0 && <p>{perKommunAntal.length === 1 ? "En kommun" : `${perKommunAntal.length} kommuner`} har mer än ett Maxi-apotek: {lista(perKommunAntal.map(([namn, n]) => `${namn} (${n})`))}.</p>}
+
+  <h2 id="per-lan">ICA Maxi apotek – öppettider län för län</h2>
   <p>{flestLan.l.namn} har flest, {flestLan.rader.length} stycken.{utanLan.length > 0 && <> {lista(utanLan.map((l) => l.namn))} {utanLan.length === 1 ? "har" : "har"} inget apotek på ICA Maxi.</>} Tiderna är apotekets egna publicerade tider. Klicka på kommunen för att se alla apotek där.</p>
   <div class="lank-rad">{perLan.map((x) => <a href={`#lan-${x.l.slug}`}>{x.l.kortnamn}</a>)}</div>
   {perLan.map(({ l, rader }) => (
     <>
-      <h3 id={`lan-${l.slug}`}>{l.namn} ({rader.length})</h3>
+      <h3 id={`lan-${l.slug}`}>{l.namn}: {lista([...new Set(rader.map((a) => (a.kommun === "Gotland" ? "Visby" : a.kommun)))])}</h3>
       <div class="tabell"><table>
         <thead><tr><th>Apotek</th><th>Kommun</th><th>Vardagar</th><th>Lördag</th><th>Söndag</th></tr></thead>
         <tbody>{rader.map((a) => <tr><td>{kortNamn(a)}<br /><small>{a.adress}</small></td><td><a href={`/${a.kommunSlug}/`}>{a.kommun}</a></td>

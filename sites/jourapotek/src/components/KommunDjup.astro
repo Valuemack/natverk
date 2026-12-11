@@ -10,12 +10,16 @@ import { dagText } from "@natverk/core/katalog.js";
 import { medOrt } from "../lib/lika.js";
 
 const { k, del } = Astro.props;
+// 2026-12-11: "mer" kan delas upp i sina avsnitt (veckan, registret, tatorter, stangt, vard) så att kommunsidan kan
+// ordna dem efter vad som sticker ut (lib/vinkel.js). "mer" ger alla i den gamla ordningen.
+const visa = (x) => del === "mer" || del === x;
+const merDel = ["mer", "veckan", "registret", "tatorter", "stangt", "vard"].includes(del);
 const d = djup(k);
 const Stor = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const ap = k.medTider;
-const stangt = (del === "mer" ? narAndraStanger(k).rader : []).filter((r) => paOn(k, r.a));
-const vc = del === "mer" ? vardcentralerI(k) : [];
-const jour = del === "mer" ? jourNara(k) : { egna: [], andra: [] }, akut = del === "mer" ? akutNara(k) : { egna: [], andra: [] };
+const stangt = (visa("stangt") ? narAndraStanger(k).rader : []).filter((r) => paOn(k, r.a));
+const vc = visa("vard") ? vardcentralerI(k) : [];
+const jour = visa("vard") ? jourNara(k) : { egna: [], andra: [] }, akut = visa("vard") ? akutNara(k) : { egna: [], andra: [] };
 const datum = (s) => (s ? s : "uppgift saknas");
 const tatMed = d.tatorter.filter((t) => t.nar);
 // 2026-12-10: en samlad källruta sist på sidan i stället för en källrad under varje avsnitt (granskning: källrader var
@@ -31,8 +35,8 @@ const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).
   </table></div>
 </>}
 
-{del === "mer" && <>
-  {d.perDag.length > 0 && <>
+{merDel && <>
+  {visa("veckan") && d.perDag.length > 0 && <>
     <h2 id="veckan">Veckan i {k.namn}</h2>
     <div class="tabell"><table>
       <thead><tr><th>Dag</th><th class="num">Öppna apotek</th><th class="num">Timmar med minst ett öppet</th></tr></thead>
@@ -40,7 +44,7 @@ const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).
     </table></div>
   </>}
 
-  {d.register.length > 0 && <>
+  {visa("registret") && d.register.length > 0 && <>
     <h2 id="registret">Apoteken i Läkemedelsverkets register</h2>
     <div class="tabell"><table>
       <thead><tr><th>Apotek</th><th>Tillståndshavare</th><th>Nuvarande tillstånd från</th><th class="num">Öppet per vecka</th></tr></thead>
@@ -48,7 +52,7 @@ const kv = del === "kallor" ? { tat: tatMed.length > 0, vard: vardcentralerI(k).
     </table></div>
   </>}
 
-  {tatMed.length > 0 && <>
+  {visa("tatorter") && tatMed.length > 0 && <>
     <h2 id="tatorter">Tätorterna och närmaste apotek</h2>
     {d.tatortMeningar.map((m) => <p>{m}</p>)}
     <div class="tabell"><table>

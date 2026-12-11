@@ -1,0 +1,64 @@
+---
+// Kommunsida för en kommun som saknas i grunddatan (src/lib/luckor.js, skribentomgång 2026-12-11). Hela innehållet är
+// fördjupningen src/data/fordjupning/<slug>.json: titel, H1, metabeskrivning, svaret, baden i korthet (fältet "bad")
+// och avsnitten med källa per avsnitt. Länet och närmaste bad kommer från samma katalog som resten av sajten.
+import Layout from "@natverk/core/Layout.astro";
+import Fordjupning from "./Fordjupning.astro";
+import { SITE, KAT, UPPDATERAD } from "../site.js";
+import { fordjupning } from "../lib/fordjupning.js";
+import { avstandKm, kmText } from "@natverk/core/katalog.js";
+import { LUCKOR } from "../lib/luckor.js";
+
+const { slug: s } = Astro.props;
+const sida = `/${s}/`;
+const F = fordjupning(sida);
+const lucka = LUCKOR.find((l) => l.slug === s);
+const lan = KAT.lan.find((l) => l.namn === lucka.lan);
+const BAD = F.bad ?? [];
+const adress = (b) => [b.gatuadress, [b.postnummer, b.ort].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+// Närmaste bad i grunddatan, bara där badets läge är belagt (lat/lon i fördjupningen).
+const med = BAD.find((b) => b.lat != null && b.lon != null);
+const nara = med ? KAT.enheter.filter((e) => e.lat != null).map((e) => ({ e, km: avstandKm(med, e) })).sort((a, b) => a.km - b.km).slice(0, 5) : [];
+const lanKommuner = lan ? [...lan.kommuner].sort((a, b) => a.namn.localeCompare(b.namn, "sv")) : [];
+const jsonld = BAD.map((b) => ({
+  "@context": "https://schema.org", "@type": "PublicSwimmingPool", name: b.namn,
+  address: { "@type": "PostalAddress", ...(b.gatuadress && { streetAddress: b.gatuadress }), ...(b.postnummer && { postalCode: b.postnummer }), addressLocality: b.ort ?? lucka.namn, addressCountry: "SE" },
+  ...(b.telefon && { telephone: b.telefon }),
+  ...(b.webb && { url: b.webb }),
+  ...(b.lat != null && { geo: { "@type": "GeoCoordinates", latitude: b.lat, longitude: b.lon } }),
+}));
+const MANAD = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+const datum = (d) => `${Number(d.slice(8, 10))} ${MANAD[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`;
+---
+<Layout site={SITE} titel={F.titel} beskrivning={F.beskrivning}
+  smulor={[{ namn: "Start", href: "/" }, ...(lan ? [{ namn: lan.kortnamn, href: lan.href }] : []), { namn: lucka.namn, href: sida }]}
+  jsonld={jsonld} uppdaterad={UPPDATERAD}
+  cta={BAD[0]?.webb ? { huvud: { text: `${BAD[0].namn}: webbplats`, href: BAD[0].webb } } : null}>
+  <h1>{F.h1}</h1>
+  <p class="svar">{F.ingress}</p>
+  {BAD.length > 0 && <>
+    <h2>{BAD.length === 1 ? `${BAD[0].namn}: adress, telefon och entré` : `Baden i ${lucka.namn}: adress, telefon och entré`}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Bad</th><th>Adress</th><th>Telefon</th><th>Vuxenentré</th></tr></thead>
+      <tbody>{BAD.map((b) => <tr><td>{b.webb ? <a href={b.webb} rel="nofollow noopener" target="_blank">{b.namn}</a> : b.namn}</td><td>{adress(b) || lucka.namn}</td><td>{b.telefon ?? "–"}</td><td>{b.priser?.vuxen ?? "–"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa: kommunens och badets webbplatser, hämtade {datum(F.hamtad)} (se källan under varje avsnitt).</p>
+  </>}
+  <Fordjupning f={F} namn={BAD.length === 1 ? BAD[0].namn : `baden i ${lucka.namn}`} />
+  {nara.length > 0 && <>
+    <h2>Närmaste bad utanför {lucka.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Bad</th><th>Kommun</th><th>Vuxenentré</th><th class="num">Fågelvägen</th></tr></thead>
+      <tbody>{nara.map((x) => <tr><td>{x.e.egenSida ? <a href={x.e.href}>{x.e.namn}</a> : x.e.namn}</td><td>{x.e.kommun}</td><td>{x.e.extra?.priser?.vuxen != null ? `${x.e.extra.priser.vuxen} kr` : "–"}</td><td class="num">{kmText(x.km)}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Avstånd fågelvägen från {med.namn} ({med.gatuadress}); badets läge enligt OpenStreetMap (ODbL).</p>
+  </>}
+  {lan && <>
+    <h2>Simhallar i {lan.namn}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Bad på simhallar.se</th></tr></thead>
+      <tbody>{lanKommuner.map((k) => <tr><td><a href={k.href}>{k.namn}</a></td><td class="num">{k.enheter.length}</td></tr>)}</tbody>
+    </table></div>
+    <p><a href={lan.href}>Alla bad i {lan.namn} med tider och entré</a></p>
+  </>}
+</Layout>

@@ -21,7 +21,7 @@ export function ingress(k, { ap, vardagSist, vSen, son, dygnet, altSent }) {
   if (dygnet.length) a = `${lista(dygnet.map((x) => x.namn))} i ${k.namn} stänger aldrig – det är ett av de få apotek i landet som har öppet dygnet runt.`;
   else if (vSen >= 22 * 60) a = `Behöver du ett apotek sent i ${k.namn} är ${vardagSist.namn} rätt adress: det har öppet till ${klSlut(vSen)} på vardagskvällar.`;
   else if (vSen >= 21 * 60) a = `${vardagSist.namn} är det som ligger närmast ett jourapotek i ${k.namn}, med öppet till ${klSlut(vSen)} på vardagar.`;
-  else if (vSen >= 20 * 60) a = `Klockan ${klSlut(vSen)} stänger det sista apoteket i ${k.namn} på vardagarna, ${vardagSist.namn}. Efter 21 är alla stängda.`;
+  else if (vSen >= 20 * 60) a = `Klockan ${klSlut(vSen)} stänger det sista apoteket i ${k.namn} på vardagarna, ${vardagSist.namn}. Efter ${klSlut(vSen)} är alla stängda.`; // 2026-12-11 faktarättelse: stod "Efter 21" även när sista stängde 20.xx
   else {
     const alt = altSent?.[0], km = alt ? alt.km : Infinity;
     if (ap.length === 1 && km <= 30) a = `Kommunens enda apotek, ${vardagSist.namn}, stänger ${klSlut(vSen)}. Kvällstid är ${alt.a.namn} i ${alt.a.kommun} närmast, ungefär ${kmText(km)} bort.`;

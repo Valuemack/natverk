@@ -1,5 +1,6 @@
 # Regler för SEO-byggen i natverk (gäller varje agent)
 
+Läs också scripts/seo/SIDSTANDARD.md (ägarens sidstandard 2026-12-10: sökord, on-page, tjocklek, unikhet, byggspärr).
 Repo: C:\Users\natan\OneDrive\Desktop\Hemsidor möjligheter\natverk (npm workspaces, Astro, delad kod i packages/core). Windows, endast PowerShell. Git: "C:\Program Files\Git\cmd\git.exe" (inte på PATH).
 
 1. Rör bara din egen sajtmapp (sites/<sajt>/). Ändra INTE packages/core om det inte uttryckligen är ditt uppdrag – andra agenter arbetar parallellt. Ingen commit, push, deploy, npm install eller ändring av package-lock.json.

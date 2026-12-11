@@ -7,6 +7,14 @@
 // faciliteter som finns). Generiska frågor som sidan redan svarar på i tabellerna är borttagna.
 
 import { talText } from "@natverk/core/katalog.js";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fryst } from "./lib/frys.js";
+
+// Skribentomgång 2 (2026-12-11): på oskyddade badsidor som inte är frysta heter tidsrubriken "{namn} öppettider", och
+// en sida utan öppettider får en metabeskrivning som inte lovar några (granskning omgång 1, SEO).
+const OSKYDDADE = new Set(JSON.parse(readFileSync(resolve(process.cwd(), "data/oskyddade-badsidor.json"), "utf8")).sidor);
+const fri = (e) => !!e?.href && OSKYDDADE.has(e.href) && !fryst(e.href);
 
 // "25-metersbassäng, bastu och simskola" – listan styrs av badets data och skiljer sig därför mellan sidorna.
 const ochLista = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} och ${xs.at(-1)}`);
@@ -32,6 +40,7 @@ export const ROST = {
   // extra.fryst_besk: skyddade sidor som fick kartpunkt 2026-12-09 behåller metabeskrivningen (utan "Fler bad i närheten").
   // Med status_text lovar metan inga öppettider: bara statusmeningarna (så många som ryms).
   enhetBesk: ({ e, nara }) => (e?.extra?.status_text ? e.extra.status_text.split(/(?<=[.!?])\s+/)
+    : fri(e) && !e.oppettider ? ["Adress, bassänger och entré där badet anger dem.", nara.length && "Fler bad i närheten.", "Badtiderna publiceras av badet självt."]
     : ["Bassänger, entré och öppettider för bad och motionssim.", nara.length && !e?.extra?.fryst_besk && "Fler bad i närheten.", "Kolla badtiderna innan du åker."]),
   kommunSvar: ({ k, n, orter }) => {
     const E = k.enheter, e0 = E[0];
@@ -55,7 +64,7 @@ export const ROST = {
     return `${l.antal} simhallar och badhus i ${l.namn}. Flest bad har ${forst.length > 1 ? `${forst.slice(0, -1).join(", ")} och ${forst.at(-1)}` : forst[0]} (${max}${forst.length > 1 ? " vardera" : ""}).`; },
   lanBesk: () => ["Alla kommuner i länet med antal bad.", "Hitta äventyrsbad, 50-metersbassänger och motionssim.", "Badtider och entré på varje badhus sida."],
   rubrik: {
-    tider: () => "Badtider",
+    tider: (e) => (fri(e) ? `${e.namn} öppettider` : "Badtider"),
     kontakt: () => "Så hittar du dit",
     nara: (e) => `Fler bad nära ${e.namn}`,
     fler: (k) => `Andra bad i ${k.namn}`,

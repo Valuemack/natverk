@@ -1,0 +1,22 @@
+---
+// Fördjupning för Borås (2026-12-11). /boras/ är skyddad (titel, H1, meta och svaret rörs inte) och guldgruva för
+// "parkering borås" (1 000 sök/mån, plats 17). Avsnitten följer sökorden i sokordskarta.json: centrum, Pallas,
+// Marklandsgatan och långtidsparkering (avsnittet om kommunens parkeringsbolag är struket 2026-12-11: ett enda garage utan pris). Borås kommuns gatutaxa är inte verifierad (finns inte i
+// data/kommuntaxor.json) och nämns därför inte. Bara uppgifter ur vår data.
+import SoktaPlatser from "../components/SoktaPlatser.astro";
+const { kommun: k } = Astro.props;
+const TORGET = { lat: 57.7211, lon: 12.9393 }; // Stora torget
+const HUS = ["parkeringshus", "parkeringsgarage"];
+const poster = [
+  { h3: "Parkering i Borås centrum – p-hus nära Stora torget", ankare: "centrum", tabellRubrik: "Fler p-hus inom 1,2 km",
+    // Pallas har ett eget avsnitt nedan och räknas inte här.
+    val: (e, km) => HUS.includes(e.typ) && e.lat != null && km(TORGET, e) <= 1.2 && !/pallas/i.test(e.namn) },
+  // Pallas: Aimo Parks egen sida (läst 2026-12-11) skiljer på infart och utfart och har söndagstaxa; datans "06–22" gäller bara infarten.
+  { h3: "Pallas i Borås – öppettider och pris", ankare: "pallas", val: (e) => /pallas/i.test(e.namn), utanTider: true,
+    not: "Enligt Aimo Park går det att köra in 06–22 alla dagar, men ut dygnet runt. På söndagar kostar en timme 11 kr i stället för 26 kr, och natten 18–09 har ett fast pris på 125 kr. Inkörningshöjden är 1,9 meter.",
+    kalla: "Aimo Park, P-hus Pallas, läst 11 december 2026" },
+  { h3: "Marklandsgatan i Borås", ankare: "marklandsgatan", val: (e) => /marklandsgatan/i.test(`${e.namn} ${e.gatuadress ?? ""}`) },
+  { h3: "Långtidsparkering i Borås – lägst dygnspris", ankare: "langtid", sort: "dygn", val: () => true },
+];
+---
+<SoktaPlatser kommun={k} rubrik="Parkering i Borås – de platser som söks mest" poster={poster} />
