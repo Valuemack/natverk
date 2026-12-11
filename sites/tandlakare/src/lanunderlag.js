@@ -7,12 +7,12 @@ import { jamfor, ordnaAvsnitt } from "@natverk/core/stickerut.js";
 import { FTV_LAN, klinikerILan, harTider, oppenSent, oppenHelg } from "./kliniker.js";
 import { REGIONER } from "./regioner.js";
 import { betala } from "./rakna.js";
-import GRANSER from "../data/kommungranser.json";
+import KPL from "./data/kommuner-per-lan.json"; // härlett ur data/kommungranser.json (rådata, incheckas inte)
 
 // Antal kommuner per län enligt SCB:s kommungränser (länskoden är de två första siffrorna i kommunkoden).
 const LANSKOD = { Stockholm: "01", Uppsala: "03", "Södermanland": "04", "Östergötland": "05", "Jönköping": "06", Kronoberg: "07", Kalmar: "08", Gotland: "09", Blekinge: "10", "Skåne": "12", Halland: "13", "Västra Götaland": "14", "Värmland": "17", "Örebro": "18", "Västmanland": "19", Dalarna: "20", "Gävleborg": "21", "Västernorrland": "22", "Jämtland": "23", "Västerbotten": "24", Norrbotten: "25" };
 /** Hur många kommuner länet har (SCB), oberoende av hur många som har TLV-priser. */
-export const kommunerILanet = (kort) => GRANSER.kommuner.filter((k) => k.kod.slice(0, 2) === LANSKOD[kort]).length;
+export const kommunerILanet = (kort) => KPL.antal[LANSKOD[kort]] ?? 0;
 
 const VARDAG = ["mon", "tue", "wed", "thu", "fri"];
 const minut = (s) => { const [h, m] = String(s).split(":").map(Number); return h * 60 + (m || 0); };

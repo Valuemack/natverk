@@ -48,5 +48,7 @@ for (const typ of TYPER) {
   console.log(`${typ}: ${lista.length} (utan kommun: ${sammanst.typer[typ].utanKommun})`);
 }
 writeJson(path.join(RAW_DIR, '1177-vardtyper.json'), raw);
+// Utdrag till KommunGuldgruva.astro (incheckat; data/raw/ finns inte i CI).
+writeJson(path.join(DATA_DIR, '..', 'src', 'data', 'vardtyper-mottagningar.json'), { hamtad: raw.hamtad, kalla: raw.kalla, typer: Object.fromEntries(['Barnavårdscentral', 'Barnmorskemottagning', 'Ungdomsmottagning', 'Distriktssköterskemottagning'].map((t) => [t, { enheter: raw.typer[t]?.enheter ?? [] }])) });
 writeJson(path.join(DATA_DIR, 'vardtyper.json'), sammanst);
 console.log('Klart');
