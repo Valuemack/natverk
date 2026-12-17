@@ -54,7 +54,7 @@ const huvudtext = (h) => {
 };
 const ordI = (html) => huvudtext(html).split(/\s+/).filter((w) => /[a-zåäöé0-9]/i.test(w)).length;
 
-let sidor, kartor, ctaHtml, regler, omData, postnummer;
+let sidor, kartor, ctaHtml, regler, omData, postnummer, blad;
 const LIVE = JSON.parse(fs.readFileSync(path.join(ROT, "src/brevsidor/live-2026-12-08.json"), "utf8"));
 const LAN_AV = new Map(JSON.parse(fs.readFileSync(path.join(ROT, "src/content/brevsidor/data/kommuner.json"), "utf8")).map((k) => [k.slug, k.lanSlug]));
 const underGrans = new Set();
@@ -76,6 +76,7 @@ for (let varv = 1; ; varv++) {
     regler = mod.omdirigeringar([...underGrans]);
     omData = mod.omData();
     postnummer = mod.postnummerData();
+    blad = mod.faktablad(sidor.map((s) => s.mallPath));
   } finally {
     await server.close();
   }
@@ -100,6 +101,16 @@ for (let varv = 1; ; varv++) {
   if (!nasta.length || process.env.BL_ANALYS) break;
   for (const s of nasta) { underGrans.add(s.mallPath); sammanslagna.push({ path: s.path, ord: s.ord }); }
   console.log(`Varv ${varv}: ${nasta.length} sidor under ${GRANS} ord slås ihop (${nasta.slice(0, 6).map((s) => `${s.path} ${s.ord}`).join(", ")}${nasta.length > 6 ? " …" : ""}).`);
+}
+// Faktabladen (underlag för löptexterna) till .cache/faktablad.json, utanför dist och git.
+fs.mkdirSync(path.join(ROT, ".cache"), { recursive: true });
+fs.writeFileSync(path.join(ROT, ".cache/faktablad.json"), JSON.stringify(blad, null, 1));
+// Löptexterna kontrolleras mot faktabladen: ett tal som inte finns i sidans underlag, ett förbjudet ord eller en mening
+// som står på fler än två sidor stoppar bygget (ombyggnaden 2026-12-17).
+if (!process.env.BL_ANALYS) {
+  const { spawnSync } = await import("node:child_process");
+  const k = spawnSync(process.execPath, [path.join(ROT, "scripts/kolla-texter.mjs")], { encoding: "utf8" });
+  if (k.status !== 0) throw new Error(`Löptexterna klarar inte kontrollen:\n${(k.stdout + k.stderr).slice(-4000)}`);
 }
 // ------------------------------------------------------------ 3. filer
 const varningar = [];

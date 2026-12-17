@@ -1,5 +1,7 @@
 // Sajtens HTML-skal: <head> med SEO, sidhuvud, innehåll och sidfot. Används av scripts/bygg.mjs för alla sidor.
 const SITE = "https://brevladorna.se";
+const MAN = ["januari", "februari", "mars", "april", "maj", "juni", "juli", "augusti", "september", "oktober", "november", "december"];
+const datumSv = (iso) => { const [a, m, d] = iso.split("-").map(Number); return `${d} ${MAN[m - 1]} ${a}`; };
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // Fångar tryck på knappar i öar innan React har monterat dem (spelas upp av src/klient.tsx).
@@ -16,6 +18,7 @@ const MENY = [
   ["/#hitta", "Nära mig"],
   ["/tomningstider", "Tömningstider"],
   ["/postombud", "Postombud"],
+  ["/#guider", "Guider"],
   ["/om", "Om sajten"],
 ];
 
@@ -47,8 +50,9 @@ export function sida({ path, title, description, ld = [], html, css, js, lastmod
   <body>
     <a class="bl-hoppa" href="#innehall">Till innehållet</a>
     <header class="bl-topp">
+      <div class="bl-datumrad"><div class="bl-ram flex flex-wrap justify-between gap-x-4 py-1"><span>Brevlådor, tömningstider och postombud i hela Sverige</span>${lastmod ? `<span>Dataläge ${datumSv(lastmod)}</span>` : ""}</div></div>
       <div class="bl-ram flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
-        <a class="bl-logga" href="/">${LOGGA}<span>Brevlådorna</span></a>
+        <a class="bl-logga" href="/">${LOGGA}<span>Brevlådorna<small>Christofer från brevladorna.se</small></span></a>
         <nav class="bl-meny" aria-label="Huvudmeny">${MENY.map(([h, n]) => `<a href="${h}"${h === path ? ' aria-current="page"' : ""}>${n}</a>`).join("")}</nav>
       </div>
       <div class="bl-band" aria-hidden="true"></div>

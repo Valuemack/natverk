@@ -26,6 +26,9 @@ import { ombudI, rakna, aldersSpann, kommunUrl as ombudKommunUrl, DATALAGE as OM
 import { NATVERK_NAMN } from "../../components/postombud/tid";
 import { avstand, avstandText } from "../../components/brevlada/tid";
 import { TatorterAvsnitt, tatorterI } from "../../components/brevlada/tatorter";
+import { Ingress, Artikel, Nyckelkort, mattKort, Tidsbild, Jamfor, Avsandare, textFor } from "../../components/tidning/Tidning";
+import { kommunMatt, lanMatt, riketMatt, plats as lanPlatsFor, perHalvtimme, dec1, pctTal, helTal, AREAL } from "../../components/tidning/nyckeltal";
+import { BRING_DATUM as PO_BRING } from "../../components/postombud/data";
 
 const UTAN_ORT = "Utan angiven ort";
 export const lanHref = (lanSlug: string) => lanUrl(lanSlug);
@@ -252,9 +255,6 @@ function Tider({ k, l, s }: { k: Kommun; l: Brevlada[]; s: Stat }) {
         s.kontrollerade ? ["Avstämda på plats", lador(s.kontrollerade)] : null,
         s.phOff ? ["Ej på helgdagar", lador(s.phOff)] : null,
       ]} />
-      {s.perTimme.length >= 2 && (
-        <Staplar rubrik="Per timme" rader={s.perTimme.map((x) => ({ etikett: `kl. ${hh(x.timme)}`, antal: x.antal }))} />
-      )}
       <p className="mt-3 text-sm"><a className="underline underline-offset-2" href="/brevlada/tomningstider">Läs skylten</a></p>
     </section>
   );
@@ -429,10 +429,35 @@ function Sida({ k }: { k: Kommun }) {
   const sen16 = senSidaFinns(k.slug) ? senastTommda(l).filter((b) => (sistaTid(b.tomning.vardag) ?? "") >= SEN_GRANS) : [];
   const ensamt = lanPerSlug.get(k.lanSlug) && lanArKommun(lanPerSlug.get(k.lanSlug)!);
   const smulor = ensamt ? [START, { namn: k.namn, href: kommunHref(k) }] : [START, { namn: k.lan, href: lanHref(k.lanSlug) }, { namn: k.namn, href: kommunHref(k) }];
+  const sajt = url(kommunHref(k));
+  const text = textFor(sajt);
+  const m = kommunMatt(k), L = lanMatt(k.lan), R = riketMatt();
+  const pl = lanPlatsFor(k, (x) => x.perInv);
+  const iLan = !ensamt;
   return (
     <div className="max-w-4xl">
-      <Sidhuvud smulor={smulor} h1={!l.length ? `Brevlåda i ${k.namn}` : skyddad(url(kommunHref(k))) ? `Brevlådor i ${k.namn} med tömningstider` : `Postlådor och brevlådor i ${k.namn}`} />
+      <Sidhuvud etikett={ensamt ? `Kommun och län · ${k.lan}` : `Kommunen · ${k.lan}`} smulor={smulor} h1={!l.length ? `Brevlåda i ${k.namn}` : skyddad(sajt) ? `Brevlådor i ${k.namn} med tömningstider` : `Postlådor och brevlådor i ${k.namn}`} />
       <Sammanfattning k={k} l={l} />
+      <Ingress text={text} kalla="Källor: PostNord och SCB" />
+      {l.length > 0 && <Nyckelkort rubrik={`Nyckeltal för ${k.namn}`} kort={mattKort(m, R, iLan && pl.av > 1 ? `länsplats ${pl.plats} av ${pl.av}` : undefined)} />}
+      <Artikel text={text}>
+        {s.medVardag >= 5 && <Tidsbild rubrik={`Tömningstider i ${k.namn}, vardagar`} rader={perHalvtimme(l)} />}
+      </Artikel>
+      {!text && s.medVardag >= 5 && <Tidsbild rubrik={`Tömningstider i ${k.namn}, vardagar`} rader={perHalvtimme(l)} />}
+      {l.length > 0 && (
+        <div className="grid gap-x-4 sm:grid-cols-2">
+          <Jamfor id="jf-inv" rubrik="Lådor per 10 000 invånare" rader={[
+            { namn: k.namn, v: m.perInv, text: dec1(m.perInv), har: true },
+            ...(iLan ? [{ namn: k.lan, v: L.perInv, text: dec1(L.perInv), href: lanHref(k.lanSlug) }] : []),
+            { namn: "Riket", v: R.perInv, text: dec1(R.perInv) },
+          ]} />
+          <Jamfor id="jf-sen" rubrik="Andel som töms från kl. 16" rader={[
+            { namn: k.namn, v: m.andelSen, text: pctTal(m.andelSen), har: true },
+            ...(iLan ? [{ namn: k.lan, v: L.andelSen, text: pctTal(L.andelSen), href: lanHref(k.lanSlug) }] : []),
+            { namn: "Riket", v: R.andelSen, text: pctTal(R.andelSen) },
+          ]} />
+        </div>
+      )}
 
       <KartaRuta sida={kommunHref(k)} typ="brevlada" punkter={l.map(ladPunkt)} plats={`Postlådor i ${k.namn}`} />
 
@@ -452,6 +477,7 @@ function Sida({ k }: { k: Kommun }) {
         </div>
       )}
 
+      <p className="bl-dataskiljare" aria-hidden="true">Lådorna i detalj</p>
       {topp5[0] && s.vanligaste.length > 1 && (
         <section aria-labelledby="senast">
           <h2 id="senast">Sist ut</h2>
@@ -486,7 +512,16 @@ function Sida({ k }: { k: Kommun }) {
       )}
 
       <MerOmBrevlador />
-      {fryst() ? <Attribution datum={DATALAGE} /> : <Kallruta ladDatum={DATALAGE} ombud={ombudI(k.kommunkod).length > 0} lokala={lokalaFakta(k.kommunkod, "brevlada").filter((f) => !arAdress(f)).map((f) => f.kalla.namn)} />}
+      <Avsandare
+        kallor={[
+          `PostNords brevlådelista (januari 2026, sammanställd ${datumSv(DATALAGE)}; 442 tömningstider uppdaterade hösten 2026 enligt brevlådor.nu)`,
+          "SCB folkmängd 31 december 2024",
+          `SCB landareal ${AREAL.ar}`,
+          ...(ombudI(k.kommunkod).length ? [`Brings lista över utlämningsställen${PO_BRING ? ` (${datumSv(PO_BRING)})` : ""} och OpenStreetMap (ODbL) för ombuden`] : []),
+          ...[...new Set(lokalaFakta(k.kommunkod, "brevlada").filter((f) => !arAdress(f)).map((f) => f.kalla.namn))],
+        ]}
+        rakning={[`${helTal(m.antal)} lådor`, `${helTal(m.invanare)} invånare`, `${helTal(m.areal)} km² land`]}
+      />
     </div>
   );
 }

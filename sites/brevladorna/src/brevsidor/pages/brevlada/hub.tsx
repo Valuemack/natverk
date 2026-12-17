@@ -10,10 +10,13 @@ import { avstandText } from "../../components/brevlada/tid";
 import { RAKNING_ALLA, natverkTyp, BRING_DATUM, DATALAGE as OMBUD_DATALAGE } from "../../components/postombud/data";
 import { BK } from "../../components/brevlada/kallor";
 import { sidLista } from "../../components/brevlada/ld";
-import { Attribution, BREVLADA, datumSv, Fragor, Ram, Staplar, Kallor, Kl, START, SenastLista, Sidhuvud, Siffror, Svar, procent, tal } from "../../components/brevlada/ui";
+import { BREVLADA, datumSv, Fragor, Ram, Staplar, Kallor, Kl, START, SenastLista, Sidhuvud, Siffror, Svar, procent, tal } from "../../components/brevlada/ui";
 import { KartaRuta } from "../../components/KartaRuta";
 import { kommunHref } from "./kommun";
 import { lanPath } from "./lan";
+import { GUIDER } from "../guider/routes";
+import { Ingress, Artikel, Tidsbild, Jamfor, Avsandare, textFor } from "../../components/tidning/Tidning";
+import { lanMatt, riketMatt, perHalvtimme, dec1, pctTal, helTal, AREAL } from "../../components/tidning/nyckeltal";
 
 const PATH = "/brevlada";
 const lanStat = new Map<string, Stat>(LAN.map((l) => [l.slug, statistik(l.kommuner.flatMap((kod) => ladorI(kod)))]));
@@ -103,9 +106,12 @@ function Sida() {
   const storstaKommuner = [...KOMMUNER].sort((a, b) => b.antalBrevlador - a.antalBrevlador).slice(0, 3);
   const fa = KOMMUNER.filter((k) => k.antalBrevlador < 10);
   const utanDaglig = KOMMUNER.filter((k) => !ladorI(k.kommunkod).some((b) => b.daglig)).length;
+  const text = textFor("/");
+  const R = riketMatt();
+  const lanTat = LAN.map((l) => ({ l, m: lanMatt(l.namn) })).filter((x) => x.m.invanare).sort((a, b) => b.m.perInv - a.m.perInv);
   return (
     <div className="max-w-4xl">
-      <Sidhuvud smulor={[START, BREVLADA]} h1="Brevlåda nära mig – hitta närmaste postlåda och tömningstid" />
+      <Sidhuvud etikett="Hela Sverige · 290 kommuner" smulor={[START, BREVLADA]} h1="Brevlåda nära mig – hitta närmaste postlåda och tömningstid" />
       <Svar datum={DATALAGE}>
         <p>
           Närmaste brevlåda får du fram med knappen här under. Dela din position, så listas de tio postlådor som står närmast dig, med gata,
@@ -147,6 +153,22 @@ function Sida() {
         { etikett: "Sista tömning", varde: NATIONELL.senaste ?? "–", not: "mån–fre, hela Sverige" },
         { etikett: "Töms varje vardag", varde: tal(NATIONELL.dagliga), not: "lådor" },
       ]} />
+
+      <Ingress text={text} kalla="Källor: PostNord och SCB" />
+      <section aria-labelledby="guider" id="guider" className="scroll-mt-4">
+        <h2 id="guider">Guider</h2>
+        <ul className="bl-guidekort">
+          {GUIDER.map((g) => <li key={g.path}><a href={g.path}><small>Guide</small><strong>{g.h1}</strong><span>{g.kort}</span></a></li>)}
+        </ul>
+      </section>
+      <Artikel text={text} id="ledare">
+        <Tidsbild rubrik="Tömningstider i hela landet, vardagar" rader={perHalvtimme(ALLA)} id="tidsbild-riket" />
+      </Artikel>
+      {!text && <Tidsbild rubrik="Tömningstider i hela landet, vardagar" rader={perHalvtimme(ALLA)} id="tidsbild-riket" />}
+      <div className="grid gap-x-4 sm:grid-cols-2">
+        <Jamfor id="jf-lan-inv" rubrik="Lådor per 10 000 invånare, per län" rader={lanTat.map((x) => ({ namn: x.l.namn, v: x.m.perInv, text: dec1(x.m.perInv) }))} fot={`Riket ${dec1(R.perInv)}.`} />
+        <Jamfor id="jf-lan-sen" rubrik="Andel lådor som töms från kl. 16, per län" rader={[...lanTat].sort((a, b) => b.m.andelSen - a.m.andelSen).map((x) => ({ namn: x.l.namn, v: x.m.andelSen, text: pctTal(x.m.andelSen) }))} fot={`Riket ${pctTal(R.andelSen)}.`} />
+      </div>
 
       <section aria-labelledby="lan">
         <h2 id="lan">Brevlådor län för län</h2>
@@ -357,7 +379,10 @@ function Sida() {
       ]} />
 
       <Kallor lista={[BK.postforordningen, BK.pnFastaDagar, BK.dpsVarannan, BK.svtSondag, BK.srBort2024, BK.pmBrevlador, BK.pmLokalpost, BK.pmRegional, BK.pmTjuvar, BK.pmVanliga, BK.sr2009]} />
-      <Attribution datum={DATALAGE} />
+      <Avsandare
+        kallor={[`PostNords brevlådelista (januari 2026, sammanställd ${datumSv(DATALAGE)}; 442 tömningstider uppdaterade hösten 2026 enligt brevlådor.nu)`, "SCB folkmängd 31 december 2024", `SCB landareal ${AREAL.ar}`]}
+        rakning={[`${helTal(R.antal)} lådor`, `${helTal(R.invanare)} invånare`, `${helTal(R.areal)} km² land`]}
+      />
     </div>
   );
 }

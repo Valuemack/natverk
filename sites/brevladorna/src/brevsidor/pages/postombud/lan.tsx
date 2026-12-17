@@ -17,6 +17,9 @@ import { Fakta } from "../../components/brevlada/ui";
 import { LanOmbudTatorter } from "../../components/postombud/lanTatorter";
 import { skyddad } from "../../frys";
 import { url } from "../../lib/seo";
+import { Ingress, Artikel, Nyckelkort, Jamfor, Avsandare, textFor } from "../../components/tidning/Tidning";
+import { ombudKort, ombudMatt, ombudRiket } from "../../components/tidning/ombudKort";
+import { dec1, helTal } from "../../components/tidning/nyckeltal";
 import { KOMMUNER as BL_KOMMUNER, ladorI, statistik, harSida as blHarSida, lanUrl as blLanUrl } from "../../components/brevlada/data";
 
 const och = (a: string[]) => (a.length > 1 ? `${a.slice(0, -1).join(", ")} och ${a[a.length - 1]}` : a[0] ?? "");
@@ -163,9 +166,14 @@ function Sida({ l }: { l: Lan }) {
   const boxNat = perNatverk(alla.filter(arBox));
   const ombudNat = perNatverk(alla.filter((o) => !arBox(o)));
   const nStorst = storst ? ombudI(storst.kommunkod).length : 0;
+  const text = textFor(url(lanPath(l)));
+  const inv = ks.reduce((n, k) => n + (k.invanare ?? 0), 0);
+  const om = ombudMatt(alla, inv);
+  const rang = medData.filter((k) => k.invanare).map((k) => ({ k, v: (ombudI(k.kommunkod).length * 10000) / (k.invanare || 1) })).sort((a, b) => b.v - a.v || a.k.namn.localeCompare(b.k.namn, "sv"));
   return (
     <div className="max-w-3xl">
       <Brodsmulor smulor={smulor} />
+      <div className="bl-etikett">Paket och ombud · länet</div>
       <Sidhuvud h1={`Postombud i ${l.namn}`} />
       <Svar>
         <p>{skyddad(url(lanPath(l)))
@@ -181,6 +189,15 @@ function Sida({ l }: { l: Lan }) {
           tomma.length ? ["Utan punkter", <span data-lista="platser">{och(tomma.map((k) => k.namn))}</span>] : null,
         ]} />
       </Svar>      <Uppdaterad datum={DATALAGE} />
+      <Ingress text={text} kalla="Källor: Bring, OpenStreetMap och SCB" />
+      <Artikel text={text} id="ombudstext">
+        {alla.length > 0 && <Nyckelkort rubrik={`Nyckeltal för ombuden i ${l.namn}`} kort={ombudKort(om)} />}
+      </Artikel>
+      {!text && alla.length > 0 && <Nyckelkort rubrik={`Nyckeltal för ombuden i ${l.namn}`} kort={ombudKort(om)} />}
+      {rang.length > 1 && (
+        <Jamfor id="jf-rang" rubrik="Kommunerna efter ställen per invånare" rader={rang.map((x) => ({ namn: x.k.namn, v: x.v, text: dec1(x.v), href: kommunUrl(x.k) }))}
+          fot={`Länet ${dec1(om.perInv)}, riket ${dec1(ombudRiket().perInv)}.`} />
+      )}
 
       <KartaRuta sida={lanPath(l)} typ="ombud" punkter={alla.map(ombudPunkt)} plats={l.namn} />
 
@@ -236,6 +253,8 @@ function Sida({ l }: { l: Lan }) {
 
       <Lankar lankar={[...SOKSIDOR, ...NATVERKSSIDOR, { href: "/postombud", namn: "Postombud i hela Sverige" }]} />
       <Kallista nycklar={["bringApi", "osm", "pts2026"]} datalage={DATALAGE} />
+      <Avsandare kallor={["Brings lista över utlämningsställen", "OpenStreetMap (ODbL)", "SCB folkmängd 31 december 2024"]}
+        rakning={[`${helTal(om.totalt)} ställen`, `${helTal(inv)} invånare`]} />
     </div>
   );
 }

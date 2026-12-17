@@ -87,7 +87,7 @@ export function GuideSida({ g }: { g: Guide }) {
         <div className="leading-relaxed">{g.svar}</div>
       </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        Senast ändrad <time dateTime={g.uppdaterad}>{datumSv(g.uppdaterad)}</time>. Varifrån varje uppgift kommer ser du i källistan sist i guiden.
+        Av <a href="/om#christofer">Christofer från brevladorna.se</a>. Senast ändrad <time dateTime={g.uppdaterad}>{datumSv(g.uppdaterad)}</time>. Varifrån varje uppgift kommer ser du i källistan sist i guiden.
       </p>
 
       <nav aria-label="Innehåll" className="mt-6 rounded-xl border border-border bg-secondary/40 p-5">

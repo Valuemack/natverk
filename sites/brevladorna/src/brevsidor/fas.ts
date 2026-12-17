@@ -63,6 +63,29 @@ export const SOM_AVSNITT = new Set(["/brevlada/tierp", "/brevlada/solleftea", "/
   // 2026-12-10: passerade gränsen när källraderna slogs ihop till en källruta (ingen fråga om orterna i GSC 90 dagar).
   "/brevlada/katrineholm", "/brevlada/varnamo"]);
 
+/**
+ * Ombyggnaden efter raset 13 december 2026 (ägarens beslut 2026-12-17: tunna sidor utan eget innehåll slås ihop med 301).
+ * Regeln: sidan har 0 visningar i Search Console de senaste 90 dagarna (9 september–15 december 2026) och ingen volym i
+ * sökordsplaneraren för sitt primära sökord. Kommunsidorna blir avsnitt på länssidan (#kommun-<slug>), ombudssidorna
+ * avsnitt på länets ombudssida, och små ombudslän avsnitt på /postombud. Skälen per sida: sammanslagning-utford.csv.
+ */
+export const OMBYGGNAD_2026_12 = new Set([
+  "/brevlada/arvika", "/brevlada/bollnas", "/brevlada/botkyrka", "/brevlada/gallivare", "/brevlada/hudiksvall", "/brevlada/kramfors",
+  "/brevlada/krokom", "/brevlada/lindesberg", "/brevlada/osteraker", "/brevlada/pajala", "/brevlada/sigtuna", "/brevlada/soderhamn",
+  "/postombud/goteborg", "/postombud/jonkoping", "/postombud/karlskrona", "/postombud/kristianstad", "/postombud/linkoping",
+  "/postombud/umea", "/postombud/uppsala",
+  "/postombud/lan/hallands-lan", "/postombud/lan/kalmar-lan", "/postombud/lan/varmlands-lan",
+]);
+
+/**
+ * Sidorna som fick vara kvar efter ombyggnaden 2026-12-17. Kommun- och länssidor utanför listan publiceras inte, även om
+ * de nya tidningsdelarna (nyckeltal, tidsbild) lyfter dem över 1 500 ord: lansering i steg, och nya adresser kräver
+ * efterfrågan och ägarens beslut. De står kvar som avsnitt på länssidan.
+ */
+const pubFil = Object.values(import.meta.glob<{ sidor: string[] }>("/src/brevsidor/publicerade-2026-12-17.json", { eager: true, import: "default" }))[0];
+export const PUBLICERADE = new Set(pubFil?.sidor ?? []);
+const arKommunEllerLan = (p: string) => /^\/(brevlada|postombud)\/(lan\/)?[a-z-]+$/.test(p);
+
 export const UNDER_GRANS = new Set((process.env.BL_UNDER_GRANS ?? "").split(",").filter(Boolean));
 
 const kommunFil = import.meta.glob<Kommun[]>("/src/content/brevsidor/data/kommuner.json", { eager: true, import: "default" });
@@ -93,7 +116,8 @@ export function kommunPlats(path: string): number | null {
 }
 
 export const arPublicerad = (path: string) => {
-  if (HALLS_TILLBAKA.has(path) || path in SAMMANSLAGNA || UNDER_GRANS.has(path) || SOM_AVSNITT.has(path)) return false;
+  if (HALLS_TILLBAKA.has(path) || path in SAMMANSLAGNA || UNDER_GRANS.has(path) || SOM_AVSNITT.has(path) || OMBYGGNAD_2026_12.has(path)) return false;
+  if (PUBLICERADE.size && arKommunEllerLan(path) && !PUBLICERADE.has(path)) return false;
   const plats = kommunPlats(path);
   return plats === null || plats < antalKommunerIdag();
 };

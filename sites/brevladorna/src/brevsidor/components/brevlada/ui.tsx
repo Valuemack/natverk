@@ -8,7 +8,15 @@ import { geoLank, tidText, sistaTid, dagarText } from "./tid";
 export type Smula = { namn: string; href: string };
 /** Källan för lådorna: PostNords lista (utlämnad 8 januari 2026). 442 lådor har tömningstider som uppdaterats hösten 2026 och
  *  skiljer sig från listan; alla tider och räkningar på sajten använder de uppdaterade tiderna (granskningen 2026-12-11). */
-export const LISTKALLA = "PostNords brevlådelista (januari 2026), tömningstider uppdaterade hösten 2026";
+/** De 442 uppdaterade tiderna kommer från brevlådor.nu (BK.brevladornu, används med tillstånd); källan namnges och länkas. */
+export const TIDER_UPPD = "442 tömningstider uppdaterade hösten 2026 enligt brevlådor.nu";
+export const LISTKALLA = `PostNords brevlådelista (januari 2026), ${TIDER_UPPD}`;
+/** Gör "brevlådor.nu" i en källtext till en länk till källan. */
+export function medKallLank(s: string): ReactNode {
+  const i = s.indexOf("brevlådor.nu");
+  if (i < 0) return s;
+  return <>{s.slice(0, i)}<a className="underline underline-offset-2" href={BK.brevladornu.url} rel="noopener">brevlådor.nu</a>{s.slice(i + 12)}</>;
+}
 export const START: Smula = { namn: "Hem", href: "/" };
 export const BREVLADA: Smula = { namn: "Brevlåda", href: "/brevlada" };
 
@@ -36,10 +44,11 @@ export function beskrivning(bas: string, extra: string[]): string {
 }
 
 /** Brödsmulor och H1. Datum och källa visas under svarsrutan (Svar), så att första stycket är svaret. */
-export function Sidhuvud({ smulor, h1 }: { smulor: Smula[]; h1: string; datum?: string; children?: ReactNode }) {
+export function Sidhuvud({ smulor, h1, etikett }: { smulor: Smula[]; h1: string; datum?: string; children?: ReactNode; etikett?: string }) {
   return (
     <>
       <Brodsmulor smulor={smulor} />
+      {etikett && <div className="bl-etikett">{etikett}</div>}
       <h1>{h1}</h1>
     </>
   );
@@ -55,7 +64,7 @@ export function Svar({ children, datum, kalla = LISTKALLA }: { children: ReactNo
       {/* Bara en kort källrad. Hur uppgifterna tas fram står på /om (ägarens beslut 2026-12-02). */}
       {datum && (
         <p data-mall="gemensam" className="mt-2 text-sm text-muted-foreground">
-          Källa: {kalla ?? LISTKALLA}, sammanställd <time dateTime={datum}>{datumSv(datum)}</time> · <a className="underline underline-offset-2" href="/om">Om uppgifterna</a>
+          Källa: {medKallLank(kalla ?? LISTKALLA)}, sammanställd <time dateTime={datum}>{datumSv(datum)}</time> · <a className="underline underline-offset-2" href="/om">Om uppgifterna</a>
         </p>
       )}
     </>
@@ -226,7 +235,7 @@ export function Staplar({ rader, rubrik }: { rader: { etikett: string; antal: nu
 export function Attribution({ datum }: { datum: string }) {
   return (
     <p data-mall="gemensam" className="mt-6 text-sm text-muted-foreground">
-      Källa: {LISTKALLA}, sammanställd {datumSv(datum)}. <a className="underline underline-offset-2" href="/om">Om uppgifterna</a>
+      Källa: {medKallLank(LISTKALLA)}, sammanställd {datumSv(datum)}. <a className="underline underline-offset-2" href="/om">Om uppgifterna</a>
     </p>
   );
 }

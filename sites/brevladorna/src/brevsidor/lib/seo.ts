@@ -5,6 +5,9 @@ export const SITE = "https://brevladorna.se";
 export const NAMN = "Brevlådorna";
 export const KONTAKT = "info@brevladorna.se";
 export const ORG = { "@type": "Organization", "@id": `${SITE}/#org`, name: NAMN, url: `${SITE}/`, email: KONTAKT };
+/** Ansvarig för innehållet (ägarens beslut 2026-12-17): bara förnamnet, som "Christofer från brevladorna.se". */
+export const ANSVARIG = "Christofer";
+export const PERSON = { "@type": "Person", "@id": `${SITE}/om#christofer`, name: ANSVARIG, url: `${SITE}/om`, worksFor: { "@id": `${SITE}/#org` } };
 
 /** Klistrad snabbknapp (islands/StickyCta.tsx): en bestämd låda som sidan handlar om och en kort status att visa direkt. */
 export type Cta = { lada?: [number, number, string, string | null, string | null, ("X" | "Y" | "1" | "2" | "3" | "4" | "5" | "U" | null)?] | null; status?: string | null };
@@ -25,7 +28,7 @@ export const breadcrumbLd = (smulor: { namn: string; href: string }[]) => ({
 
 export const articleLd = (a: { rubrik: string; beskrivning: string; path: string; publicerad: string; uppdaterad: string }) => ({
   "@type": "Article", headline: a.rubrik, description: a.beskrivning, mainEntityOfPage: SITE + a.path,
-  datePublished: a.publicerad, dateModified: a.uppdaterad, author: { "@id": `${SITE}/#org` }, publisher: { "@id": `${SITE}/#org` }, inLanguage: "sv-SE",
+  datePublished: a.publicerad, dateModified: a.uppdaterad, author: PERSON, publisher: { "@id": `${SITE}/#org` }, inLanguage: "sv-SE",
 });
 
 /** URL-slug i ASCII: "Malmö" -> "malmo", "Upplands Väsby" -> "upplands-vasby". */

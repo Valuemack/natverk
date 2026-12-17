@@ -6,7 +6,8 @@ import { GuideSida, guideHead, type Guide } from "../../components/guider/GuideM
 import { reglerEgenPostlada } from "./regler-for-egen-postlada";
 import { myndighetITid } from "./skicka-brev-till-myndighet-i-tid";
 import { narKommerPosten } from "./nar-kommer-posten";
+import { brevladaEllerOmbud } from "./brevlada-eller-postombud";
 
-export const GUIDER: Guide[] = [reglerEgenPostlada, myndighetITid, narKommerPosten];
+export const GUIDER: Guide[] = [reglerEgenPostlada, myndighetITid, narKommerPosten, brevladaEllerOmbud];
 
 export const routes: Route[] = GUIDER.map((g) => ({ path: g.path, head: guideHead(g), render: () => <GuideSida g={g} /> }));

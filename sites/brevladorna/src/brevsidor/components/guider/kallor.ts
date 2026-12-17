@@ -198,4 +198,36 @@ export const KALLOR = {
     url: "https://www.ystadsallehanda.se/ystad/kravet-hoj-postladan-annars-blir-det-inga-brev",
     datum: `Utgiven 27 oktober 2026, ${K}`,
   },
+  // Lästa 17 december 2026 för guiden /guider/brevlada-eller-postombud. PostNords villkor för avtalskunder, publicerade
+  // på avropa.se (postnord.se tar inte emot automatiska besök).
+  postlagen: {
+    namn: "Postlag (2010:1045), 1 kap. 2 § och 3 kap. 1 §",
+    utgivare: "Riksdagen (via lagen.nu)",
+    url: "https://lagen.nu/2010:1045",
+    datum: "Läst av oss 17 december 2026",
+  },
+  pnVillkor1aKlass: {
+    namn: "1:a-klassbrev inrikes, särskilda villkor (avtalskunder)",
+    utgivare: "PostNord Sverige AB, publicerat på avropa.se",
+    url: "https://www.avropa.se/globalassets/bilagor/1.-aktuella-rao/postformedlingstjanster-2021/brevformedlingstjanster--2-lev/postnord/sarskilda-villkor-1a-klassbrev-inrikes-2026.pdf",
+    datum: "Gäller från 1 januari 2025, läst av oss 17 december 2026",
+  },
+  pnVillkorRek: {
+    namn: "Rek, särskilda villkor (avtalskunder)",
+    utgivare: "PostNord Sverige AB, publicerat på avropa.se",
+    url: "https://www.avropa.se/globalassets/bilagor/1.-aktuella-rao/postformedlingstjanster-2021/brevformedlingstjanster--2-lev/postnord/sarskilda-villkor-rek-2026.pdf",
+    datum: "Gäller från 1 januari 2026, läst av oss 17 december 2026",
+  },
+  pnVillkorServicePoint: {
+    namn: "PostNord Service Point, särskilda villkor (avtalskunder)",
+    utgivare: "PostNord Sverige AB, publicerat på avropa.se",
+    url: "https://www.avropa.se/globalassets/bilagor/1.-aktuella-rao/postformedlingstjanster-2021/paketformedlingstjanster--1-lev-postnord/sarskilda-villkor-service-point-2026.pdf",
+    datum: "Gäller från 1 januari 2026, läst av oss 17 december 2026",
+  },
+  pnVillkorVarde: {
+    namn: "Värde, särskilda villkor (avtalskunder)",
+    utgivare: "PostNord Sverige AB, publicerat på avropa.se",
+    url: "https://www.avropa.se/globalassets/bilagor/1.-aktuella-rao/postformedlingstjanster-2021/brevformedlingstjanster--2-lev/postnord/sarskilda-villkor-varde-2026.pdf",
+    datum: "Gäller från 2 maj 2025, läst av oss 17 december 2026",
+  },
 } satisfies Record<string, Kalla>;

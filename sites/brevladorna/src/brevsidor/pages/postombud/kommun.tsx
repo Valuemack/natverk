@@ -4,7 +4,10 @@ import type { ReactNode } from "react";
 import type { Route } from "../../routes";
 import type { Kommun, Ombud } from "../../data/types";
 import { Brodsmulor } from "../../components/Brodsmulor";
-import { breadcrumbLd } from "../../lib/seo";
+import { breadcrumbLd, url } from "../../lib/seo";
+import { Ingress, Artikel, Nyckelkort, Jamfor, Avsandare, textFor } from "../../components/tidning/Tidning";
+import { ombudKort, ombudMatt, ombudRiket } from "../../components/tidning/ombudKort";
+import { dec1, helTal } from "../../components/tidning/nyckeltal";
 import { DATALAGE, KOMMUNER, aldersSpann, brevladaUrl, grannar, harSida, kommunPath, kommunUrl, lanPath, ombudI, rakna } from "../../components/postombud/data";
 import { DAGAR, NATVERK_NAMN, dagText, intervall, visningsnamn } from "../../components/postombud/tid";
 import { GruppLista, K, PTS, Kallista, Lankar, NATVERKSSIDOR, POSTOMBUD, START, SOKSIDOR, Sidhuvud, Uppdaterad, Svar, Tabell, grupper, placeLd, platser, tal } from "../../components/postombud/ui";
@@ -120,15 +123,35 @@ function Sida({ k }: { k: Kommun }) {
     const x = l.filter((o) => o.ort === ort);
     return { ort, n: x.length, ombud: x.filter((o) => o.typ !== "paketbox").length, box: x.filter((o) => o.typ === "paketbox").length, tider: x.filter((o) => o.oppettider).length, nat: new Set(x.map((o) => o.natverk).filter((n) => n !== "Annat")).size };
   }).sort((a, b) => b.n - a.n || a.ort.localeCompare(b.ort, "sv"));
+  const text = textFor(url(kommunPath(k)));
+  const om = ombudMatt(l, k.invanare ?? 0);
+  const lanK = KOMMUNER.filter((x) => x.lan === k.lan);
+  const lanOm = ombudMatt(lanK.flatMap((x) => ombudI(x.kommunkod)), lanK.reduce((n, x) => n + (x.invanare ?? 0), 0));
   return (
     <div className="max-w-3xl">
       <Brodsmulor smulor={smulor} />
+      <div className="bl-etikett">Paket och ombud · {k.lan}</div>
       <Sidhuvud h1={`Postombud i ${k.namn} med öppettider`} />
       <Svar>
         <p>{k.namn}: {platser(r.totalt)} för paket på kartan.</p>
         <Fakta rubrik={`Postombud i ${k.namn}`} rader={svarFakta(l, r)} />
       </Svar>
       <Uppdaterad datum={DATALAGE} />
+      <Ingress text={text} kalla="Källor: Bring, OpenStreetMap och SCB" />
+      {l.length > 0 && <Nyckelkort rubrik={`Nyckeltal för ombuden i ${k.namn}`} kort={ombudKort(om)} />}
+      <Artikel text={text} id="ombudstext">
+        {orter.length > 2 && (
+          <Jamfor id="jf-orter" rubrik={`Ställen per ort i ${k.namn}`} rader={orter.slice(0, 8).map((x) => ({ namn: x.ort, v: x.n, text: helTal(x.n) }))}
+            fot={orter.length > 8 ? `De åtta orterna med flest av ${helTal(orter.length)}.` : undefined} />
+        )}
+      </Artikel>
+      {k.invanare ? (
+        <Jamfor id="jf-inv" rubrik="Ställen per 10 000 invånare" rader={[
+          { namn: k.namn, v: om.perInv, text: dec1(om.perInv), har: true },
+          ...(lanOm.perInv ? [{ namn: k.lan, v: lanOm.perInv, text: dec1(lanOm.perInv), href: lanPath({ slug: k.lanSlug }) }] : []),
+          { namn: "Riket", v: ombudRiket().perInv, text: dec1(ombudRiket().perInv) },
+        ]} />
+      ) : null}
 
       <KartaRuta sida={kommunPath(k)} typ="ombud" punkter={l.map(ombudPunkt)} plats={`Postombud i ${k.namn}`} />
 
@@ -208,6 +231,8 @@ function Sida({ k }: { k: Kommun }) {
 
       <Lankar lankar={[...SOKSIDOR, { href: "/postombud#gora", namn: "Vad ombudet gör" }, { href: "/postombud#hitta-ditt-ombud", namn: "Rätt PostNord-ombud" }, ...NATVERKSSIDOR]} />
       <Kallista nycklar={["bringApi", "osm"]} datalage={DATALAGE} />
+      <Avsandare kallor={["Brings lista över utlämningsställen", "OpenStreetMap (ODbL)", "SCB folkmängd 31 december 2024"]}
+        rakning={[`${helTal(om.totalt)} ställen`, `${helTal(k.invanare ?? 0)} invånare`]} />
     </div>
   );
 }
@@ -221,7 +246,9 @@ export function kommunRoute(k: Kommun): Route {
   const son = l.filter((o) => o.oppettider && oppen(o.oppettider.sun)).length;
   const typ = [r.ombud ? `${tal(r.ombud)} ombud` : "", r.paketbox ? `${tal(r.paketbox)} paketskåp` : ""].filter(Boolean).join(" och ");
   const bolag = topplista(l).slice(0, 3).map(([n]) => NATVERK_NAMN[n]);
-  const d = `Var ligger postombuden i ${k.namn}? ${typ} på karta med adress och öppettider${son ? `, ${tal(son)} med söndagsöppet` : ""}.${bolag.length ? ` Flest har ${och(bolag)}.` : ""}`;
+  // Så många bolag som får plats inom 160 tecken, så att beskrivningen aldrig klipps mitt i en uppräkning.
+  const bas = `Var ligger postombuden i ${k.namn}? ${typ} på karta med adress och öppettider${son ? `, ${tal(son)} med söndagsöppet` : ""}.`;
+  const d = [3, 2, 1].map((n) => (bolag.length ? `${bas} Flest har ${och(bolag.slice(0, n))}.` : bas)).find((x) => x.length <= 160) ?? bas;
   return {
     path,
     niva: "kommun",

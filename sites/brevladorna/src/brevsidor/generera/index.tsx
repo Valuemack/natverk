@@ -11,12 +11,14 @@ import { routes as brevlada } from "../pages/brevlada/routes";
 import { routes as postombud } from "../pages/postombud/routes";
 import { routes as guider } from "../pages/guider/routes";
 import { O } from "../components/O";
-import { arPublicerad, SAMMANSLAGNA, SOM_AVSNITT } from "../fas";
+import { arPublicerad, SAMMANSLAGNA, SOM_AVSNITT, OMBYGGNAD_2026_12 } from "../fas";
 import { kommunPerSlug, kommunPerKod, kommunUrl, ALLA as BL_ALLA, NATIONELL, KOMMUNER as BL_KOMMUNER, DATALAGE as BL_DATALAGE } from "../components/brevlada/data";
 import { RAKNING_ALLA, DATALAGE as PO_DATALAGE, ALLA as PO_ALLA, BRING_DATUM } from "../components/postombud/data";
 import { TATORTER } from "../components/brevlada/tatorter";
 import { PTS } from "../components/postombud/ui";
 import { sattAktuell } from "../frys";
+import { kommunBlad, lanBlad, ombudKommunBlad, ombudLanBlad, riketBlad, type Blad } from "../components/tidning/faktablad";
+import { lanPerSlug as blLanPerSlug, lanArKommun, lanUrl } from "../components/brevlada/data";
 
 export type Brevsida = {
   /** Sökväg på brevladorna.se, t.ex. "/stockholm". */
@@ -161,18 +163,34 @@ export function omdirigeringar(underGrans: string[]): { fran: string; till: stri
     const k = /^\/(brevlada|postombud)\/([a-z-]+)$/.exec(p);
     if (k && kommunPerSlug.has(k[2])) {
       const lan = `/${k[1]}/lan/${kommunPerSlug.get(k[2])!.lanSlug}`;
-      return arPublicerad(lan) ? lan : `/${k[1]}`;
+      return arPublicerad(lan) ? `${lan}#kommun-${k[2]}` : `/${k[1]}`;
     }
+    const lk = /^\/brevlada\/lan\/([a-z-]+)$/.exec(p);
+    if (lk && blLanPerSlug.get(lk[1]) && lanArKommun(blLanPerSlug.get(lk[1])!)) return lanUrl(lk[1]);
+    // Ombudsnavet har ett eget avsnitt per län utan länssida (id lan-<slug>), så regeln pekar dit.
+    const ol = /^\/postombud\/lan\/([a-z-]+)$/.exec(p);
+    if (ol) return `/postombud#lan-${ol[1]}`;
     if (/^\/(brevlada|postombud)\/lan\//.test(p)) return "/" + p.split("/")[1];
     return SAMMANSLAGNA[p] ?? "/";
   };
-  const ut = [...Object.keys(SAMMANSLAGNA), ...SOM_AVSNITT, ...underGrans].map((p) => ({ fran: url(p), till: url(mal(p)) }));
-  return ut.filter((x, i) => x.fran !== x.till && ut.findIndex((y) => y.fran === x.fran) === i);
+  // Kommun- och länssidor som inte publiceras (utanför PUBLICERADE i fas.ts) får också 301, så att en adress som en gång
+  // har funnits aldrig blir 404.
+  const kandidater = [...BL_KOMMUNER.flatMap((k) => [`/brevlada/${k.slug}`, `/postombud/${k.slug}`]), ...[...blLanPerSlug.keys()].flatMap((l) => [`/brevlada/lan/${l}`, `/postombud/lan/${l}`])];
+  const finns = new Set(ALLA_RUTTER.map((r) => r.path));
+  const ejPublicerade = kandidater.filter((p) => !arPublicerad(p) || !finns.has(p));
+  const ut = [...Object.keys(SAMMANSLAGNA), ...SOM_AVSNITT, ...OMBYGGNAD_2026_12, ...underGrans, ...ejPublicerade].map((p) => ({ fran: url(p), till: url(mal(p)) }));
+  return ut.filter((x, i) => x.fran !== x.till.replace(/#.*$/, "") && ut.findIndex((y) => y.fran === x.fran) === i);
 }
 
 /** Siffror till /om (scripts/om.mjs), räknade ur samma data som sidorna. */
 export const omData = () => ({
-  lador: NATIONELL,
+  // Varje låda räknas i en enda grupp (dagliga först, som i guiden om postutdelning), så att grupperna summerar till antalet.
+  lador: (() => {
+    const varannan = BL_ALLA.filter((b) => !b.daglig && (b.varannan === "X" || b.varannan === "Y")).length;
+    const fasta = BL_ALLA.filter((b) => !b.daglig && !!b.varannan && /^[1-5]$/.test(b.varannan)).length;
+    const dagliga = BL_ALLA.filter((b) => b.daglig).length;
+    return { ...NATIONELL, dagliga, varannan, fasta, okandaDagar: BL_ALLA.length - dagliga - varannan - fasta };
+  })(),
   kommunerMedLador: BL_KOMMUNER.filter((k) => k.antalBrevlador > 0).length,
   ladDatum: BL_DATALAGE,
   ombud: RAKNING_ALLA,
@@ -206,3 +224,19 @@ export const ctaHtml = () => renderToStaticMarkup(<O namn="StickyCta" props={{ l
 
 export { SITE };
 export { KARTOR } from "../components/KartaRuta";
+
+/** Faktablad för varje publicerad sida (mallsökväg -> blad), underlag för löptexten (components/tidning/faktablad.ts). */
+export function faktablad(mallPaths: string[]): Blad[] {
+  return mallPaths.map((mp) => {
+    const p = url(mp);
+    let m = /^\/brevlada\/lan\/([a-z-]+)$/.exec(mp);
+    if (m && blLanPerSlug.get(m[1])) return lanBlad(blLanPerSlug.get(m[1])!, p);
+    m = /^\/postombud\/lan\/([a-z-]+)$/.exec(mp);
+    if (m && blLanPerSlug.get(m[1])) return ombudLanBlad(blLanPerSlug.get(m[1])!, p);
+    m = /^\/brevlada\/([a-z-]+)$/.exec(mp);
+    if (m && kommunPerSlug.get(m[1])) return kommunBlad(kommunPerSlug.get(m[1])!, p);
+    m = /^\/postombud\/([a-z-]+)$/.exec(mp);
+    if (m && kommunPerSlug.get(m[1])) return ombudKommunBlad(kommunPerSlug.get(m[1])!, p);
+    return riketBlad(p, "riket", p);
+  });
+}

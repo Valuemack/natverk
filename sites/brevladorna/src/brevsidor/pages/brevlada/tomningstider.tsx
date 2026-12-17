@@ -5,9 +5,12 @@ import { KOMMUNER, harSida } from "../../components/brevlada/data";
 import { nytt } from "../../frys";
 import { ALLA, DATALAGE, LAN, NATIONELL, SEN_KOMMUNER, SEN_ALLA, SEN_MIN_ANTAL, kommunPerKod, ladorI, lanUrl, senastTommda, sistaVardag, statistik } from "../../components/brevlada/data";
 import { BK } from "../../components/brevlada/kallor";
-import { Attribution, BREVLADA, Fakta, Fragor, Kallor, Kl, MerOmBrevlador, Ram, START, SenastLista, Sidhuvud, Siffror, Staplar, Svar, lador, procent, tal } from "../../components/brevlada/ui";
+import { BREVLADA, Fakta, Fragor, Kallor, Kl, MerOmBrevlador, Ram, START, SenastLista, Sidhuvud, Siffror, Staplar, Svar, lador, procent, tal } from "../../components/brevlada/ui";
 import { SenaKommuner, TIMME } from "./sen-tomning";
 import { kommunHref } from "./kommun";
+import { Ingress, Artikel, Tidsbild, Jamfor, Avsandare, textFor } from "../../components/tidning/Tidning";
+import { lanMatt, riketMatt, perHalvtimme, pctTal, helTal } from "../../components/tidning/nyckeltal";
+import { datumSv } from "../../components/brevlada/ui";
 
 const PATH = "/brevlada/tomningstider";
 const PUBLICERAD = "2026-11-26";
@@ -21,16 +24,26 @@ function Sida() {
   const vanl = s.vanligaste.slice(0, 6);
   const perLan = LAN.map((l) => ({ l, x: statistik(l.kommuner.flatMap((kod) => ladorI(kod))) })).filter((r) => r.x.antal);
   const kommunLank = (b: { kommunkod: string }) => { const k = kommunPerKod.get(b.kommunkod); return k ? { namn: k.namn, href: kommunHref(k) } : null; };
+  const text = textFor(PATH);
+  const R = riketMatt();
+  const lanF = LAN.map((l) => ({ l, m: lanMatt(l.namn) })).filter((x) => x.m.antal).sort((a, b) => b.m.andelFore12 - a.m.andelFore12);
   return (
     <div className="max-w-3xl">
-      <Sidhuvud smulor={[START, BREVLADA, { namn: "Tömningstider", href: PATH }]} h1={H1} />
-      <Svar datum={DATALAGE} kalla="PostNords brevlådelista (januari 2026, tider uppdaterade hösten 2026), SVT och Dagens PS">
+      <Sidhuvud etikett="Guide · tömning" smulor={[START, BREVLADA, { namn: "Tömningstider", href: PATH }]} h1={H1} />
+      <Svar datum={DATALAGE} kalla="PostNords brevlådelista (januari 2026; 442 tömningstider uppdaterade hösten 2026 enligt brevlådor.nu), SVT och Dagens PS">
         <p>
           Brevlådan töms vid klockslaget som står på luckan, och bara de dagar luckan anger: vardagar, ibland lördag, aldrig söndag. Bland
           lådorna på kartan sker sista vardagstömningen före kl. 12 för {procent(s.fore12, s.medVardag)} procent, och kl. {vanl[0]?.tid} är
           den vanligaste tiden. Varje vardag töms {procent(s.dagliga, s.antal)} procent av lådorna. Sent ute? Senast i landet töms en låda kl. {s.senaste} på vardagar.
         </p>
       </Svar>
+      <Ingress text={text} kalla="Källor: PostNord och SVT" />
+      <Artikel text={text} id="tomning-text">
+        <Tidsbild rubrik="Sista tömning på vardagar, alla lådor i landet" rader={perHalvtimme(ALLA)} id="tidsbild-tomning" />
+      </Artikel>
+      {!text && <Tidsbild rubrik="Sista tömning på vardagar, alla lådor i landet" rader={perHalvtimme(ALLA)} id="tidsbild-tomning" />}
+      <Jamfor id="jf-fore12" rubrik="Andel lådor med sista tömning före kl. 12, per län" rader={lanF.map((x) => ({ namn: x.l.namn, v: x.m.andelFore12, text: pctTal(x.m.andelFore12) }))}
+        fot={`Andel av lådorna med känd vardagstid. Riket ${pctTal(R.andelFore12)}. Ingen av de ${helTal(R.antal)} lådorna har en lördagstid i PostNords lista.`} />
 
       <Siffror rader={[
         { etikett: "Före kl. 12", varde: `${procent(s.fore12, s.medVardag)} %`, not: `${tal(s.fore12)} lådor` },
@@ -189,7 +202,8 @@ function Sida() {
 
       <MerOmBrevlador utan={[PATH]} />
       <Kallor lista={[BK.postforordningen, BK.pnFastaDagar, BK.dpsVarannan, BK.tv4Varannan, BK.svtSondag]} />
-      <Attribution datum={DATALAGE} />
+      <Avsandare kallor={[`PostNords brevlådelista (januari 2026, sammanställd ${datumSv(DATALAGE)}; 442 tömningstider uppdaterade hösten 2026 enligt brevlådor.nu)`, "SVT och Dagens PS om tömningsdagar"]}
+        rakning={`${helTal(R.antal)} lådor`} />
     </div>
   );
 }
