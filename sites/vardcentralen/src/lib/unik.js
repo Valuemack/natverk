@@ -11,15 +11,23 @@ import "./jourplats.js"; // Jour och närakut i rätt kommun enligt 1177-adresse
 import * as SAJT from "../site.js";
 import SEO_TEST from "../../seo-test.json";
 import D from "../../data/kommundata.json";
-import JOUR from "../../data/raw/1177-jour.json";
-import NARAKUT from "../../data/raw/1177-narakut.json";
+import JN from "../data/jour-narakut.json"; // utdrag ur data/raw (scripts/17-jour-utdrag.mjs), incheckat så att bygget klarar sig utan rådata
+const JOUR = JN.jour;
+const NARAKUT = JN.narakut;
 // Jour och närakut ur 1177:s register, utan dubbletter (samma HSA-id kan finnas i båda).
 const JOUR_HSA = new Set((JOUR.enheter ?? []).map((j) => j.HsaId));
 const NAR_HSA = new Set((NARAKUT.enheter ?? []).map((j) => j.HsaId));
 const AKUTREG = [...new Map([...(JOUR.enheter ?? []), ...(NARAKUT.enheter ?? [])].map((j) => [j.HsaId, j])).values()];
 import { tolkaIntervall, DAGAR, veckoSammanfattning, avstandKm, kmText, talText, harOppettider } from "@natverk/core/katalog.js";
 import { readFileSync, existsSync } from "node:fs";
+import KORT1177 from "../data/kort-1177.json";
+import INB from "../data/npe-inbjudna.json"; // utdrag ur data/raw/vardbetyg-vardcentraler.csv (scripts/18) // utdrag ur data/raw/1177-kort (scripts/18-kort-utdrag.mjs), incheckat
 import { join } from "node:path";
+import { tatorterIKommun } from "./lage.js";
+// Granskningen 2026-12-17: meta och svar räknar jouravståndet från samma punkt som nyckeltalskorten (största tätorten,
+// som mittpunkt() i nyckeltal.js; den importeras inte här för att undvika en importcirkel via site.js).
+const mittTatort = (k) => { const t = tatorterIKommun(k).find((r) => !r.annan)?.t; return t?.lat != null ? { lat: t.lat, lon: t.lon } : kommunMitt(k); };
+const jourKommun = (k) => jourNara(mittTatort(k), 1, 1e4)[0] ?? null;
 import { kort, telefoner, schemaTillTider, arTest, TEST_KOMMUNER } from "./vag1.js";
 import FORSTA from "../data/forsta-sokord.json";
 import VISN from "../data/visningar.json";
@@ -99,8 +107,7 @@ export const omKort = (om) => { const t = (om ?? "").replace(/^drop[\s-]?in\s*(t
 export function kortDatum(e) {
   const h = e.extra?.hsa_id;
   if (!h) return null;
-  const f = join(process.cwd(), "data", "raw", "1177-kort", `${h}.json`);
-  return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")).hamtad ?? "").slice(0, 10) || null : null;
+  return (KORT1177.kort[h]?.hamtad ?? "").slice(0, 10) || null;
 }
 
 // ---- Enhetssidan ----
@@ -382,19 +389,9 @@ export function enhetFaktaRader(e) {
 
 // Antal tillfrågade i Nationell patientenkät (Vårdbetygs öppna data, samma fil som betygen kommer från via
 // scripts/08). Används bara när antalet svar i filen är detsamma som i kommundata.json, så att siffrorna stämmer.
-let _inb;
 function inbjudna(hsa, svar) {
-  if (!_inb) {
-    _inb = new Map();
-    const f = join(process.cwd(), "data", "raw", "vardbetyg-vardcentraler.csv");
-    if (existsSync(f)) {
-      const [h, ...r] = readFileSync(f, "utf8").split(/\r?\n/).filter(Boolean).map((x) => x.split(","));
-      const i = { hsa: h.indexOf("hsa_id"), inv: h.indexOf("invited"), ans: h.indexOf("answered") };
-      // Raden delas på komma; namn med komma förskjuter kolumnerna, så bara rader med rätt antal fält används.
-      for (const x of r) if (x.length === h.length) _inb.set(x[i.hsa], { inv: +x[i.inv], ans: +x[i.ans] });
-    }
-  }
-  const v = _inb.get(hsa);
+  // Incheckat utdrag (scripts/18-kort-utdrag.mjs), så att bygget utan data/raw ger samma sidor.
+  const v = INB.inb[hsa];
   return v && v.ans === svar && v.inv > 0 && v.inv >= v.ans ? v.inv : null;
 }
 
@@ -410,7 +407,7 @@ export function enhetNpe(e, kommun) {
   return {
     svar: n.svar, inbjudna: inbjudna(e.extra?.hsa_id, n.svar), period: D.npePeriod, ci: n.tillCi ?? null, nKommun: K.length,
     // Placeringen visas bara i ytterlägena och när felmarginalen inte når rikssnittet.
-    ytter: (() => { const p = R.rang.get(e), av = R.npeE.length, t = Math.ceil(av * 0.03); if (n.tillCi == null) return null; if (p <= t && n.till - n.tillCi > R.till) return "bland de 3 procent högsta i landet"; if (p > av - t && n.till + n.tillCi < R.till) return "bland de 3 procent lägsta i landet"; return null; })(),
+    ytter: (() => { const p = R.rang.get(e), av = R.npeE.length, t = Math.ceil(av * 0.03); if (n.tillCi == null) return null; if (p <= t && n.till - n.tillCi > R.till) return "Topp 3 % i landet"; if (p > av - t && n.till + n.tillCi < R.till) return "Botten 3 % i landet"; return null; })(),
     rader: DIM.filter(([f]) => n[f] != null).map(([f, namn]) => ({ namn, har: n[f], kommun: K.length >= 2 ? med(K, f) : null, lan: med(L, f), riket: med(R.npeE, f) })),
   };
 }
@@ -578,7 +575,7 @@ export function kommunSvar(k) {
   // så här står bara antal, drop-in (bara när det finns) och jour, formulerat efter vad kommunen faktiskt har.
   const E = k.enheter, n = E.length;
   const drop = E.filter(strikt).length, okand = E.filter((e) => e.extra?.dropin_okand).length;
-  const j = egen ? null : jourNara(kommunMitt(k), 1)[0];
+  const j = egen ? null : jourKommun(k); // samma punkt och register som korten (granskningen 2026-12-17)
   const dropDel = drop ? (drop === n ? (n === 1 ? "med drop-in till läkare eller sjuksköterska" : "alla med drop-in till läkare eller sjuksköterska") : `${drop} av dem med drop-in till läkare eller sjuksköterska`)
     : okand ? `${okand === n ? (n === 1 ? "med" : "alla med") : `${okand} av dem med`} drop-in-tider utan angiven inriktning på 1177` : null;
   const egenVc = egen && E.some((e) => e.namn === egen.namn);
@@ -594,7 +591,7 @@ export function kommunBesk(k) {
   const drop = k.enheter.filter((e) => e.extra?.dropin === true).length;
   const helgE = k.enheter.filter((e) => helg(e, "sat") || helg(e, "sun"));
   const egen = kommunExtra(k).jour[0];
-  const j = egen ? null : jourNara(kommunMitt(k), 1)[0];
+  const j = egen ? null : jourKommun(k); // samma punkt och register som korten (granskningen 2026-12-17)
   return [
     drop ? `${drop} med drop-in.` : null,
     helgE.length ? `Helgöppet: ${helgE[0].namn}${helgOm(helgE[0], "sat") || helgOm(helgE[0], "sun") ? ` (${helgOm(helgE[0], "sat") || helgOm(helgE[0], "sun")})` : ""}.` : null,

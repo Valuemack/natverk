@@ -35,6 +35,6 @@ export function toppKommuner(typ, n = 12) {
 export const KALLA_1177_VARDTYP = (typ) => ({
   namn: `1177 Hitta vård – vårdtyp ${typ}`,
   url: `https://www.1177.se/hitta-vard/?caretype=${encodeURIComponent(typ)}&s=name&region=00`,
-  text: "antal mottagningar per län, sammanställt av redaktionen",
+  text: "antal mottagningar per län, sammanställt av vårdcentralen.nu",
   datum: DATA_DATUM,
 });

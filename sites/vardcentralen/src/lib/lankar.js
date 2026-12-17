@@ -21,9 +21,11 @@ function rakna() {
   const KAT = SAJT.KAT;
   // Sammanslagna mottagningar (lib/sammanslagning.js) räknas med så länge någon sida är fryst, så att fördelningen
   // och länkarna på de frysta sidorna inte ändras; därefter får de inga egna länkar (de är avsnitt på kommunsidan).
-  const sidor = KAT.enheter.filter((e) => e.egenSida && e.lat != null && !(e.sammanslagen && allaUpptinade()));
-  const starka = sidor.filter(harVisningar).sort((a, b) => visn(b.href) - visn(a.href));
-  const svaga = sidor.filter((e) => !harVisningar(e));
+  // Ombyggnaden 2026-12-17: sammanslagna mottagningar står kvar i listan (namn, ort, avstånd, tider) men länkas till
+  // sitt avsnitt på kommunsidan (e.href = mål#ankare); bara egna sidor kan vara starka.
+  const sidor = KAT.enheter.filter((e) => e.egenSida && e.lat != null);
+  const starka = sidor.filter((e) => !(e.sammanslagen && allaUpptinade()) && harVisningar(e)).sort((a, b) => visn(b.href) - visn(a.href));
+  const svaga = sidor.filter((e) => !starka.includes(e));
   const toppGrans = Object.values(V.sidor).sort((a, b) => b - a)[TOPP - 1] ?? Infinity;
   const tackt = new Set();
   _E = new Map(starka.map((s) => [s, []]));

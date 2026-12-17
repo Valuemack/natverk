@@ -3,31 +3,98 @@ import "../vard.css"; // egen formgivning för vårdcentralen.nu
 import Layout from "@natverk/core/Layout.astro";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA_LANG as KALLA } from "../site.js";
 import { CTA_1177 } from "../lib/cta.js";
+import { ALLA } from "../lib/sammanslagning.js";
+import { riketMatt, KALLOR_DATUM, MATT, fmt } from "../lib/nyckeltal.js";
+import { TAK } from "../lib/reportage.js";
+import Avsandare from "../components/tidning/Avsandare.astro";
+
+// Om-sidan (ombyggnaden 2026-12-17): vem som står bakom sajten, redaktionell policy, metod och källor, rättelser.
+// Det här är den ENDA sidan med om- och metodtext; övriga sidor har bara en kort avsändarruta med länkar hit.
+// Om personen står bara förnamnet och att personen ansvarar för sajten (ägarbeslut), inget annat.
+const R = riketMatt();
+const egnaSidor = KAT.enheter.filter((e) => e.egenSida && !e.sammanslagen).length;
+const sammanslagna = KAT.enheter.filter((e) => e.sammanslagen).length;
+const ovriga = KAT.enheter.length - egnaSidor - sammanslagna;
+const datum = (iso) => (iso ? new Date(`${String(iso).slice(0, 10)}T12:00:00Z`).toLocaleDateString("sv-SE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : "–");
+const RATTELSER = [
+  ["2026-12-17", "BVC, barnmorske- och ungdomsmottagningar placeras nu i kommun efter postorten i besöksadressen. Tidigare följde vi 1177:s koordinat, och den hamnade ibland i grannkommunen; till exempel räknades Ale ungdomsmottagning i Älvängen till Kungälv."],
+  ["2026-12-11", "Närakut Haga på Karolinska vägen i Solna hade hamnat i Stockholm eftersom adressen ligger på kommungränsen. Den står nu i Solna, både i listan över jour i länet och i jourtabellen."],
+  ["2026-12-11", "Tabellen över vårdgivare i en kommun räknar nu också mottagningar där källdatan saknar vårdgivare, så att summan stämmer med antalet vårdcentraler överst på sidan. Solna visade 7 av 11."],
+  ["2026-12-11", "Kommuner med en enda vårdcentral fick rubrik och beskrivning i plural. De står nu i singular."],
+  ["2026-12-08", "Drop-in tolkas om ur 1177:s kontaktkort: bara besök hos läkare eller sjuksköterska räknas som drop-in, inte provtagning, labb eller en drop-in som är tillfälligt stängd."],
+];
 ---
 <Layout site={SITE} titel={`Om ${SITE.visningsnamn} – källor och metod`}
-  beskrivning={`Så samlar ${SITE.visningsnamn} in uppgifter om ${ORD.plur} i Sverige: källor, uppdatering och rättelser.`}
+  beskrivning={`Vem som står bakom ${SITE.visningsnamn}, hur vi samlar in uppgifter om ${ORD.plur} i Sverige, hur vi räknar, och hur fel rättas.`}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Om", href: "/om/" }]} uppdaterad={UPPDATERAD} cta={CTA_1177}>
   <h1>Om {SITE.visningsnamn}</h1>
-  <p class="ingress">{SITE.beskrivning}</p>
-  <h2 id="kallor">Källor och metod</h2>
+  <p class="ingress">{SITE.visningsnamn} samlar Sveriges {fmt(R.n)} vårdcentraler och hälsocentraler på ett ställe och räknar fram det som de officiella registren inte visar samlat: hur många mottagningar det finns per invånare i din kommun, hur många som drivs privat, vilka som har kvälls- och helgöppet, var närmaste jour och akut finns och hur långt invånarna har till vården.</p>
+  <Avsandare variant="rad" />
+
+  <h2 id="vem">Vem står bakom sajten?</h2>
+  <p>Sajten drivs och redigeras av {SITE.ansvarig}. {SITE.ansvarig} ansvarar för innehållet, för vilka källor som används och för att fel rättas. Sajten är oberoende: den har ingen koppling till 1177, Inera, regionerna eller någon vårdgivare, och den företräder ingen av dem. Den som vill nå oss mejlar till <a href={`mailto:${SITE.kontaktMailto}`}>{SITE.kontakt}</a>.</p>
+  <p>{SITE.visningsnamn} är ingen vårdgivare och ger inga medicinska råd. Har du frågor om symtom eller om du behöver vård, ring sjukvårdsrådgivningen på 1177 eller läs på 1177.se. Vid livshotande tillstånd ringer du 112. Frågor om din egen vård, journal eller remiss ställer du till din vårdcentral.</p>
+
+  <h2 id="policy">Redaktionell policy</h2>
+  <p>Allt på sajten ska gå att belägga. Varje siffra kommer från en namngiven öppen källa, och varje sida visar vilka källor som använts och när uppgifterna senast kontrollerades. Det här är reglerna vi arbetar efter:</p>
+  <ul>
+    <li><strong>Bara belagda uppgifter.</strong> Vi skriver inget om en vårdcentral eller en kommun som inte står i källorna. Saknas en uppgift står det att den saknas; vi fyller inte i med uppskattningar.</li>
+    <li><strong>Datan bestämmer ordningen.</strong> Listor, topplistor och jämförelser ordnas efter värdena i källorna, till exempel betyg, avstånd eller antal per invånare. Ingen vårdgivare kan påverka var den hamnar, och vi tar inte betalt för att visa eller lyfta fram någon.</li>
+    <li><strong>Texten följer siffrorna.</strong> Löptexten på kommun- och länssidorna skrivs ur kommunens egna värden. En mening tas med när uppgiften sticker ut mot länet eller riket, och ordvalet följer värdet: står det "dubbelt så många" är kvoten minst två. Samma slags mening får stå på högst {TAK} sidor, så att varje sida säger något eget i stället för att upprepa en mall.</li>
+    <li><strong>Inga medicinska råd.</strong> Guiderna förklarar hur vården är organiserad, vad den kostar och vart man vänder sig, med hänvisning till 1177, regionerna och myndigheterna. Råd om vård och behandling lämnar vi till vården.</li>
+    <li><strong>Osäkerheten syns.</strong> Patientenkätens betyg visas med felmarginal, och vi kallar en vårdcentral bättre eller sämre än rikssnittet bara när felmarginalen inte når snittet. Väntetidsstatistiken är preliminär enligt Socialstyrelsen och kan ändras när myndigheten uppdaterar den.</li>
+    <li><strong>Samma siffra överallt.</strong> En uppgift räknas på ett enda ställe i koden och visas likadant på kommunsidan, länssidan och startsidan.</li>
+    <li><strong>Datum betyder något.</strong> "Kontrollerad" anger när uppgifterna senast hämtades och kontrollerades, och källornas egna datum står i källrutan på varje sida. Vi byter inte datum utan att något har kontrollerats.</li>
+  </ul>
+
+  <h2 id="sidor">Hur sajten är uppbyggd</h2>
+  <p>Varje kommun har en sida med alla vårdcentraler i kommunen, kommunens nyckeltal, en text om det som sticker ut, öppettiderna som en bild och en jämförelse med de andra kommunerna i länet där du själv väljer mått. Varje län har en översikt. Dessutom finns fristående guider om att byta vårdcentral, vårdgarantin, jour och närakut, BVC, högkostnadsskydd och annat som rör vårdcentralen.</p>
+  <p>Just nu har {fmt(egnaSidor)} vårdcentraler en egen sida. Det är de som folk faktiskt söker efter, enligt Google Search Console. {fmt(sammanslagna)} är avsnitt på sin kommunsida{ovriga > 0 && <>, och {ovriga === 1 ? "en" : fmt(ovriga)} står bara i kommunens lista</>}, med samma uppgifter som tidigare: telefonlinjer, drop-in, patientenkät och öppettider. En egen sida som bara upprepar 1177:s kontaktkort gör ingen nytta för läsaren, så de gamla adresserna leder nu direkt till rätt avsnitt. Sammanlagt har {fmt(ALLA.length)} sådana adresser slagits ihop sedan december 2026.</p>
+
+  <h2 id="metod">Metod: så räknar vi nyckeltalen</h2>
+  <p>Nyckeltalen räknas om varje gång sajten byggs, ur samma uppgifter för alla kommuner. Jämförelsen med länet visar kommunens plats bland länets kommuner för det mått du väljer.</p>
+  <dl class="fakta">
+    {MATT.map((m) => <><dt>{m.namn}</dt><dd>{{
+      tathet: "Antal vårdcentraler i kommunen enligt 1177, delat med folkmängden 31 december 2024 (SCB), gånger 10 000.",
+      privat: "Andel av kommunens vårdcentraler där huvudmannen är en privat vårdgivare i regionens vårdval.",
+      helg: "Andel av vårdcentralerna med ordinarie öppettider som har öppet lördag eller söndag. Helgdagar räknas inte.",
+      kvall: "Andel som har öppet efter klockan 18 minst en vardag enligt de ordinarie tiderna.",
+      bvc: "Barnavårdscentraler med besöksadress i kommunen, per 1 000 barn 0–5 år (SCB). Mottagningen placeras efter postorten.",
+      avst: "Andel av invånarna som bor mer än tio kilometer fågelvägen från närmaste vårdcentral, enligt Vårdbetyg (befolkning 2025).",
+      vantetid: "Andel av besöken där patienten fick en medicinsk bedömning inom tre dagar, senaste månaden, ur Socialstyrelsens statistik via Vårdbetyg.",
+      jour: "Fågelvägen från kommunens största tätort (SCB) till närmaste mottagning i 1177:s register över jour och närakut.",
+    }[m.id]}</dd></>)}
+  </dl>
+  <p>Avstånd räknas fågelvägen och kan vara längre på vägen. Tätorternas mittpunkter och folkmängd kommer från SCB:s tätorter 2025. Öppettiderna är de ordinarie tiderna i 1177; avvikelser vid helgdagar och semester syns på mottagningens kontaktkort.</p>
+
+  <h2 id="kallor">Källor</h2>
   <p>{KALLA}</p>
-  <p>Just nu listar vi {KAT.enheter.length} {ORD.plur} i {KAT.kommuner.length} kommuner. Uppgifterna hämtas och kontrolleras automatiskt varje natt. Öppettider kan avvika vid helgdagar – kontrollera gärna med verksamheten innan du åker.</p>
+  <p>Just nu listar vi {fmt(KAT.enheter.length)} {ORD.plur} i {KAT.kommuner.length} kommuner. Sajten byggs om varje natt med de senast hämtade uppgifterna, och hämtningsdatumet står vid varje källa. Öppettider kan avvika vid helgdagar – kontrollera gärna med verksamheten innan du åker.</p>
   <h3>Vad som kommer varifrån</h3>
   <ul>
-    <li><strong>1177 Hitta vård</strong> (Inera, uppgifter ur HSA-katalogen): adress, läge, telefon, öppettider, drop-in, e-tjänster, ägarform, kö för listning och jourmottagningar och närakuter. Bara faktauppgifter, inga texter eller bilder. Varje mottagningssida länkar till sitt kontaktkort.</li>
+    <li><strong>1177 Hitta vård</strong> (Inera, uppgifter ur HSA-katalogen): adress, läge, telefon, öppettider, drop-in, e-tjänster, ägarform, kö för listning och jourmottagningar och närakuter. Bara faktauppgifter, inga texter eller bilder. Varje mottagning länkar till sitt kontaktkort. Jour- och närakutregistret hämtades senast {datum(KALLOR_DATUM.jour)}.</li>
+    <li><strong>1177:s register per vårdtyp</strong>: barnavårdscentraler, barnmorske-, ungdoms- och distriktssköterskemottagningar och akutmottagningar på sjukhus (hämtat {datum(KALLOR_DATUM.akut)}).</li>
     <li><strong>Nationell patientenkät</strong> via Vårdbetyg (CC BY 4.0): patienternas betyg per vårdcentral med felmarginal. På mottagningssidorna nämns en placering bland landets högsta eller lägsta bara när felmarginalen inte når rikssnittet. Länssidornas topplistor sorterar efter betyg och visar felmarginalen; "Klart över" betyder att även betyget minus felmarginalen ligger över rikssnittet, annars står det "Osäkert". Ordningen mellan vårdcentraler vars felmarginaler överlappar är osäker.</li>
     <li><strong>SCB</strong> (CC0): kommungränser, folkmängd och ålder per kommun 31 december 2024, och tätorternas gränser och folkmängd i SCB:s tätorter 2025. En vårdcentral räknas till en tätort när den ligger innanför gränsen, eller när den saknar läge eller ligger högst 3 km från tätortens mitt och besöksadressens ort har tätortens namn. Avstånd från en tätort mäts fågelvägen från medelpunkten av tätortsgränsen, även över vatten.</li>
     <li><strong>Läkemedelsverket</strong>: apotek med tillstånd (hämtat 19 november 2026), med läge från apotekskedjornas apotekssök och OpenStreetMap (© OpenStreetMap-bidragsgivare, ODbL). Avstånd räknas fågelvägen.</li>
     <li><strong>E-tjänster:</strong> namnvarianter som betyder samma sak räknas som en tjänst. Tillägg inom parentes räknas inte. Som sällsynta visas de som högst 15 vårdcentraler i landet har och färre än 70 procent av vårdcentralerna i länet.</li>
     <li><strong>Västra Götalandsregionen</strong> (CC0): vårdgivare och postnummer i Västra Götaland.</li>
-    <li><strong>Vårdbetyg</strong> (<a href="https://vardbetyg.se/data/" rel="nofollow noopener">vardbetyg.se/data</a>, CC BY 4.0, källa till enkätdata: Nationell patientenkät, SKR): patientenkäten 2025 fråga för fråga, enkäterna 2015–2025, avstånd från bostad till närmaste vårdcentral per kommun och andel bedömda inom tre dagar per kommun och månad. Enkäten gjordes om 2025, så 2025 jämförs inte rakt av med tidigare år. Mittenvärdet för landet är medianen bland vårdcentralerna. Betygen går från 0 till 100, och ± anger osäkerheten; små skillnader mellan vårdcentraler ligger ofta inom den. Frågorna på mottagningssidorna står i den ordning de avviker mest från landet.</li>
+    <li><strong>Vårdbetyg</strong> (<a href="https://vardbetyg.se/data/" rel="nofollow noopener">vardbetyg.se/data</a>, CC BY 4.0, källa till enkätdata: Nationell patientenkät, SKR; senast hämtat {datum(KALLOR_DATUM.vardbetyg)}): patientenkäten 2025 fråga för fråga, enkäterna 2015–2025, avstånd från bostad till närmaste vårdcentral per kommun och andel bedömda inom tre dagar per kommun och månad. Enkäten gjordes om 2025, så 2025 jämförs inte rakt av med tidigare år. Mittenvärdet för landet är medianen bland vårdcentralerna. Betygen går från 0 till 100, och ± anger osäkerheten; små skillnader mellan vårdcentraler ligger ofta inom den. Frågorna på mottagningssidorna står i den ordning de avviker mest från landet.</li>
     <li><strong>Socialstyrelsens statistikdatabas för väntetider i primärvården</strong>: andel som fick medicinsk bedömning samma dag och inom tre dagar, median i dagar och antal bedömningar per vårdcentral och år. Uppgifterna är preliminära enligt Socialstyrelsen. Vi hämtar dem i lugnt tempo en gång i månaden och anger källan.</li>
     <li><strong>Region Blekinge och Region Dalarna</strong>: antal listade per vårdcentral och månad, så som regionerna själva publicerar dem. Andra regioner publicerar inga sådana tal i ett format vi kan läsa ut säkert.</li>
-    <li><strong>1177:s register per vårdtyp</strong> och <strong>OpenStreetMap</strong> (© OpenStreetMap-bidragsgivare, ODbL): närmaste akutmottagning, BVC, barnmorskemottagning, ungdomsmottagning, provtagning och hållplatser inom 500 meter.</li>
-    <li><strong>Meningar om det som sticker ut</strong> skrivs bara när en mottagning eller kommun klart avviker (till exempel minst fem poäng från landets mittenvärde och utanför osäkerheten), och samma slags mening står på högst 3 procent av sidorna.</li>
+    <li><strong>OpenStreetMap</strong> (© OpenStreetMap-bidragsgivare, ODbL): hållplatser inom 500 meter från mottagningarna.</li>
   </ul>
+  <p>Vi hämtar bara uppgifter som är öppet publicerade och följer källornas regler för automatisk hämtning (robots.txt). Vi loggar inte in, går inte förbi spärrar och hämtar i lugnt tempo.</p>
   <p>Jämförelser med kommunen, länet och riket räknar vi själva ur samma uppgifter, så en siffra är densamma på alla sidor där den visas. Öppettiderna jämförs med medianen för kommunen, länet och riket, räknat på ordinarie besökstider utan lunchstängning och helgdagar. Tabellen visas bara när mottagningen skiljer sig från riket med minst 2,5 timmar i veckan eller 30 minuter i öppning eller stängning, eller när den sticker ut i kommunen.</p>
   <p>Invånare per vårdcentral säger inte allt om avståndet till vården. I glesbygd kan en vårdcentral ha flera filialer, och du får lista dig var du vill, även i en grannkommun eller ett annat län.</p>
-  <h2 id="kontakt">Kontakt och rättelser</h2>
-  <p>Har du hittat ett fel eller saknas något? Mejla <a href={`mailto:${SITE.kontaktMailto}`}>{SITE.kontakt}</a> så rättar vi det. Frågor om din egen vård ställer du till din vårdcentral eller 1177.</p>
+
+  <h2 id="rattelser">Rättelser</h2>
+  <p>Hittar du ett fel, eller saknas en mottagning? Mejla <a href={`mailto:${SITE.kontaktMailto}`}>{SITE.kontakt}</a> och skriv vilken sida och vilken uppgift det gäller. Är felet vårt, i hur vi tolkar eller räknar, rättar vi koden så att det blir rätt på alla sidor samtidigt, och rättelsen syns när sajten byggs om nästa natt. Står felet i källan, till exempel fel öppettider i 1177, är det mottagningen själv som ändrar sitt kontaktkort; då hänvisar vi dit, eftersom vi inte ändrar i källornas uppgifter för hand.</p>
+  <p>Rättelser som ändrar vad som står på många sidor listas här:</p>
+  <dl class="fakta rattelser">
+    {RATTELSER.map(([d, t]) => <><dt><time datetime={d}>{datum(d)}</time></dt><dd>{t}</dd></>)}
+  </dl>
+
+  <h2 id="kontakt">Kontakt</h2>
+  <p>Mejla <a href={`mailto:${SITE.kontaktMailto}`}>{SITE.kontakt}</a>. Frågor om din egen vård ställer du till din vårdcentral eller 1177.</p>
 </Layout>

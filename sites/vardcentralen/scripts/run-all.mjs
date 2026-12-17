@@ -29,6 +29,10 @@ if (!fs.existsSync(path.join(RAW_DIR, '1177-lista.json'))) { console.error('Inge
 console.log('== 10-build.mjs');
 const b = spawnSync(process.execPath, [path.join(SCRIPTS_DIR, '10-build.mjs')], { stdio: 'inherit' });
 if (b.status !== 0) process.exit(b.status);
+// Incheckat utdrag av jour/närakut (src/data/jour-narakut.json), så att bygget inte behöver data/raw.
+spawnSync(process.execPath, [path.join(SCRIPTS_DIR, '17-jour-utdrag.mjs')], { stdio: 'inherit' });
+// Incheckat utdrag av 1177-korten (src/data/kort-1177.json), av samma skäl.
+spawnSync(process.execPath, [path.join(SCRIPTS_DIR, '18-kort-utdrag.mjs')], { stdio: 'inherit' });
 // Patientenkät, väntetider och listning (radata/ i repo-roten, gitignorerad). Härledningen (16) skrivs bara om
 // alla hämtningar lyckades – annars behålls den incheckade src/data/patientdata.json, så att inga sidor tunnas ut.
 if (!offline) {

@@ -3,6 +3,7 @@ import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog, veckoSammanfattning } from "@natverk/core/katalog.js";
 import { dropinKlass, dropinTider, raderText } from "./lib/dropin.js";
 import { kort } from "./lib/vag1.js";
+import KORT1177 from "./data/kort-1177.json";
 import { MAL } from "./lib/sammanslagning.js";
 import { stadaAdress } from "./lib/adress.js";
 
@@ -20,7 +21,10 @@ export const KALLA_LANG = "Källor: 1177 Hitta vård (Inera), regionernas öppna
 export const KALLA = "Källor: 1177 Hitta vård (Inera), regionernas öppna data, Vårdbetyg, SCB och Läkemedelsverket · akut 112, rådgivning 1177 ·";
 
 const lank = (href, text) => ({ __html: `<a href="${href}" rel="nofollow noopener" target="_blank">${text}</a>` });
+// Granskningen 2026-12-17: bara mottagningar som finns i det incheckade 1177-utdraget (scripts/18-kort-utdrag.mjs)
+// byggs, så att resultatet blir detsamma oavsett om CI:s datacache träffar eller inte.
 export const KAT = laddaKatalog("data/enheter.json", {
+  filter: (e) => Boolean(e.extra?.hsa_id && KORT1177.kort[e.extra.hsa_id]),
   forbered: (e0) => {
     // Drop-in tolkas om ur 1177-kortet (lib/dropin.js): bara läkar- och sjuksköterskebesök räknas, inte
     // provtagning, labb eller tillfälligt stängd drop-in. Gäller alla sidor, filtret och /drop-in/.
@@ -73,6 +77,8 @@ export const SITE = {
   url: "https://xn--vrdcentralen-tcb.nu",
   beskrivning: "Alla vårdcentraler och hälsocentraler i Sverige med adress, telefon och öppettider – hitta din närmaste vårdcentral. Uppdateras varje natt.",
   organisation: "vårdcentralen.nu",
+  // Ansvarig person (ägarbeslut 2026-12-17): bara förnamnet. Gör Article-författaren till en Person (packages/core/src/seo.js).
+  ansvarig: "Christofer",
   // Kontaktadressen visas med åäö; mailto är samma adress i punycode (alla e-postklienter klarar inte åäö i länkar).
   kontakt: "info@vårdcentralen.nu",
   kontaktMailto: "info@xn--vrdcentralen-tcb.nu",

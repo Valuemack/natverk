@@ -1,0 +1,27 @@
+---
+// Nyckeltalskort för kommunsidan (ombyggnaden 2026-12-17): kommunens egna värden mot länet och riket, ur
+// lib/nyckeltal.js. Korta etiketter, inga meningar.
+import { kommunMatt, lanMatt, riketMatt, fmt } from "../../lib/nyckeltal.js";
+import { KAT } from "../../site.js";
+const { kommun: k } = Astro.props;
+const M = kommunMatt(k), lan = KAT.lan.find((l) => l.slug === k.lanSlug), L = lanMatt(lan), R = riketMatt();
+const avv = (a, b) => (a == null || b == null ? 0 : Math.abs(a - b) / Math.max(Math.abs(b), 1));
+const kort = [
+  { tal: fmt(M.n), etikett: M.n === 1 ? "vårdcentral" : "vårdcentraler", jmf: `${fmt(M.privat)} privata · ${fmt(M.region)} regionens` },
+  { d: avv(M.per10k, L.per10k), tal: fmt(M.per10k, 1), etikett: "per 10 000 invånare", jmf: `länet ${fmt(L.per10k, 1)} · riket ${fmt(R.per10k, 1)}` },
+  { d: avv(M.helgAndel, L.helgAndel), tal: `${fmt(M.helg)} av ${fmt(M.nTider)}`, etikett: "helgöppna", href: "/helgoppna-vardcentraler/", jmf: `länet ${fmt(L.helgAndel)} % · riket ${fmt(R.helgAndel)} %` },
+  { d: avv(M.kvallAndel, L.kvallAndel), tal: `${fmt(M.kvall)} av ${fmt(M.nTider)}`, etikett: "öppna efter 18", jmf: `länet ${fmt(L.kvallAndel)} % · riket ${fmt(R.kvallAndel)} %` },
+  { d: avv(M.bvcPer1000Barn, L.bvcPer1000Barn), tal: fmt(M.bvc), etikett: "BVC", jmf: `${fmt(M.mvc)} barnmorske- · ${fmt(M.umo)} ungdomsmott.` },
+  M.jourIKommun ? { d: 0.5, tal: "I kommunen", etikett: "jour enligt 1177", jmf: M.jour[0]?.namn ?? "" } : M.jour[0] && M.akut && M.akut.km + 5 < M.jour[0].km
+    // Granskningen 2026-12-17: sjukhusakuten klart närmare än jouren (Gotland, Kiruna m.fl.) visas först.
+    ? { d: 0.8, tal: `${fmt(M.akut.km, M.akut.km < 10 ? 1 : 0)} km`, etikett: "till sjukhusakut", jmf: `${M.akut.namn}; jour ${fmt(M.jour[0].km)} km` }
+    : M.jour[0] && { d: Math.min(1, M.jour[0].km / 60), tal: `${fmt(M.jour[0].km)} km`, etikett: "till närmaste jour", jmf: M.jour[0].namn },
+  M.vt && { d: avv(M.vt.v, L.vt?.v), tal: `${fmt(M.vt.v)} %`, etikett: "bedömda inom 3 dagar", jmf: `länet ${fmt(L.vt?.v)} % · riket ${fmt(R.vt?.v)} %` },
+  M.avst && { d: avv(M.avst.o10, L.avst?.o10), tal: `${fmt(M.avst.o10, 1)} %`, etikett: "har över 10 km", jmf: `länet ${fmt(L.avst?.o10, 1)} % · riket ${fmt(R.avst?.o10, 1)} %` },
+].filter(Boolean);
+// Ombyggnaden 2026-12-17: antalet först, sedan de fyra kort där kommunen skiljer sig mest från länet.
+const visa = [kort[0], ...kort.slice(1).map((x, i) => ({ x, i })).sort((a, b) => (b.x.d ?? 0) - (a.x.d ?? 0) || a.i - b.i).slice(0, 4).sort((a, b) => a.i - b.i).map((y) => y.x)];
+---
+<section class="nyckeltal" aria-label={`${k.namn} i siffror`}>
+  {visa.map((x) => <div class="nt-kort"><div class="nt-tal">{x.tal}</div><div class="nt-etikett">{x.href ? <a href={x.href}>{x.etikett}</a> : x.etikett}</div><div class="nt-jmf">{x.jmf}</div></div>)}
+</section>

@@ -13,6 +13,13 @@ import EnhetPatient from "../../components/EnhetPatient.astro";
 import EnhetNara from "../../components/EnhetNara.astro";
 import KommunSammanslagna from "../../components/KommunSammanslagna.astro";
 import KommunGuldgruva from "../../components/KommunGuldgruva.astro";
+import Avsandare from "../../components/tidning/Avsandare.astro";
+import Nyckeltal from "../../components/tidning/Nyckeltal.astro";
+import Reportage from "../../components/tidning/Reportage.astro";
+import LanJamfor from "../../components/tidning/LanJamfor.astro";
+import Oppetbild from "../../components/tidning/Oppetbild.astro";
+import Mottagningar from "../../components/tidning/Mottagningar.astro";
+import { KALLOR_DATUM } from "../../lib/nyckeltal.js";
 import { SITE, KAT, ORD, UPPDATERAD, KALLA, TITEL_ORD } from "../../site.js";
 import { info, NPE_PERIOD } from "../../lib/kommun.js";
 import { TEST_KOMMUNER } from "../../lib/vag1.js";
@@ -30,8 +37,27 @@ const extraFragor = [
   frys && npe.length >= 2 && { fraga: `Vilken vårdcentral i ${kommun.namn} får bäst betyg av patienterna?`, svar: `För tillgänglighet i Nationell patientenkät ${NPE_PERIOD} får ${npe[0].e.namn} högst betyg i kommunen, ${komma(npe[0].x.till)} av 100. ${npe[1].e.namn} kommer tvåa med ${komma(npe[1].x.till)}.` },
 ].filter(Boolean);
 const vag1 = TEST_KOMMUNER.has(kommun.slug);
+// Ombyggnaden 2026-12-17 (tidningsformen): rubrikytan får byline, nyckeltal, löptext, jämförelse med länet, veckan som
+// bild och tabellen över mottagningarna. Titel, H1, meta och svaret överst kommer som förut från kärnmallen och rost.js,
+// så de skyddade sidorna är orörda högst upp.
+const lan = KAT.lan.find((l) => l.slug === kommun.lanSlug);
+const ett = kommun.enheter.length === 1;
+const kallor = [
+  { namn: "1177 Hitta vård", datum: KAT.enheter.map((e) => e.uppdaterad).filter(Boolean).sort().at(-1) },
+  { namn: "1177:s jourregister", datum: KALLOR_DATUM.jour },
+  { namn: "Vårdbetyg (CC BY 4.0)", url: "https://vardbetyg.se/data/", datum: KALLOR_DATUM.vardbetyg },
+  { namn: "SCB folkmängd 2024" },
+];
 ---
 <KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} extraFragor={extraFragor}>
+  <Fragment slot="ingress">
+    <Avsandare variant="rad" />
+    <Nyckeltal kommun={kommun} />
+    <Reportage kommun={kommun} rubrik={ett ? `Vården runt ${kommun.namn}` : (kommun.namn === "Gotland" ? "Vården på Gotland" : `Vården i ${kommun.namn}`)} />
+    <Mottagningar kommun={kommun} rubrik={ett ? `Vårdcentralen i ${kommun.namn}` : `Alla ${kommun.enheter.length} vårdcentraler i ${kommun.namn}`} />
+    <Oppetbild enheter={kommun.enheter} namn={kommun.namn} rubrik={ett ? `Veckan hos vårdcentralen` : `Veckan i ${kommun.namn}`} />
+    <LanJamfor kommun={kommun} rubrik={`${kommun.namn} mot ${lan.kortnamn}`} />
+  </Fragment>
   {vag1 && <KommunFordjup kommun={kommun} />}
   {frys ? <KommunDataFryst kommun={kommun} /> : <KommunData kommun={kommun} />}
   {/* Skribenten 2026-12-11: fördjupning på oskyddade guldgruvor med en vårdcentral (data/guldgruvor.json). */}
@@ -44,4 +70,5 @@ const vag1 = TEST_KOMMUNER.has(kommun.slug);
   {/* Sammanslagna mottagningar (2026-12-11): avsnitt med ankare, bara när kommunen har några (lib/sammanslagning.js). */}
   <KommunSammanslagna kommun={kommun} />
   <KommunLankar kommun={kommun} />
+  <Avsandare kallor={kallor} />
 </KatalogKommun>

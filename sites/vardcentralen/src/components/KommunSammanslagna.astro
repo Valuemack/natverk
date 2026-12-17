@@ -90,7 +90,11 @@ const data = lista.map((e) => {
 });
 const rubrik = data.length === 1
   ? valj(k.href, [`Mer om ${data[0].namn}`, `${data[0].namn} i ${k.namn}: alla uppgifter`, `Uppgifterna om ${data[0].namn}`])
-  : valj(k.href, [`Mer om ${data.length} av mottagningarna i ${k.namn}`, `${data.length} mottagningar i ${k.namn} närmare`, `Uppgifterna om ${data.length} mottagningar i ${k.namn}`]);
+  : valj(k.href, [`Mottagningarna i ${k.namn}`, `${data.length} mottagningar närmare`, `Mottagning för mottagning`, `Uppgifterna mottagning för mottagning`, `Varje mottagning för sig`]);
+// Ombyggnaden 2026-12-17: på kommunsidan visas tillgänglighet och de områden där mottagningen ligger minst 3 poäng
+// från riket, störst skillnad först (hela enkäten finns hos Vårdbetyg).
+const urval = (rader) => rader.filter((r) => r.namn === "Tillgänglighet" || (r.har != null && r.riket != null && Math.abs(r.har - r.riket) >= 3))
+  .sort((a, b) => (b.namn === "Tillgänglighet") - (a.namn === "Tillgänglighet") || Math.abs(b.har - b.riket) - Math.abs(a.har - a.riket));
 ---
 {data.length > 0 && <>
   <h2 id="mottagningarna">{rubrik}</h2>
@@ -130,7 +134,7 @@ const rubrik = data.length === 1
       </>}
 
       {visaTider && <>
-        <h4>{h != null && mL.timmar != null && Math.abs(h - mL.timmar) >= 2.5 ? `${namn}: ${timText(h)} öppet per vecka` : valj(fr, [`Tiderna hos ${namn} jämförda`, `Tiderna jämförda: ${namn}`])}</h4>
+        <h4>{h != null && mL.timmar != null && Math.abs(h - mL.timmar) >= 2.5 ? valj(`${fr}#t`, [`${namn}: ${timText(h)} öppet per vecka`, `${timText(h)} i veckan hos ${namn}`, `${namn} har öppet ${timText(h)}`, `Veckotimmar: ${timText(h)}`]) : valj(fr, [`Tiderna hos ${namn} jämförda`, `Tiderna jämförda: ${namn}`])}</h4>
         <div class="tabell"><table>
           <thead><tr><th></th><th class="num">{namn.length > 22 ? "Här" : namn}</th>{k.enheter.length >= 2 && <th class="num">{k.namn}</th>}<th class="num">Länet</th><th class="num">Riket</th></tr></thead>
           <tbody>
@@ -142,14 +146,15 @@ const rubrik = data.length === 1
       </>}
 
       {N && <>
-        <h4>{valj(fr, [`${namn} i Nationell patientenkät`, `Patienternas betyg för ${namn}`, `Så betygsätter patienterna ${namn}`, `Patientenkäten om ${namn}`])}</h4>
+        <h4>{valj(fr, [`${namn} i Nationell patientenkät`, `Patienternas betyg för ${namn}`, `Så betygsätter patienterna ${namn}`, `Patientenkäten om ${namn}`, `Betygen för ${namn}`, `${namn}: enkätsvaren`, `Svaren: ${namn}`, `Enkäten om ${namn}`])}</h4>
         <div class="tabell"><table>
           <thead><tr><th>Område</th><th class="num">{namn.length > 22 ? "Här" : namn}</th>{N.nKommun >= 2 && <th class="num">{k.namn}</th>}<th class="num">Länet</th><th class="num">Riket</th></tr></thead>
-          <tbody>{N.rader.map((r) => <tr><td>{r.namn}</td><td class="num"><strong>{komma(r.har)}</strong>{r.namn === "Tillgänglighet" && N.ci != null && ` (±${komma(N.ci)})`}</td>{N.nKommun >= 2 && <td class="num">{komma(r.kommun)}</td>}<td class="num">{komma(r.lan)}</td><td class="num">{komma(r.riket)}</td></tr>)}</tbody>
+          <tbody>{urval(N.rader).map((r) => <tr><td>{r.namn}</td><td class="num"><strong>{komma(r.har)}</strong>{r.namn === "Tillgänglighet" && N.ci != null && ` (±${komma(N.ci)})`}</td>{N.nKommun >= 2 && <td class="num">{komma(r.kommun)}</td>}<td class="num">{komma(r.lan)}</td><td class="num">{komma(r.riket)}</td></tr>)}</tbody>
         </table></div>
+        {urval(N.rader).length < N.rader.length && <div class="kalla">Övriga områden: nära riket</div>}
         <dl class="fakta">
           <dt>Svar</dt><dd>{N.svar}{N.inbjudna && ` av ${N.inbjudna} (${procent(100 * N.svar / N.inbjudna)})`}</dd>
-          {N.ytter && <><dt>I landet</dt><dd>Tillgängligheten {N.ytter}</dd></>}
+          {N.ytter && <><dt>Tillgänglighet i landet</dt><dd>{N.ytter}</dd></>}
         </dl>
       </>}
 
@@ -161,7 +166,7 @@ const rubrik = data.length === 1
           {apo.length > 1 && <><dt>Fler apotek</dt><dd>{apo.slice(1).map((x, i) => <>{i > 0 && "; "}{x.a.namn} ({kmText(x.km)})</>)}</dd></>}
           {apo[0] && <><dt>Inom 1 km</dt><dd>{apoInom1 === 0 ? "Inget apotek" : apoInom1 === 1 ? "1 apotek" : `${apoInom1} apotek`}</dd></>}
           {sammaVc.length > 0 && <><dt>Samma adress</dt><dd>{sammaVc.map((x, i) => <>{i > 0 && ", "}{x.egenSida ? <a href={x.href}>{x.namn}</a> : x.namn}</>)}</dd></>}
-          {sammaHus.map((m) => <><dt>{m.typ}</dt><dd>{m.url ? <a {...ext(m.url)}>{m.namn}</a> : m.namn} (samma adress)</dd></>)}
+          {sammaHus.map((m) => <><dt>{m.typ}, samma adress</dt><dd>{m.url ? <a {...ext(m.url)}>{m.namn}</a> : m.namn}</dd></>)}
           {egenJour && <><dt>Jour</dt><dd>{egenJour.namn} (här)</dd></>}
           {tdUrl && <><dt>Tillgänglighet</dt><dd><a {...ext(tdUrl)}>Tillgänglighetsdatabasen</a></dd></>}
         </dl>
@@ -173,7 +178,7 @@ const rubrik = data.length === 1
       </>}
 
       {(citatK ? T0?.tillf.length > 0 : T?.tillf.har) && <>
-        <h4>{valj(fr, [`Aktuellt från ${namn}`, `${namn} meddelar på 1177`, `Just nu hos ${namn}`])}{giltig && <small> ({giltig})</small>}</h4>
+        <h4>{valj(fr, [`Aktuellt från ${namn}`, `${namn} meddelar på 1177`, `Just nu hos ${namn}`, `Meddelande från ${namn}`, `${namn} informerar`, `Senaste från ${namn}`])}{giltig && <small> ({giltig})</small>}</h4>
         {citatK ? <blockquote>{T0.tillf.map((x) => <p>{x}</p>)}</blockquote> : <>{T.tillf.text.map((x) => <p>{x}</p>)}{T.tillf.rader.length > 0 && <dl class="fakta">{T.tillf.rader.map((r) => <><dt>{r.namn}</dt><dd>{r.varde}</dd></>)}</dl>}</>}
       </>}
       {(citatK ? T0?.vaccin.length > 0 : T?.vaccin.har) && <>

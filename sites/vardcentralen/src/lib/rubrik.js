@@ -6,6 +6,9 @@
 export const kortNamn = (e) => e.namn.replace(/,.*$/, "");
 const hash = (s) => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 /** Väljer bland formuleringarna (null/false hoppas över) med sidans adress som frö. */
+// Jämn fördelning (ombyggnaden 2026-12-17): plats i en lista i stället för hash, så att varje formulering hamnar på
+// lika många sidor. salt förskjuter mellan rubriker.
+export const valjJamnt = (i, alt, salt = 0) => { const a = alt.filter(Boolean); return a.length ? a[(Math.max(0, i) + salt) % a.length] : null; };
 export const valj = (fro, alt) => { const a = alt.filter(Boolean); return a.length ? a[hash(fro) % a.length] : null; };
 
 /**

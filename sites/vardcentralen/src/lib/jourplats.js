@@ -6,8 +6,9 @@
 import D from "../../data/kommundata.json";
 import G from "../../data/guidedata.json";
 import KOMMUNER from "../../data/kommuner.json";
-import JOUR from "../../data/raw/1177-jour.json";
-import NARAKUT from "../../data/raw/1177-narakut.json";
+import JN from "../data/jour-narakut.json"; // utdrag ur data/raw (scripts/17-jour-utdrag.mjs), incheckat så att bygget klarar sig utan rådata
+const JOUR = JN.jour;
+const NARAKUT = JN.narakut;
 
 const perNamn = new Map(KOMMUNER.map((k) => [k.kommun.toLowerCase(), k]));
 const adressKommun = (a) => perNamn.get(String(a ?? "").split(",").map((x) => x.trim()).at(-1)?.toLowerCase() ?? "") ?? null;

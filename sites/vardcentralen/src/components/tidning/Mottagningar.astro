@@ -1,0 +1,27 @@
+---
+// Alla vårdcentraler i kommunen som en tabell (ombyggnaden 2026-12-17; ersätter kärnmallens lista och tidtabell, vars
+// långa rader med veckodagar blev samma "mening" på över hundra sidor). Namnet länkar till mottagningens egen sida, eller
+// till avsnittet längre ned på den här sidan när sidan slagits ihop (e.href, site.js). Tider: ordinarie enligt 1177.
+import { harOppettider, dagText, DAGAR } from "@natverk/core/katalog.js";
+const { kommun: k, rubrik, id = "mottagningar" } = Astro.props;
+const n = k.enheter.length;
+const visaOrt = new Set(k.enheter.map((e) => e.ort)).size > 1;
+const vardag = (e) => { if (!harOppettider(e)) return "–"; const t = DAGAR.slice(0, 5).map((d) => dagText(e.oppettider?.[d])); return t.every((x) => x === t[0]) ? t[0] : `${t[0]}*`; };
+const varierar = k.enheter.some((e) => vardag(e).endsWith("*"));
+const rader = [...k.enheter].sort((a, b) => (visaOrt ? (a.ort ?? "").localeCompare(b.ort ?? "", "sv") : 0) || a.namn.localeCompare(b.namn, "sv"));
+const drift = (e) => (e.extra?.huvudman === "privat" ? "Privat" : e.extra?.huvudman === "region" ? "Region" : "–");
+---
+<section class="mottagningar">
+  <h2 id={id}>{rubrik}</h2>
+  <div class="tabell"><table>
+    <thead><tr><th>Mottagning</th>{visaOrt && <th>Ort</th>}<th>Telefon</th><th>Vardagar</th><th>Lör</th><th>Sön</th><th>Drift</th></tr></thead>
+    <tbody>{rader.map((e) => <tr>
+      <td><a href={e.href}>{e.namn}</a>{e.gatuadress && <small class="adr">{e.gatuadress}</small>}</td>
+      {visaOrt && <td>{e.ort ?? "–"}</td>}
+      <td>{e.telefon ? <a href={`tel:${e.telefon.replace(/[^\d+]/g, "")}`}>{e.telefon}</a> : "–"}</td>
+      <td>{vardag(e)}</td><td>{harOppettider(e) ? dagText(e.oppettider.sat) : "–"}</td><td>{harOppettider(e) ? dagText(e.oppettider.sun) : "–"}</td>
+      <td>{drift(e)}</td>
+    </tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: 1177 Hitta vård{varierar && " · * tiderna skiljer sig mellan vardagarna, se mottagningen"}{n > 1 && " · namnet leder till mottagningens uppgifter"}</p>
+</section>

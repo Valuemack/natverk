@@ -65,7 +65,7 @@ const forstaJour = jour[0] ?? null;
 const rub = {
   etj: `Direktbokning i ${k.namn}: ${bokaDirekt === etj.length ? `alla ${etj.length}` : bokaDirekt === 0 ? "ingen" : `${bokaDirekt} av ${etj.length}`}`,
   barn: valj(fr, [`Barn och unga i ${k.namn}`, `BVC och barnmorska i ${k.namn}`, `Mottagningar för familjer i ${k.namn}`]),
-  jour: X.jour.length ? `Jour i ${k.namn}: ${X.jour[0].namn}` : forstaJour ? `Närmaste jour från ${k.namn}: ${forstaJour.namn}` : `Jour för ${k.namn}`,
+  jour: X.jour.length ? `Jour i ${k.namn}: ${X.jour[0].namn}` : forstaJour ? `Närmaste jour: ${forstaJour.namn}` : `Jour för ${k.namn}`,
 };
 const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") === true || oppetHelg(e, "sun") === true));
 ---
@@ -73,7 +73,7 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
 <dl class="fakta">
   <dt>Vårdcentraler</dt><dd>{n}{n > 1 && ` (${S.region} regionens, ${S.privat} privata)`}</dd>
   {L && <><dt>Andel privata</dt><dd>{S.privatAndel} % i kommunen, {L.privatAndel} % i länet, {RIKET.privatAndel} % i landet</dd></>}
-  <dt>Drop-in till läkare eller sjuksköterska</dt><dd>{S.dropin.length ? `${S.dropin.length} av ${n}` : "Ingen enligt 1177"}{S.dropinProv.length > 0 && `; ${S.dropinProv.length} bara för provtagning`}</dd>
+  <dt>Drop-in till läkare eller sjuksköterska</dt><dd><div>{S.dropin.length ? `${S.dropin.length} av ${n}` : "Ingen"}</div>{S.dropinProv.length > 0 && <div>{S.dropinProv.length} för provtagning</div>}</dd>
   <dt>Helgöppet</dt><dd>{helgE.length ? helgE.map((e) => `${e.namn}${helgOm(e) ? ` (${helgOm(e)})` : ""}`).join(", ") : "Ingen"}</dd>
   {tidig && <><dt>Öppnar tidigast en vardag</dt><dd>{tidig.e.namn}, kl. {minText(tidig.m)}</dd></>}
   {S.kvall.length > 0 && <><dt>Öppet efter 20</dt><dd>{S.kvall.map((e) => e.namn).join(", ")}</dd></>}
@@ -107,7 +107,7 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
 {drop.length > 0 && <>
   <h2 id="drop-in">Drop-in i {k.namn}</h2>
   <div class="tabell"><table>
-    <thead><tr><th>Vårdcentral</th><th>Drop-in till läkare eller sjuksköterska enligt 1177</th></tr></thead>
+    <thead><tr><th>Vårdcentral</th><th>Drop-in enligt 1177</th></tr></thead>
     <tbody>{drop.slice(0, MAX).map(({ e, g }) => <tr><td>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</td><td>{g.length ? raderText(g) : "Ja, tider saknas"}</td></tr>)}</tbody>
   </table></div>
   {drop.length > MAX && <p class="kalla">Visar {MAX} av {drop.length}. <a href="/drop-in/">Alla med drop-in</a>.</p>}
@@ -140,7 +140,9 @@ const helgE = k.enheter.filter((e) => harOppettider(e) && (oppetHelg(e, "sat") =
     {egnaJour.map((j) => <tr><td>{j.namn}{j.narakut && " (närakut)"}</td><td class="num">i kommunen</td></tr>)}
   </tbody>
 </table></div>}
-{jourLan.length > 0 && <dl class="fakta"><dt>Jour i länet</dt><dd>{jourLan.length === 1 ? jourLan[0] : `${jourLan.slice(0, -1).join(", ")} och ${jourLan.at(-1)}`}</dd></dl>}
+{/* Ombyggnaden 2026-12-17: hela länslistan bara när närmaste jour ligger över 30 km bort; annars räcker länken till länssidan. */}
+{jourLan.length > 0 && (jour[0]?.km ?? 99) > 30 && <dl class="fakta"><dt>Jour i länet</dt><dd>{jourLan.length === 1 ? jourLan[0] : `${jourLan.slice(0, -1).join(", ")} och ${jourLan.at(-1)}`}</dd></dl>}
+{jourLan.length > 0 && (jour[0]?.km ?? 99) <= 30 && lan && <div class="upp"><a href={`/lan/${lan.slug}/#jour`}>Fler jourmottagningar i {lan.kortnamn ?? lan.namn}</a></div>}
 {jour.length === 0 && egnaJour.length === 0 && <p>1177:s register har ingen jourmottagning eller närakut inom 12 mil från {k.namn}s vårdcentraler.</p>}
 {jour.length > 0 && <p class="kalla">Källa: 1177:s jourregister ({JOUR_HAMTAD}) · avstånd fågelvägen från kommunens vårdcentraler</p>}
 <p>Livshotande: ring 112. Rådgivning: 1177. <a href="/akut-narakut-jourcentral/">Akut eller jour?</a></p>

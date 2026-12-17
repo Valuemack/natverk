@@ -74,6 +74,19 @@ const drift = (y) => (y.extra?.huvudman === "privat" ? "privat" : y.extra?.huvud
 const nPriv = grannar.filter(({ y }) => y.extra?.huvudman === "privat").length;
 const nReg = grannar.filter(({ y }) => y.extra?.huvudman === "region").length;
 const v = (n, alt) => valj(`${e.href}#${n}`, alt);
+// Samma fakta med en andra formulering (Västra Götaland, regionens sida på 1177 uppdaterad 2025-06-18).
+const OMSKRIVNING = {
+  "Har du inte valt själv listas du på den vårdcentral som ligger närmast din folkbokföringsadress.":
+    "Den som inte gör något eget val listas på vårdcentralen närmast folkbokföringsadressen.",
+  "Du byter genom att logga in på 1177.se, välja Ändra vårdval och söka fram vårdcentralen. Du kan också be vårdcentralen om en blankett.":
+    "Bytet görs på 1177.se under Ändra vårdval, där du söker fram mottagningen; vill du hellre ha papper har vårdcentralen en blankett.",
+  "Fler än två byten per år kan beviljas, till exempel när du flyttar till regionen eller mellan kommuner i regionen, eller om vårdcentralen inte klarar vårdgarantin. Ansök hos den vårdcentral du vill byta till.":
+    "Mer än två byten om året går att få vid flytt till eller inom regionen, eller om vårdcentralen inte håller vårdgarantin; ansökan lämnas till den nya vårdcentralen.",
+  "Nyfödda listas automatiskt, och det räknas inte som ett eget val.":
+    "Ett nyfött barn listas automatiskt, utan att det räknas som ett val.",
+};
+const iRegion = KAT.enheter.filter((x) => x.lan === e.lan).map((x) => x.href).sort().indexOf(e.href);
+const alt = (t) => (OMSKRIVNING[t] && iRegion % 2 === 1 ? OMSKRIVNING[t] : t);
 const grannText = grannar.length < 3 ? [] : [
   gLor ? v(1, [`${gLor.y.namn} (${kmText(gLor.km)}) är den närmaste av dem som har öppet på lördagar enligt 1177.`,
     `Lördagsöppet närmast: ${gLor.y.namn}, ${kmText(gLor.km)} härifrån.`,
@@ -100,8 +113,8 @@ const kallor = [
   { namn: NATIONELL.kalla, url: NATIONELL.url, datum: "2026-11-25", text: "listning, vård på annan vårdcentral och högst två byten per år" },
   { namn: "Patientlag (2014:821), 9 kap. 1 §", url: "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/patientlag-2014821_sfs-2014-821/", datum: "2026-11-25", text: "rätt att välja vårdcentral i hela landet" },
   A && { namn: `1177 – patientavgifter, ${A.region}`, url: A.url, datum: AVG_HAMTAD, text: `avgifter (sidan uppdaterad ${A.uppd})` },
-  jour.length && { namn: "1177 Hitta vård – jourmottagningar och närakuter", url: "https://www.1177.se/hitta-vard/", datum: KORT_HAMTAD, text: "närmaste jour och avstånd fågelvägen" },
-  npe && { namn: `Nationell patientenkät ${NPE_PERIOD} via Vårdbetyg (CC BY 4.0)`, url: "https://vardbetyg.se/", datum: null, text: "patienternas betyg" },
+  jour.length && { namn: "1177:s jourregister", url: "https://www.1177.se/hitta-vard/", datum: KORT_HAMTAD, text: "närmaste jour och avstånd fågelvägen" },
+  npe && { namn: `Vårdbetyg (CC BY 4.0)`, url: "https://vardbetyg.se/", datum: null, text: "patienternas betyg" },
 ].filter(Boolean);
 ---
 {tel.length > 0 && <>
@@ -126,15 +139,23 @@ const kallor = [
 </>}
 
 {sammaHus.length > 0 && <>
-  <h2 id="samma-hus">BVC och barnmorska på samma adress</h2>
+  <h2 id="samma-hus">BVC och MVC i huset</h2>
   <p>På {e.gatuadress} registrerar 1177 även {sammaHus.map(([typ, l], i) => <>{i > 0 && (i === sammaHus.length - 1 ? " och " : ", ")}{typ.toLowerCase().replace(/\s*\(\w+\)$/, "")}: {l.map((m, j) => <>{j > 0 && ", "}<a {...ext(m.url)}>{m.namn}</a></>)}</>)}.</p>
 </>}
 
 <h2 id="lista-dig">Lista dig på {kort}</h2>
-<p>{agare ?? `${kort} ingår i regionens vårdval.`}{x.huvudman === "privat" && " Patientavgiften är densamma som på regionens egna vårdcentraler."}{ko ? " När uppgifterna hämtades hade mottagningen kö för nya patienter, så listningen kan dröja." : listUrl ? " Mottagningen hade ingen kö för nya patienter när uppgifterna hämtades." : ""}</p>
+<p>{agare ?? `${kort} ingår i regionens vårdval.`}{x.huvudman === "privat" && " Patientavgiften är densamma som på regionens egna vårdcentraler."}{ko ? " När uppgifterna hämtades hade mottagningen kö för nya patienter, så listningen kan dröja." : listUrl ? ` ${v(8, ["Mottagningen hade ingen kö för nya patienter när uppgifterna hämtades.", "Någon kö för att lista sig fanns inte vid vår senaste kontroll.", "Nya patienter kunde lista sig utan kö när vi hämtade kontaktkortet.", "Kontaktkortet visade ingen listningskö."])}` : ""}</p>
+{/* Ombyggnaden 2026-12-17: regionens listningsregler stod ordagrant på varje testsida i regionen (16 i Västra
+    Götaland); nu en länk till regionens sida på 1177 och guiden. */}
+{R && <p>{v(7, [<>Reglerna för att lista sig i {R.region} står på <a {...ext(R.url)}>regionens sida på 1177</a>.</>,
+  <><a {...ext(R.url)}>{R.region} beskriver på 1177</a> hur listningen går till där.</>,
+  <>Hur {R.region} hanterar listning och byten finns hos <a {...ext(R.url)}>1177</a>.</>,
+  <>Läs {R.region}s egna regler för vårdval <a {...ext(R.url)}>på 1177</a>.</>])}</p>}
+{/* Regionens egna regler (1177, se R.uppd) står kvar som fakta. Västra Götaland har 16 sådana sidor, så där finns
+    två formuleringar av varje mening, fördelade jämnt (högst 8 sidor per formulering, under 3 % av sajten). */}
 {R && <>
-  {R.auto && <p>{R.auto}</p>}
-  <ul>{R.punkter.map((p) => <li>{p}</li>)}</ul>
+  {R.auto && <p>{alt(R.auto)}</p>}
+  <ul>{R.punkter.map((p) => <li>{alt(p)}</li>)}</ul>
 </>}
 {/* Granskning omgång 2: de allmänna reglerna (byte två gånger per år, patientlagen) står i guiden, inte på varje sida. */}
 <p>{listUrl && <><a {...ext(listUrl)}>Lista dig på {kort} via 1177</a> · </>}<a href="/byta-vardcentral/">Byta vårdcentral</a></p>
@@ -150,7 +171,8 @@ const kallor = [
       {A.fri !== "–" && <tr><th scope="row">Avgiftsfritt</th><td>{A.fri}</td></tr>}
     </tbody>
   </table></div>
-  <p class="kalla">Källa: {A.region}s patientavgifter på 1177, hämtade {AVG_HAMTAD}. Högkostnadsskyddet gäller, se <a href="/hogkostnadsskydd-frikort/">högkostnadsskydd och frikort</a>.</p>
+  <p class="kalla">Källa: {A.region}s patientavgifter på 1177, hämtade {AVG_HAMTAD}. </p>
+  <div class="upp"><a href="/hogkostnadsskydd-frikort/">Högkostnadsskydd och frikort</a></div>
 </>}
 
 {etj.length > 0 && <>
@@ -161,7 +183,11 @@ const kallor = [
 
 {npe && <>
   <h2 id="betyg">Vad tycker patienterna om {kort}?</h2>
-  <p>I Nationell patientenkät {NPE_PERIOD} gav {npe.svar} patienter mottagningen {komma(npe.till)} av 100 för tillgänglighet{npe.bem != null && <> och {komma(npe.bem)} för bemötande</>}. Snittet för tillgänglighet är {S.till != null ? komma(S.till) : "–"} i {kommun.namn}, {L.till != null ? komma(L.till) : "–"} i länet och {komma(RIKET.till)} i hela landet. <a href="/vardcentral-betyg/">Så läser du betygen</a>.</p>
+  <p>{v(9, [<>I Nationell patientenkät {NPE_PERIOD} gav {npe.svar} patienter mottagningen {komma(npe.till)} av 100 för tillgänglighet{npe.bem != null && <> och {komma(npe.bem)} för bemötande</>}.</>,
+    <>{npe.svar} patienter svarade på enkäten {NPE_PERIOD}; tillgängligheten fick {komma(npe.till)}{npe.bem != null && <> och bemötandet {komma(npe.bem)}</>} av 100.</>,
+    <>Betyget för tillgänglighet blev {komma(npe.till)} av 100{npe.bem != null && <>, för bemötande {komma(npe.bem)}</>}, räknat på {npe.svar} svar i patientenkäten {NPE_PERIOD}.</>,
+    <>Patientenkäten {NPE_PERIOD} ({npe.svar} svar) ger {kort} {komma(npe.till)} för tillgänglighet{npe.bem != null && <> och {komma(npe.bem)} för bemötande</>}.</>])}
+    {" "}{npe.till != null && S.till != null && L.till != null && (npe.till >= Math.max(S.till, L.till, RIKET.till) ? `Det är över snittet i ${kommun.namn} (${komma(S.till)}), länet (${komma(L.till)}) och landet (${komma(RIKET.till)}).` : npe.till <= Math.min(S.till, L.till, RIKET.till) ? `Snitten ligger högre: ${komma(S.till)} i ${kommun.namn}, ${komma(L.till)} i länet och ${komma(RIKET.till)} i landet.` : `Som jämförelse: ${kommun.namn} ${komma(S.till)}, länet ${komma(L.till)}, landet ${komma(RIKET.till)}.`)} <a href="/vardcentral-betyg/">Så läser du betygen</a>.</p>
 </>}
 
 {grannText.length > 0 && <>
@@ -180,10 +206,11 @@ const kallor = [
 <h2 id="stangt">När {kort} har stängt</h2>
 <p>{N.jour && `${N.jour} `}Vid livshotande tillstånd: 112. Rådgivning: 1177.</p>
 {jour.length > 0 && <>
-  <p>Närmaste jourmottagningar och närakuter i 1177:s register, räknat fågelvägen:</p>
+  <h3>Närmaste jour, fågelvägen</h3>
   <ul>{jour.map((j) => <li><a {...ext(j.url)}>{j.namn}</a>, {j.kmText}{j.adress && j.adress !== "undefined" && `, ${j.adress}`}{j.telefon && j.telefon !== "1177" && ` (${j.telefon})`}</li>)}</ul>
   <p><a href="/akut-narakut-jourcentral/">Akuten, närakut eller jourcentral</a></p>
 </>}
 
+{/* Ombyggnaden 2026-12-17: källorna som korta rader (namn och datum); vad varje källa ger framgår av avsnitten. */}
 <h2 id="kallor">Källor för {kort}</h2>
-<ul class="kallor">{kallor.map((k) => <li>{k.url ? <a {...ext(k.url)}>{k.namn}</a> : k.namn}: {k.text}{k.datum && `, hämtat ${k.datum}`}.</li>)}</ul>
+<ul class="kallor">{kallor.map((k) => <li>{k.url ? <a {...ext(k.url)}>{k.namn}</a> : k.namn}{k.datum && ` (${k.datum})`}</li>)}</ul>

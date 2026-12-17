@@ -11,10 +11,69 @@ const K = PD.kallor;
 const t = (x) => (x == null ? "–" : x.toLocaleString("sv-SE"));
 const MAN = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
 const man = (s) => `${MAN[+s.slice(5) - 1]} ${s.slice(0, 4)}`;
+// Omgång 2026-12-17: skyddade sidor får inte bli kortare (SIDSTANDARD §5). Där sammanfattas mottagningens egen
+// enkäthistorik (åren före den nya enkäten 2025) i ord: bästa och sämsta år och hur många som svarade.
+// Tre formuleringar per mening, fördelade jämnt över de skyddade sidorna (högst 8 sidor per formulering).
+import SKYDD from "../data/skyddade.json";
+const SKYDDADE = Object.keys(SKYDD.sidor).filter((u) => u.split("/").length === 4).sort();
+const iSk = SKYDDADE.indexOf(e.href);
+const gml = iSk >= 0 && H ? H.filter((r) => r.ar < "2025") : [];
+const ext = (l, f, st) => l.filter((r) => r[f] != null).reduce((a, b) => (a == null || (st ? b[f] > a[f] : b[f] < a[f]) ? b : a), null);
+const hB = ext(gml, "helhet", true), hS = ext(gml, "helhet", false), tB = ext(gml, "till", true), tS = ext(gml, "till", false);
+const svF = gml.find((r) => r.svar != null), svS = [...gml].reverse().find((r) => r.svar != null), sv25 = H?.find((r) => r.ar === "2025")?.svar;
+const vv = (n, alt) => alt[(iSk + n) % alt.length];
+// Samma skydd: mottagningens starkaste och svagaste fråga mot landet, och hur många frågor som ligger över.
+const fS = iSk >= 0 && F ? [...F].sort((a, b) => b.diff - a.diff) : [];
+const upp = fS.filter((r) => r.diff > 0).length, ned = fS.filter((r) => r.diff < 0).length;
+const lc = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+const fragOrd = fS.length >= 8 ? [
+  vv(4, [(upp === 0 ? `Alla ${fS.length} frågor i enkäten ligger under landets värde.` : `Av de ${fS.length} frågorna ligger mottagningen över landets värde på ${upp} och under på ${ned}.`),
+    `${upp} av ${fS.length} frågor får högre betyg här än i landet, ${ned} lägre.`,
+    `Räknat fråga för fråga är det ${upp} över och ${ned} under landet, av ${fS.length}.`,
+    `Mottagningen slår landet på ${upp} av ${fS.length} frågor och ligger efter på ${ned}.`]),
+  fS[0].diff > 0 && fS.at(-1).diff < 0 && vv(5, [`Starkast mot landet är ${lc(fS[0].namn)} (${Math.round(fS[0].betyg)} mot ${Math.round(fS[0].riket)}), svagast ${lc(fS.at(-1).namn)} (${Math.round(fS.at(-1).betyg)} mot ${Math.round(fS.at(-1).riket)}).`,
+    `Störst försprång har frågan om ${lc(fS[0].namn)}, ${Math.round(fS[0].betyg)} mot landets ${Math.round(fS[0].riket)}; störst eftersläpning ${lc(fS.at(-1).namn)}, ${Math.round(fS.at(-1).betyg)} mot ${Math.round(fS.at(-1).riket)}.`,
+    `Bäst jämfört med landet går det för ${lc(fS[0].namn)} (${Math.round(fS[0].betyg)}/${Math.round(fS[0].riket)}) och sämst för ${lc(fS.at(-1).namn)} (${Math.round(fS.at(-1).betyg)}/${Math.round(fS.at(-1).riket)}).`,
+    `${fS[0].namn} är mottagningens starka sida med ${Math.round(fS[0].betyg)} (landet ${Math.round(fS[0].riket)}), ${lc(fS.at(-1).namn)} den svaga med ${Math.round(fS.at(-1).betyg)} (landet ${Math.round(fS.at(-1).riket)}).`]),
+,
+  fS[0].diff <= 0 && vv(6, [`Närmast landet kommer ${lc(fS[0].namn)}, ${Math.round(fS[0].betyg)} mot ${Math.round(fS[0].riket)}, och längst ifrån är ${lc(fS.at(-1).namn)}, ${Math.round(fS.at(-1).betyg)} mot ${Math.round(fS.at(-1).riket)}.`,
+    `Minst skillnad mot landet har ${lc(fS[0].namn)} (${Math.round(fS[0].betyg)}/${Math.round(fS[0].riket)}), störst ${lc(fS.at(-1).namn)} (${Math.round(fS.at(-1).betyg)}/${Math.round(fS.at(-1).riket)}).`,
+    `Gapet till landet är minst för ${lc(fS[0].namn)} (${Math.round(fS[0].betyg)} mot ${Math.round(fS[0].riket)}) och störst för ${lc(fS.at(-1).namn)} (${Math.round(fS.at(-1).betyg)} mot ${Math.round(fS.at(-1).riket)}).`]),
+  fS.at(-1).diff >= 0 && vv(7, [`Mest över landet ligger ${lc(fS[0].namn)}, ${Math.round(fS[0].betyg)} mot ${Math.round(fS[0].riket)}; minst över ${lc(fS.at(-1).namn)}, ${Math.round(fS.at(-1).betyg)} mot ${Math.round(fS.at(-1).riket)}.`,
+    `Störst marginal mot landet har ${lc(fS[0].namn)} (${Math.round(fS[0].betyg)}/${Math.round(fS[0].riket)}), minst ${lc(fS.at(-1).namn)} (${Math.round(fS.at(-1).betyg)}/${Math.round(fS.at(-1).riket)}).`,
+    `Alla frågor ligger över landet, mest ${lc(fS[0].namn)} (${Math.round(fS[0].betyg)} mot ${Math.round(fS[0].riket)}).`]),
+].filter(Boolean) : [];
+const histOrd = gml.length >= 3 ? [
+  hB && hS && hB.ar !== hS.ar && vv(0, [
+    `Bäst helhetsintryck i de äldre mätningarna fick mottagningen år ${hB.ar}, ${komma(hB.helhet)}, och sämst år ${hS.ar}, ${komma(hS.helhet)}.`,
+    `Helhetsintrycket låg som högst på ${komma(hB.helhet)} (${hB.ar}) och som lägst på ${komma(hS.helhet)} (${hS.ar}) före 2025.`,
+    `Mellan ${gml[0].ar} och ${gml.at(-1).ar} varierade helhetsintrycket från ${komma(hS.helhet)} år ${hS.ar} till ${komma(hB.helhet)} år ${hB.ar}.`,
+    `Patienternas helhetsintryck toppade ${hB.ar} med ${komma(hB.helhet)}; bottenåret var ${hS.ar} med ${komma(hS.helhet)}.`]),
+  tB && tS && tB.ar !== tS.ar && vv(1, [
+    `För tillgängligheten var ${tB.ar} det starkaste året med ${komma(tB.till)} och ${tS.ar} det svagaste med ${komma(tS.till)}.`,
+    `Tillgängligheten fick högst betyg ${tB.ar} (${komma(tB.till)}) och lägst ${tS.ar} (${komma(tS.till)}).`,
+    `Sämst gick det med tillgängligheten år ${tS.ar}, ${komma(tS.till)}, och bäst år ${tB.ar}, ${komma(tB.till)}.`,
+    `Lättast att nå mottagningen tyckte patienterna ${tB.ar} (${komma(tB.till)}), svårast ${tS.ar} (${komma(tS.till)}).`]),
+  svF && svS && svF !== svS && vv(2, [
+    `Antalet svar gick från ${svF.svar} år ${svF.ar} till ${svS.svar} år ${svS.ar}${sv25 != null ? `, och i den nya enkäten 2025 svarade ${sv25}` : ""}.`,
+    `${svF.svar} patienter svarade år ${svF.ar} och ${svS.svar} år ${svS.ar}${sv25 != null ? `; 2025 var de ${sv25}` : ""}.`,
+    `Underlaget är ${svF.svar} svar år ${svF.ar} och ${svS.svar} år ${svS.ar}${sv25 != null ? `, ${sv25} i 2025 års enkät` : ""}.`,
+    `Så många svarade: ${svF.svar} år ${svF.ar} och ${svS.svar} år ${svS.ar}${sv25 != null ? ` och ${sv25} år 2025` : ""}.`]),
+  gml.at(-1).helhet != null && rikeAr(gml.at(-1).ar) != null && vv(8, [
+    `Sista året med den gamla enkäten, ${gml.at(-1).ar}, gav patienterna ${komma(gml.at(-1).helhet)} i helhetsintryck mot landets mittenvärde ${komma(rikeAr(gml.at(-1).ar))}.`,
+    `År ${gml.at(-1).ar} var helhetsintrycket ${komma(gml.at(-1).helhet)} här och ${komma(rikeAr(gml.at(-1).ar))} för landets mittersta vårdcentral.`,
+    `I den sista mätningen före bytet, ${gml.at(-1).ar}, stod mottagningen på ${komma(gml.at(-1).helhet)} och landet på ${komma(rikeAr(gml.at(-1).ar))}.`,
+    `Landets mittenvärde ${gml.at(-1).ar} var ${komma(rikeAr(gml.at(-1).ar))}; här blev helhetsintrycket ${komma(gml.at(-1).helhet)}.`]),
+  vv(3, [`Enkäten gjordes om 2025, så ${gml.at(-1).ar} och 2025 går inte att jämföra rakt av.`,
+    `Siffrorna för 2025 kommer från en omgjord enkät och ska inte ställas direkt mot ${gml.at(-1).ar}.`,
+    `Eftersom frågorna ändrades 2025 är det nya betyget inte direkt jämförbart med ${gml.at(-1).ar}.`,
+    `Jämför försiktigt med 2025: då byttes enkäten ut.`]),
+].filter(Boolean) : [];
 ---
 {F && <>
   <h2 id={`${pre}omdomen`}>{rubFragor(e)}</h2>
   {fragMeningar(e).length > 0 && <p>{fragMeningar(e).join(" ")}</p>}
+  {fragOrd.length > 0 && <p>{fragOrd.join(" ")}</p>}
   <div class="tabell"><table>
     <thead><tr><th>Fråga</th><th class="num">Betyg</th><th class="num">±</th><th class="num">Positiva</th><th class="num">Landet</th></tr></thead>
     <tbody>{F.map((r) => <tr><td>{r.namn}</td><td class="num">{Math.abs(r.diff) > r.ki ? <strong>{Math.round(r.betyg)}</strong> : Math.round(r.betyg)}</td><td class="num">{r.ki == null ? "–" : Math.max(1, Math.round(r.ki))}</td><td class="num">{r.pos == null ? "–" : `${Math.round(r.pos)} %`}</td><td class="num">{Math.round(r.riket)}</td></tr>)}</tbody>
@@ -24,6 +83,7 @@ const man = (s) => `${MAN[+s.slice(5) - 1]} ${s.slice(0, 4)}`;
 {H && <>
   <h2 id={`${pre}over-tid`}>{rubHist(e)}</h2>
   {histMeningar(e).length > 0 && <p>{histMeningar(e).join(" ")}</p>}
+  {histOrd.length > 1 && <p>{histOrd.join(" ")}</p>}
   <div class="tabell"><table>
     <thead><tr><th>År</th><th class="num">Helhetsintryck</th><th class="num">Tillgänglighet</th><th class="num">Landet</th><th class="num">Svar</th></tr></thead>
     <tbody>{H.map((r) => <tr><td>{r.ar}</td><td class="num">{r.helhet == null ? "–" : Math.round(r.helhet)}</td><td class="num">{r.till == null ? "–" : Math.round(r.till)}</td><td class="num">{rikeAr(r.ar) == null ? "–" : Math.round(rikeAr(r.ar))}</td><td class="num">{t(r.svar)}</td></tr>)}</tbody>

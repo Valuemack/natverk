@@ -3,6 +3,8 @@
 // Listan står i data/sammanslagningar.json (fran = gamla sidan, till = kommunsidan#ankare). 15 av förslagets 688 rader
 // hoppades över eftersom målsidan (eller ett syskon) annars fick sämre bytestest i scripts/seo/sidsparr.mjs; de står
 // med skäl i data/sammanslagningar-overhoppade.json och har kvar sina sidor.
+// Ombyggnaden 2026-12-17: de 15 överhoppade raderna slogs ihop i den nya omgången, när kommunsidorna klarade
+// bytestestet med avsnitten (sidsparr 0 brott). overhoppade.json är kvar som historik och används inte av bygget.
 //
 // En sammanslagning är aktiv när varken frånsidan eller kommunsidan är fryst (lib/frys.js). Rader med
 // lankadFranFryst länkas från någon test- eller kontrollsida (listan över närmaste, länkar till sidor utan visningar);
@@ -20,5 +22,14 @@ export const AKTIVA = ALLA.filter(aktiv);
 /** Gammal sökväg -> mål med ankare, för de aktiva. */
 export const MAL = new Map(AKTIVA.map((r) => [r.fran, r.till]));
 
-/** 301-rader för Cloudflare Pages, med och utan avslutande snedstreck. */
-export const redirectRader = () => AKTIVA.flatMap((r) => [`${r.fran} ${r.till} 301`, `${r.fran.replace(/\/$/, "")} ${r.till} 301`]);
+/** 301-rader för Cloudflare Pages. Pages tål högst 2 000 statiska regler (developers.cloudflare.com/pages/configuration/
+ * redirects/). Med 1 204 sammanslagningar (omgång 2026-12-17) ryms inte båda formerna för alla: formen med avslutande
+ * snedstreck (den som sajten, sitemapen och Google alltid använt) skrivs för alla, formen utan snedstreck för de äldre
+ * raderna (2026-12-11, som redan hade den live) och sedan för de nya så länge det ryms under MAX_RADER. */
+export const MAX_RADER = 1900;
+export const redirectRader = () => {
+  const med = AKTIVA.map((r) => `${r.fran} ${r.till} 301`);
+  const utan = [...AKTIVA.filter((r) => !r.omgang), ...AKTIVA.filter((r) => r.omgang)]
+    .slice(0, Math.max(0, MAX_RADER - med.length)).map((r) => `${r.fran.replace(/\/$/, "")} ${r.till} 301`);
+  return [...med, ...utan];
+};

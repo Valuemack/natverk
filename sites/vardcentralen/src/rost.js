@@ -34,8 +34,9 @@ function svarVag1(e, adress, vs) {
   const t = telefoner(e).find((p) => p.titel === "Telefonnummer") ?? telefoner(e)[0];
   const dv = x.dropin_tider ? veckoSammanfattning(x.dropin_tider) : null;
   const del = {
-    tider: vs ? `Mottagningen på ${adress} har öppet ${vs}.` : `Mottagningen ligger på ${adress}.`,
-    telefon: t ? `Telefonnumret är ${t.nummer}${t.tider ? ` och telefonen är öppen ${t.tider}` : ""}.` : null,
+    // Ombyggnaden 2026-12-17: tre formuleringar var (samma mening stod på 20–32 testsidor).
+    tider: vs ? (U.last(e) || U.TOPP_SKYDDAD.has(e.href) ? (x) => x[0] : (x) => valj(`${e.href}#st`, x))([`Mottagningen på ${adress} har öppet ${vs}.`, `Öppet ${vs} på ${adress}.`, `${kortNamn(e)} på ${adress} tar emot ${vs}.`]) : `Mottagningen ligger på ${adress}.`,
+    telefon: t ? (U.last(e) || U.TOPP_SKYDDAD.has(e.href) ? (x) => x[0] : (x) => valj(`${e.href}#sf`, x))([`Telefonnumret är ${t.nummer}${t.tider ? ` och telefonen är öppen ${t.tider}` : ""}.`, `Ring ${t.nummer}${t.tider ? `, ${t.tider}` : ""}.`, `Telefon: ${t.nummer}${t.tider ? ` (svarar ${t.tider})` : ""}.`]) : null,
     dropin: N.dropin ? N.dropin.split(/(?<=\.)\s/)[0]
       : x.dropin === true ? `Drop-in finns${dv ? ` ${dv}` : ""}.`
       : x.dropin === false && x.dropin_endast_provtagning ? `Drop-in finns bara för provtagning${x.dropin_prov ? `: ${x.dropin_prov}` : dv ? `, ${dv}` : ""}.`
@@ -79,10 +80,12 @@ export const ROST = {
     `${n === 1 ? `${k.namn} har en vårdcentral` : `Invånarna i ${k.namn} kan välja mellan ${n} vårdcentraler`}.${kedjor.length > 1 ? ` De drivs av ${kedjor.length} olika vårdgivare, oftast ${kedjor[0][0]}.` : ""}`,
   kommunBesk: ({ k }) => TEST_KOMMUNER.has(k.slug) ? kommunBeskVag1(k) : ny(k) ? U.kommunBesk(k) : ["Öppettider, vårdgivare och närmaste alternativ i grannkommunerna.", "Du får lista dig var du vill.", "Vid akut sjukdom: ring 112."],
   lanTitel: ({ l }) => [`Vårdcentraler i ${l.namn} | ${l.antal} st`, `Vårdcentraler i ${l.kortnamn}`],
-  lanSvar: ({ l, perLan, talText: tt }) => `${l.namn} har ${l.antal} vårdcentraler i ${l.kommuner.length} kommuner${perLan ? `, i snitt en per ${tt(perLan)} invånare` : ""}. Region och privata vårdgivare driver dem sida vid sida.`,
+  // Ombyggnaden 2026-12-17: andra meningen var samma på alla 21 länssidor; nu länets egen fördelning.
+  // Länssidor med klick (GSC 17 sep–16 dec 2026: Skåne 2, Örebro 1) och skyddade län behåller svaret som förut.
+  lanSvar: ({ l, perLan, talText: tt, L }) => (U.last(l) || U.TOPP_SKYDDAD.has(l.href) || ["/lan/skane/", "/lan/orebro/"].includes(l.href)) ? `${l.namn} har ${l.antal} vårdcentraler i ${l.kommuner.length} kommuner${perLan ? `, i snitt en per ${tt(perLan)} invånare` : ""}. Region och privata vårdgivare driver dem sida vid sida.` : `${l.namn} har ${l.antal} vårdcentraler i ${l.kommuner.length} kommuner${perLan ? `, i snitt en per ${tt(perLan)} invånare` : ""}.${L ? ` ${valj(l.href, [`${L.region} drivs av regionen och ${L.privat} av privata vårdgivare.`, `Regionen har ${L.region} av dem och privata vårdgivare ${L.privat}.`, `${L.privat} är privata, ${L.region} regionens egna.`])}` : ""}`,
   lanBesk: () => ["Antal per kommun och invånare per vårdcentral.", "Jämför täckningen mellan kommunerna i länet.", "Regionens och de privata vårdgivarnas mottagningar."],
   rubrik: {
-    tider: (e) => (nyE(e) ? valj(e.href, [`Öppettider för ${ksn(e)}`, `${ksn(e)} har öppet`, `När ${ksn(e)} har öppet`, `Veckans tider hos ${ksn(e)}`, `Öppet hos ${ksn(e)} i ${plats(e)}`]) : `När har ${e.namn} öppet?`),
+    tider: (e) => (nyE(e) ? valj(e.href, [`Öppettider för ${ksn(e)}`, `${ksn(e)} har öppet`, `När ${ksn(e)} har öppet`, `Veckans tider hos ${ksn(e)}`, `Öppet hos ${ksn(e)} i ${plats(e)}`]) : valj(`${e.href}#rt`, [`När har ${e.namn} öppet?`, `Öppettider, ${ksn(e)}`, `${ksn(e)}: tider`])),
     kontakt: (e) => (ejTest(e) ? valj(e.href, [e.gatuadress && `${ksn(e)}, ${e.gatuadress}`, `Adress till ${ksn(e)}`, `Kontaktuppgifter för ${ksn(e)}`, `Så når du ${ksn(e)}`, e.kedja && `${ksn(e)} drivs av ${e.kedja}`]) : "Hitta dit och kontakta mottagningen"),
     nara: (e) => (ejTest(e) ? valj(e.href, [`Närmaste alternativ till ${ksn(e)}`, e.gatuadress && `Vårdcentraler nära ${e.gatuadress}`, `Andra mottagningar runt ${plats(e)}`, `Om ${ksn(e)} inte passar`]) : "Andra vårdcentraler i närheten"),
     fler: (k) => `Fler mottagningar i ${k.namn}`,
@@ -93,12 +96,15 @@ export const ROST = {
     tathet: (k) => (nyK(k) ? valj(k.href, [`Invånare per vårdcentral i ${k.namn}`, `Invånare per mottagning i ${k.namn}`, `${k.namn} mot riket`]) : "Invånare per vårdcentral"),
     utanfor: (k) => (nyK(k) ? valj(k.href, [`Närmast utanför ${k.namn}`, `Vårdcentraler strax utanför ${k.namn}`, `Över kommungränsen från ${k.namn}`]) : "Närmaste vårdcentraler i grannkommunerna"),
     grannar: (k) => (nyK(k) ? valj(k.href, [`Kommuner som gränsar till ${k.namn}`, `Grannkommunerna till ${k.namn}`, `Runt ${k.namn}`]) : "Grannkommuner"),
-    lanTathet: (l) => `Vårdcentraler per invånare i ${l.kortnamn}`,
+    lanTathet: (l) => `Vårdcentraler per invånare ${l.kortnamn === "Gotland" ? "på" : "i"} ${l.kortnamn}`,
     lanStorst: () => "Flest vårdcentraler",
   },
   ordning: {
-    enhet: ["tider", "helg", "kontakt", "nara", "slot"],
-    kommun: ["lista", "tidtabell", "slot", "tathet", "grannar"],
+    // Ombyggnaden 2026-12-17: sidtyperna har olika uppbyggnad. Mottagningssidan börjar med faktarutan (profil) och har
+    // tiderna efter den; kommunsidan har egen tabell, löptext, jämförelse och bild i rubrikytan (pages/[kommun]) och
+    // kärnmallens lista och tidtabell är borttagna.
+    enhet: ["kontakt", "tider", "helg", "slot", "nara"],
+    kommun: ["slot", "tathet", "grannar"],
     lan: ["tabell", "tathet", "storst"],
   },
   // Mallmeningen om telefontider (på 1 568 sidor) är borttagen 2026-12-02; testsidorna visar i stället
@@ -115,7 +121,7 @@ export const ROST = {
     // står kvar i sidans brödtext.
     enhet: () => [],
     kommun: ({ k, lordag }) => [
-      lordag.length > 0 && { fraga: `Vilka vårdcentraler i ${k.namn} har lördagsöppet?`, svar: lordag.map((x) => x.namn).join(", ") + "." },
+      lordag.length > 0 && { fraga: valj(`${k.href}#fl`, [`Vilka vårdcentraler i ${k.namn} har lördagsöppet?`, `Har någon vårdcentral i ${k.namn} öppet på lördag?`, `Lördagsöppet i ${k.namn}?`, `Var i ${k.namn} har vårdcentralen öppet på lördagar?`]), svar: lordag.map((x) => x.namn).join(", ") + "." },
     ],
   },
   lage: ({ e, iKommunen, kommun, nara, perInv }) => iKommunen === 1 ? `${e.namn} är den enda vårdcentralen i ${kommun.namn}.${nara[0] ? ` Närmaste alternativ är ${nara[0].enhet.namn}, ${km2(nara[0].km)} bort.` : ""}` : `${kommun.namn} har ${iKommunen} vårdcentraler${perInv ? ` på ${tt2(kommun.folk)} invånare, i snitt ${tt2(perInv)} per mottagning` : ""}.${nara[0] ? ` Närmaste andra vårdcentral är ${nara[0].enhet.namn}, ${km2(nara[0].km)} bort.` : ""}`,

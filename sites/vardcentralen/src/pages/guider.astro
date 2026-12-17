@@ -4,25 +4,30 @@ import "../vard.css"; // egen formgivning för vårdcentralen.nu
 import Layout from "@natverk/core/Layout.astro";
 import { SITE } from "../site.js";
 import { CTA_1177 } from "../lib/cta.js";
+import fs from "node:fs";
+// Ombyggnaden 2026-12-17: under varje guide dess egna avsnitt (h2 med id i guidens källfil) som direktlänkar.
+const avsnitt = (href) => { const f = `src/pages/${href.replace(/\//g, "")}.astro`; if (!fs.existsSync(f)) return [];
+  return [...fs.readFileSync(f, "utf8").matchAll(/<h2 id="([^"]+)">([^<{}]+)<\/h2>/g)].map((m) => ({ id: m[1], text: m[2].trim() })); };
 
 const GRUPPER = [
-  { rubrik: "När du blir sjuk", guider: [
+  { rubrik: "När du blir sjuk", intro: "Vart du vänder dig när det inte kan vänta, hur 1177 fungerar och vad som gäller för intyg och prover. Ingen av guiderna ersätter en bedömning: vid livshotande tillstånd ring 112.", guider: [
     { href: "/1177/", namn: "1177 – telefon, 1177.se och e-tjänsterna", text: "Ring dygnet runt, logga in med BankID eller Freja+ och vilka vårdcentraler som har e-tjänster per län." },
     { href: "/akut-narakut-jourcentral/", namn: "Akuten, närakut eller jourcentral", text: "Vart du ska vända dig, när du ringer 112 eller 1177 och jourmottagningar per län." },
+    { href: "/helgoppna-vardcentraler/", namn: "Vårdcentral öppen helg och kväll", text: "Alla vårdcentraler med lördags- eller söndagsöppet och de som har öppet efter 18, län för län, och hur långt det är i kommuner utan helgöppet." },
     { href: "/drop-in/", namn: "Vårdcentraler med drop-in", text: "Kom utan bokad tid – vårdcentraler med drop-in per län och kommun." },
     { href: "/sjukintyg-lakarintyg/", namn: "Sjukintyg och läkarintyg", text: "Dag 8, dag 15, karensavdrag och intyg för körkort, med datumräknare." },
     { href: "/provtagning/", namn: "Provtagning och blodprov", text: "Drop-in för prover, provsvar på 1177 och provtagning per län." },
   ] },
-  { rubrik: "Vaccin", guider: [
+  { rubrik: "Vaccin", intro: "Säsongens vaccin och TBE, med vem som betalar och hur bokningen går till i regionerna.", guider: [
     { href: "/influensavaccin/", namn: "Influensavaccin 2026", text: "Vem som får vaccinet gratis, när vaccinationen startar och hur du bokar." },
     { href: "/tbe-vaccin/", namn: "TBE-vaccin", text: "Dosschema, kostnad och fall av TBE per län enligt Folkhälsomyndigheten." },
   ] },
-  { rubrik: "Barn, graviditet och unga", guider: [
+  { rubrik: "Barn, graviditet och unga", intro: "Mottagningarna för gravida, småbarnsfamiljer och unga, med antal per län ur 1177:s register.", guider: [
     { href: "/barnmorskemottagning/", namn: "Barnmorskemottagning (MVC)", text: "Graviditet, cellprov och preventivmedel – och mottagningar per län." },
     { href: "/bvc/", namn: "BVC – barnavårdscentral", text: "Besöken från nyfödd till sex år, vaccinationer och BVC per län." },
     { href: "/ungdomsmottagning/", namn: "Ungdomsmottagning", text: "Åldersgränser, vad du kan få hjälp med och tystnadsplikt." },
   ] },
-  { rubrik: "Vårdcentralen och dina rättigheter", guider: [
+  { rubrik: "Vårdcentralen och dina rättigheter", intro: "Listning, byten, avgifter, väntetider och vart du klagar, med lagtexten och regionernas egna regler som källor.", guider: [
     { href: "/byta-vardcentral/", namn: "Byta vårdcentral", text: "Så listar du dig, hur ofta du får byta och vilken vårdcentral du tillhör." },
     { href: "/vardcentral-betyg/", namn: "Bästa vårdcentralen – patienternas betyg", text: "Nationell patientenkät: högst betyg i varje län, privata mot regionens och hur du läser betygen." },
     { href: "/vardgaranti/", namn: "Vårdgaranti och väntetider", text: "0–3–90–90, vad du gör om garantin inte hålls och patienternas betyg per region." },
@@ -41,7 +46,12 @@ const GRUPPER = [
   {GRUPPER.map((g) => (
     <>
       <h2>{g.rubrik}</h2>
-      <div class="kort">{g.guider.map((x) => <a href={x.href}><strong>{x.namn}</strong><small>{x.text}</small></a>)}</div>
+      {g.intro && <p>{g.intro}</p>}
+      {g.guider.map((x) => { const av = avsnitt(x.href); return <div class="guide-rad">
+        <h3><a href={x.href}>{x.namn}</a></h3>
+        <p>{x.text}</p>
+        {av.length > 1 && <ul class="toc">{av.map((a) => <li><a href={`${x.href}#${a.id}`}>{a.text}</a></li>)}</ul>}
+      </div>; })}
     </>
   ))}
   <p class="kalla">Källor: varje guide anger sina källor, främst 1177 (Inera), regionerna, Folkhälsomyndigheten och lagtexten.</p>

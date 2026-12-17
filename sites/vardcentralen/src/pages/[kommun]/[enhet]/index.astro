@@ -9,6 +9,12 @@ import EnhetLankar from "../../../components/EnhetLankar.astro";
 import EnhetGrannar from "../../../components/EnhetGrannar.astro";
 import EnhetNara from "../../../components/EnhetNara.astro";
 import EnhetPatient from "../../../components/EnhetPatient.astro";
+import Avsandare from "../../../components/tidning/Avsandare.astro";
+import Oppetbild from "../../../components/tidning/Oppetbild.astro";
+import Nyckeltal from "../../../components/tidning/Nyckeltal.astro";
+import Reportage from "../../../components/tidning/Reportage.astro";
+import LanJamfor from "../../../components/tidning/LanJamfor.astro";
+import { KALLOR_DATUM } from "../../../lib/nyckeltal.js";
 import { SITE, KAT, ORD, SCHEMA_TYP, UPPDATERAD, KALLA, TITEL_ORD } from "../../../site.js";
 import { arTest } from "../../../lib/vag1.js";
 import { last, enhetFaktaRader } from "../../../lib/unik.js";
@@ -27,6 +33,10 @@ if (ny && !enhet._unik) { enhet.fakta = [...(enhet.fakta ?? []), ...enhetFaktaRa
 // och sidor med visningar länkar till närliggande mottagningar utan visningar (EnhetLankar).
 // Bäckby: H1 med sökordet ("bäckby vårdcentral öppettider", 68 visningar, plats 11), granskare 2. Titeln är oförändrad.
 // Granskning omgång 2 (2026-12-11): oskyddade sidor där kartans primära sökord saknades i H1.
+// Ombyggnaden 2026-12-17: tre behållna sidor (klick eller visningar i GSC) låg under 1 000 ord redan före ombyggnaden;
+// de får kommunens nyckeltal och löptext (samma uppgifter som kommunsidan, bara här och där).
+const KORT_SIDA = new Set(["/malmo/vardcentralen-varvet-malmo/", "/goteborg/narhalsan-vardcentral-for-hemlosa-goteborg/", "/simrishamn/capio-vardcentral-borrby/"]);
+const kommunAv = KAT.kommuner.find((k) => k.slug === enhet.kommunSlug);
 const H1 = {
   "/vasteras/backby-raby-narvarden-vasteras/": "Bäckby vårdcentral – Bäckby-Råby Närvården",
   "/malmo/nydala-vardcentral-malmo/": "Nydala vårdcentral, Malmö – öppettider och drop-in",
@@ -35,6 +45,8 @@ const H1 = {
 };
 ---
 <KatalogEnhet h1={H1[enhet.href] ?? null} helgdagar site={SITE} kat={KAT} enhet={enhet} ord={ORD} schemaTyp={SCHEMA_TYP} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD}>
+  <Avsandare variant="rad" kontrollerad={enhet.uppdaterad ?? UPPDATERAD} />
+  <Oppetbild enheter={[enhet]} namn={enhet.namn} rubrik={`${enhet.namn.replace(/,.*$/, "")} vecka för vecka`} />
   {arTest(enhet) && <EnhetFordjup enhet={enhet} />}
   {!arTest(enhet) && <EnhetFakta enhet={enhet} />}
   <EnhetLage enhet={enhet} fordjup={arTest(enhet)} />
@@ -43,4 +55,15 @@ const H1 = {
   <EnhetPatient enhet={enhet} />
   <EnhetNara enhet={enhet} />
   <EnhetLankar enhet={enhet} />
+  {KORT_SIDA.has(enhet.href) && kommunAv && <section class="kommun-runt">
+    <h2 id="kommunen">{kommunAv.namn} runt omkring</h2>
+    <Nyckeltal kommun={kommunAv} />
+    <Reportage kommun={kommunAv} />
+    <LanJamfor kommun={kommunAv} rubrik={`${kommunAv.namn} i länet`} />
+  </section>}
+  <Avsandare kontrollerad={enhet.uppdaterad ?? UPPDATERAD} kallor={[
+    enhet.extra?.url_1177 ? { namn: "Kontaktkortet på 1177", url: enhet.extra.url_1177, datum: enhet.uppdaterad } : { namn: "1177 Hitta vård", datum: enhet.uppdaterad },
+    { namn: "Vårdbetyg (CC BY 4.0)", url: "https://vardbetyg.se/data/", datum: KALLOR_DATUM.vardbetyg },
+    { namn: "1177:s jourregister", datum: KALLOR_DATUM.jour },
+  ]} />
 </KatalogEnhet>

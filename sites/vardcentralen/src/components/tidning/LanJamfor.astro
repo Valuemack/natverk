@@ -1,0 +1,75 @@
+---
+// Jämförelse med länet där läsaren byter mått (ombyggnaden 2026-12-17). Fungerar utan skript: radioknappar och CSS
+// visar ett mått i taget; alla mått står i HTML. På kommunsidan visas kommunen och de närmaste platserna runt den i
+// länets ordning, på länssidan alla kommuner. Värdena kommer från lib/nyckeltal.js (samma som i korten och texten).
+import { MATT, lanOrdning, kommunMatt, lanMatt, riketMatt, fmtM } from "../../lib/nyckeltal.js";
+import { KAT } from "../../site.js";
+const { kommun: k = null, lan: lanProp = null, rubrik, motLan = false } = Astro.props;
+const lan = lanProp ?? KAT.lan.find((l) => l.slug === k.lanSlug);
+const L = lanMatt(lan), R = riketMatt();
+const id = (k ? k.slug : lan.slug).replace(/[^a-z0-9]/g, "");
+// motLan (Gotland, ett län med en kommun): länen jämförs med varandra i stället för kommunerna i länet.
+const lanRader = (m) => KAT.lan.map((x) => ({ k: x, v: lanMatt(x)[m.f] })).filter((r) => r.v != null && Number.isFinite(r.v))
+  .sort((a, b) => b.v - a.v || (a.k.namn < b.k.namn ? -1 : 1));
+const paneler = MATT.map((m) => {
+  if (motLan) {
+    const o = lanRader(m), i = o.findIndex((r) => r.k === lan);
+    if (i < 0) return null;
+    const fran = Math.max(0, Math.min(i - 4, o.length - 9));
+    return { m, rader: o.map((r, j) => ({ ...r, plats: j + 1 })).slice(fran, fran + 9), max: Math.max(...o.map((r) => r.v), R[m.f] ?? 0) || 1, egen: i + 1, av: o.length, avvik: 0, egenK: lan };
+  }
+  const o = lanOrdning(lan.slug, m);
+  if (o.length < 2) return null;
+  let rader = o.map((r, i) => ({ ...r, plats: i + 1 }));
+  if (k) {
+    const i = rader.findIndex((r) => r.k === k);
+    if (i < 0) return null;
+    const fran = Math.max(0, Math.min(i - 2, rader.length - 5));
+    rader = rader.slice(fran, fran + 5);
+  }
+  const max = Math.max(...o.map((r) => r.v), L[m.f] ?? 0, R[m.f] ?? 0) || 1;
+  const egen = k ? o.findIndex((r) => r.k === k) + 1 : null;
+  // Hur mycket platsen avviker från mitten av länet (0 = mitt, 1 = först eller sist); används för urvalet nedan.
+  const avvik = egen && o.length > 1 ? Math.abs((egen - 1) / (o.length - 1) - 0.5) * 2 : 0;
+  return { m, rader, max, egen, av: o.length, avvik };
+}).filter(Boolean)
+  // Ombyggnaden 2026-12-17 (bytestest): kommunsidan visar de fyra mått där kommunen sticker ut mest i länet, inte
+  // alla åtta, så att jämförelsen säger något om just den kommunen. Alla mått står i tabellerna på länssidan.
+  .map((p, i) => ({ p, i })).sort((x, y) => (k ? y.p.avvik - x.p.avvik : 0) || x.i - y.i).slice(0, k ? 4 : 8)
+  .sort((x, y) => x.i - y.i).map((x) => x.p);
+---
+{paneler.length > 0 && <section class="jamfor" aria-label={rubrik}>
+  <h2 id="jamfor">{rubrik}</h2>
+  {paneler.map((p, i) => <input type="radio" class="jf-val" name={`jf-${id}`} id={`jf-${id}-${p.m.id}`} checked={i === 0} />)}
+  <div class="jf-flikar" role="group" aria-label="Välj mått">
+    {paneler.map((p) => <div class="jf-flik"><label for={`jf-${id}-${p.m.id}`}>{p.m.kort}</label></div>)}
+  </div>
+  <div class="jf-paneler">
+    {paneler.map((p) => <div class={`jf-panel jf-${p.m.id}`}>
+      <h3 title={p.m.namn}>{p.m.kort}</h3>
+      {p.egen && <p class="jf-plats"><strong>Plats {p.egen}</strong> av {p.av}</p>}
+      {/* Kommunsidan: staplarna som diagram (SVG), med namn, plats och värde i bilden och i dess beskrivning. */}
+      {k ? <svg class="jf-svg" viewBox={`0 0 560 ${(p.rader.length + 2) * 26 + 4}`} role="img" aria-label={`${p.m.namn}: ${p.rader.map((r) => `${r.plats}. ${r.k.namn} ${fmtM(p.m, r.v)}`).join(", ")}; ${lan.kortnamn} ${fmtM(p.m, L[p.m.f])}, riket ${fmtM(p.m, R[p.m.f])}`}>
+        {p.rader.map((r, j) => { const eg = r.k === k, y = j * 26 + 4, w = Math.max(4, Math.round((300 * r.v) / p.max)); return <g>
+          <text x="0" y={y + 15} font-size="12" fill="#5b6b7c">{r.plats}</text>
+          {eg ? <text x="26" y={y + 15} font-size="13" font-weight="700" fill="#13294b">{r.k.namn}</text> : <a href={r.k.href}><text x="26" y={y + 15} font-size="13" fill="#0f7a5f">{r.k.namn}</text></a>}
+          <rect x="180" y={y + 3} width={w} height="16" rx="2" fill={eg ? "#13294b" : "#9fb3c8"} />
+          <text x={186 + w} y={y + 15} font-size="12" fill="#1d2b3a">{fmtM(p.m, r.v)}</text>
+        </g>; })}
+        {[[lan.kortnamn, L[p.m.f]], ["Riket", R[p.m.f]]].map(([namn, v], j) => { const y = (p.rader.length + j) * 26 + 4, w = v == null ? 0 : Math.max(4, Math.round((300 * v) / p.max)); return <g>
+          <text x="26" y={y + 15} font-size="12" font-style="italic" fill="#5b6b7c">{namn}</text>
+          <rect x="180" y={y + 7} width={w} height="8" rx="2" fill="#c9d3de" />
+          <text x={186 + w} y={y + 15} font-size="12" fill="#5b6b7c">{fmtM(p.m, v)}</text>
+        </g>; })}
+      </svg> : <ol class="jf-staplar">
+        {p.rader.map((r) => <li class={r.k === (p.egenK ?? k) ? "egen" : undefined} value={r.plats}>
+          <span class="jf-namn">{r.k === (p.egenK ?? k) ? r.k.namn : <a href={r.k.href}>{r.k.kortnamn ?? r.k.namn}</a>}</span>
+          <span class="jf-stapel" style={`--b:${Math.max(2, Math.round((100 * r.v) / p.max))}%`}></span>
+          <span class="jf-varde">{fmtM(p.m, r.v)}</span>
+        </li>)}
+      </ol>}
+      {!k && <dl class="jf-ref">{!motLan && <><dt>{lan.kortnamn}</dt><dd>{fmtM(p.m, L[p.m.f])}</dd></>}<dt>Riket</dt><dd>{fmtM(p.m, R[p.m.f])}</dd></dl>}
+    </div>)}
+  </div>
+  <p class="kalla">Källor: 1177 Hitta vård (vårdcentraler, tider, BVC, jour), SCB folkmängd 2024, Vårdbetyg (avstånd och väntetider, CC BY 4.0)</p>
+</section>}

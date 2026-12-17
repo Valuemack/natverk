@@ -1,0 +1,102 @@
+---
+import "../vard.css"; // egen formgivning för vårdcentralen.nu
+import Avsandare from "../components/tidning/Avsandare.astro";
+// Guide (ombyggnaden 2026-12-17): vårdcentraler med helg- och kvällsöppet i hela landet. Efterfrågan i Search Console
+// (17 sep–16 dec 2026): "har vårdcentralen öppet på helger", "är vårdcentralen öppen på helger", "kvälls och
+// helgmottagning <ort>". Allt på sidan räknas ur de ordinarie öppettiderna i 1177 Hitta vård (data/enheter.json) och
+// ur lib/nyckeltal.js, så antalen är desamma som på kommun- och länssidorna. Inga råd om vård: hänvisning till 1177 och 112.
+import Guide from "@natverk/core/Guide.astro";
+import { harOppettider, oppetHelg, DAGAR, tolkaIntervall } from "@natverk/core/katalog.js";
+import { SITE, KAT, UPPDATERAD } from "../site.js";
+import { CTA_1177 } from "../lib/cta.js";
+import { G } from "../lib/guide.js";
+import { kommunMatt, riketMatt, fmt, KALLOR_DATUM } from "../lib/nyckeltal.js";
+
+const R = riketMatt();
+const E = KAT.enheter.filter(harOppettider);
+const tid = (v) => String(v ?? "").replace(/:00/g, "").replace(/-/g, "–").replace(/,/g, ", ");
+const helg = E.filter((e) => oppetHelg(e, "sat") === true || oppetHelg(e, "sun") === true)
+  .sort((a, b) => a.lan.localeCompare(b.lan, "sv") || a.kommun.localeCompare(b.kommun, "sv") || a.namn.localeCompare(b.namn, "sv"));
+const sen = (e) => { let best = null; for (const d of DAGAR.slice(0, 5)) for (const [, b] of tolkaIntervall(e.oppettider?.[d]) ?? []) if (!best || b > best.b) best = { b, d: [d] }; else if (b === best.b) best.d.push(d); return best; };
+const kvall = E.map((e) => ({ e, s: sen(e) })).filter((r) => r.s && r.s.b > 18 * 60).sort((a, b) => b.s.b - a.s.b || a.e.namn.localeCompare(b.e.namn, "sv"));
+const kl = (m) => `${Math.floor(m / 60)}${m % 60 ? `.${String(m % 60).padStart(2, "0")}` : ""}`;
+const DAG = { mon: "mån", tue: "tis", wed: "ons", thu: "tors", fri: "fre" };
+const dagar = (d) => (d.length === 5 ? "mån–fre" : d.map((x) => DAG[x]).join(", "));
+const perLan = KAT.lan.map((l) => {
+  const v = E.filter((e) => e.lan === l.namn);
+  const h = v.filter((e) => oppetHelg(e, "sat") === true || oppetHelg(e, "sun") === true);
+  return { l, n: v.length, helg: h.length, lor: v.filter((e) => oppetHelg(e, "sat") === true).length, son: v.filter((e) => oppetHelg(e, "sun") === true).length, kvall: kvall.filter((r) => r.e.lan === l.namn).length };
+}).filter((r) => r.n).sort((a, b) => b.helg - a.helg || b.kvall - a.kvall || a.l.namn.localeCompare(b.l.namn, "sv"));
+const utanHelgLan = perLan.filter((r) => r.helg === 0);
+const kommunerUtan = KAT.kommuner.map((k) => ({ k, M: kommunMatt(k) })).filter((x) => x.M.helg === 0 && x.M.nTider > 0 && x.M.helgNara);
+const kmLista = kommunerUtan.map((x) => x.M.helgNara.km).sort((a, b) => a - b);
+const medianKm = kmLista.length ? kmLista[kmLista.length >> 1] : null;
+const langst = [...kommunerUtan].sort((a, b) => b.M.helgNara.km - a.M.helgNara.km).slice(0, 12);
+const kommunerMed = KAT.kommuner.filter((k) => kommunMatt(k).helg > 0);
+const lorTot = E.filter((e) => oppetHelg(e, "sat") === true).length, sonTot = E.filter((e) => oppetHelg(e, "sun") === true).length;
+const pct = (a, b) => (b ? `${fmt((100 * a) / b)} %` : "–");
+const PUBL = "2026-12-17";
+
+const avsnitt = [
+  { id: "per-lan", rubrik: "Helg- och kvällsöppet per län" },
+  { id: "helg", rubrik: "Alla vårdcentraler med helgöppet" },
+  { id: "kvall", rubrik: "Vårdcentraler med kvällsöppet" },
+  { id: "utan", rubrik: "Kommuner utan helgöppen vårdcentral" },
+  { id: "stangt", rubrik: "När vårdcentralen har stängt" },
+  { id: "helgdagar", rubrik: "Röda dagar och jul" },
+];
+---
+<Guide site={SITE} cta={CTA_1177} titel={`Vårdcentral öppen helg och kväll – alla ${helg.length} i Sverige`}
+  beskrivning={`Bara ${helg.length} av ${fmt(E.length)} vårdcentraler har öppet på helgen och ${kvall.length} efter kl. 18. Lista per län och kommun, och vart du vänder dig när det är stängt.`}
+  h1="Vårdcentraler med öppet på helger och kvällar"
+  svar={`De flesta vårdcentraler har stängt på helgen. Enligt de ordinarie tiderna i 1177 har <strong>${helg.length} av ${fmt(E.length)}</strong> vårdcentraler öppet på lördag eller söndag (${lorTot} på lördagar, ${sonTot} på söndagar) och <strong>${kvall.length}</strong> har öppet efter klockan 18 minst en vardag. När din vårdcentral är stängd kan du ringa <strong>1177</strong> för råd om vart du ska vända dig; vid livshotande tillstånd ringer du <strong>112</strong>.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Helg- och kvällsöppet", href: "/helgoppna-vardcentraler/" }]}
+  publicerad={PUBL} uppdaterad={PUBL} granskad={PUBL} avsnitt={avsnitt}
+  relaterat={[
+    { namn: "Akuten, närakut eller jourcentral", href: "/akut-narakut-jourcentral/", text: "Vart du går när det inte kan vänta" },
+    { namn: "Vårdcentraler med drop-in", href: "/drop-in/", text: "Utan att boka tid" },
+    { namn: "Byta vårdcentral", href: "/byta-vardcentral/", text: "Du väljer själv, i hela landet" },
+  ]}
+  kallor={[
+    { namn: "1177 Hitta vård (Inera)", url: "https://www.1177.se/hitta-vard/", text: "ordinarie öppettider för varje vårdcentral", datum: KAT.enheter.map((e) => e.uppdaterad).filter(Boolean).sort().at(-1) },
+    { namn: "1177:s register över jourmottagningar och närakuter", url: "https://www.1177.se/hitta-vard/", text: `${G.narakutEllerJour.antal} mottagningar`, datum: KALLOR_DATUM.jour },
+    { namn: "1177 – Om du behöver vård", url: "https://www.1177.se/sa-fungerar-varden/", text: "1177 som rådgivning dygnet runt, 112 vid livshotande tillstånd", datum: PUBL },
+  ]}>
+  <h2 id="per-lan">Helg- och kvällsöppet per län</h2>
+  <p>Helgöppna vårdcentraler är ovanliga i hela landet, men skillnaderna mellan länen är stora. {utanHelgLan.length > 0 && <>I {utanHelgLan.length} av {perLan.length} län har ingen vårdcentral ordinarie helgtider. </>}Flest helgöppna har {perLan[0].l.namn} med {perLan[0].helg}. Räknat på hela landet har {pct(helg.length, E.length)} av vårdcentralerna någon helgtid och {pct(kvall.length, E.length)} öppet efter klockan 18 en vardag.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Län</th><th class="num">Vårdcentraler</th><th class="num">Helgöppet</th><th class="num">Lördag</th><th class="num">Söndag</th><th class="num">Efter kl. 18</th></tr></thead>
+    <tbody>{perLan.map((r) => <tr><td><a href={r.l.href}>{r.l.namn}</a></td><td class="num">{r.n}</td><td class="num">{r.helg}</td><td class="num">{r.lor}</td><td class="num">{r.son}</td><td class="num">{r.kvall}</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Källa: ordinarie öppettider i 1177 Hitta vård. Vårdcentraler utan angivna tider räknas inte.</p>
+
+  <h2 id="helg">Alla vårdcentraler med helgöppet</h2>
+  <p>Här är samtliga {helg.length} vårdcentraler som har ordinarie öppettider på lördag eller söndag, sorterade efter län och kommun. De ligger i {kommunerMed.length} av landets {KAT.kommuner.length} kommuner. Tiderna kan ändras med kort varsel; kontrollera på mottagningens kontaktkort innan du åker.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Vårdcentral</th><th>Kommun</th><th>Lördag</th><th>Söndag</th></tr></thead>
+    <tbody>{helg.map((e) => <tr><td><a href={e.href}>{e.namn}</a></td><td><a href={KAT.kommuner.find((k) => k.slug === e.kommunSlug)?.href}>{e.kommun}</a></td><td>{oppetHelg(e, "sat") === true ? tid(e.oppettider.sat) : "stängt"}</td><td>{oppetHelg(e, "sun") === true ? tid(e.oppettider.sun) : "stängt"}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="kvall">Vårdcentraler med kvällsöppet</h2>
+  <p>{kvall.length} vårdcentraler har öppet efter klockan 18 minst en vardag. Senast håller {kvall[0].e.namn} i {kvall[0].e.kommun} öppet, till klockan {kl(kvall[0].s.b)}. Hos de flesta gäller kvällstiden en eller två dagar i veckan, inte varje vardag, så kolumnen visar vilka dagar.</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Vårdcentral</th><th>Kommun</th><th>Stänger</th><th>Dagar</th></tr></thead>
+    <tbody>{kvall.map(({ e, s }) => <tr><td><a href={e.href}>{e.namn}</a></td><td>{e.kommun}</td><td>{kl(s.b)}</td><td>{dagar(s.d)}</td></tr>)}</tbody>
+  </table></div>
+
+  <h2 id="utan">Kommuner utan helgöppen vårdcentral</h2>
+  <p>I {kommunerUtan.length} kommuner har ingen vårdcentral helgtider. Mätt fågelvägen från kommunens största tätort är medianavståndet till närmaste helgöppna vårdcentral {fmt(medianKm)} kilometer. Längst är det i de här kommunerna:</p>
+  <div class="tabell"><table>
+    <thead><tr><th>Kommun</th><th>Närmaste med helgöppet</th><th class="num">Avstånd</th></tr></thead>
+    <tbody>{langst.map(({ k, M }) => <tr><td><a href={k.href}>{k.namn}</a></td><td>{M.helgNara.e.namn} ({M.helgNara.e.kommun})</td><td class="num">{fmt(M.helgNara.km)} km</td></tr>)}</tbody>
+  </table></div>
+  <p class="kalla">Avstånd fågelvägen från största tätortens mitt (SCB:s tätorter 2025). Varje kommunsida visar sin närmaste helgöppna vårdcentral.</p>
+
+  <h2 id="stangt">När vårdcentralen har stängt</h2>
+  <p>När vårdcentralen är stängd finns det andra vägar in i vården. 1177 svarar dygnet runt och kan bedöma vart du ska vända dig. Regionerna har dessutom {G.narakutEllerJour.antal} jourmottagningar och närakuter i 1177:s register, och hos många av dem ringer man först. Vid livshotande tillstånd ringer du alltid 112. Skillnaden mellan akutmottagning, närakut och jourcentral, och var de finns, står i guiden <a href="/akut-narakut-jourcentral/">akuten, närakut eller jourcentral</a>.</p>
+  <p>Avståndet till närmaste jour från varje kommun står på kommunsidorna, under nyckeltalen och i jämförelsen med länet, där du kan välja måttet avstånd till jour.</p>
+
+  <h2 id="helgdagar">Röda dagar och jul</h2>
+  <p>Tiderna på den här sidan är de ordinarie veckotiderna. På röda dagar, i jul- och nyårshelgen och under sommaren har många vårdcentraler andra tider eller håller stängt, och en del regioner samlar då verksamheten på färre mottagningar. De tiderna publiceras på mottagningens kontaktkort på 1177 och på regionens webbplats, ofta bara några veckor i förväg.</p>
+  <Avsandare kontrollerad={UPPDATERAD} kallor={[{ namn: "1177 Hitta vård", datum: UPPDATERAD }, { namn: "1177:s jourregister", datum: KALLOR_DATUM.jour }, { namn: "SCB tätorter 2025" }]} />
+</Guide>

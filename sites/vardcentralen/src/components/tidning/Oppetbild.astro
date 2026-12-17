@@ -1,0 +1,35 @@
+---
+// Öppettiderna som en bild (ombyggnaden 2026-12-17): en vecka i halvtimmar, 06–22, där färgen visar hur många av
+// mottagningarna som har öppet. På en mottagningssida är det mottagningens egen vecka. Underlag: ordinarie
+// öppettider i 1177 Hitta vård (data/enheter.json); helgdagar och tillfälliga avvikelser syns inte.
+import { harOppettider, tolkaIntervall, DAGAR } from "@natverk/core/katalog.js";
+const { enheter, rubrik, namn } = Astro.props;
+const E = enheter.filter(harOppettider);
+const START = 6 * 60, SLUT = 22 * 60, STEG = 30;
+const kol = (SLUT - START) / STEG;
+const DAG = ["Mån", "Tis", "Ons", "Tors", "Fre", "Lör", "Sön"];
+const rader = DAGAR.map((d) => Array.from({ length: kol }, (_, i) => {
+  const t = START + i * STEG;
+  return E.filter((e) => (tolkaIntervall(e.oppettider?.[d]) ?? []).some(([a, b]) => a <= t && b >= t + STEG)).length;
+}));
+const max = Math.max(1, ...rader.flat());
+const W = 640, V = 46, H = 22, T = 18;
+const cw = (W - V) / kol;
+const farg = (x) => (x === 0 ? "#eef1f5" : `hsl(208 62% ${Math.round(82 - (x / max) * 52)}%)`);
+const timmar = Array.from({ length: (SLUT - START) / 60 + 1 }, (_, i) => 6 + i).filter((h) => h % 2 === 0);
+const ensam = E.length === 1;
+const timText = (e) => { const m = DAGAR.reduce((a, d) => a + (tolkaIntervall(e.oppettider?.[d]) ?? []).reduce((x, [f, t]) => x + (t - f), 0), 0); return m ? `${Math.round(m / 6) / 10} timmar i veckan`.replace('.', ',') : 'Tider saknas'; };
+const beskr = ensam ? `Öppettider vecka för ${namn}` : `Antal öppna vårdcentraler per halvtimme i ${namn}, av ${E.length}`;
+---
+{E.length > 0 && <figure class="oppetbild">
+  {rubrik && <h3>{rubrik}</h3>}
+  <svg viewBox={`0 0 ${W} ${T + 7 * H + 4}`} role="img" aria-label={beskr} preserveAspectRatio="xMinYMin meet">
+    <title>{beskr}</title>
+    {timmar.map((h) => <text x={V + ((h * 60 - START) / STEG) * cw} y="12" font-size="10" text-anchor="middle" fill="#5b6b7c">{String(h).padStart(2, "0")}</text>)}
+    {rader.map((r, j) => <g>
+      <text x="0" y={T + j * H + 15} font-size="11" fill="#1d2b3a">{DAG[j]}</text>
+      {r.map((x, i) => <rect x={V + i * cw + 0.5} y={T + j * H + 2} width={cw - 1} height={H - 4} rx="2" fill={farg(x)} />)}
+    </g>)}
+  </svg>
+  <figcaption>{ensam ? <><div>Mörk ruta: öppet</div><div>{timText(E[0])}</div></> : <><div>Mörkare: fler öppna</div><div>Max {max} av {E.length} samtidigt</div></>}<div>Källa: 1177, ordinarie tider</div></figcaption>
+</figure>}

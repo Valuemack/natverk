@@ -2,10 +2,11 @@
 // verkliga fakta: mottagningens kontaktkort på 1177 (data/raw/1177-kort), regionens regler för listning
 // (1177:s regionsidor, hämtade 2026-12-02), patientavgifter (lib/avgifter.js) och jour/närakut ur 1177:s register.
 // Kontrollsidorna (seo-test.json) ändras inte av den här filen.
-import { readFileSync, existsSync } from "node:fs";
+import KORT1177 from "../data/kort-1177.json";
 import { join } from "node:path";
 import NOTER from "../../data/vag1-enheter.json";
-import JOUR from "../../data/raw/1177-jour.json";
+import JN from "../data/jour-narakut.json"; // utdrag ur data/raw (scripts/17-jour-utdrag.mjs), incheckat så att bygget klarar sig utan rådata
+const JOUR = JN.jour;
 import { veckoSammanfattning, avstandKm, kmText } from "@natverk/core/katalog.js";
 import { AVGIFTER, AVG_HAMTAD } from "./avgifter.js";
 
@@ -17,16 +18,10 @@ export const noter = (e) => NOTER[e.id] ?? null;
 export const arTest = (e) => TEST_ENHETER.has(e.id);
 
 // ---- 1177-kortet ----
-const KORT = join(process.cwd(), "data", "raw", "1177-kort");
-const cache = new Map();
+// Incheckat utdrag (scripts/18-kort-utdrag.mjs) så att bygget ger samma sidor med och utan data/raw (ombyggnaden 2026-12-17).
 export function kort(e) {
   const h = e.extra?.hsa_id;
-  if (!h) return null;
-  if (!cache.has(h)) {
-    const f = join(KORT, `${h}.json`);
-    cache.set(h, existsSync(f) ? JSON.parse(readFileSync(f, "utf8")).card ?? null : null);
-  }
-  return cache.get(h);
+  return (h && KORT1177.kort[h]?.card) || null;
 }
 
 const DAG = { "Måndag": "mon", "Tisdag": "tue", "Onsdag": "wed", "Torsdag": "thu", "Fredag": "fri", "Lördag": "sat", "Söndag": "sun" };

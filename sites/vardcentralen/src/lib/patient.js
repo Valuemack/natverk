@@ -381,7 +381,8 @@ export const bastMeningar = (k) => kvalt("ba", bastKand, 1).get(k) ?? [];
 export const rubAvst = (k) => rubrik(KSIDOR, k, { ok: (y) => !!avstand(y), v: (y) => [
   `Hur långt har invånarna i ${y.namn} till vårdcentralen?`, `Avstånd till vårdcentral i ${y.namn}`, `Hur nära vårdcentralen bor man i ${y.namn}?`, `Långt till vårdcentralen i ${y.namn}?`,
   `${y.namn}: avståndet till vårdcentralen`, `Hur många i ${y.namn} bor långt från en vårdcentral?`, `Bor man nära en vårdcentral i ${y.namn}?`, `Så långt är det till vårdcentralen i ${y.namn}`,
-  `Avståndet till vården i ${y.namn}`, `Hur långt till närmaste vårdcentral i ${y.namn}?`, `Nära eller långt till vårdcentral i ${y.namn}?`, `Vårdcentralen och avståndet, ${y.namn}`] });
+  `Avståndet till vården i ${y.namn}`, `Hur långt till närmaste vårdcentral i ${y.namn}?`, `Nära eller långt till vårdcentral i ${y.namn}?`, `Vårdcentralen och avståndet, ${y.namn}`,
+  `Avstånd i ${y.namn}`, `Avståndet till vården`, `Nära eller långt?`, `Kilometer till vårdcentralen`, `Resvägen till vården`] });
 export const rubKvt = (k) => rubrik(KSIDOR, k, { ok: (y) => !!kommunVt(y), v: (y) => [
   `Hur lång är väntetiden på vårdcentralerna i ${y.namn}?`, `Väntetider på vårdcentral i ${y.namn}`, `Hur länge får man vänta på vårdcentralen i ${y.namn}?`, `Får man snabb hjälp på vårdcentralerna i ${y.namn}?`,
   `${y.namn}: väntetid månad för månad`, `Hur snabbt får man bedömning i ${y.namn}?`, `Väntetiden i ${y.namn} jämfört med landet`, `Klarar vårdcentralerna i ${y.namn} vårdgarantin?`,
