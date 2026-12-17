@@ -1,0 +1,57 @@
+---
+// Guide (ombyggnaden 2026-12-17): kommuner som delar bibliotekswebbplats enligt KB:s biblioteksdatabas (src/lib/kbwebb.js),
+// med samarbetets invånare, bibliotek och besök ur KB:s statistik Bibliotek 2025. Inga påståenden om lånekortsregler:
+// de står på varje samarbetes egen webbplats.
+import Avsandare from "../../components/tidning/Avsandare.astro";
+import Stil from "../../components/tidning/Stil.astro";
+import Guide from "@natverk/core/Guide.astro";
+import { SITE, KAT } from "../../site.js";
+import { kbVard } from "../../lib/kbwebb.js";
+import { KB, AR, kbRad, komma, heltal } from "../../lib/kb.js";
+
+const PUBL = "2026-12-17";
+const lista = (x) => (x.length <= 1 ? x.join("") : `${x.slice(0, -1).join(", ")} och ${x.at(-1)}`);
+const per = new Map();
+for (const k of KAT.kommuner) for (const e of k.enheter) { const v = kbVard(e); if (v) (per.get(v) ?? per.set(v, new Map()).get(v)).set(k.href, k); }
+const grupper = [...per].filter(([, m]) => m.size >= 2).map(([vard, m]) => {
+  const kommuner = [...m.values()].sort((a, b) => a.namn.localeCompare(b.namn, "sv"));
+  const rader = kommuner.map((k) => kbRad(k.namn)).filter(Boolean);
+  const sum = (f) => rader.reduce((a, r) => a + (r[f] ?? 0), 0);
+  const lan = [...new Set(kommuner.map((k) => k.lan))];
+  const storst = [...kommuner].sort((a, b) => (kbRad(b.namn)?.invanare ?? 0) - (kbRad(a.namn)?.invanare ?? 0))[0];
+  return { vard, kommuner, lan, inv: sum("invanare"), besok: sum("besok"), lanf: sum("lan_fysiska"), bib: kommuner.reduce((a, k) => a + k.enheter.length, 0), bussar: sum("bokbussar"), storst };
+}).sort((a, b) => b.kommuner.length - a.kommuner.length || b.inv - a.inv);
+const antalK = grupper.reduce((a, g) => a + g.kommuner.length, 0);
+const overLan = grupper.filter((g) => g.lan.length > 1);
+const titel = "Bibliotekssamarbeten – kommuner som delar bibliotekswebbplats";
+const beskrivning = `${grupper.length} grupper av kommuner delar bibliotekswebbplats enligt KB:s biblioteksdatabas, till exempel ${grupper[0].vard} och ${grupper[1].vard}. Se vilka kommuner som ingår, hur många bibliotek och besök samarbetet har.`;
+const avsnitt = [{ id: "vad", rubrik: "Vad ett samarbete innebär" }, { id: "lista", rubrik: "Alla samarbeten" }, { id: "tabell", rubrik: "Samarbetena i siffror" }, { id: "metod", rubrik: "Så har vi räknat" }];
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1="Bibliotekssamarbeten mellan kommuner"
+  cta={{ huvud: { text: "Närmaste bibliotek", geo: true }, sekundar: { text: "Lånekort", href: "/guider/lanekort/" } }}
+  svar={`Enligt KB:s biblioteksdatabas delar <strong>${antalK} kommuner</strong> bibliotekswebbplats med minst en annan kommun, i <strong>${grupper.length} samarbeten</strong>. Störst är ${lista(grupper.slice(0, 3).map((g) => `${g.vard} (${g.kommuner.length} kommuner)`))}. Vad samarbetet omfattar, till exempel lånekort och katalog, står på samarbetets egen webbplats.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }, { namn: "Bibliotekssamarbeten", href: "/guider/bibliotekssamarbeten/" }]}
+  publicerad={PUBL} uppdaterad={PUBL} granskad={PUBL} avsnitt={avsnitt}
+  relaterat={[{ namn: "Lånekort", href: "/guider/lanekort/", text: "Avgifter och regler" }, { namn: "Fjärrlån", href: "/guider/fjarrlan/", text: "Böcker från andra bibliotek" }, { namn: `Flitigaste bibliotekskommunerna ${AR}`, href: "/statistik/flitigaste-bibliotekskommuner-2025/", text: "Alla kommuner rangordnade" }]}
+  kallor={[{ namn: "Kungliga biblioteket: Biblioteksdatabasen", text: "webbadress per bibliotek", datum: PUBL }, { namn: `Kungliga biblioteket: Bibliotek ${AR}, slutlig officiell statistik`, url: KB.url, text: "invånare, besök och lån per kommun" }]}>
+  <h2 id="vad">Vad ett samarbete innebär</h2>
+  <p>Många kommuner har ingen egen bibliotekswebbplats. I stället anger deras bibliotek i KB:s biblioteksdatabas samma adress som grannkommunernas, och det är där katalogen, kontot och öppettiderna ligger. Samarbetena har ofta ett eget namn som folk söker på, som Bibblo i Norrbotten eller Snoka i nordöstra Skåne. Den här sidan visar bara vad databasen säger om webbplatsen; reglerna för lån och återlämning står på varje samarbetes sida.</p>
+  <p>{overLan.length > 0 ? `${overLan.length === 1 ? "Ett samarbete" : `${overLan.length} samarbeten`} går över länsgränsen: ${lista(overLan.map((g) => `${g.vard} (${lista(g.lan)})`))}.` : "Inget samarbete går över en länsgräns."}</p>
+
+  <h2 id="lista">Alla samarbeten</h2>
+  {grupper.map((g) => (
+    <section>
+      <h3>{g.vard}</h3>
+      <p>{g.kommuner.length} kommuner i {lista(g.lan)}: {g.kommuner.map((k, i) => <>{i > 0 && (i === g.kommuner.length - 1 ? " och " : ", ")}<a href={k.href}>{k.namn}</a></>)}. Tillsammans {heltal(g.inv)} invånare och {g.bib} bibliotek i KB:s databas{g.bussar > 0 && `, plus ${g.bussar} ${g.bussar === 1 ? "bokbuss" : "bokbussar"}`}. Under {AR} registrerades {heltal(g.besok)} besök och {heltal(g.lanf)} fysiska lån, {komma(g.besok / g.inv)} besök per invånare. Störst är {g.storst.namn}.</p>
+    </section>
+  ))}
+
+  <h2 id="tabell">Samarbetena i siffror</h2>
+  <div class="tabell"><table><thead><tr><th>Webbplats</th><th class="num">Kommuner</th><th class="num">Invånare</th><th class="num">Bibliotek</th><th class="num">Besök per invånare</th></tr></thead>
+    <tbody>{grupper.map((g) => <tr><td>{g.vard}</td><td class="num">{g.kommuner.length}</td><td class="num">{heltal(g.inv)}</td><td class="num">{g.bib}</td><td class="num">{komma(g.besok / g.inv)}</td></tr>)}</tbody></table></div>
+
+  <h2 id="metod">Så har vi räknat</h2>
+  <p>Ett samarbete är här en webbadress som bibliotek i minst två kommuner anger i KB:s biblioteksdatabas. Ofta anger bara huvudbiblioteket en adress, så antalet bibliotek är kommunernas samtliga bibliotek i databasen, inte bara de som har adressen. Invånare, besök och lån är summor ur KB:s statistik Bibliotek {AR} för kommunerna i samarbetet. En kommun kan stå med i mer än ett samarbete om dess bibliotek anger olika adresser.</p>
+  <Stil />
+  <Avsandare />
+</Guide>

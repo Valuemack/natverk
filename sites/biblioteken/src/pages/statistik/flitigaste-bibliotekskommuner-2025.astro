@@ -1,0 +1,86 @@
+---
+// Statistiksida (ombyggnaden 2026-12-17): Sveriges flitigaste bibliotekskommuner ur KB:s officiella statistik
+// Bibliotek 2025 (data/kb-statistik.json). Allt räknas ur datan; inga påståenden utan siffra.
+import Avsandare from "../../components/tidning/Avsandare.astro";
+import Stil from "../../components/tidning/Stil.astro";
+import Guide from "@natverk/core/Guide.astro";
+import { SITE, KAT } from "../../site.js";
+import { KB, AR, RIKET, topplista, kbRad, nyckeltal, lanTal, komma, heltal } from "../../lib/kb.js";
+
+const PUBL = "2026-12-17";
+const HREF = new Map(KAT.kommuner.map((k) => [k.namn, k.href]));
+const L = (namn) => (HREF.get(namn) ? `<a href="${HREF.get(namn)}">${namn}</a>` : namn);
+const lista = (x) => (x.length <= 1 ? x.join("") : `${x.slice(0, -1).join(", ")} och ${x.at(-1)}`);
+const besok = topplista("besok", 400), lan = topplista("lan", 400), elan = topplista("eLan", 400), aktiva = topplista("aktiva", 400), barn = topplista("barnLan", 400);
+const besok10 = topplista("besok", 400, { minInv: 10000 }), lan10 = topplista("lan", 400, { minInv: 10000 });
+const stora = topplista("besok", 400, { minInv: 100000 });
+const alla = KAT.kommuner.map((k) => ({ k, t: nyckeltal(kbRad(k.namn)) })).filter((x) => x.t?.besok != null).sort((a, b) => b.t.besok - a.t.besok);
+const lanRader = KAT.lan.map((l) => ({ l, t: lanTal(l.namn) })).filter((x) => x.t?.besok != null).sort((a, b) => b.t.besok - a.t.besok);
+const iBada = besok.slice(0, 20).map((x) => x.namn).filter((n) => lan.slice(0, 20).some((y) => y.namn === n));
+const medel = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const smaInv = besok.slice(0, 10).map((x) => x.inv);
+const medianV = (xs) => { const a = [...xs].sort((p, q) => p - q); return a.length % 2 ? a[a.length >> 1] : (a[a.length / 2 - 1] + a[a.length / 2]) / 2; };
+const titel = `Sveriges flitigaste bibliotekskommuner ${AR}`;
+const beskrivning = `Vilka kommuner besöker och lånar mest på biblioteket? Topplistor ur KB:s officiella statistik Bibliotek ${AR}: besök, lån, e-lån och barnlån per invånare i alla ${RIKET.antal} kommuner.`;
+const avsnitt = [
+  { id: "besok", rubrik: "Flest besök per invånare" },
+  { id: "lan", rubrik: "Flest lån per invånare" },
+  { id: "elan", rubrik: "E-böcker och e-ljudböcker" },
+  { id: "aktiva", rubrik: "Störst andel aktiva låntagare" },
+  { id: "barn", rubrik: "Barnens lån" },
+  { id: "stora", rubrik: "De största kommunerna" },
+  { id: "lanen", rubrik: "Länen" },
+  { id: "alla", rubrik: `Alla ${alla.length} kommuner` },
+  { id: "metod", rubrik: "Så har vi räknat" },
+];
+const t = (rad, f = komma) => `${L(rad.namn)} (${f(rad.varde)})`;
+---
+<Guide site={SITE} titel={titel} beskrivning={beskrivning} h1={titel}
+  cta={{ huvud: { text: "Närmaste bibliotek", geo: true }, sekundar: { text: "Alla län", href: "/#lan" } }}
+  svar={`Flest biblioteksbesök per invånare under ${AR} hade <strong>${besok[0].namn}</strong> med ${komma(besok[0].varde)}, och flest fysiska lån per invånare <strong>${lan[0].namn}</strong> med ${komma(lan[0].varde)}. Bland kommuner med minst 10 000 invånare leder ${besok10[0].namn} på besök (${komma(besok10[0].varde)}) och ${lan10[0].namn} på lån (${komma(lan10[0].varde)}). Riket som helhet hade ${komma(RIKET.besok)} besök och ${komma(RIKET.lan)} lån per invånare.`}
+  smulor={[{ namn: "Start", href: "/" }, { namn: "Statistik", href: "/statistik/flitigaste-bibliotekskommuner-2025/" }]}
+  publicerad={PUBL} uppdaterad={PUBL} granskad={PUBL} avsnitt={avsnitt}
+  relaterat={[
+    { namn: "Meröppet bibliotek", href: "/guider/meroppet-bibliotek/", text: "Bibliotek utan personal" },
+    { namn: "E-böcker och ljudböcker", href: "/guider/e-bocker-och-ljudbocker/", text: "Lånetak och appar" },
+    { namn: "Bibliotekssamarbeten", href: "/guider/bibliotekssamarbeten/", text: "Kommuner som delar webbplats" },
+  ]}
+  kallor={[{ namn: `Kungliga biblioteket: Bibliotek ${AR}, slutlig officiell statistik`, url: KB.url, text: "uppgifter per kommun", datum: KB.hamtad ?? PUBL }]}>
+  <h2 id="besok">Flest besök per invånare</h2>
+  <p set:html={`De tio kommunerna med flest besök per invånare har i snitt ${heltal(medel(smaInv))} invånare och i median ${heltal(medianV(smaInv))}, mot en median på ${heltal(medianV(besok.map((x) => x.inv)))} för alla kommuner i listan. Etta är ${t(besok[0])}, följd av ${t(besok[1])} och ${t(besok[2])}. Därefter kommer ${lista(besok.slice(3, 8).map((x) => t(x)))}. I andra änden ligger ${lista(besok.slice(-3).reverse().map((x) => t(x)))}.`} />
+  <p set:html={`Räknar man bara kommuner med minst 10 000 invånare ser listan annorlunda ut: ${lista(besok10.slice(0, 5).map((x) => t(x)))}. Rikets värde är ${komma(RIKET.besok)} besök per invånare, och ${besok.filter((x) => x.varde > RIKET.besok).length} av ${besok.length} kommuner ligger över det.`} />
+  <div class="tabell"><table><thead><tr><th>Plats</th><th>Kommun</th><th class="num">Besök per invånare</th><th class="num">Invånare</th></tr></thead>
+    <tbody>{besok.slice(0, 15).map((x, i) => <tr><td>{i + 1}</td><td><a href={HREF.get(x.namn)}>{x.namn}</a></td><td class="num">{komma(x.varde)}</td><td class="num">{heltal(x.inv)}</td></tr>)}</tbody></table></div>
+
+  <h2 id="lan">Flest lån per invånare</h2>
+  <p set:html={`Flest fysiska lån per invånare hade ${t(lan[0])}, ${t(lan[1])} och ${t(lan[2])}. ${iBada.length ? `${lista(iBada.map(L))} finns bland de tjugo främsta både på besök och lån.` : "Ingen kommun finns bland de tjugo främsta både på besök och lån."} Bland kommuner med minst 10 000 invånare leder ${lista(lan10.slice(0, 3).map((x) => t(x)))}. Riket hade ${komma(RIKET.lan)} lån per invånare.`} />
+  <div class="tabell"><table><thead><tr><th>Plats</th><th>Kommun</th><th class="num">Lån per invånare</th></tr></thead>
+    <tbody>{lan.slice(0, 15).map((x, i) => <tr><td>{i + 1}</td><td><a href={HREF.get(x.namn)}>{x.namn}</a></td><td class="num">{komma(x.varde)}</td></tr>)}</tbody></table></div>
+
+  <h2 id="elan">E-böcker och e-ljudböcker</h2>
+  <p set:html={`De digitala lånen följer andra mönster än besöken. Flest e-lån per 1 000 invånare hade ${t(elan[0], heltal)}, ${t(elan[1], heltal)} och ${t(elan[2], heltal)}, medan ${lista(elan.slice(-3).reverse().map((x) => t(x, heltal)))} hade minst. Hela riket landade på ${heltal(RIKET.eLan)} e-lån per 1 000 invånare, sammanlagt ${komma(RIKET.summaE / 1e6)} miljoner. Skillnaderna beror bland annat på hur många e-lån kommunen tillåter per låntagare och månad, vilket guiden om e-böcker beskriver.`} />
+
+  <h2 id="aktiva">Störst andel aktiva låntagare</h2>
+  <p set:html={`KB räknar som aktiv låntagare den som lånat minst en gång under året. Störst andel av befolkningen hade ${t(aktiva[0], (v) => `${heltal(v)} %`)}, ${t(aktiva[1], (v) => `${heltal(v)} %`)} och ${t(aktiva[2], (v) => `${heltal(v)} %`)}. I riket var andelen ${heltal(RIKET.aktiva)} procent, ${komma(RIKET.summaAktiva / 1e6, 2)} miljoner personer.`} />
+
+  <h2 id="barn">Barnens lån</h2>
+  <p set:html={`Räknat per invånare under 18 år lånades flest barn- och ungdomsböcker i ${lista(barn.slice(0, 3).map((x) => t(x)))}. Längst ned ligger ${lista(barn.slice(-2).reverse().map((x) => t(x)))}. Måttet tar bara med lån av medier för barn och unga, oavsett vem som lånat dem.`} />
+
+  <h2 id="stora">De största kommunerna</h2>
+  <p set:html={`Bland de ${stora.length} kommunerna med minst 100 000 invånare hade ${t(stora[0])} flest besök per invånare och ${t(stora.at(-1))} minst. Hela listan: ${lista(stora.map((x) => t(x)))}.`} />
+
+  <h2 id="lanen">Länen</h2>
+  <p set:html={`Räknat per län, med summor delade med invånarna i de kommuner som redovisat, ligger ${lista(lanRader.slice(0, 3).map(({ l, t: x }) => `<a href="${l.href}">${l.namn}</a> (${komma(x.besok)})`))} högst i besök per invånare och ${lista(lanRader.slice(-2).reverse().map(({ l, t: x }) => `<a href="${l.href}">${l.namn}</a> (${komma(x.besok)})`))} lägst.`} />
+  <div class="tabell"><table><thead><tr><th>Län</th><th class="num">Besök per invånare</th><th class="num">Lån per invånare</th><th class="num">E-lån per 1 000</th></tr></thead>
+    <tbody>{lanRader.map(({ l, t: x }) => <tr><td><a href={l.href}>{l.namn}</a></td><td class="num">{komma(x.besok)}</td><td class="num">{komma(x.lan)}</td><td class="num">{heltal(x.eLan)}</td></tr>)}</tbody></table></div>
+
+  <h2 id="alla">Alla {alla.length} kommuner</h2>
+  <div class="tabell"><table><thead><tr><th>Plats</th><th>Kommun</th><th class="num">Besök</th><th class="num">Lån</th><th class="num">E-lån per 1 000</th><th class="num">Kr per invånare</th></tr></thead>
+    <tbody>{alla.map(({ k, t: x }, i) => <tr><td>{i + 1}</td><td><a href={k.href}>{k.namn}</a></td><td class="num">{komma(x.besok)}</td><td class="num">{x.lan != null ? komma(x.lan) : "–"}</td><td class="num">{x.eLan != null ? heltal(x.eLan) : "–"}</td><td class="num">{x.kostnad != null ? heltal(x.kostnad) : "–"}</td></tr>)}</tbody></table></div>
+
+  <h2 id="metod">Så har vi räknat</h2>
+  <p>Alla siffror kommer från Kungliga bibliotekets officiella statistik Bibliotek {AR}, som kommunerna själva rapporterar. Per invånare betyder kommunens summa delad med folkmängden som KB anger. Kommuner som inte redovisat en uppgift, eller redovisat noll där noll inte är rimligt, saknas på den listan, och därför kan antalet kommuner skilja mellan måtten. Besök räknas vid bibliotekens entréer, så en person som går till biblioteket tre gånger räknas tre gånger. Lån avser fysiska medier, e-lån är nedladdningar av e-böcker och e-ljudböcker.</p>
+  <p>Små kommuner sticker ofta ut åt båda hållen. Ett enda välbesökt bibliotek i en kommun med några tusen invånare ger höga värden per invånare, och besökare från grannkommuner räknas i den kommun där biblioteket ligger.</p>
+  <Stil />
+  <Avsandare />
+</Guide>

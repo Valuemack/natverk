@@ -1,32 +1,112 @@
 ---
-import KatalogEnhet from "@natverk/core/katalog/KatalogEnhet.astro";
+import { kommunBenamning } from "../../../lib/kommunnamn.js";
+// Enhetssidan i tidningsdesign (ombyggnaden 2026-12-17). Titel, H1, meta och svaret räknas som förut
+// (src/lib/sidhuvud.js), så skyddade sidor behåller dem. Schema Library som förut; FAQPage är borttagen.
+import Layout from "@natverk/core/Layout.astro";
+import OppetNuSkript from "@natverk/core/katalog/OppetNuSkript.astro";
+import EnhetLista from "@natverk/core/katalog/EnhetLista.astro";
+import { harOppettider, enhetLd, narmaste, telLank, kartLank, adressRad, avstandKm } from "@natverk/core/katalog.js";
+import { specialLd } from "@natverk/core/helgtider.js";
+import Stil from "../../../components/tidning/Stil.astro";
+import Rubrikyta from "../../../components/tidning/Rubrikyta.astro";
+import Veckobild from "../../../components/tidning/Veckobild.astro";
+import BibKort from "../../../components/tidning/BibKort.astro";
+import Nyckeltal from "../../../components/tidning/Nyckeltal.astro";
+import LasVidare from "../../../components/tidning/LasVidare.astro";
+import Avsandare from "../../../components/tidning/Avsandare.astro";
 import Fordjupning from "../../../components/Fordjupning.astro";
-import KbKommun from "../../../components/KbKommun.astro";
 import EnhetDjup from "../../../components/EnhetDjup.astro";
-import { SITE, KAT, ORD, SCHEMA_TYP, UPPDATERAD, KALLA, TITEL_ORD } from "../../../site.js";
-import { fordjupning } from "../../../lib/fordjupning.js";
 import Filialerna from "../../../components/Filialerna.astro";
-import { enhetFragor } from "../../../lib/fragor.js";
+import Sammanslagen from "../../../components/Sammanslagen.astro";
+import { SITE, KAT, SCHEMA_TYP, UPPDATERAD, KALLA } from "../../../site.js";
+import { fordjupning } from "../../../lib/fordjupning.js";
 import { fryst } from "../../../lib/frys.js";
 import { SIDLANK } from "../../../lib/sidlank.js";
-import Sammanslagen from "../../../components/Sammanslagen.astro";
 import { borta } from "../../../lib/sammanslagning.js";
+import { enhetHuvud } from "../../../lib/sidhuvud.js";
+import { valj, sardrag } from "../../../lib/tidning.js";
+import { bibMening, grannProsa, kommunKort, omgivningProsa } from "../../../lib/prosa-kommun.js";
+import { fullVecka, veckoTimmar, timText, avst } from "../../../lib/djup.js";
+import { enhetLankar } from "../../../lib/lankar-enhet.js";
 
 export const getStaticPaths = () => KAT.enheter.filter((e) => e.egenSida && !e.sammanslagen)
   .map((e) => ({ params: { kommun: e.kommunSlug, enhet: e.slug }, props: { enhet: e } }));
-const { enhet } = Astro.props;
-// Fördjupningen (våg 1) finns bara för utvalda sidor. Kommunens KB-siffror visas där när enheten är kommunens
-// huvudbibliotek eller enda bibliotek, eftersom siffrorna då i praktiken beskriver just det biblioteket.
-const fd = fordjupning(enhet.href);
-const kommun = KAT.kommuner.find((k) => k.slug === enhet.kommunSlug);
-// 2026-12-09: på huvudbibliotek och enda bibliotek utan fördjupning en kort KB-sammanfattning med länk till kommunsidan.
-const visaKb = enhet.typ === "huvudbibliotek" || kommun.enheter.length === 1;
+const { enhet: e } = Astro.props;
+const H = enhetHuvud(e);
+const k = H.kommun;
+const fd = fordjupning(e.href);
+const visaKb = e.typ === "huvudbibliotek" || k.enheter.length === 1;
+const sd = sardrag(e, k);
+const ovriga = k.enheter.filter((x) => x !== e);
+// De tre närmaste nämns redan i texten om närheten; listan tar resten.
+const iTexten = new Set(e.lat != null ? narmaste(e, KAT.enheter, 3, () => true, 60).map((x) => x.enhet) : []);
+const ovrigaNara = ovriga.filter((x) => !iTexten.has(x)).map((x) => ({ x, km: x.lat != null && e.lat != null ? avstandKm(e, x) : null })).sort((a, b) => (a.km ?? 1e9) - (b.km ?? 1e9)).slice(0, 8);
+const nara = narmaste(e, KAT.enheter, 5).filter((x) => x.enhet.kommun !== e.kommun);
+const ht = H.ht;
+const cta = { huvud: { text: "Vägbeskrivning", href: kartLank(e) }, sekundar: e.telefon ? { text: "Ring", href: telLank(e.telefon) } : null, tider: harOppettider(e) ? e.oppettider : null };
+const snabb = [adressRad(e) || e.ort, fullVecka(e) && `${timText(veckoTimmar(e))} tim/vecka`, ...sd.slice(0, 3).map((s) => s.etikett)].filter(Boolean);
+const n = e.id;
+const doman = (u) => u.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
 ---
-<KatalogEnhet helgdagar site={SITE} kat={KAT} enhet={enhet} ord={ORD} schemaTyp={SCHEMA_TYP} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} extraFragor={enhet.gatuadress ? enhetFragor(enhet) : []}>
-  {fd && <Fordjupning href={enhet.href} namn={enhet.namn} />}
-  {SIDLANK[enhet.href] && !fryst(enhet.href) && !borta(SIDLANK[enhet.href].href) && <p class="bib-sidlank">{SIDLANK[enhet.href].fore}<a href={SIDLANK[enhet.href].href}>{SIDLANK[enhet.href].text}</a>{SIDLANK[enhet.href].efter}</p>}
-  <EnhetDjup enhet={enhet} />
-  {enhet.typ === "huvudbibliotek" && <Filialerna enhet={enhet} />}
-  {visaKb && <KbKommun kommun={kommun} kompakt={fd ? true : "kort"} />}
-  <Sammanslagen sida={enhet.href} />
-</KatalogEnhet>
+<Layout site={SITE} titel={H.titel} beskrivning={H.beskrivning} smulor={H.smulor} uppdaterad={UPPDATERAD} cta={cta}
+  jsonld={[{ ...enhetLd(e, SITE, SCHEMA_TYP), ...(specialLd(ht) && { specialOpeningHoursSpecification: specialLd(ht) }) }]}>
+  <Stil />
+  <div class="tn">
+  <Rubrikyta kicker={`${kommunBenamning(k.namn)} · ${H.lan?.namn ?? ""}`} h1={H.h1} svar={H.svar} status={{ enhet: e, etikett: e.namn }} snabb={snabb}>
+    <p class="tn-ingress">
+      {e.telefon && <a href={telLank(e.telefon)}>Ring {e.telefon}</a>}{e.telefon && " · "}
+      <a href={kartLank(e)} rel="nofollow noopener" target="_blank">Vägbeskrivning</a>
+      {e.webb && <> · <a href={e.webb} rel="nofollow noopener" target="_blank">Webbplats</a></>}
+    </p>
+  </Rubrikyta>
+  {fd && <Fordjupning href={e.href} namn={e.namn} />}
+  {harOppettider(e) && <Veckobild enhet={e} rubrik={valj(n + "vb", "Öppet den här veckan", `Veckan på ${e.namn}`, "Öppettider vecka för vecka")} />}
+  {ht && <section>
+    <h2 id="helgdagar">{ht.rubrik}</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Dag</th><th>Datum</th><th>Öppettider</th></tr></thead>
+      <tbody>{ht.rader.map((r) => <tr><th scope="row">{r.namn}</th><td>{r.veckodag} {r.datumText}</td><td>{r.text ? <strong>{r.text}</strong> : "Ej publicerat än"}</td></tr>)}</tbody>
+    </table></div>
+    <p class="kalla">Källa för helgtiderna: {e.kedja ?? "biblioteket"}.</p>
+  </section>}
+  <section>
+    <h2>{valj(n + "om", `Om ${e.namn}`, `${e.namn} i korthet`, "Timmar, helger och läge")}</h2>
+    <p>{bibMening(e, k, "enhet")}</p>
+    <p>{kommunKort(e, k)}</p>
+    {omgivningProsa(e) && <p>{omgivningProsa(e)}</p>}
+    {sd.some((s) => s.text) && <ul class="tn-sardrag">{sd.filter((s) => s.text).map((s) => <li>{s.text}</li>)}</ul>}
+  </section>
+  {SIDLANK[e.href] && !fryst(e.href) && !borta(SIDLANK[e.href].href) && <p class="bib-sidlank">{SIDLANK[e.href].fore}<a href={SIDLANK[e.href].href}>{SIDLANK[e.href].text}</a>{SIDLANK[e.href].efter}</p>}
+  <section>
+    <h2>{valj(n + "ko", `Hitta till ${e.namn}`, "Adress och kontakt", "Så når du biblioteket")}</h2>
+    <dl class="fakta">
+      {e.gatuadress && <><dt>Adress</dt><dd>{e.gatuadress}</dd></>}
+      {(e.postnummer || e.ort) && <><dt>Postadress</dt><dd>{[e.postnummer, e.ort].filter(Boolean).join(" ")}</dd></>}
+      <dt>Kommun</dt><dd><a href={k.href}>{k.namn}</a></dd>
+      {H.lan && <><dt>Län</dt><dd><a href={H.lan.href}>{H.lan.namn}</a></dd></>}
+      {e.telefon && <><dt>Telefon</dt><dd><a href={telLank(e.telefon)}>{e.telefon}</a></dd></>}
+      {e.webb && <><dt>Webbplats</dt><dd><a href={e.webb} rel="nofollow noopener" target="_blank">{doman(e.webb)}</a></dd></>}
+      {e.typ && <><dt>Typ</dt><dd>{e.typ[0].toUpperCase() + e.typ.slice(1)}</dd></>}
+      {(e.fakta ?? []).map((x) => <><dt>{x.namn}</dt>{x.varde?.__html ? <dd set:html={x.varde.__html} /> : <dd>{x.varde}</dd>}</>)}
+    </dl>
+  </section>
+  <EnhetDjup enhet={e} />
+  {grannProsa(e).length > 0 && <section>
+    <h2>{valj(n + "gr", "Bibliotek i närheten", `Runt ${e.namn}`, "Närmaste bibliotek")}</h2>
+    <p>{grannProsa(e).join(" ")}</p>
+    {nara.length > 0 && <EnhetLista enheter={nara} visaKommun />}
+  </section>}
+  {e.typ === "huvudbibliotek" && <Filialerna enhet={e} />}
+  {visaKb && <Nyckeltal kommun={k} rubrik={`${k.namn} i KB:s statistik`} />}
+  {ovriga.length > 0 && <section>
+    <h2>{valj(n + "ov", `Övriga bibliotek i ${k.namn}`, `Fler bibliotek i ${k.namn}`)}</h2>
+    {ovriga.length <= 3 ? <BibKort kommun={k} enheter={ovriga} /> : <ul class="tn-narhet">{ovrigaNara.map(({ x, km }) => <li>{x.egenSida ? <a href={x.href}>{x.namn}</a> : <a href={`${k.href}#${x.slug}`}>{x.namn}</a>}{km != null && <span>{avst(km)}</span>}</li>)}</ul>}
+    {ovriga.length > ovrigaNara.length && <p><a href={k.href}>{k.namn}: alla {k.enheter.length} bibliotek</a></p>}
+  </section>}
+  <Sammanslagen sida={e.href} />
+  <p class="kalla">{KALLA}</p>
+  <Avsandare />
+  <LasVidare lankar={enhetLankar(e, k)} />
+  </div>
+  <OppetNuSkript slot="skript" />
+</Layout>

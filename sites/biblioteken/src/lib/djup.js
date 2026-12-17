@@ -9,7 +9,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { DAGAR, tolkaIntervall, avstandKm, narmaste, talText, oppetHelg, kmText } from "@natverk/core/katalog.js";
 // Avstånd som text; core:s kmText skriver "1000 m" för 995–999 m, här blir det "1,0 km".
-export const avst = (km) => (km >= 0.995 && km < 1 ? "1,0 km" : kmText(km));
+export const avst = (km) => (km < 0.05 ? "under 50 m" : km >= 0.995 && km < 1 ? "1,0 km" : kmText(km));
 // "Bibliotek, Kommun" utan att upprepa kommunen när den redan står i namnet ("Åkarps bibliotek, i kommunen Burlöv").
 export const behovKommun = (e, kommun) => e.kommun !== kommun && !e.namn.includes(e.kommun);
 export const visaKommun = (e) => !e.namn.includes(e.kommun);
@@ -18,7 +18,8 @@ import { KAT } from "../site.js";
 const fil = resolve(process.cwd(), "src/data/narhet.json");
 export const NARHET = existsSync(fil) ? JSON.parse(readFileSync(fil, "utf8")) : { enheter: {}, kommuner: {}, tatorter: {}, kalla: {} };
 const kommunkod = (k) => k.enheter.find((e) => e.extra?.kommunkod)?.extra.kommunkod ?? null;
-export const narhetFor = (e) => NARHET.enheter[e.id] ?? {};
+// Utan koordinat (t.ex. rättad bort för att OSM pekade fel) visas inget läge.
+export const narhetFor = (e) => (e.lat == null || e.lon == null ? {} : NARHET.enheter[e.id] ?? {});
 export const tatortFor = (e) => { const kod = narhetFor(e).tatort; return kod && NARHET.tatorter[kod] ? { kod, ...NARHET.tatorter[kod] } : null; };
 export const tatorterI = (k) => { const kod = kommunkod(k); return kod ? NARHET.kommuner[kod] ?? [] : []; };
 

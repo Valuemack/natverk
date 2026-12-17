@@ -1,28 +1,90 @@
 ---
+// Om-sidan med redaktionell policy (ombyggnaden 2026-12-17, ägarbeslut: avsändare "Christofer från biblioteken.nu",
+// bara förnamnet). Inga annonser sedan 2026-12-17.
 import Layout from "@natverk/core/Layout.astro";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../site.js";
+import { artikelLd } from "@natverk/core/seo.js";
+import Stil from "../components/tidning/Stil.astro";
+import Avsandare from "../components/tidning/Avsandare.astro";
+import { SITE, KAT, ORD, UPPDATERAD, KALLA, DUBBLETTER } from "../site.js";
+import { KONTROLL_TEXT } from "../lib/tidning.js";
+import { AR, RIKET, heltal } from "../lib/kb.js";
+import kbData from "../../data/kb-statistik.json";
+import rattelser from "../data/rattelser.json";
+import { SAMMANSLAGNINGAR as ihop } from "../lib/sammanslagning.js";
+
+const antalRattelser = Object.keys(rattelser).filter((k) => !k.startsWith("_")).length;
+const RV = Object.entries(rattelser).filter(([k]) => !k.startsWith("_")).map(([, x]) => x).filter((x) => x && typeof x === "object");
+const R = { mer: RV.filter((x) => "meroppet" in x).length, tider: RV.filter((x) => x.tider).length, falt: RV.filter((x) => x.falt).length, stangt: RV.filter((x) => x.stangt).length, dub: RV.filter((x) => x.dubblettAv).length };
+const antalIhop = (Array.isArray(ihop) ? ihop : ihop.rader ?? []).length;
+const titel = `Om ${SITE.visningsnamn} – källor och metod`;
+const beskrivning = `Så samlar ${SITE.visningsnamn} in uppgifter om ${ORD.plur} i Sverige: källor, kontroll, rättelser och vem som står bakom.`;
 ---
-<Layout site={SITE} titel={`Om ${SITE.visningsnamn} – källor och metod`}
-  beskrivning={`Så samlar ${SITE.visningsnamn} in uppgifter om ${ORD.plur} i Sverige: källor, uppdatering och rättelser.`}
+<Layout site={SITE} titel={titel} beskrivning={beskrivning}
   smulor={[{ namn: "Start", href: "/" }, { namn: "Om", href: "/om/" }]} uppdaterad={UPPDATERAD}
+  jsonld={[artikelLd(SITE, { titel, beskrivning, sokvag: "/om/", publicerad: "2026-12-17", uppdaterad: UPPDATERAD })]}
   cta={{ huvud: { text: "Närmaste bibliotek", geo: true } }}>
+  <Stil />
+  <div class="tn">
   <h1>Om {SITE.visningsnamn}</h1>
-  <p class="ingress">{SITE.beskrivning}</p>
+  <p class="ingress">{SITE.visningsnamn} samlar adress, telefon och öppettider för {KAT.enheter.length} folkbibliotek i {KAT.kommuner.length} kommuner, tillsammans med Kungliga bibliotekets officiella statistik för varje kommun. Avsändare är {SITE.ansvarig} från {SITE.visningsnamn}.</p>
+
+  <h2 id="vem">Vem står bakom?</h2>
+  <p>Sajten är fristående och privat driven. Den har ingen koppling till Kungliga biblioteket, kommunerna eller biblioteken som listas, och ingen av dem betalar för att synas eller kan påverka vad som står här. Sedan 17 december 2026 visas inga annonser.</p>
+
+  <h2 id="policy">Redaktionell policy</h2>
+  <ul>
+    <li><strong>Bara uppgifter med källa.</strong> Varje siffra kommer från en namngiven källa: KB:s biblioteksdatabas, KB:s statistik Bibliotek {AR}, SCB:s tätorter eller OpenStreetMaps hållplatser. Finns ingen uppgift skriver vi ingenting, i stället för att gissa.</li>
+    <li><strong>Jämförelser räknas, de tycks inte.</strong> När en kommun ligger högt eller lågt jämfört med riket eller länet är det en uträkning ur KB:s siffror. Vi värderar inte om en hög kostnad eller många besök är bra eller dåligt.</li>
+    <li><strong>Fördjupningar.</strong> Ett hundratal sidor har en fördjupning med uppgifter från kommunens egen webbplats. Där står källa och datum för när sidan lästes.</li>
+    <li><strong>Lika för alla.</strong> Alla bibliotek visas utifrån samma källor och samma regler. Ordningen på kommunsidan följer huvudbiblioteket först, sedan databasens ordning.</li>
+    <li><strong>Små bibliotek på kommunsidan.</strong> {antalIhop} sidor för mindre bibliotek har samlats på sin kommunsida, där varje bibliotek har ett eget kort med adress, telefon, öppettider och läge. De gamla adresserna leder dit.</li>
+  </ul>
+
+  <h2 id="kontroll">Så kontrolleras uppgifterna</h2>
+  <p>Uppgifterna jämförs mellan källorna: adresser och meröppet i KB:s biblioteksdatabas mot OpenStreetMap och mot fördjupningarna. När källorna säger olika saker går vi till bibliotekets eller kommunens egen sida. Senast gjordes kontrollen {KONTROLL_TEXT}. Just nu ligger {antalRattelser} rättelser inlagda, till exempel bibliotek som flyttat, telefonnummer som bytts och bibliotek som har eller saknar meröppet.{DUBBLETTER.length > 0 && ` ${DUBBLETTER.length === 1 ? "Ett bibliotek" : `${DUBBLETTER.length} bibliotek`} som stod dubbelt i databasen visas bara en gång.`}</p>
+  <p>Öppettiderna är de ordinarie veckotiderna. Kring helgdagar ändras de, och då visar vi bara helgtider som biblioteket självt har publicerat.</p>
+
   <h2 id="kallor">Källor och metod</h2>
   <p>{KALLA}</p>
-  <p>Just nu listar vi {KAT.enheter.length} {ORD.plur} i {KAT.kommuner.length} kommuner. Uppgifterna hämtas och kontrolleras automatiskt varje natt. Öppettider kan avvika vid helgdagar – kontrollera gärna med verksamheten innan du åker.</p>
-  <h3>Jämförelser, avstånd och statistik</h3>
   <ul>
-    <li><strong>KB:</strong> Kungliga bibliotekets biblioteksdatabas (adresser, biblioteksform, tidigare namn) och den officiella statistiken <a href="https://urn.kb.se/resolve?urn=urn:nbn:se:kb:publ-781" rel="noopener">Bibliotek 2025</a>. Länets och rikets värden per invånare är summor delade med invånarna i de kommuner som redovisat uppgiften, och platsen i landet (1 = högst) räknas bland kommuner med uppgift. Måttet "längst öppna biblioteket" gäller kommunens bibliotek med längst öppettid; en del kommuner räknar in meröppna timmar utan personal, andra inte. När meröppet är större än totalen visas den raden inte.</li>
-    <li><strong>Öppettimmar:</strong> jämförelserna bygger på de ordinarie veckotider som står på bibliotekssidorna, utan meröppet. Medianer räknas bara bland bibliotek där vi har hela veckans tider (antalet står inom parentes).</li>
-    <li><strong>SCB:</strong> Statistiska tätorter 2025 (CC0). Ett bibliotek räknas till en tätort när det ligger innanför tätortsgränsen, eller när det saknar koordinat men har tätortens namn i namn eller adress. "Utan bibliotek" betyder utan bibliotek i KB:s databas.</li>
+    <li><strong>KB:</strong> Kungliga bibliotekets biblioteksdatabas (adresser, biblioteksform, tidigare namn) och den officiella statistiken <a href="https://urn.kb.se/resolve?urn=urn:nbn:se:kb:publ-781" rel="noopener">Bibliotek {AR}</a>. Länets och rikets värden per invånare är summor delade med invånarna i de kommuner som redovisat uppgiften, och platsen i landet (1 = högst) räknas bland kommuner med uppgift. Måttet "längst öppna biblioteket" gäller kommunens bibliotek med längst öppettid, och meröppna timmar ingår i den.</li>
+    <li><strong>Öppettimmar:</strong> jämförelserna bygger på de ordinarie veckotiderna på bibliotekssidorna, utan meröppet. Medianer räknas bara bland bibliotek där hela veckans tider är kända.</li>
+    <li><strong>SCB:</strong> Statistiska tätorter 2025 (CC0). Ett bibliotek räknas till en tätort när det ligger innanför tätortsgränsen. "Utan bibliotek" betyder utan bibliotek i KB:s databas.</li>
     <li><strong>OSM:</strong> hållplatser för buss, spårvagn, tåg och tunnelbana inom 600 meter, ur OpenStreetMap (ODbL), hämtade 2026-12-09.</li>
-    <li><strong>Avstånd</strong> är fågelvägen, från bibliotekets koordinat eller från tätortens mitt.</li>
+    <li><strong>Avstånd</strong> är fågelvägen, från bibliotekets koordinat.</li>
   </ul>
-  <h2 id="vem">Vem står bakom?</h2>
-  <p>{SITE.visningsnamn} är en fristående, privat driven webbtjänst. Den har ingen koppling till Kungliga biblioteket, till kommunerna eller till de bibliotek som listas, och ingen av dem betalar för att synas eller kan påverka vad som står här. Varje bibliotek visas på samma sätt, utifrån samma källor.</p>
-  <p>Tjänsten är gratis att använda och behöver ingen inloggning.{SITE.adsense && " Driften betalas med annonser från Google AdSense. Annonserna är tydligt avskilda från innehållet och styr aldrig vilka bibliotek som visas eller i vilken ordning."}</p>
-  <h2 id="kontakt">Kontakt och rättelser</h2>
-  <p>Har du hittat ett fel, saknas ett bibliotek eller har öppettiderna ändrats? Mejla <a href={`mailto:${SITE.kontakt}`}>{SITE.kontakt}</a>. Skriv gärna vilket bibliotek det gäller och vad som ska ändras. Rättelser förs in vid nästa nattliga uppdatering.</p>
-  <p>Arbetar du på ett bibliotek? Uppgifterna kommer från Biblioteksdatabasen. Rättar ni där får alla tjänster som använder databasen samma ändring. Mejla oss gärna samtidigt så kontrollerar vi att det syns här.</p>
+
+  <h2 id="matten">Vad måtten betyder</h2>
+  <p>Kommunsidornas siffror kommer från KB:s statistik Bibliotek {AR}, där varje kommun svarar för sitt folkbibliotek. Så här används uppgifterna:</p>
+  <ul>
+    <li><strong>Besök</strong> är fysiska besök på bemannade bibliotek. Obemannade utlåningsställen och bokbussar räknas inte.</li>
+    <li><strong>Lån</strong> är det totala antalet fysiska lån, alltså böcker, filmer, tidskrifter och andra medier som lånats på plats.</li>
+    <li><strong>Kostnad</strong> är kommunens totala driftskostnad för folkbiblioteken, delad med antalet invånare.</li>
+    <li><strong>E-lån</strong> är nedladdningar av e-böcker, ljudböcker och talböcker.</li>
+    <li><strong>Aktiva låntagare</strong> är KB:s mått på hur många som använt sitt lånekort under året, här som andel av invånarna.</li>
+    <li><strong>Kostnad per besök och per lån</strong> är driftskostnaden delad med antalet besök respektive fysiska lån samma år.</li>
+    <li><strong>Fjärrlån</strong> delas i fjärrinlån, medier som kommunens bibliotek lånat in från andra bibliotek, och fjärrutlån, som gått åt andra hållet.</li>
+    <li><strong>Bestånd och omsättning:</strong> beståndet är det totala fysiska beståndet, och omsättningen är antalet fysiska lån delat med beståndet.</li>
+    <li><strong>Biblioteksnätet</strong> består av bemannade bibliotek (varav de som är integrerade med en skola redovisas för sig), obemannade utlåningsställen och bokbussar med sina fasta hållplatser.</li>
+    <li><strong>Programtillfällen</strong> omfattar alla aktiviteter, till exempel sagostunder, författarbesök och datorkurser.</li>
+    <li><strong>Öppettiden enligt KB</strong> gäller biblioteket med längst öppettid i kommunen, och meröppna timmar ingår i den. Det är inte alltid huvudbiblioteket, och därför kan siffran skilja sig från tiderna på bibliotekets eget kort.</li>
+  </ul>
+
+  <h2 id="rang">Rangordning och jämförelser</h2>
+  <p>Plats 1 är alltid högst värde. En kommun rangordnas bara bland de kommuner som har redovisat samma uppgift, och därför kan antalet variera mellan måtten, till exempel plats 40 av 290 för kostnaden men plats 138 av 281 för besöken. Riket är summan för alla kommuner som redovisat uppgiften delad med deras sammanlagda folkmängd. Mittenkommunen är medianen, alltså den kommun som har lika många kommuner över sig som under sig.</p>
+  <p>Jämförelsen med jämnstora kommuner tar de 20 kommuner som ligger närmast i folkmängd. Avståndet räknas i proportion, så att en kommun med 10 000 invånare jämförs med kommuner på några tusen fler eller färre, och en storstad med andra storstäder. Grannkommunerna är upp till tre kommuner som ligger närmast, räknat fågelvägen mellan medelpunkterna för kommunernas bibliotek; kommuner utan jämförbara KB-uppgifter hoppas över. Länsjämförelsen rangordnar kommunerna inom länet efter samma mått som rikslistan.</p>
+
+  <h2 id="aktualitet">Hur aktuella uppgifterna är</h2>
+  <p>KB:s statistik kommer en gång om året. Sajten använder statistikåret {kbData.statistikar}, hämtad {kbData.hamtad}. Varje sida visar när den senast uppdaterades. Rikssumman för {AR} är {heltal(RIKET.summaBesok)} besök och {heltal(RIKET.summaLan)} fysiska lån på {heltal(RIKET.summaStallen)} bemannade bibliotek.</p>
+
+  <h2 id="rattelselistan">Rättelselistan i siffror</h2>
+  <p>Rättelselistan har {antalRattelser} poster. {R.mer} av dem gäller meröppet, där KB:s databas och kommunens egen sida sa olika saker. {R.tider} rättar öppettider, {R.falt} rättar adress, telefon eller andra fält, och {R.stangt} gäller bibliotek som är tillfälligt stängda. {R.dub === 1 ? "En post" : `${R.dub} poster`} i KB:s databas var en dubblett av ett annat bibliotek och visas bara en gång. En post kan rätta flera saker samtidigt, och varje post har källa och datum. Datakonflikter mellan KB:s databas, OpenStreetMap och fördjupningarna letas fram med ett eget kontrollskript före varje större uppdatering. De {antalIhop} sammanslagna bibliotekssidorna finns i en egen lista, med skälet för varje sida och kortet de pekar till.</p>
+
+  <h2 id="rattelser">Rättelser</h2>
+  <p>Hittar du ett fel rättar vi det. Skriv vilket bibliotek det gäller, vad som är fel och gärna var den rätta uppgiften står. Rättelsen förs in i sajtens rättelselista med källa och datum och syns vid nästa uppdatering. Arbetar du på ett bibliotek kan du också rätta direkt i Biblioteksdatabasen; då får alla tjänster som använder databasen samma ändring.</p>
+
+  <h2 id="kontakt">Kontakt</h2>
+  <p>Mejla <a href={`mailto:${SITE.kontakt}`}>{SITE.kontakt}</a>.</p>
+  <Avsandare kallor="KB:s biblioteksdatabas, KB:s biblioteksstatistik, SCB, OpenStreetMap" />
+  </div>
 </Layout>

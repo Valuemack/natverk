@@ -1,0 +1,27 @@
+---
+// Öppettiderna som veckobild: bemannad tid i plommon, meröppet randigt i guld. Dagens rad markeras av OppetNuSkript.
+import { veckobild } from "../../lib/tidning.js";
+import { klock } from "../../lib/djup.js";
+const { enhet: e, rubrik } = Astro.props;
+const v = veckobild(e);
+const pos = (m) => `${((Math.max(v.start, Math.min(v.slut, m)) - v.start) / (v.slut - v.start)) * 100}%`;
+const bredd = ([a, b]) => `${((Math.min(v.slut, b) - Math.max(v.start, a)) / (v.slut - v.start)) * 100}%`;
+const steg = []; if (v) for (let m = v.start; m <= v.slut; m += (v.slut - v.start) > 12 * 60 ? 240 : 120) steg.push(m);
+---
+{v && <section>
+  {rubrik && <h2>{rubrik}</h2>}
+  <div class="tn-vecka" role="table" aria-label={`Öppettider ${e.namn}`}>
+    {v.rader.map((r) => (
+      <div class="dag" data-dag={r.dag} role="row">
+        <span role="rowheader">{r.namn}</span>
+        <span class="bana" aria-hidden="true">
+          {r.mer.map((iv) => <span class="mer" style={`left:${pos(iv[0])};width:${bredd(iv)}`}></span>)}
+          {r.bemannat.map((iv) => <span style={`left:${pos(iv[0])};width:${bredd(iv)}`}></span>)}
+        </span>
+        <span role="cell">{r.text}</span>
+      </div>
+    ))}
+    <div class="skala" aria-hidden="true">{steg.map((m) => <span>{klock(m)}</span>)}</div>
+    {v.harMer && <p class="kalla">Randigt: meröppet utan personal.</p>}
+  </div>
+</section>}

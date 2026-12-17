@@ -1,0 +1,27 @@
+---
+// Nyckeltal ur KB:s statistik med riket (guldmarkering) och plats i landet och länet.
+import { MATT, kbKommun } from "../../lib/tidning.js";
+import { AR, RIKET } from "../../lib/kb.js";
+const { kommun: k, rubrik } = Astro.props;
+const kb = kbKommun(k);
+const rutor = kb ? MATT.map((m) => {
+  const v = kb.t[m.id];
+  if (v == null) return null;
+  const max = Math.max(v, RIKET[m.id]) * 1.2;
+  const pr = kb.riket(m.id), pl = kb.lanet(m.id);
+  return { m, v, w: (v / max) * 100, r: (RIKET[m.id] / max) * 100, pr, pl };
+}).filter(Boolean) : [];
+---
+{rutor.length > 0 && <section>
+  <h2>{rubrik ?? `${k.namn} i KB:s statistik ${AR}`}</h2>
+  <div class="tn-tal">
+    {rutor.map(({ m, v, w, r, pr, pl }) => (
+      <div>
+        <p class="tn-etikett">{m.namn}</p>
+        <p class="tn-varde">{m.fmt(v)}</p>
+        <div class="tn-stapel" aria-hidden="true"><span style={`width:${w}%`}></span><i style={`left:${r}%`}></i></div>
+        <ul class="tn-jmf"><li>Riket {m.fmt(RIKET[m.id])}</li>{pr && <li>Landet: {pr.plats} av {pr.av}</li>}{pl && pl.av > 2 && <li>Länet: {pl.plats} av {pl.av}</li>}</ul>
+      </div>
+    ))}
+  </div>
+</section>}

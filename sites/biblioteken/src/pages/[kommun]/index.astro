@@ -1,36 +1,105 @@
 ---
-import KatalogKommun from "@natverk/core/katalog/KatalogKommun.astro";
-import KbKommun from "../../components/KbKommun.astro";
+import { kommunBenamning } from "../../lib/kommunnamn.js";
+// Kommunsidan i tidningsdesign (ombyggnaden 2026-12-17). Titel, H1, meta och svaret räknas som förut (src/lib/sidhuvud.js),
+// så skyddade sidor behåller dem. Därefter: öppet-nu för huvudbiblioteket, KB-nyckeltal mot riket och länet, ett kort per
+// bibliotek, veckobilden, löptext ur statistiken, jämförelse med länets kommuner, fördjupning och tabellerna längre ned.
+import Layout from "@natverk/core/Layout.astro";
+import OppetNuSkript from "@natverk/core/katalog/OppetNuSkript.astro";
+import { kartLank, telLank, harOppettider } from "@natverk/core/katalog.js";
+import Stil from "../../components/tidning/Stil.astro";
+import Rubrikyta from "../../components/tidning/Rubrikyta.astro";
+import Nyckeltal from "../../components/tidning/Nyckeltal.astro";
+import BibKort from "../../components/tidning/BibKort.astro";
+import Veckobild from "../../components/tidning/Veckobild.astro";
+import Lopptext from "../../components/tidning/Lopptext.astro";
+import LanJamfor from "../../components/tidning/LanJamfor.astro";
+import LasVidare from "../../components/tidning/LasVidare.astro";
+import Avsandare from "../../components/tidning/Avsandare.astro";
 import Fordjupning from "../../components/Fordjupning.astro";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA, TITEL_ORD } from "../../site.js";
+import KommunDjup from "../../components/KommunDjup.astro";
+import GemensamWebb from "../../components/GemensamWebb.astro";
+import Sammanslagen from "../../components/Sammanslagen.astro";
+import { SITE, KAT, UPPDATERAD, KALLA } from "../../site.js";
 import { fordjupning } from "../../lib/fordjupning.js";
 import { STADSBIBLIOTEK, BESK_UNDANTAG } from "../../rost.js";
-import GemensamWebb from "../../components/GemensamWebb.astro";
-import KommunDjup from "../../components/KommunDjup.astro";
-import { kommunFragor } from "../../lib/fragor.js";
-import { huvudbiblioteket } from "../../lib/djup.js";
+import { huvudbiblioteket, veckoTimmar, fullVecka, timText } from "../../lib/djup.js";
 import { fryst } from "../../lib/frys.js";
 import { SIDLANK } from "../../lib/sidlank.js";
-import Sammanslagen from "../../components/Sammanslagen.astro";
 import { borta } from "../../lib/sammanslagning.js";
+import { kommunHuvud } from "../../lib/sidhuvud.js";
+import { valj } from "../../lib/tidning.js";
+import { jamnstora } from "../../lib/prosa-kommun.js";
+import { t1 as t1J, t0 as t0J } from "../../lib/tidning.js";
+import { omgivningProsa } from "../../lib/prosa-kommun.js";
+import { kommunProsa, lanGrannarProsa, bibMening, grannkommunProsa, grannProsa } from "../../lib/prosa-kommun.js";
+import { kommunLankar } from "../../lib/lankar.js";
+import { AR } from "../../lib/kb.js";
 
 export const getStaticPaths = () => KAT.kommuner.map((k) => ({ params: { kommun: k.slug }, props: { kommun: k } }));
-const { kommun } = Astro.props;
-const fd = fordjupning(kommun.href);
-// Våg 2: kommunsidan pekar ut stadsbibliotekets egen sida, så att sökningar på stadsbiblioteket samlas där.
-const sb = STADSBIBLIOTEK[kommun.href];
-// 2026-12-10: i övriga kommuner med flera bibliotek pekar en rad högst upp ut huvudbibliotekets egen sida, med
-// bibliotekets namn som länktext (kommunsidan och huvudbibliotekets sida konkurrerade om samma sökningar).
-const hb = !sb && kommun.enheter.length > 1 ? huvudbiblioteket(kommun) : null;
-const hbRad = hb?.egenSida ? hb : null;
+const { kommun: k } = Astro.props;
+const H = kommunHuvud(k);
+const n = k.enheter.length;
+const fd = fordjupning(k.href);
+const sb = STADSBIBLIOTEK[k.href];
+const hb = n === 1 ? k.enheter[0] : huvudbiblioteket(k);
+const hbRad = !sb && n > 1 && hb?.egenSida ? hb : null;
+const prosa = kommunProsa(k).sort((a, b) => b.vikt - a.vikt);
+const mer = k.enheter.filter((e) => e.extra?.meroppet === true).length;
+const snabb = [
+  `${n} ${n === 1 ? "bibliotek" : "bibliotek"}`,
+  hb && fullVecka(hb) && `${timText(veckoTimmar(hb))} tim/vecka på ${n === 1 ? "biblioteket" : "huvudbiblioteket"}`,
+  mer > 0 && `${mer} med meröppet`,
+].filter(Boolean);
+const ensam = n === 1 ? k.enheter[0] : null;
+const granne = ensam ?? (n === 2 ? k.enheter.find((x) => x.typ === "huvudbibliotek") ?? null : null);
+const cta = ensam
+  ? { huvud: { text: "Vägbeskrivning", href: kartLank(ensam) }, sekundar: ensam.telefon ? { text: "Ring", href: telLank(ensam.telefon) } : null, tider: harOppettider(ensam) ? ensam.oppettider : null }
+  : { huvud: { text: "Närmaste bibliotek", geo: true }, sekundar: { text: `Alla ${n} i listan`, href: "#bibliotek" }, status: `${n} bibliotek i ${k.namn}` };
+const nyckel = k.slug;
+const kortRubrik = n === 1 ? valj(nyckel + "kr", `Biblioteket i ${k.namn}`, `${k.enheter[0].namn} i korthet`) : valj(nyckel + "kr", `Alla ${n} bibliotek i ${k.namn}`, `${/[sxz]$/i.test(k.namn) ? k.namn : k.namn + "s"} ${n} bibliotek`, `Biblioteken i ${k.namn}`);
 ---
-<KatalogKommun site={SITE} kat={KAT} kommun={kommun} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA} titelOrd={TITEL_ORD} extraFragor={kommunFragor(kommun)}>
-  {sb && <p slot="ingress">Huvudbiblioteket har en egen sida: <a href={sb.href}>Stadsbiblioteket i {sb.stad}</a> {sb.not}.</p>}
-  {hbRad && <p slot="ingress" class="bib-hb">Huvudbibliotek: <a href={hbRad.href}><strong>{hbRad.namn}</strong></a>{hbRad.gatuadress && `, ${hbRad.gatuadress}`}{hbRad.ort && hbRad.ort !== kommun.namn && `, ${hbRad.ort}`}</p>}
-  {fd && <Fordjupning href={kommun.href} namn={`biblioteken i ${kommun.namn}`} />}
-  {SIDLANK[kommun.href] && !fryst(kommun.href) && !borta(SIDLANK[kommun.href].href) && <p class="bib-sidlank">{SIDLANK[kommun.href].fore}<a href={SIDLANK[kommun.href].href}>{SIDLANK[kommun.href].text}</a>{SIDLANK[kommun.href].efter}</p>}
-  <KbKommun kommun={kommun} />
-  <KommunDjup kommun={kommun} />
-  <Sammanslagen sida={kommun.href} />
-  {BESK_UNDANTAG[kommun.href] === undefined && <GemensamWebb kommun={kommun} />}
-</KatalogKommun>
+<Layout site={SITE} titel={H.titel} beskrivning={H.beskrivning} smulor={H.smulor} jsonld={[]} uppdaterad={UPPDATERAD} cta={cta}>
+  <Stil />
+  <div class="tn">
+  <Rubrikyta kicker={`${H.lan?.namn ?? ""} · ${kommunBenamning(k.namn)}`} h1={H.h1} svar={H.svar} status={hb ? { enhet: hb, etikett: n === 1 ? hb.namn : `Huvudbiblioteket: ${hb.namn}` } : null} snabb={snabb}>
+    {sb && <p class="tn-ingress">Huvudbiblioteket har en egen sida: <a href={sb.href}>Stadsbiblioteket i {sb.stad}</a> {sb.not}.</p>}
+    {hbRad && <p class="tn-ingress">Huvudbibliotek: <a href={hbRad.href}><strong>{hbRad.namn}</strong></a>{hbRad.gatuadress && `, ${hbRad.gatuadress}`}{hbRad.ort && hbRad.ort !== k.namn && `, ${hbRad.ort}`}</p>}
+  </Rubrikyta>
+  {fd && <Fordjupning href={k.href} namn={`biblioteken i ${k.namn}`} />}
+  <Nyckeltal kommun={k} />
+  <section id="bibliotek">
+    <h2>{kortRubrik}</h2>
+    <BibKort kommun={k} />
+  </section>
+  {hb && <Veckobild enhet={hb} rubrik={valj(nyckel + "vb", `Veckan på ${hb.namn}`, `Öppet på ${hb.namn}`, `${hb.namn}: veckans timmar`)} />}
+  <section>
+    <h2>{valj(nyckel + "bm", `${/[sxz]$/i.test(k.namn) ? k.namn : k.namn + "s"} bibliotek i siffror`, n === 1 ? `Öppettider och läge` : `Biblioteken ett och ett`, `Timmar, helger och läge`)}</h2>
+    {k.enheter.slice(0, 40).map((e) => bibMening(e, k)).filter(Boolean).map((t) => <p>{t}</p>)}
+    {n <= 3 && k.enheter.flatMap((e) => omgivningProsa(e, "|k")).map((t) => <p>{t}</p>)}
+  </section>
+  <Lopptext avsnitt={prosa.slice(0, 2)} forsta />
+  {H.lan && <LanJamfor lanSlug={k.lanSlug} egen={k.namn} rubrik={`${k.namn} bland kommunerna i ${H.lan.namn}`} text={lanGrannarProsa(k)} start={prosa[0]?.id === "pengar" ? "kostnad" : prosa[0]?.id === "samling" ? "eLan" : "besok"} />}
+{(() => { const js = jamnstora(k); return js && <section>
+    <h2>{valj(nyckel + "js", `Mot jämnstora kommuner`, `Kommuner av samma storlek`, `${k.namn} i sin storleksklass`)}</h2>
+    {js.stycken.map((t) => <p>{t}</p>)}
+    <div class="tn-tabell"><table>
+      <thead><tr><th>Kommun</th><th>Invånare</th><th>Besök/inv.</th><th>Lån/inv.</th><th>Kr/inv.</th></tr></thead>
+      <tbody>{js.grupp.map((x) => <tr data-egen={x === js.egen ? "" : undefined}><th scope="row">{x === js.egen ? <strong>{x.k.namn}</strong> : <a href={x.k.href}>{x.k.namn}</a>}</th><td>{t0J(x.nt.inv)}</td><td>{x.nt.besok != null ? t1J(x.nt.besok) : "–"}</td><td>{x.nt.lan != null ? t1J(x.nt.lan) : "–"}</td><td>{x.nt.kostnad != null ? t0J(x.nt.kostnad) : "–"}</td></tr>)}</tbody>
+    </table></div>
+  </section>; })()}
+  <Lopptext avsnitt={prosa.slice(2)} />
+  {grannkommunProsa(k) && <section>
+    <h2>{valj(nyckel + "gk", `${k.namn} och grannkommunerna`, "Jämfört med grannarna", "Över kommungränsen")}</h2>
+    <p>{grannkommunProsa(k)}</p>
+    {granne && grannProsa(granne).length > 0 && <p>{grannProsa(granne).join(" ")}</p>}
+  </section>}
+  {SIDLANK[k.href] && !fryst(k.href) && !borta(SIDLANK[k.href].href) && <p class="bib-sidlank">{SIDLANK[k.href].fore}<a href={SIDLANK[k.href].href}>{SIDLANK[k.href].text}</a>{SIDLANK[k.href].efter}</p>}
+  <KommunDjup kommun={k} />
+  <Sammanslagen sida={k.href} />
+  {BESK_UNDANTAG[k.href] === undefined && <GemensamWebb kommun={k} />}
+  <p class="kalla">{KALLA} Statistiken: KB, Bibliotek {AR}.</p>
+  <Avsandare />
+  <LasVidare lankar={kommunLankar(k)} />
+  </div>
+  <OppetNuSkript slot="skript" />
+</Layout>

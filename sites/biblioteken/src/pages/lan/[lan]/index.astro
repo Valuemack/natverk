@@ -1,11 +1,66 @@
 ---
-import KatalogLan from "../../../components/KatalogLanMedDjup.astro";
+// Länssidan i tidningsdesign (ombyggnaden 2026-12-17). Titel, H1 och meta som förut (src/lib/sidhuvud.js).
+import Layout from "@natverk/core/Layout.astro";
+import { oppetHelg, invanarePer, talText, FOLKMANGD_AR } from "@natverk/core/katalog.js";
+import Stil from "../../../components/tidning/Stil.astro";
+import Rubrikyta from "../../../components/tidning/Rubrikyta.astro";
+import Lopptext from "../../../components/tidning/Lopptext.astro";
+import LanJamfor from "../../../components/tidning/LanJamfor.astro";
+import LasVidare from "../../../components/tidning/LasVidare.astro";
+import Avsandare from "../../../components/tidning/Avsandare.astro";
 import LanDjup from "../../../components/LanDjup.astro";
-import { SITE, KAT, ORD, UPPDATERAD, KALLA } from "../../../site.js";
+import { SITE, KAT, UPPDATERAD, KALLA } from "../../../site.js";
+import { lanHuvud } from "../../../lib/sidhuvud.js";
+import { lanProsa, lanSvar, LAN_MATT, lanTalFor, lanRang, lanKommunMeningar, lanKommunMeningar2, lanBredvid } from "../../../lib/prosa-lan.js";
+import { kbRad, nyckeltal, RIKET, AR } from "../../../lib/kb.js";
+import { t1 } from "../../../lib/tidning.js";
+import { GUIDER } from "../../../lib/guider.js";
+const hv = (slug, ...alt) => alt[[...slug].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % alt.length];
+import { STATISTIK, SAMARBETEN } from "../../../lib/lankar.js";
 
-export const getStaticPaths = () => KAT.lan.map((l) => ({ params: { lan: l.slug }, props: { lan: l } }));
-const { lan } = Astro.props;
+export const getStaticPaths = () => KAT.lan.filter((l) => !l.sammanslagen).map((l) => ({ params: { lan: l.slug }, props: { lan: l } }));
+const { lan: l } = Astro.props;
+const H = lanHuvud(l);
+const L = lanTalFor(l);
+const prosa = lanProsa(l);
+const cta = { huvud: { text: "Närmaste bibliotek", geo: true }, status: `${l.antal} bibliotek i ${l.namn}` };
+const lankar = [{ href: STATISTIK.href, text: STATISTIK.namn, not: "Alla kommuner rangordnade" }, { href: SAMARBETEN.href, text: SAMARBETEN.namn, not: "Gemensamma lånekort" },
+  ...GUIDER.slice(0, 2).map((g) => ({ href: g.href, text: g.namn, not: "Guide" }))];
 ---
-<KatalogLan site={SITE} kat={KAT} lan={lan} ord={ORD} uppdaterad={UPPDATERAD} kallaText={KALLA}>
-  <LanDjup lan={lan} />
-</KatalogLan>
+<Layout site={SITE} titel={H.titel} beskrivning={H.beskrivning} smulor={H.smulor} jsonld={[]} uppdaterad={UPPDATERAD} cta={cta}>
+  <Stil />
+  <div class="tn">
+  <Rubrikyta kicker={`${l.kommuner.length === 1 ? "En kommun" : `${l.kommuner.length} kommuner`} · ${l.antal} bibliotek`} h1={H.h1} svar={lanSvar(l, H.storst)} snabb={[`${talText(H.perLan)} invånare per bibliotek`, L?.besok != null && `${t1(L.besok)} besök per invånare`].filter(Boolean)} />
+  {L && <section>
+    <h2>{hv(l.slug + "a", `${l.namn} i KB:s statistik ${AR}`, `KB:s siffror för ${l.namn}`, `${l.namn} i siffror`, `Statistiken för ${l.namn}`)}</h2>
+    <div class="tn-tal">{LAN_MATT.filter((m) => L[m.id] != null).map((m) => { const r = lanRang(l, m.id); const max = Math.max(L[m.id], RIKET[m.id]) * 1.2; return (
+      <div><p class="tn-etikett">{m.namn}</p><p class="tn-varde">{m.fmt(L[m.id])}</p>
+        <div class="tn-stapel" aria-hidden="true"><span style={`width:${(L[m.id] / max) * 100}%`}></span><i style={`left:${(RIKET[m.id] / max) * 100}%`}></i></div>
+        <ul class="tn-jmf"><li>Riket {m.fmt(RIKET[m.id])}</li>{r && <li>Bland länen: {r.plats} av {r.av}</li>}</ul></div>); })}</div>
+  </section>}
+  <Lopptext avsnitt={prosa.slice(0, 1)} forsta />
+  <LanJamfor lanSlug={l.slug} rubrik={hv(l.slug + "b", `Kommunerna i ${l.namn} jämförda`, `Jämför kommunerna i ${l.namn}`, `Kommun mot kommun i ${l.namn}`, `${l.namn}: kommunerna sida vid sida`)} />
+  {lanBredvid(l).length > 0 && <section><h2>{hv(l.slug + "c", `${l.namn} bland länen`, `${l.namn} mot de andra länen`, `Länen runt ${l.namn} i rangordningen`, `Så placerar sig ${l.namn}`)}</h2><p>{lanBredvid(l).join(" ")}</p></section>}
+  <Lopptext avsnitt={prosa.slice(1)} />
+  <section>
+    <h2>Kommunerna en och en</h2>
+    {(() => { const m2 = lanKommunMeningar2(l); return lanKommunMeningar(l).map(({ k, text }) => <p><a href={k.href}><strong>{k.namn}</strong></a>: {text} {m2.get(k)}</p>); })()}
+  </section>
+  <section>
+    <h2>Kommunerna och biblioteken</h2>
+    <div class="tabell"><table>
+      <thead><tr><th>Kommun</th><th class="num">Bibliotek</th><th class="num">Invånare per bibliotek</th><th class="num">Söndagsöppet</th><th class="num">Besök per invånare</th></tr></thead>
+      <tbody>{l.kommuner.map((k) => { const t = nyckeltal(kbRad(k.namn)); return <tr>
+        <td><a href={k.href}>{k.namn}</a></td><td class="num">{k.enheter.length}</td>
+        <td class="num">{k.folk ? talText(invanarePer(k.folk, k.enheter.length)) : "–"}</td>
+        <td class="num">{k.enheter.filter((e) => oppetHelg(e, "sun") === true).length}</td>
+        <td class="num">{t?.besok != null ? t1(t.besok) : "–"}</td></tr>; })}</tbody>
+    </table></div>
+    <p class="kalla">Folkmängd 31 december {FOLKMANGD_AR}: SCB. Besök: KB, Bibliotek {AR}.</p>
+  </section>
+  <LanDjup lan={l} />
+  <p class="kalla">{KALLA}</p>
+  <Avsandare />
+  <LasVidare lankar={lankar} />
+  </div>
+</Layout>

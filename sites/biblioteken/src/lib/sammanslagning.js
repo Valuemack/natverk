@@ -11,7 +11,16 @@ import { resolve } from "node:path";
 import { fryst, frystTill } from "./frys.js";
 
 const p = resolve(process.cwd(), "src/data/sammanslagningar.json");
-export const SAMMANSLAGNINGAR = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : [];
+const GRUND = existsSync(p) ? JSON.parse(readFileSync(p, "utf8")) : [];
+// Förslag A (17 dec 2026): skyddade enhetssidor under 1 000 ord. Avstängt tills ägaren godkänner; slås på med
+// "aktiv": true i filen eller BIB_SKYDDADE_IHOP=1 vid bygget.
+const pA = resolve(process.cwd(), "src/data/sammanslagningar-skyddade.json");
+const A = existsSync(pA) ? JSON.parse(readFileSync(pA, "utf8")) : { aktiv: false, rader: [] };
+export const A_AKTIV = A.aktiv === true || process.env.BIB_SKYDDADE_IHOP === "1";
+const finns = new Set(GRUND.map((r) => r.fran));
+export const SAMMANSLAGNINGAR = A_AKTIV
+  ? [...GRUND, ...A.rader.filter((r) => !finns.has(r.fran)).map(({ fran, till, utanSida }) => ({ fran, till, utanSida }))]
+  : GRUND;
 const sida = (u) => u.split("#")[0];
 export const ankareAv = (u) => u.split("#")[1] ?? null;
 

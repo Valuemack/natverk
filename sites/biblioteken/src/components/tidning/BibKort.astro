@@ -1,0 +1,31 @@
+---
+// Ett kort per bibliotek med särdrag. Bibliotek utan egen sida (även sammanslagna, se src/data/sammanslagningar.json)
+// får ankaret id=slug som 301:an pekar på, och kortet bär allt som stod på den gamla sidan: adress, telefon, webb,
+// öppettider per vecka, meröppet och läget.
+import { adressRad, veckoGrupper, telLank } from "@natverk/core/katalog.js";
+import { sardrag, kortFakta } from "../../lib/tidning.js";
+const { kommun: k, enheter = k.enheter } = Astro.props;
+const doman = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
+const ordnade = [...enheter].sort((a, b) => (b.typ === "huvudbibliotek") - (a.typ === "huvudbibliotek"));
+---
+<div class="tn-kort">
+  {ordnade.map((e) => {
+    const sd = sardrag(e, k);
+    const vg = veckoGrupper(e.oppettider);
+    const kf = kortFakta(e);
+    return (
+      <article id={e.egenSida ? undefined : e.slug} class={e.typ === "huvudbibliotek" ? "huvud" : undefined}>
+        <h3>{e.egenSida ? <a href={e.href}>{e.namn}</a> : e.namn}</h3>
+        {sd.length > 0 && <ul class="tn-etiketter">{sd.map((s) => <li>{s.etikett}</li>)}</ul>}
+        {(adressRad(e) || e.ort) && <p class="rad">{adressRad(e) || e.ort}</p>}
+        {e.telefon && <p class="rad">Telefon <a href={telLank(e.telefon)}>{e.telefon}</a></p>}
+        {!e.egenSida && e.webb && <p class="rad"><a href={e.webb} rel="nofollow noopener" target="_blank">{doman(e.webb)}</a></p>}
+        {vg && <ul class="tider">{vg.map((g) => <li>{g}</li>)}</ul>}
+        {!vg && (e.extra?.tider_not ? <p class="rad">Öppettider: {e.extra.tider_not}</p> : (e.webb || e.telefon) && <p class="rad">Öppettider: {e.webb ? "se webbplatsen" : "ring biblioteket"}</p>)}
+        {sd.some((s) => s.text) && <ul class="tn-sardrag">{sd.filter((s) => s.text).map((s) => <li>{s.text}</li>)}</ul>}
+        {kf.length > 0 && <ul class="fakta">{kf.map((x) => <li>{x}</li>)}</ul>}
+        {e.oppettider && <p class="rad"><span class="oppet-nu" data-tider={JSON.stringify(e.oppettider)} hidden></span></p>}
+      </article>
+    );
+  })}
+</div>

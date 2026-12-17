@@ -1,0 +1,50 @@
+---
+// Jämförelse med länets kommuner där läsaren byter mått. Standardmåttet står i HTML; övriga mått ligger som JSON och
+// ritas av skriptet (inga klasser i skriptet: unika-klasser byter klassnamn efter bygget).
+import { lanJamforelse } from "../../lib/tidning.js";
+const { lanSlug, egen = null, rubrik, start = "besok", text = null } = Astro.props;
+const matt = lanJamforelse(lanSlug).filter((m) => m.rader.length >= 2);
+const forsta = matt.find((m) => m.id === start) ?? matt[0];
+const namn = Object.fromEntries(matt.map((m) => [m.id, m.namn]));
+const data = Object.fromEntries(matt.map((m) => {
+  const max = Math.max(...m.rader.map((r) => r.v), m.riket ?? 0);
+  return [m.id, m.rader.map((r) => [r.namn, r.href, m.fmt(r.v), Math.round((r.v / max) * 100)])];
+}));
+---
+{forsta && <section data-jamfor>
+  <h2>{rubrik}</h2>
+  {text && <p>{text}</p>}
+  <div class="tn-flikar" role="group" aria-label="Välj mått" data-flikar data-start={forsta.id}></div>
+  <ol class="tn-jamfor" data-lista data-egen-namn={egen ?? ""}>
+    {data[forsta.id].map(([namn, href, txt, w]) => (
+      <li data-egen={namn === egen ? "" : undefined}><a href={href}>{namn}</a><span class="bar"><span style={`width:${w}%`}></span></span><span class="v">{txt}</span></li>
+    ))}
+  </ol>
+  <script type="application/json" data-jamfor-data set:html={JSON.stringify({ namn, data })}></script>
+</section>}
+<script is:inline>
+(() => {
+  for (const sek of document.querySelectorAll("[data-jamfor]")) {
+    const { namn: mn, data } = JSON.parse(sek.querySelector("[data-jamfor-data]").textContent);
+    const fl = sek.querySelector("[data-flikar]");
+    for (const id of Object.keys(data)) {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.matt = id; b.textContent = mn[id];
+      b.setAttribute("aria-pressed", id === fl.dataset.start ? "true" : "false");
+      fl.append(b);
+    }
+    const ol = sek.querySelector("[data-lista]"), mall = ol.firstElementChild.cloneNode(true), egen = ol.dataset.egenNamn;
+    for (const b of sek.querySelectorAll("[data-matt]")) b.addEventListener("click", () => {
+      for (const x of sek.querySelectorAll("[data-matt]")) x.setAttribute("aria-pressed", x === b ? "true" : "false");
+      ol.replaceChildren(...data[b.dataset.matt].map(([namn, href, txt, w]) => {
+        const li = mall.cloneNode(true), a = li.children[0];
+        a.textContent = namn; a.href = href;
+        li.children[1].firstElementChild.style.width = w + "%";
+        li.children[2].textContent = txt;
+        if (namn === egen) li.setAttribute("data-egen", ""); else li.removeAttribute("data-egen");
+        return li;
+      }));
+    });
+  }
+})();
+</script>

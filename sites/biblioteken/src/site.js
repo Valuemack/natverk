@@ -1,7 +1,7 @@
 import { ROST } from "./rost.js";
 import { idagStockholm, iso } from "@natverk/core/datum.js";
 import { laddaKatalog, veckoSammanfattning, harOppettider } from "@natverk/core/katalog.js";
-import { AKTIVA } from "./lib/sammanslagning.js";
+import { AKTIVA, malFor } from "./lib/sammanslagning.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -35,7 +35,20 @@ const tillaten = (r) => {
   }
   return ut;
 };
-const rattad = (e) => {
+// 2026-12-17: några dagar har överlappande intervall i grunddatan ("09:00-19:00,09:00-12:00", lättöppet inom
+// ordinarie tid). De slås ihop så att timmarna inte räknas två gånger.
+const slaIhop = (t) => {
+  if (typeof t !== "string" || !t.includes(",")) return t;
+  const iv = t.split(",").map((x) => x.trim().match(/^(\d\d):(\d\d)-(\d\d):(\d\d)$/));
+  if (iv.some((m) => !m)) return t;
+  const r = iv.map((m) => [m[1] * 60 + +m[2], m[3] * 60 + +m[4], m[1] + ":" + m[2], m[3] + ":" + m[4]]).sort((x, y) => x[0] - y[0]);
+  const ut = [r[0].slice()];
+  for (const x of r.slice(1)) { const s2 = ut.at(-1); if (x[0] <= s2[1]) { if (x[1] > s2[1]) { s2[1] = x[1]; s2[3] = x[3]; } } else ut.push(x.slice()); }
+  return ut.map((x) => x[2] + "-" + x[3]).join(",");
+};
+const ihopTider = (o) => (o ? Object.fromEntries(Object.entries(o).map(([d, t]) => [d, slaIhop(t)])) : o);
+const rattad = (e0) => {
+  const e = { ...e0, oppettider: ihopTider(e0.oppettider) };
   const r = tillaten(RATTELSER[e.id]);
   if (!r || (r.fran && UPPDATERAD < r.fran) || (r.till && UPPDATERAD > r.till)) return e;
   const extra = { ...(e.extra ?? {}) };
@@ -75,7 +88,11 @@ const tiderRad = (e, x) => {
   return { namn: "Fråga biblioteket om öppettider", varde: { __html: delar.join(" · ") } };
 };
 
+// 2026-12-17: en KB-post som är en dubblett av en annan (rattelser.json: dubblettAv) visas inte alls. Dess gamla sida
+// (om den fanns) får 301 till det riktiga bibliotekets sida, se src/data/sammanslagningar.json.
+export const DUBBLETTER = Object.entries(RATTELSER).filter(([, r]) => r?.dubblettAv).map(([id, r]) => ({ id, till: r.dubblettAv }));
 export const KAT = laddaKatalog("data/bibliotek.json", {
+  filter: (e) => !RATTELSER[e.id]?.dubblettAv,
   forbered: (ra) => {
     const e = renAdress(rattad(ra));
     const x = e.extra ?? {};
@@ -93,7 +110,7 @@ export const KAT = laddaKatalog("data/bibliotek.json", {
         !x.status && !x.tillfalligt_stangt && !harOppettider(e) && tiderRad(e, x),
         x.notis && { namn: "Obs", varde: x.notis },
         x.tider_kalla && { namn: "Källa för öppettiderna", varde: x.tider_kalla },
-        x.meroppet === true && { namn: "Meröppet", varde: x.meroppet_tider ? `Ja, ${typeof x.meroppet_tider === "string" ? x.meroppet_tider : veckoSammanfattning(x.meroppet_tider) ?? "med lånekort och PIN-kod"}` : "Ja, med lånekort och PIN-kod utanför ordinarie tider" },
+        x.meroppet === true && { namn: "Meröppet", varde: x.meroppet_tider ? `Ja, ${typeof x.meroppet_tider === "string" ? x.meroppet_tider : veckoSammanfattning(x.meroppet_tider) ?? "med lånekort och PIN-kod"}` : "Ja, tiderna anges inte" },
         annan && annan.s.tider && { namn: annan.namn, varde: `${veckoSammanfattning(annan.s.tider) ?? ""}${annan.s.fran ? ` (${fran(annan.s.fran)}–${fran(annan.s.till)})` : ""}` },
       ].filter(Boolean),
     }, "_ra", { value: ra, enumerable: false });
@@ -111,6 +128,8 @@ for (const r of AKTIVA) {
   if (r.utanSida) { e.egenSida = false; e.href = r.till; }
   else { e.sammanslagen = r.till; e.href = r.till; }
 }
+// Ett län som slagits ihop med sin enda kommun (Gotland, 17 dec 2026): alla länkar till länet går direkt till kommunsidan.
+for (const l of KAT.lan) { const m = malFor(l.href); if (m) { l.sammanslagen = m; l.href = m; } }
 
 export const SITE = {
   rost: ROST,
@@ -124,9 +143,10 @@ export const SITE = {
   url: "https://biblioteken.nu",
   beskrivning: "Alla folkbibliotek i Sverige med adress, telefon och öppettider – se vilka bibliotek som har öppet nu och på helger. Uppdateras varje natt.",
   organisation: "biblioteken.nu",
-  // Utgivar-ID från AdSense ("ca-pub-" + 16 siffror). När det fylls i laddas AdSense-skriptet,
-  // ads.txt skapas och länken "Cookieinställningar" visas i sidfoten.
-  adsense: "ca-pub-8625943466316201",
+  // AdSense borttaget 2026-12-17 (ägarbeslut efter rasett 13–14 dec): inga annonser tills sajten återhämtat sig.
+  // Ansvarig (ägarbeslut 2026-12-17): bara förnamnet, avsändare "Christofer från biblioteken.nu". Används av core/seo.js
+  // som Article-författare (Person) och av komponenten Avsandare.astro.
+  ansvarig: "Christofer",
   kontakt: "info@biblioteken.nu",
   ansvar: "Fristående tjänst utan koppling till Kungliga biblioteket, kommuner eller bibliotek.",
   farg: "#7a3e9d",

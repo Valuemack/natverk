@@ -3,16 +3,63 @@
 import Layout from "@natverk/core/Layout.astro";
 import { SITE, UPPDATERAD } from "../../site.js";
 import { GUIDER } from "../../lib/guider.js";
-import { AR, RIKET, heltal } from "../../lib/kb.js";
+import { AR, RIKET, heltal, komma, KB } from "../../lib/kb.js";
+import { KAT } from "../../site.js";
+import Stil from "../../components/tidning/Stil.astro";
+import kommunLista from "../../../data/kommuner.json";
+import Avsandare from "../../components/tidning/Avsandare.astro";
+import { STATISTIK } from "../../lib/lankar.js";
+// Siffror ur KB:s statistik (Bibliotek ${AR}) till varje guide. Kommunnamn via kommunkoden.
+const KODNAMN = new Map(kommunLista.map((k) => [k.kommunkod, k.namn]));
+const rader = Object.entries(KB.kommuner).map(([kod, r]) => ({ kod, r, namn: KODNAMN.get(kod) ?? null })).filter((x) => x.namn && x.r.invanare > 0);
+const topp = (f, per = 1, n = 3) => rader.filter((x) => x.r[f] != null).map((x) => ({ namn: x.namn, v: (x.r[f] / x.r.invanare) * per })).sort((a, b) => b.v - a.v).slice(0, n);
+const summa = (f) => rader.reduce((a, x) => a + (x.r[f] ?? 0), 0);
+const lista = (a) => a.length > 1 ? a.slice(0, -1).join(", ") + " och " + a.at(-1) : a[0];
+const botten = (f, per = 1, n = 3) => rader.filter((x) => x.r[f] > 0).map((x) => ({ namn: x.namn, v: (x.r[f] / x.r.invanare) * per })).sort((a, b) => a.v - b.v).slice(0, n);
+const LAN = KAT.lan.map((l) => { const kod = new Set(kommunLista.filter((x) => x.lan === l.namn).map((x) => x.kommunkod)); const rr = rader.filter((x) => kod.has(x.kod)); const inv = rr.reduce((a, x) => a + x.r.invanare, 0); const sm = (f) => rr.reduce((a, x) => a + (x.r[f] ?? 0), 0);
+  return { namn: l.namn, href: l.href, aktiva: (sm("aktiva_lantagare") / inv) * 100, e: (sm("e_nedladdningar") / inv) * 1000, fj: (sm("fjarrinlan") / inv) * 1000, mer: rr.filter((x) => (x.r.meroppet_huvud ?? 0) + (x.r.meroppet_ovriga ?? 0) > 0).length, n: rr.length }; });
+const aktivaTopp = topp("aktiva_lantagare", 100), eTopp = topp("e_nedladdningar", 1000), fjTopp = topp("fjarrinlan", 1000);
+const under18 = summa("aktiva_under18"), fjUt = summa("fjarrutlan");
+const media = summa("kostnad_media"), emedia = summa("kostnad_emedia");
+const merTim = rader.reduce((a, x) => a + (x.r.meroppet_huvud ?? 0) + (x.r.meroppet_ovriga ?? 0), 0);
+const merBib = KAT.enheter.filter((e) => e.extra?.meroppet === true).length;
+const delad = (() => { const m = new Map(); for (const k of KAT.kommuner) { const w = k.enheter.find((e) => e.webb)?.webb; if (!w) continue; let h; try { h = new URL(w.startsWith("http") ? w : "https://" + w).hostname.replace(/^www\./, ""); } catch { continue; } (m.get(h) ?? m.set(h, new Set()).get(h)).add(k.namn); } return [...m.values()].filter((x) => x.size > 1); })();
 ---
 <Layout site={SITE} titel="Guider om biblioteket – lånekort, e-böcker och fjärrlån"
-  beskrivning="Fyra guider om folkbiblioteken: skaffa lånekort och vad avgifterna är, låna e-böcker i Biblio, beställa fjärrlån och använda meröppet bibliotek."
+  beskrivning="Guider om folkbiblioteken: skaffa lånekort och vad avgifterna är, låna e-böcker i Biblio, beställa fjärrlån och använda meröppet bibliotek."
   smulor={[{ namn: "Start", href: "/" }, { namn: "Guider", href: "/guider/" }]} uppdaterad={UPPDATERAD}
   cta={{ huvud: { text: "Närmaste bibliotek", geo: true }, sekundar: { text: "Stadsbibliotek", href: "/stadsbibliotek/" } }}>
   <h1>Guider om biblioteket</h1>
   <p class="svar">Allt du behöver veta för att använda folkbiblioteket fullt ut – från första lånekortet till e-böcker, fjärrlån och meröppna kvällar. Reglerna är lästa på kommunernas egna bibliotekssidor och siffrorna kommer från KB:s officiella statistik för {AR}, då folkbiblioteken hade {heltal(RIKET.summaAktiva)} aktiva låntagare.</p>
   <div class="bib-guide-kort">{GUIDER.map((g) => <a href={g.href}><strong>{g.namn}</strong><span>{g.text}</span></a>)}</div>
+  <Stil />
+  <h2>Lånekortet i siffror</h2>
+  <p>Enligt KB hade folkbiblioteken {heltal(RIKET.summaAktiva)} aktiva låntagare under {AR}. Det motsvarar {komma(RIKET.aktiva, 1)} procent av invånarna i de kommuner som redovisat uppgiften. {heltal(under18)} av de aktiva låntagarna var under 18 år. Störst andel aktiva låntagare hade {lista(aktivaTopp.map((x) => `${x.namn} (${komma(x.v, 1)} procent)`))}. Hur du skaffar ett kort och vad det kostar att ersätta det står i <a href="/guider/lanekort/">guiden om lånekort</a>.</p>
+  <h2>Barn och unga</h2>
+  <p>Räknat på alla kommuner som redovisat båda uppgifterna var {komma((rader.filter((x) => x.r.aktiva_under18 > 0 && x.r.invanare_0_17 > 0).reduce((a, x) => a + x.r.aktiva_under18, 0) / rader.filter((x) => x.r.aktiva_under18 > 0 && x.r.invanare_0_17 > 0).reduce((a, x) => a + x.r.invanare_0_17, 0)) * 100, 1)} procent av invånarna under 18 år aktiva låntagare. Biblioteken lånade ut {heltal(summa("lan_barn"))} tryckta böcker och tidskrifter för barn och unga och höll {heltal(summa("aktiviteter_barn"))} programtillfällen för dem, bland annat {heltal(summa("sagostunder"))} berättar- och sagostunder. Hela riket hade samtidigt {heltal(summa("forfattarbesok"))} författarbesök. Flest barnlån per invånare under 18 år hade {lista(rader.filter((x) => x.r.lan_barn > 0 && x.r.invanare_0_17 > 0).map((x) => ({ namn: x.namn, v: x.r.lan_barn / x.r.invanare_0_17 })).sort((a, b) => b.v - a.v).slice(0, 3).map((x) => `${x.namn} (${komma(x.v, 1)})`))}. Lånekort för barn tas upp i <a href="/guider/lanekort/">guiden om lånekort</a>.</p>
+  <h2>E-böcker och ljudböcker</h2>
+  <p>Folkbiblioteken registrerade {heltal(RIKET.summaE)} nedladdningar av e-böcker, ljudböcker och talböcker under {AR}, {heltal(RIKET.eLan)} per 1 000 invånare i riket. Flest e-lån per 1 000 invånare hade {lista(eTopp.map((x) => `${x.namn} (${heltal(x.v)})`))}. Av kommunernas kostnader för medier gick {komma((emedia / (media + emedia)) * 100, 1)} procent till e-medier. Hur lånen fungerar i appen och hur många du får per månad står i <a href="/guider/e-bocker-och-ljudbocker/">guiden om e-böcker och ljudböcker</a>.</p>
+  <h2>Fjärrlån mellan biblioteken</h2>
+  <p>Kommunerna rapporterade {heltal(RIKET.summaFjarr)} fjärrinlån och {heltal(fjUt)} fjärrutlån till KB för {AR}. I riket blir det {komma(RIKET.fjarr, 1)} fjärrinlån per 1 000 invånare. Mest lånade {lista(fjTopp.map((x) => `${x.namn} (${komma(x.v, 1)} per 1 000 invånare)`))} in från andra bibliotek. Flest fjärrutlån i absoluta tal skickade {lista(rader.filter((x) => x.r.fjarrutlan > 0).sort((x, y) => y.r.fjarrutlan - x.r.fjarrutlan).slice(0, 3).map((x) => `${x.namn} (${heltal(x.r.fjarrutlan)})`))}. Regler, väntetid och avgifter finns i <a href="/guider/fjarrlan/">guiden om fjärrlån</a>.</p>
+  <h2>Meröppna bibliotek</h2>
+  <p>{RIKET.medMeroppet} av landets {RIKET.antal} kommuner hade meröppna timmar enligt KB, sammanlagt {heltal(merTim)} timmar i veckan. I vår katalog är {merBib} av {KAT.enheter.length} bibliotek, {komma((merBib / KAT.enheter.length) * 100, 1)} procent, markerade som meröppna efter genomgången av kommunernas egna uppgifter. Hur det går till att komma in och var meröppet finns står i <a href="/guider/meroppet-bibliotek/">guiden om meröppet</a>.</p>
+  <h2>Kommuner som samarbetar</h2>
+  <p>I KB:s databas delar {delad.reduce((a, x) => a + x.size, 0)} kommuner bibliotekswebbplats i {delad.length} grupper, och den största gruppen har {Math.max(...delad.map((x) => x.size))} kommuner. Vilka de är och hur stora samarbetena är, med invånare och besök, finns i guiden <a href="/guider/bibliotekssamarbeten/">bibliotekssamarbeten</a>.</p>
+  <h2>Lägst i landet</h2>
+  <p>I andra änden av listorna finns {lista(botten("aktiva_lantagare", 100).map((x) => `${x.namn} (${komma(x.v, 1)} procent)`))} med minst andel aktiva låntagare. Färst nedladdningar per 1 000 invånare hade {lista(botten("e_nedladdningar", 1000).map((x) => `${x.namn} (${heltal(x.v)})`))}, och minst fjärrinlån per 1 000 invånare {lista(botten("fjarrinlan", 1000).map((x) => `${x.namn} (${komma(x.v, 1)})`))}. Kommuner som redovisat noll räknas inte här.</p>
+  <h2>Länen jämförda</h2>
+  <p>Tabellen räknar ihop kommunerna i varje län: andel aktiva låntagare av invånarna, nedladdningar och fjärrinlån per 1 000 invånare och hur många av länets kommuner som hade meröppna timmar enligt KB.</p>
+  {(() => { const by = (f) => [...LAN].sort((x, y) => y[f] - x[f]); const ak = by("aktiva"), ee = by("e"), ff = by("fj"); return <p>Störst andel aktiva låntagare har {ak[0].namn} med {komma(ak[0].aktiva, 1)} procent och minst {ak.at(-1).namn} med {komma(ak.at(-1).aktiva, 1)}. Flest nedladdningar per 1 000 invånare har {ee[0].namn} ({heltal(ee[0].e)}), färst {ee.at(-1).namn} ({heltal(ee.at(-1).e)}). Fjärrinlånen är vanligast i {ff[0].namn} med {komma(ff[0].fj, 1)} per 1 000 invånare och ovanligast i {ff.at(-1).namn} med {komma(ff.at(-1).fj, 1)}.</p>; })()}
+  <div class="tn-tabell"><table>
+    <thead><tr><th>Län</th><th>Aktiva, %</th><th>E-medier/1 000</th><th>Fjärrinlån/1 000</th><th>Meröppet</th></tr></thead>
+    <tbody>{LAN.map((x) => <tr><th scope="row"><a href={x.href}>{x.namn}</a></th><td>{komma(x.aktiva, 1)}</td><td>{heltal(x.e)}</td><td>{komma(x.fj, 1)}</td><td>{x.mer} av {x.n}</td></tr>)}</tbody>
+  </table></div>
+  <h2>Så räknar KB</h2>
+  <p>Siffrorna kommer från KB:s officiella statistik Bibliotek {AR}, där varje kommun redovisar sitt folkbibliotek. Aktiva låntagare är KB:s eget mått på hur många som använt sitt lånekort under året, och delmängden under 18 år redovisas för sig. Nedladdningarna omfattar e-böcker, ljudböcker och talböcker. Fjärrinlån är medier som kommunens bibliotek lånat in från andra bibliotek åt sina låntagare, och fjärrutlån går åt andra hållet. Meröppna timmar är öppettid utan personal och räknas både för biblioteket med längst öppettid och för övriga bibliotek. Alla tal per invånare räknas på kommunens folkmängd som den står i KB:s svar, och kommuner som inte redovisat en uppgift räknas inte med i den jämförelsen.</p>
+  <h2>Statistiken bakom guiderna</h2>
+  <p>Under {AR} gjordes {heltal(RIKET.summaBesok)} besök och {heltal(RIKET.summaLan)} fysiska lån på folkbiblioteken. Kommunerna lade {komma(RIKET.summaKostnad / 1e9, 1)} miljarder kronor på driften och höll {heltal(RIKET.summaAktiviteter)} programtillfällen. Vilka kommuner som har flest besök, lån och e-lån per invånare står på sidan <a href={STATISTIK.href}>flitigaste bibliotekskommunerna {AR}</a>.</p>
   <p>Letar du efter ett visst bibliotek? Sök på <a href="/">startsidan</a>, se <a href="/stadsbibliotek/">alla stadsbibliotek</a> eller gå till din kommun – där jämför vi besök, lån och öppettider med länet och grannkommunerna.</p>
+  <Avsandare />
 </Layout>
 
 <style>

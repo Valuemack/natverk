@@ -1,3 +1,4 @@
+import { kommunBenamning } from "./lib/kommunnamn.js";
 // biblioteken.nu:s egen röst för katalogmallarna (se packages/core/src/rost.js).
 // Vinkel: folkbiblioteken som en del av kommunen – huvudbibliotek, filialer och hur tätt biblioteken ligger.
 //
@@ -190,7 +191,7 @@ export const ROST = {
   ],
   kommunSvar: ({ k, n, orter }) =>
     fordjupning(k.href)?.svar ??
-    `${k.namn} kommun driver ${n === 1 ? "ett folkbibliotek" : `${n} folkbibliotek`}${orter.length > 1 ? ` på ${orter.length} orter` : ""}.`,
+    `${kommunBenamning(k.namn)} driver ${n === 1 ? "ett folkbibliotek" : `${n} folkbibliotek`}${orter.length > 1 ? ` med adresser på ${orter.length} postorter` : ""}.`,
   kommunBesk: ({ k }) => {
     const fd = fordjupning(k.href);
     // Huvudbibliotekets tider (eller det enda bibliotekets) först, om kommunsidan inte är undantagen.
