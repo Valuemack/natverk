@@ -64,7 +64,11 @@ export const faqLd = (fragor) => ({
   })),
 });
 
-// Lång guidesida: Article med datum och utgivare. Författaren är redaktionen (Organization) – ingen påhittad person.
+// Lång guidesida: Article med datum och utgivare. Författaren är den verkliga ansvariga (site.ansvarig, ägarbeslut
+// 2026-12-17: "Christofer från <sajt>", bara förnamn) – annars redaktionen. Aldrig en påhittad person.
+const forfattare = (site) => site.ansvarig
+  ? { "@type": "Person", name: site.ansvarig, url: abs(site, "/om/"), worksFor: { "@type": "Organization", name: site.namn, url: site.url } }
+  : { "@type": "Organization", name: `Redaktionen på ${site.namn}`, url: abs(site, "/om/") };
 export const artikelLd = (site, { titel, beskrivning, sokvag, publicerad, uppdaterad, avsnitt = [] }) => ({
   "@context": "https://schema.org",
   "@type": "Article",
@@ -74,7 +78,7 @@ export const artikelLd = (site, { titel, beskrivning, sokvag, publicerad, uppdat
   mainEntityOfPage: abs(site, sokvag),
   datePublished: publicerad,
   dateModified: uppdaterad ?? publicerad,
-  author: { "@type": "Organization", name: `Redaktionen på ${site.namn}`, url: abs(site, "/om/") },
+  author: forfattare(site),
   publisher: { "@type": "Organization", name: site.organisation ?? site.namn, url: site.url },
   ...(avsnitt.length && { articleSection: avsnitt.map((a) => a.rubrik) }),
 });
